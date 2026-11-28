@@ -45,7 +45,8 @@ typedef struct {
 // (layout and mp_exfat_verify_quick, with opts) before it counts as done.
 int mp_pack_out_exfat(const char *path, const mp_exfat_opts *o, mp_pack_out *out, mp_err *e);
 // Why the output stopped, as a code for a front end: NULL, "bad_names", "not_a_game" or "verify_failed" (finish
-// read the image back and it does not match what was written; destroy deletes it).
+// read the image back and it does not match what was written; destroy deletes it). A read-back that its cancel
+// stops is a cancel as any pack's: e says "cancelled", the code is NULL and destroy deletes the image too.
 const char *mp_pack_out_exfat_code(const mp_pack_out *out);
 
 // 1 when the file name of path is <stem>.exfat (ASCII case-insensitive) or <stem>.exfat.maxpack-tmp, with a stem

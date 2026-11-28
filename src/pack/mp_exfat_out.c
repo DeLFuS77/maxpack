@@ -853,8 +853,13 @@ static int x_finish(void *ctx, const mp_pack_manifest *m, mp_err *e) {
                 snprintf(buf, sizeof buf, "%s: %s%s", rep.bad[0].path, rep.bad[0].why, rep.nbad > 1 ? " and more" : "");
                 snprintf(ve.msg, sizeof ve.msg, "%s", buf);
             }
+            int cancelled = vr == MP_QV_CANCELLED;
             vr = vr == MP_QV_CHECKED && rep.ok ? 0 : -1;
             mp_qv_report_free(&rep);
+            if (cancelled) {   // a cancel, as any pack's: no image, and no word that it was bad
+                mp_err_set(e, "cancelled");
+                goto done;
+            }
         }
         if (vr != 0) {
             why = ve.msg[0] ? ve.msg : "it does not match maxpack.sums";

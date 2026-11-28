@@ -45,6 +45,17 @@ static void put_byte(const char *path, uint64_t off, uint8_t v) {
     mp_wfile_close(f, NULL);
 }
 
+// Overwrites n bytes at off.
+static void put_bytes(const char *path, uint64_t off, const uint8_t *p, size_t n) {
+    mp_wfile *f = NULL;
+    if (mp_wfile_reopen(path, &f, NULL) != 0) {
+        MP_FAIL_("cannot reopen %s", path);
+        return;
+    }
+    if (mp_wfile_pwrite(f, p, n, off, NULL) != 0) MP_FAIL_("cannot write %s", path);
+    mp_wfile_close(f, NULL);
+}
+
 // Flips the byte at off (xor 0x01).
 static void flip(const char *path, uint64_t off) {
     uint8_t *b = read_at(path, off, 1);
@@ -103,16 +114,21 @@ static void walk_dir(walk *w, uint32_t cluster, int depth) {
         }
         unsigned sec = d[i + 1];
         const uint8_t *s = d + i, *st = s + 32;
+        w->sets++;
+        // a set cut short by the folder's end, or with fewer name entries than its name needs, is bad: nothing
+        // of it is read past the folder
+        if (sec < 2 || i + 32ull * (sec + 1) > len || st[3] > 15u * (sec - 1)) {
+            w->bad++;
+            break;
+        }
         unsigned nl = st[3];
         uint16_t u[255], h = 0;
-        for (unsigned k = 0; k < nl && i + 64 + 32 * (k / 15) + 32 <= len; k++)
-            u[k] = rd16(s + 64 + 32 * (k / 15) + 2 + 2 * (k % 15));
+        for (unsigned k = 0; k < nl; k++) u[k] = rd16(s + 64 + 32 * (k / 15) + 2 + 2 * (k % 15));
         for (unsigned k = 0; k < nl; k++) {
             uint16_t c = w->up[u[k]];
             h = (uint16_t)(((h << 15) | (h >> 1)) + (c & 0xFF));
             h = (uint16_t)(((h << 15) | (h >> 1)) + (c >> 8));
         }
-        w->sets++;
         if (h != rd16(st + 4) || h != mp_exfat_name_hash(u, nl) ||
             rd16(s + 2) != mp_exfat_set_checksum(s, 32u * (sec + 1)) || st[0] != 0xC0 || s[64] != 0xC1)
             w->bad++;
@@ -180,6 +196,26 @@ MP_TEST(name_hashes) {
     // 9 files, 2 volumes and maxpack.sums, and 6 folders (data, deep, deep/a, deep/a/b, deep/a/b/c, sce_sys)
     MP_CHECK_EQ_U64(w.sets, 18);
     MP_CHECK_EQ_U64(w.bad, 0);
+}
+
+// A set cut short by the end of its folder is counted bad, and the walk reads nothing of it past the folder.
+MP_TEST(name_hashes_cut_set) {
+    char p[512];
+    tiny_at("hashes_cut", p, sizeof p);
+    uint8_t *root = read_at(p, 262144, 65536);
+    if (!root) return;
+    size_t end = 0;
+    while (end + 32 <= 65536 && root[end] != 0) end += 32;
+    // the unused slots as deleted entries, but the last two: a File entry of 17 secondary ones there
+    for (size_t at = end; at < 65536 - 64; at += 32) root[at] = 0x05;
+    root[65536 - 64] = 0x85;
+    root[65536 - 63] = 17;
+    put_bytes(p, 262144, root, 65536);
+    free(root);
+    walk w;
+    if (walk_image(p, &w) != 0) return;
+    MP_CHECK_EQ_U64(w.sets, 19);
+    MP_CHECK_EQ_U64(w.bad, 1);
 }
 
 // ---- the quick verify ---------------------------------------------------------------------------------
@@ -361,7 +397,7 @@ MP_TEST(read_back_in_finish) {
     MP_CHECK_EQ_U64(g.done, g.total);
     MP_CHECK_EQ_U64(g.total, r.total);
     mp_qv_report_free(&r);
-    // a read-back that is cancelled fails the image, and the file goes
+    // a read-back that is cancelled stops the image, and the file goes
     mp_exfat_opts oc;
     memset(&oc, 0, sizeof oc);
     oc.verify_cancel.fn = cancel_now;
@@ -370,8 +406,74 @@ MP_TEST(read_back_in_finish) {
     MP_CHECK_EQ_U64(mp_path_kind(p), 0);
 }
 
+// The sink's own vol_header, which damage_header calls with volume 0's CRC flipped.
+static int (*real_header)(void *ctx, uint32_t vol, const uint8_t hdr[64], mp_err *e);
+
+static int damage_header(void *ctx, uint32_t vol, const uint8_t hdr[64], mp_err *e) {
+    uint8_t h[64];
+    memcpy(h, hdr, 64);
+    if (vol == 0) h[60] ^= 1;
+    return real_header(ctx, vol, h, e);
+}
+
+// The tiny tree into the image at path with o, volume 0's header damaged on its way when damage: finish's return,
+// and the output's code and error.
+static int tiny_codes(const char *path, const mp_exfat_opts *o, int damage, const char **code, mp_err *e) {
+    mpt_tiny t;
+    *code = NULL;
+    if (mpt_tiny_build(&t, 0) != 0) {
+        mpt_tiny_free(&t);
+        return -2;
+    }
+    mp_plan_file pf[MPT_TINY_ITEMS];
+    mp_pack_plan p;
+    mpt_xf_plan(t.it, t.n, &t.man, MPT_XF_MTIME, pf, &p);
+    mpt_clear(path);
+    mpt_parent_dirs(path);
+    mp_pack_out out;
+    int rc = -2;
+    if (mp_pack_out_exfat(path, o, &out, e) == 0) {
+        real_header = out.zpk.vol_header;
+        if (damage) out.zpk.vol_header = damage_header;
+        rc = out.plan(out.ctx, &p, e) == 0 && mpt_xf_write(&out, t.it, t.n, &t.man, e) == 0 ? 0 : -1;
+        *code = mp_pack_out_exfat_code(&out);
+        out.destroy(out.ctx);
+    }
+    mpt_tiny_free(&t);
+    return rc;
+}
+
+// A read-back that finds the image is not what was written is verify_failed; a cancelled one is a cancel, as any
+// pack's: "cancelled" and no code. Both remove the file.
+MP_TEST(read_back_codes) {
+    char p[512];
+    const char *code = NULL;
+    mp_err e = {{0}};
+    snprintf(p, sizeof p, XV "/codes_bad.exfat");
+    MP_CHECK(tiny_codes(p, NULL, 1, &code, &e) == -1);
+    MP_CHECK_STR(code, "verify_failed");
+    MP_CHECK_CONTAINS(e.msg, "the image does not read back as it was written: ");
+    MP_CHECK_CONTAINS(e.msg, "ampr_zstd-000.pak: header");
+    MP_CHECK_EQ_U64(mp_path_kind(p), 0);
+    // the same stream unharmed reads back
+    snprintf(p, sizeof p, XV "/codes_good.exfat");
+    MP_CHECK(tiny_codes(p, NULL, 0, &code, &e) == 0);
+    MP_CHECK(code == NULL);
+    MP_CHECK_EQ_U64(mp_path_kind(p), 1);
+    mp_exfat_opts oc;
+    memset(&oc, 0, sizeof oc);
+    oc.verify_cancel.fn = cancel_now;
+    snprintf(p, sizeof p, XV "/codes_cancel.exfat");
+    e.msg[0] = 0;
+    MP_CHECK(tiny_codes(p, &oc, 0, &code, &e) == -1);
+    MP_CHECK(code == NULL);
+    MP_CHECK_STR(e.msg, "cancelled");
+    MP_CHECK_EQ_U64(mp_path_kind(p), 0);
+}
+
 int main(void) {
     MP_RUN(name_hashes);
+    MP_RUN(name_hashes_cut_set);
     MP_RUN(quick_ok);
     MP_RUN(quick_file_byte);
     MP_RUN(quick_volume_header);
@@ -382,5 +484,6 @@ int main(void) {
     MP_RUN(quick_damaged_sums);
     MP_RUN(quick_cancel);
     MP_RUN(read_back_in_finish);
+    MP_RUN(read_back_codes);
     MP_TEST_MAIN_END();
 }

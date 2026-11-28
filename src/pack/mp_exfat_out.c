@@ -775,6 +775,10 @@ static int x_finish(void *ctx, const mp_pack_manifest *m, mp_err *e) {
     mp_sums s;
     memset(&s, 0, sizeof s);
     s.man = *m;
+    if (!x->nvol) {   // an image without packs: level 0 and an archive_id of zeros, whatever the manifest says
+        s.man.level = 0;
+        memset(s.man.archive_id, 0, sizeof s.man.archive_id);
+    }
     s.stored = st;
     s.nstored = ns;
     char *text = NULL;

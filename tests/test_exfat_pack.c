@@ -126,6 +126,7 @@ MP_TEST(sums_match_p5z) {
     }
     MP_CHECK_STR(s.man.title_id, m->title_id);
     MP_CHECK_EQ_U64(s.man.level, m->level);
+    MP_CHECK_EQ_U64(s.man.level, 19);   // the level of its packs
     MP_CHECK(memcmp(s.man.archive_id, m->archive_id, 16) == 0);
     MP_CHECK_EQ_U64(s.nstored + 1, mp_source_count(img));
     for (size_t i = 0; i < s.nstored; i++) {
@@ -398,6 +399,18 @@ MP_TEST(repack_image_without_packs) {
     MP_CHECK_EQ_U64(k.r.packed_files, 0);
     mp_source *img = open_or_fail(TMP "/loose.exfat");
     MP_CHECK(img && mp_source_find(img, MP_EXFAT_SUMS) >= 0 && mp_source_find(img, "ampr_zstd.index") < 0);
+    // without packs, maxpack.sums says level 0 and an archive_id of zeros
+    mp_sums ls;
+    memset(&ls, 0, sizeof ls);
+    mp_err le = {{0}};
+    static const uint8_t no_id[16] = {0};
+    if (img && mp_sums_read(img, &ls, &le) == 0) {
+        MP_CHECK_EQ_U64(ls.man.level, 0);
+        MP_CHECK(memcmp(ls.man.archive_id, no_id, 16) == 0);
+        mp_sums_free(&ls);
+    } else {
+        MP_FAIL_("its maxpack.sums: %s", le.msg);
+    }
     mp_source_close(img);
     k = mpt_pack_exfat(TMP "/loose.exfat", TMP "/loose_again.exfat", NULL, LIMIT, NULL, 0);
     if (packed_ok(&k, "the image packed again")) {
@@ -409,6 +422,7 @@ MP_TEST(repack_image_without_packs) {
         for (size_t i = 0; i < s.man.n; i++)
             if (!strcmp(s.man.v[i].path, MP_EXFAT_SUMS)) MP_FAIL_("maxpack.sums is one of its originals");
         MP_CHECK(mp_sums_find(&s, "eboot.bin") >= 0);
+        MP_CHECK_EQ_U64(s.man.level, 0);
         mp_sums_free(&s);
         mp_source_close(img);
         MP_CHECK(mpt_idx3_matches_image(TMP "/loose_again.exfat"));

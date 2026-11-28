@@ -182,6 +182,8 @@ MP_TEST(v1_packs_identical) {
             MP_FAIL_("%s is not the .p5z's", ps.volumes[i].name);
     }
     MP_CHECK(memcmp(s.man.archive_id, ps.archive_id, 16) == 0);
+    MP_CHECK_EQ_U64(s.man.level, ps.level);
+    MP_CHECK_EQ_U64(s.man.level, 19);   // the level of its packs
     mp_sums_free(&s);
     mp_p5z_sums_free(&ps);
     mp_p5z_close(p);
@@ -395,6 +397,34 @@ MP_TEST(deterministic) {
     mpt_clear(TMP "/b.exfat");
 }
 
+// A .p5z without packs (its manifest says the level it would have packed at): the image's maxpack.sums says
+// level 0 and an archive_id of zeros, as the format wants for an image without packs.
+MP_TEST(no_packs_level_0) {
+    mpt_clear(TMP "/loose");
+    mpt_put_text(TMP "/loose/eboot.bin", "the eboot of a game with no packs");
+    mpt_put_text(TMP "/loose/sce_sys/param.json", MPT_XF_PARAM);
+    mpt_put_text(TMP "/loose/sce_module/libc.prx", "a module");
+    if (mpt_pack(TMP "/loose", TMP "/loose.p5z", 1, NULL) != 0) return;
+    mp_p5z *p = open_p5z(TMP "/loose.p5z");
+    MP_CHECK(p && mp_p5z_manifest(p)->level == 19);
+    mp_p5z_close(p);
+    conv c = convert(TMP "/loose.p5z", TMP "/loose.exfat", LIMIT, NULL);
+    if (!converted(&c, "no packs")) return;
+    mp_sums s;
+    static const uint8_t no_id[16] = {0};
+    if (read_sums(TMP "/loose.exfat", &s)) {
+        MP_CHECK_EQ_U64(s.man.level, 0);
+        MP_CHECK(memcmp(s.man.archive_id, no_id, 16) == 0);
+        for (size_t i = 0; i < s.nstored; i++)
+            if (s.stored[i].kind == MP_SUMS_VOLUME) MP_FAIL_("%s is a volume", s.stored[i].path);
+        mp_sums_free(&s);
+    }
+    MP_CHECK(quick_ok(TMP "/loose.exfat"));
+    mpt_clear(TMP "/loose");
+    mpt_clear(TMP "/loose.p5z");
+    mpt_clear(TMP "/loose.exfat");
+}
+
 // The names an image cannot hold: refused before anything is written.
 MP_TEST(bad_names) {
     if (mpt_pack(FX "/badnames.exfat", TMP "/bad.p5z", 1, NULL) != 0) return;
@@ -413,6 +443,7 @@ int main(void) {
     MP_RUN(with_runtime);
     MP_RUN(with_dlc);
     MP_RUN(deterministic);
+    MP_RUN(no_packs_level_0);
     MP_RUN(bad_names);
     MP_TEST_MAIN_END();
 }

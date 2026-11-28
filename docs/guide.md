@@ -753,7 +753,8 @@ maxpack pack "D:\games\MyGame [PPSA00000].p5z" -o "E:\images\PPSA00000.exfat" --
 
 A `.p5z` is packed already, so its image is made without compressing anything again: it holds the folder
 `unpack --folder` would write (the same files, byte for byte), with `maxpack.sums`, and nothing goes
-through a folder in between. The `.p5z` is only read.
+through a folder in between. The `.p5z` is only read, except that a change of it that was interrupted
+(`add`, `update`) is undone first, as every command that opens a `.p5z` does.
 
 - **The packs:** the volumes of a `.p5z` as packed are copied as they are, byte for byte. Those of a `.p5z`
   that grew (`add`, `update`) hold their chunks in any order and with room between them, so they are laid

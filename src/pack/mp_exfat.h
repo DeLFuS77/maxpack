@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// MaxPack .exfat images: a game folder inside an exFAT volume that the PS5 mounts, with maxpack.sums hidden
+// at its root. The format is in docs/exfat-image.md. The writer (mp_exfat_out.c) is a packing output; the
+// geometry, the name rule and the layout check (mp_exfat_check.c) are built by MaxPack for the console too, so
+// they have no global state and no OS call outside mp_platform.h.
+#ifndef MP_EXFAT_H
+#define MP_EXFAT_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "mp_err.h"
+#include "mp_pack.h"
+#include "mp_verify_quick.h"
+
+#define MP_EXFAT_CLUSTER 65536u              // bytes per cluster (shift 7 of 512-byte sectors)
+#define MP_EXFAT_SPARE_MIN (64ull << 20)     // the free clusters an image ends with: 0.5 % of its data,
+#define MP_EXFAT_SPARE_MAX (512ull << 20)    // within these
+#define MP_EXFAT_STEM_MAX 63                 // bytes of an image's name without .exfat
+
+// Where the heap starts for a number of clusters: bitmap_clusters, the least that hold one bit for each of
+// those clusters and for themselves; count_max = clusters + bitmap_clusters; fat_sectors, FatLength (the
+// FAT of count_max clusters, rounded up to 128 sectors); heap_sector = 128 + fat_sectors.
+typedef struct {
+    uint32_t bitmap_clusters;
+    uint64_t count_max;
+    uint32_t fat_sectors, heap_sector;
+} mp_exfat_geom;
+
+// clusters: every cluster but the bitmap's own.
+void mp_exfat_geometry(uint64_t clusters, mp_exfat_geom *g);
+
+// The read-back after writing: its progress and what may cancel it (NULL members: none).
+typedef struct {
+    mp_qv_progress verify_progress;
+    mp_qv_cancel verify_cancel;
+} mp_exfat_opts;
+
+// The image at path as a packing output; o NULL: no progress and no cancel. The file must not exist: it is
+// created by plan (a refused plan leaves nothing) and deleted by destroy unless finish succeeded. plan is
+// required, before any file: it checks every name at once (each refused one on stderr as "bad name: <path>:
+// <why>"), that the tree is a game's (eboot.bin and sce_sys/param.json at its root), and lays out the image.
+// Then every file starts at the next free cluster, in the order they come; finish writes maxpack.sums last,
+// then the bitmap, the FAT, every folder and both boot regions, and cuts the file to its size.
+int mp_pack_out_exfat(const char *path, const mp_exfat_opts *o, mp_pack_out *out, mp_err *e);
+// Why the output stopped, as a code for a front end: NULL, "bad_names" or "not_a_game".
+const char *mp_pack_out_exfat_code(const mp_pack_out *out);
+
+// 1 when the file name of path is <stem>.exfat (ASCII case-insensitive) or <stem>.exfat.maxpack-tmp, with a stem
+// of 1 to MP_EXFAT_STEM_MAX bytes; else 0.
+int mp_exfat_image_name_ok(const char *path);
+
+// What mp_exfat_check_layout read of an image: its size, ClusterCount, the bitmap's DataLength, FatLength,
+// ClusterHeapOffset, the first clusters of the bitmap, the up-case table and the root, and the label (ASCII,
+// "" without one).
+typedef struct {
+    uint64_t size, cluster_count, bitmap_len;
+    uint32_t fat_sectors, heap_sector, bitmap_cluster, upcase_cluster, root_cluster;
+    char label[12];
+} mp_exfat_layout;
+
+// Checks that the image at path has the layout MaxPack writes (docs/exfat-image.md): the boot sector's fields,
+// its checksum and its backup, the bitmap's length and the standard up-case table. 0 and l filled, or -1 with
+// e saying what does not match.
+int mp_exfat_check_layout(const char *path, mp_exfat_layout *l, mp_err *e);
+
+#endif

@@ -53,6 +53,53 @@ Every allocation is contiguous and has its FAT chain written (the entries' NoFat
 - The file name is `<stem>.exfat`, with a stem of 1 to 63 bytes (`-o` may also end `.exfat.maxpack-tmp`, the
   window's temporary name).
 
+### Layout
+
+Cluster c starts at byte ClusterHeapOffset x 512 + (c - 2) x 65536. The sizes come from a bound on the clusters
+the image can take, known before the first file is written:
+
+- bound = 1 (the up-case table) + the folders' clusters + the sum of `ceil(size / 64 KiB)` of every file at its
+  largest + `ceil(volume bytes / 64 KiB)` + the most volumes (each may end a cluster later than the sum says) +
+  the clusters of `maxpack.sums` at its largest + 8192 (the most free clusters, 512 MiB).
+- The bitmap's clusters b: the least b with b x 524288 >= bound + b (one bit per cluster, its own included).
+- FatLength: (bound + b + 2) x 4 bytes in sectors, rounded up to a multiple of 128; ClusterHeapOffset = 128 +
+  FatLength. A bound of at most 16381 clusters (a game of up to about 500 MB) gives FatLength 128 and the heap
+  at sector 256.
+- A folder takes 32 bytes per entry (File, Stream, and one name entry per 15 UTF-16 units of the name), one
+  unused slot at its end, and the root its label, bitmap and up-case entries, in whole clusters. The root is
+  sized for every volume the packs may have and for `maxpack.sums`.
+
+The image ends up smaller than the bound, so the FAT may be longer than its ClusterCount needs (the rest is zero),
+and the bitmap may take fewer clusters than were kept for it: those stay free (0 in the FAT and in the bitmap)
+between the bitmap and the up-case table. ClusterCount is the clusters up to the end of `maxpack.sums`, plus the
+free ones.
+
+For example, a game of 7 loose files in 6 folders, two volumes and both indexes (the tests' tiny tree) has the
+bitmap at cluster 2, the up-case table at 3, the root at 4, its folders at 5 to 10, the files from 11 and
+`maxpack.sums` at 25: 1048 clusters, 68812800 bytes.
+
+### How MaxPack writes it
+
+`mp_pack_out_exfat` (in `src/pack/mp_exfat_out.c`) writes the image in one pass, without knowing how much the
+packs will take:
+
+1. **Plan.** Before the first file, the packing output gets every file it will write with its size (an upper
+   bound for `ampr_zstd.index`), the most volumes and their bytes, and the size of the manifest. It refuses every
+   name an image cannot hold at once (`bad_names`, each one on stderr as `bad name: <path>: <why>`), and a tree
+   without `eboot.bin` and `sce_sys/param.json` at its root (`not_a_game`); nothing is created then. Otherwise it
+   sizes the folders and the FAT as above, creates the file and extends it to the first cluster of the files.
+2. **Files.** Each one starts at the next free cluster, written as it comes and hashed on the way (a volume from
+   byte 64, its header written into its first 64 bytes at the end of the packs). The gaps are made by extending
+   the file, never by writing zeros. A file dated 0 takes the game's newest date. The original files the folder
+   replaces are not written. A file larger than planned, one the plan does not have or one more volume than
+   planned stops it.
+3. **Finish.** Every `loose` original must be in the image with its size and SHA-256. `maxpack.sums` goes at the
+   next free cluster; then the bitmap, the FAT chains, every folder, the up-case table and both boot regions
+   (with the CRC-32 of `maxpack.sums` as the serial) are written into the room the plan left, and the file is
+   extended over the free clusters to its size. An image that does not finish is deleted.
+
+The same input gives the same bytes: nothing in an image comes from the clock, a random source or the machine.
+
 ## `maxpack.sums`
 
 The file at the root of every image, hidden. UTF-8, every line ends in LF (no CR, no BOM), fields separated by one

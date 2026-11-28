@@ -62,9 +62,28 @@ typedef struct mp_pack_manifest {
 
 void mp_pack_manifest_free(mp_pack_manifest *m);
 
+// What an output will get, told before the first file (an .exfat image lays itself out from it).
+typedef struct {
+    const char *path;
+    int role;
+    uint64_t size_max;   // its size; for MP_ROLE_ZPK_INDEX, an upper bound
+} mp_plan_file;
+
+typedef struct {
+    const mp_plan_file *files;    // every file file_begin will get but the originals
+    size_t nfiles;
+    uint32_t volumes_max;         // ampr_zstd-NNN.pak for NNN < volumes_max at most
+    uint64_t volume_bytes_max;    // what the volumes take in all at most, their headers included
+    size_t noriginals;            // the manifest finish will get: its records
+    uint64_t original_path_bytes; // and the bytes of their paths
+    int64_t gen_mtime;            // the date of the generated files: the game's newest
+} mp_pack_plan;
+
 // Packing output. Files arrive as a stream: begin, write..., end.
 typedef struct mp_pack_out {
     mp_zpk_sink zpk;
+    // Optional (NULL = nothing to do): called once before the first file, with what will come.
+    int (*plan)(void *ctx, const mp_pack_plan *p, mp_err *e);
     int (*file_begin)(void *ctx, const char *rel, int role, uint64_t size, int64_t mtime, mp_err *e);
     int (*file_write)(void *ctx, const void *p, size_t n, mp_err *e);
     int (*file_end)(void *ctx, const uint8_t sha[32], mp_err *e);

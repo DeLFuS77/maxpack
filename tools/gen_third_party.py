@@ -205,6 +205,8 @@ def build():
     w("")
     prospero(w)
     w("")
+    exfat_images(w)
+    w("")
     w("")
     w("2. PC window (MaxPack.exe / maxpack)")
     w("-" * 41)
@@ -272,6 +274,19 @@ def prospero(w):
     w("  original package.")
     w("")
     w(PROSPERO_MIT)
+
+
+def exfat_images(w):
+    """The exFAT images the engine writes and checks (src/core/mp_exfat_fmt.c and the image writer)."""
+    w("ps5upload - https://github.com/phantomptr/ps5upload")
+    w("  License: GPL-3.0-or-later, the same as MaxPack's (the text is in LICENSE). The standard exFAT up-case")
+    w("  table of the exFAT images the engine writes (5836 bytes, TableChecksum 0xE619D30D) is the one its")
+    w("  engine/crates/ps5upload-fpkg/src/exfat_upcase.bin holds, transcribed into src/core/mp_exfat_fmt.c.")
+    w("  The console accepts that table and no other. The rest of the exFAT code is written from Microsoft's")
+    w("  published exFAT file system specification, with Dump Forge (GPL-3.0-or-later), Alembic")
+    w("  (https://github.com/fthdgn-gh/Alembic, GPL-3.0-or-later) and ShadowMountPlus")
+    w("  (https://github.com/drakmor/ShadowMountPlus, GPL-3.0) read as references for the layout of the image;")
+    w("  no code of theirs is copied.")
 
 
 def par2(w):

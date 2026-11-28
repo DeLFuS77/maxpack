@@ -32,7 +32,8 @@ typedef struct {
 
 // Opens path as mp_source_open_as does (what: MP_OPEN_GAME, MP_OPEN_DLC or MP_OPEN_ANY) and, when it is a
 // packed game, gives the source of its original files instead (info->packed). A source that is not packed
-// is given as it is. Refused, with e and info->code set: LZ4 packs it does not read, a pack volume without its
+// is given as it is, but for a MaxPack .exfat (an exFAT image with maxpack.sums at its root), whose
+// maxpack.sums is left out. Refused, with e and info->code set: LZ4 packs it does not read, a pack volume without its
 // index, packs or indexes that are damaged or disagree with each other (no ampr_emu.index, a packed file it
 // does not list or lists with another size), a path both loose and packed whose loose copy is of another size
 // or a file that is a folder too (ASCII case aside), and a file ampr_emu.index lists that is neither loose nor

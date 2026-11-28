@@ -371,6 +371,61 @@ MP_TEST(repack_image) {
     mpt_clear(TMP "/direct.p5z");
 }
 
+// 1 when the .p5z's manifest has a record of that path.
+static int manifest_has(const char *p5z, const char *path) {
+    mp_err e = {{0}};
+    mp_p5z *p = NULL;
+    if (mp_p5z_open(p5z, &p, &e) != 0) {
+        MP_FAIL_("%s: %s", p5z, e.msg);
+        return 0;
+    }
+    const mp_pack_manifest *m = mp_p5z_manifest(p);
+    int has = 0;
+    for (size_t i = 0; i < m->n; i++) has |= !strcmp(m->v[i].path, path);
+    mp_p5z_close(p);
+    return has;
+}
+
+// An image without packs packed again leaves its maxpack.sums out too: it packs into another image, and a .p5z
+// of it does not have it. A folder with a file of that name is no MaxPack image: there it is the game's.
+MP_TEST(repack_image_without_packs) {
+    mpt_clear(TMP "/loose");
+    mpt_put_text(TMP "/loose/eboot.bin", "the eboot of a game with no packs");
+    mpt_put_text(TMP "/loose/sce_sys/param.json", MPT_XF_PARAM);
+    mpt_put_text(TMP "/loose/sce_module/libc.prx", "a module");
+    mpt_xpack k = mpt_pack_exfat(TMP "/loose", TMP "/loose.exfat", NULL, LIMIT, NULL, 0);
+    if (!packed_ok(&k, "no packs")) return;
+    MP_CHECK_EQ_U64(k.r.packed_files, 0);
+    mp_source *img = open_or_fail(TMP "/loose.exfat");
+    MP_CHECK(img && mp_source_find(img, MP_EXFAT_SUMS) >= 0 && mp_source_find(img, "ampr_zstd.index") < 0);
+    mp_source_close(img);
+    k = mpt_pack_exfat(TMP "/loose.exfat", TMP "/loose_again.exfat", NULL, LIMIT, NULL, 0);
+    if (packed_ok(&k, "the image packed again")) {
+        mp_sums s;
+        memset(&s, 0, sizeof s);
+        mp_err e = {{0}};
+        img = open_or_fail(TMP "/loose_again.exfat");
+        MP_CHECK(img && mp_sums_read(img, &s, &e) == 0);
+        for (size_t i = 0; i < s.man.n; i++)
+            if (!strcmp(s.man.v[i].path, MP_EXFAT_SUMS)) MP_FAIL_("maxpack.sums is one of its originals");
+        MP_CHECK(mp_sums_find(&s, "eboot.bin") >= 0);
+        mp_sums_free(&s);
+        mp_source_close(img);
+        MP_CHECK(mpt_idx3_matches_image(TMP "/loose_again.exfat"));
+    }
+    MP_CHECK(mpt_pack(TMP "/loose.exfat", TMP "/loose.p5z", 1, NULL) == 0);
+    MP_CHECK(!manifest_has(TMP "/loose.p5z", MP_EXFAT_SUMS));
+    MP_CHECK(manifest_has(TMP "/loose.p5z", "sce_module/libc.prx"));
+    mpt_put_text(TMP "/loose/" MP_EXFAT_SUMS, "not MaxPack's");
+    MP_CHECK(mpt_pack(TMP "/loose", TMP "/folder_sums.p5z", 1, NULL) == 0);
+    MP_CHECK(manifest_has(TMP "/folder_sums.p5z", MP_EXFAT_SUMS));
+    mpt_clear(TMP "/loose");
+    mpt_clear(TMP "/loose.exfat");
+    mpt_clear(TMP "/loose_again.exfat");
+    mpt_clear(TMP "/loose.p5z");
+    mpt_clear(TMP "/folder_sums.p5z");
+}
+
 int main(void) {
     MP_RUN(same_files_as_folder);
     MP_RUN(deterministic);
@@ -381,5 +436,6 @@ int main(void) {
     MP_RUN(with_dlc);
     MP_RUN(refusals);
     MP_RUN(repack_image);
+    MP_RUN(repack_image_without_packs);
     MP_TEST_MAIN_END();
 }

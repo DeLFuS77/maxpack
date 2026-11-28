@@ -741,7 +741,8 @@ ends with 0.5 % of its data free (64 MiB to 512 MiB).
 - The same dump and options give the same bytes, whatever `--threads` is. The result line's
   `output_size` is the image's size.
 - `maxpack.sums` is never in `ampr_emu.index`, and an image packed again (into a `.p5z`, say) leaves it
-  out with the other files MaxPack adds.
+  out, whether the image has packs or not; with packs, the other files MaxPack adds go too, as for
+  [a game packed already](#a-game-packed-already).
 
 ### A game packed already
 

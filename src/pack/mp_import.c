@@ -700,6 +700,72 @@ done:
     return rc;
 }
 
+// ---- a MaxPack .exfat without packs ------------------------------------------------------------
+
+// The files of base but entry skip, the maxpack.sums at its root: a source that holds base.
+typedef struct {
+    mp_source *base;
+    size_t skip;
+} sumless;
+
+static int sumless_read(mp_source *s, size_t i, uint64_t off, void *buf, size_t len, mp_err *e) {
+    sumless *x = s->impl;
+    return mp_source_read(x->base, i < x->skip ? i : i + 1, off, buf, len, e);
+}
+
+static void sumless_close(mp_source *s) {
+    sumless *x = s->impl;
+    mp_source_close(x->base);
+    free(x);
+}
+
+static const char *sumless_id(const mp_source *s) { return mp_source_package_id(((const sumless *)s->impl)->base); }
+
+// base itself, or, for a MaxPack .exfat (an exFAT image with maxpack.sums at its root), a source of its files
+// without that one, which holds base. 0, or -1 (out of memory) with base left as it was.
+static int without_sums(mp_source *base, mp_source **out, mp_err *e) {
+    long k = mp_source_kind_of(base) == MP_SRC_EXFAT ? mp_source_find(base, SUMS) : -1;
+    if (k < 0) {
+        *out = base;
+        return 0;
+    }
+    mp_source *s = calloc(1, sizeof *s);
+    sumless *x = calloc(1, sizeof *x);
+    size_t n = base->n - 1;
+    if (s) s->entries = calloc(n ? n : 1, sizeof *s->entries);
+    for (size_t i = 0, j = 0; s && s->entries && i < base->n; i++) {
+        if (i == (size_t)k) continue;
+        s->entries[j] = base->entries[i];
+        if (!(s->entries[j].path = mp_strdup(base->entries[i].path))) break;
+        s->n = ++j;
+    }
+    if (!x || !s || s->n != n) {
+        if (s) {
+            for (size_t i = 0; i < s->n; i++) free(s->entries[i].path);
+            free(s->entries);
+        }
+        free(s);
+        free(x);
+        mp_err_set(e, "out of memory");
+        return -1;
+    }
+    x->base = base;
+    x->skip = (size_t)k;
+    s->kind = base->kind;
+    s->inner = base->inner;
+    s->container = base->container;
+    s->compressed = base->compressed;
+    s->dlc_package = base->dlc_package;
+    s->readers = base->readers;
+    s->package_id = base->package_id ? sumless_id : NULL;
+    s->ndirs = base->ndirs;
+    s->read = sumless_read;
+    s->close = sumless_close;
+    s->impl = x;
+    *out = s;
+    return 0;
+}
+
 int mp_import_open(const char *path, int what, mp_source **out, mp_import_info *info, mp_err *e) {
     *out = NULL;
     memset(info, 0, sizeof *info);
@@ -739,10 +805,9 @@ int mp_import_source(const char *path, mp_source *s, int what, mp_source **out, 
                  vol >= 0 ? ZPK_INDEX : MP_LZ4PK_INDEX);
         return refuse(info, MP_IMPORT_DAMAGED, e, path, "%s", m);
     }
-    if (ix < 0 && lx < 0) {
-        *out = s;
-        return 0;
-    }
+    // no packs: the files as they are, but the maxpack.sums of a MaxPack image (with packs, the import leaves
+    // it out with the other files MaxPack adds)
+    if (ix < 0 && lx < 0) return without_sums(s, out, e);
     mp_source *g = NULL;
     if (open_packed(path, s, (size_t)(lx >= 0 ? lx : ix), lx >= 0, &g, info, e) != 0) return -1;
     // a game has eboot.bin, loose or packed; without it, it is a DLC (pack --dlc refuses those packed already)

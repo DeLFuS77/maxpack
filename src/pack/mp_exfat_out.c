@@ -170,8 +170,14 @@ static int refuse_names(xout *x, mp_exfat_bad *bad, size_t nbad, mp_err *e) {
         if (at + 2 + k >= sizeof list) break;
         at += (size_t)snprintf(list + at, sizeof list - at, "%s%s", shown ? ", " : "", bad[shown].path);
     }
+    if (shown == 0) {   // the first name alone is too long for the list: show its start, cut between characters
+        size_t k = sizeof list - 4;
+        while (k > 0 && ((unsigned char)bad[0].path[k] & 0xC0) == 0x80) k--;
+        snprintf(list, sizeof list, "%.*s...", (int)k, bad[0].path);
+        shown = 1;
+    }
     char more[48] = "";
-    if (shown < nbad) snprintf(more, sizeof more, "%sand %zu more", shown ? " " : "", nbad - shown);
+    if (shown < nbad) snprintf(more, sizeof more, " and %zu more", nbad - shown);
     mp_err_set(e, "%zu name%s an exFAT image cannot hold: %s%s", nbad, nbad == 1 ? "" : "s", list, more);
     x->code = "bad_names";
     return -1;
@@ -833,6 +839,30 @@ static int x_finish(void *ctx, const mp_pack_manifest *m, mp_err *e) {
     mp_wfile *f = x->f;
     x->f = NULL;
     if (mp_wfile_close(f, e) != 0) goto done;
+    // 5. The read-back: the image as it lies on disk is checked as verify --quick would, before it is called done.
+    {
+        mp_exfat_layout lay;
+        mp_qv_report rep;
+        mp_err ve = {{0}};
+        const char *why = NULL;
+        char buf[600];
+        int vr = mp_exfat_check_layout(x->path, &lay, &ve);
+        if (vr == 0) {
+            vr = mp_exfat_verify_quick(x->path, &x->opts.verify_progress, &x->opts.verify_cancel, &rep, &ve);
+            if (vr == MP_QV_CHECKED && !rep.ok && rep.nlisted) {
+                snprintf(buf, sizeof buf, "%s: %s%s", rep.bad[0].path, rep.bad[0].why, rep.nbad > 1 ? " and more" : "");
+                snprintf(ve.msg, sizeof ve.msg, "%s", buf);
+            }
+            vr = vr == MP_QV_CHECKED && rep.ok ? 0 : -1;
+            mp_qv_report_free(&rep);
+        }
+        if (vr != 0) {
+            why = ve.msg[0] ? ve.msg : "it does not match maxpack.sums";
+            mp_err_set(e, "the image does not read back as it was written: %s: %s", x->path, why);
+            x->code = "verify_failed";
+            goto done;
+        }
+    }
     x->finished = 1;
     rc = 0;
 done:

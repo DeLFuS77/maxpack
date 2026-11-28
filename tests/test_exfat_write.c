@@ -530,6 +530,28 @@ MP_TEST(refusals) {
         MP_CHECK_CONTAINS(e.msg, "2 names an exFAT image cannot hold");
         MP_CHECK_EQ_U64(mp_path_kind(path), 0);
     }
+    {   // a lone name too long for the message is shown cut, not left out
+        static char lng[1300];
+        size_t at = 0;
+        for (int d = 0; d < 5; d++) {
+            memset(lng + at, 'a', 250);
+            lng[at + 250] = '/';
+            at += 251;
+        }
+        memcpy(lng + at, "x.bin", 6);
+        const char *const v[] = {lng, "eboot.bin", "sce_sys/param.json"};
+        e.msg[0] = 0;
+        MP_CHECK(try_plan(path, v, 3, &code, &e) == -1);
+        MP_CHECK_STR(code, "bad_names");
+        MP_CHECK_CONTAINS(e.msg, "1 name an exFAT image cannot hold: aaaaaaaaaa");
+        MP_CHECK_CONTAINS(e.msg, "...");
+        MP_CHECK(strstr(e.msg, "and 1 more") == NULL);
+        MP_CHECK_EQ_U64(mp_path_kind(path), 0);
+        const char *const w[] = {lng, "a:b.bin", "eboot.bin", "sce_sys/param.json"};   // one that fits, then it
+        e.msg[0] = 0;
+        MP_CHECK(try_plan(path, w, 4, &code, &e) == -1);
+        MP_CHECK_CONTAINS(e.msg, "2 names an exFAT image cannot hold: a:b.bin and 1 more");
+    }
     {   // a folder at the root named maxpack.sums
         const char *const v[] = {"MaxPack.Sums/x.bin", "eboot.bin", "sce_sys/param.json"};
         e.msg[0] = 0;

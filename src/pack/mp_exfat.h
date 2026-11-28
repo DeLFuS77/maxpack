@@ -41,9 +41,11 @@ typedef struct {
 // required, before any file: it checks every name at once (each refused one on stderr as "bad name: <path>:
 // <why>"), that the tree is a game's (eboot.bin and sce_sys/param.json at its root), and lays out the image.
 // Then every file starts at the next free cluster, in the order they come; finish writes maxpack.sums last,
-// then the bitmap, the FAT, every folder and both boot regions, and cuts the file to its size.
+// then the bitmap, the FAT, every folder and both boot regions, cuts the file to its size and reads it back
+// (layout and mp_exfat_verify_quick, with opts) before it counts as done.
 int mp_pack_out_exfat(const char *path, const mp_exfat_opts *o, mp_pack_out *out, mp_err *e);
-// Why the output stopped, as a code for a front end: NULL, "bad_names" or "not_a_game".
+// Why the output stopped, as a code for a front end: NULL, "bad_names", "not_a_game" or "verify_failed" (finish
+// read the image back and it does not match what was written; destroy deletes it).
 const char *mp_pack_out_exfat_code(const mp_pack_out *out);
 
 // 1 when the file name of path is <stem>.exfat (ASCII case-insensitive) or <stem>.exfat.maxpack-tmp, with a stem
@@ -63,5 +65,14 @@ typedef struct {
 // its checksum and its backup, the bitmap's length and the standard up-case table. 0 and l filled, or -1 with
 // e saying what does not match.
 int mp_exfat_check_layout(const char *path, mp_exfat_layout *l, mp_err *e);
+
+// The quick verify of a MaxPack .exfat: the layout (mp_exfat_check_layout), then each file maxpack.sums lists
+// (a volume over bytes [64, end), its header by its own fields) read once in 4 MiB pieces and hashed, then
+// the files of the image it does not list. report as for mp_p5z_verify_quick: version 1, volumes and files the
+// stored records, total their sizes. MP_QV_ERROR when the layout or maxpack.sums is damaged or the image
+// cannot be read (e says which), MP_QV_NOT_MAXPACK for an image without maxpack.sums. Single-threaded, no
+// global state; progress and cancel may be NULL, e may be NULL.
+int mp_exfat_verify_quick(const char *path, const mp_qv_progress *progress, const mp_qv_cancel *cancel,
+                          mp_qv_report *report, mp_err *e);
 
 #endif

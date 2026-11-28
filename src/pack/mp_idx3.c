@@ -94,6 +94,22 @@ static uint64_t row_hash(const char *rel) {
     return h ? h : 1;
 }
 
+// The parts of the index of rows[0..n): the bytes of its paths, where its hash slots start and how many there
+// are; its length.
+static uint64_t layout(const mp_idx3_row *rows, size_t n, uint64_t *blob, uint64_t *hash_off, uint64_t *slots) {
+    *blob = 0;
+    for (size_t i = 0; i < n; i++) *blob += APP0_LEN + strlen(rows[i].path) + 1;
+    uint64_t path_end = IDX3_HEADER + (uint64_t)IDX3_RECORD * n + *blob;
+    *hash_off = (path_end + IDX3_SLOT - 1) & ~(uint64_t)(IDX3_SLOT - 1);
+    *slots = slot_count(n);
+    return *hash_off + IDX3_SLOT * *slots;
+}
+
+uint64_t mp_idx3_size(const mp_idx3_row *rows, size_t n) {
+    uint64_t blob, hash_off, slots;
+    return layout(rows, n, &blob, &hash_off, &slots);
+}
+
 int mp_idx3_build(const mp_idx3_row *rows, size_t n, uint8_t **out, size_t *out_len, mp_err *e) {
     *out = NULL;
     *out_len = 0;
@@ -110,19 +126,16 @@ int mp_idx3_build(const mp_idx3_row *rows, size_t n, uint8_t **out, size_t *out_
     }
     for (size_t i = 0; i < n; i++) v[i].r = &rows[i];
     qsort(v, n, sizeof *v, cmp_row);
-    uint64_t blob = 0;
-    for (size_t i = 0; i < n; i++) {
-        if (i && fold_cmp(v[i - 1].r->path, v[i].r->path) == 0) {
+    for (size_t i = 1; i < n; i++) {
+        if (fold_cmp(v[i - 1].r->path, v[i].r->path) == 0) {
             mp_err_set(e, "two paths that differ only in case: %s and %s (the runtime does not "
                           "tell them apart)", v[i - 1].r->path, v[i].r->path);
             free(v);
             return -1;
         }
-        blob += APP0_LEN + strlen(v[i].r->path) + 1;
     }
-    uint64_t path_end = IDX3_HEADER + (uint64_t)IDX3_RECORD * n + blob;
-    uint64_t hash_off = (path_end + IDX3_SLOT - 1) & ~(uint64_t)(IDX3_SLOT - 1);
-    uint64_t slots = slot_count(n), total = hash_off + IDX3_SLOT * slots;
+    // the layout mp_idx3_size gives, so the length planned before is the one built
+    uint64_t blob, hash_off, slots, total = layout(rows, n, &blob, &hash_off, &slots);
     if (blob > 0xFFFFFFFFu || total > ((uint64_t)SIZE_MAX >> 1)) {
         mp_err_set(e, "ampr_emu.index too large");
         free(v);

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Packing core: decides what goes loose and what into packs, validates everything before writing and
 // sends the files to the output in this order: loose files, packs, ampr_emu.index, runtime,
-// replaced originals and, last, ampr_zstd.index (without it the runtime mounts nothing). With
+// replaced originals and, last, ampr_zstd.index (without it the runtime mounts nothing). An output that
+// plans (an .exfat image) is told first what it will get, each file at its largest (mp_pack_plan). With
 // leave_out_leftovers, what dump tools leave behind that the game's own list proves is not the
 // game's goes nowhere: not loose, not packed, not in either index nor in the manifest. A game packed
 // already is read as the files it was made of (mp_import.h); with keep_packs its packs' chunks are
@@ -145,6 +146,47 @@ static int read_runtime(const char *path, uint8_t **out, size_t *len, int64_t *m
     return 0;
 }
 
+// Tells the output what it will get (mp_pack_out.plan): the loose files, ampr_emu.index (of idx3_size bytes), the
+// runtime and, with packs, ampr_zstd.index and the volumes at their largest (mp_zpk_bound_of, with zo); the
+// manifest's records, and the date of the generated files.
+static int plan_output(mp_pack_out *out, mp_source *src, const int *role, const mp_pack_manifest *man, size_t n,
+                       uint64_t idx3_size, const uint8_t *rt, size_t rt_len, const uint32_t *packable, size_t npack,
+                       const mp_zpk_opts *zo, int64_t gen_mtime, mp_err *e) {
+    mp_plan_file *f = malloc((n + 3) * sizeof *f);
+    if (!f) {
+        mp_err_set(e, "out of memory");
+        return -1;
+    }
+    mp_pack_plan p;
+    memset(&p, 0, sizeof p);
+    size_t k = 0;
+    for (size_t i = 0; i < n; i++) {
+        if (!man->v[i].path) continue;   // left out
+        p.noriginals++;
+        p.original_path_bytes += strlen(man->v[i].path);
+        if (role[i] == MP_ROLE_LOOSE)
+            f[k++] = (mp_plan_file){man->v[i].path, MP_ROLE_LOOSE, mp_source_entry(src, i)->size};
+    }
+    f[k++] = (mp_plan_file){"ampr_emu.index", MP_ROLE_IDX3, idx3_size};
+    if (rt) f[k++] = (mp_plan_file){RUNTIME_PATH, MP_ROLE_RUNTIME, rt_len};
+    if (npack) {
+        mp_zpk_bound b;
+        if (mp_zpk_bound_of(src, packable, npack, zo, &b, e) != 0) {
+            free(f);
+            return -1;
+        }
+        f[k++] = (mp_plan_file){"ampr_zstd.index", MP_ROLE_ZPK_INDEX, b.index_max};
+        p.volumes_max = b.volumes_max;
+        p.volume_bytes_max = b.volume_bytes_max;
+    }
+    p.files = f;
+    p.nfiles = k;
+    p.gen_mtime = gen_mtime;
+    int rc = out->plan(out->ctx, &p, e);
+    free(f);
+    return rc;
+}
+
 int mp_pack_run(const char *src_path, mp_pack_out *out, const mp_pack_opts *o, mp_pack_result *r, mp_err *e) {
     memset(r, 0, sizeof *r);
     mp_source *src = NULL;
@@ -266,6 +308,20 @@ int mp_pack_run(const char *src_path, mp_pack_out *out, const mp_pack_opts *o, m
         rows[nrows].mtime = rt_mtime;
         nrows++;
     }
+    int64_t gen_mtime = 0;   // date of the generated files: the game's most recent
+    for (size_t i = 0; i < n; i++)
+        if (!LEFT_OUT(i) && mp_source_entry(src, i)->mtime > gen_mtime) gen_mtime = mp_source_entry(src, i)->mtime;
+    // --keep-packs: of each file to pack, its file in the game's packs (its chunks go as they are), or -1
+    if (kz && npack && !(keep = malloc(npack * sizeof *keep))) goto oom;
+    for (size_t k = 0; kz && k < npack; k++) keep[k] = mp_zpk_find(kz, mp_source_entry(src, packable[k])->path);
+    // What the output will get, before ampr_emu.index is built: an image lays itself out from it, and refuses
+    // every name it cannot hold at once.
+    if (out->plan) {
+        mp_zpk_opts bo = {level, o->threads, o->volume_limit, NULL, 0, kz, keep, NULL, NULL};
+        if (plan_output(out, src, role, &man, n, mp_idx3_size(rows, nrows), rt, rt_len, packable, npack, &bo, gen_mtime,
+                        e) != 0)
+            goto done;
+    }
     // Validates paths and case for the whole game before writing anything.
     if (mp_idx3_build(rows, nrows, &idx3, &idx3_len, e) != 0) goto done;
 
@@ -291,9 +347,6 @@ int mp_pack_run(const char *src_path, mp_pack_out *out, const mp_pack_opts *o, m
         memcpy(r->title_id, man.title_id, sizeof r->title_id);
         if (e) e->msg[0] = 0;   // an unreadable param.json does not prevent packing
     }
-    int64_t gen_mtime = 0;   // date of the generated files: the game's most recent
-    for (size_t i = 0; i < n; i++)
-        if (!LEFT_OUT(i) && mp_source_entry(src, i)->mtime > gen_mtime) gen_mtime = mp_source_entry(src, i)->mtime;
 
     // 4. Loose files.
     mp_progress prog;
@@ -323,9 +376,7 @@ int mp_pack_run(const char *src_path, mp_pack_out *out, const mp_pack_opts *o, m
         for (size_t k = 0; k < npack; k++) ptotal += mp_source_entry(src, packable[k])->size;
         char phase[64];
         snprintf(phase, sizeof phase, kz ? "Packing (keeping the packs, zstd level %d)" : "Packing (zstd level %d)", level);
-        // the files the packs have keep their chunks; the ones the other tool left loose are compressed
-        if (kz && !(keep = malloc(npack * sizeof *keep))) goto oom;
-        for (size_t k = 0; kz && k < npack; k++) keep[k] = mp_zpk_find(kz, mp_source_entry(src, packable[k])->path);
+        // the files the packs have keep their chunks (keep); the ones the other tool left loose are compressed
         mp_progress_init(&prog, phase, ptotal, o->progress);
         // a kept chunk: the stored bytes the read of its file decoded, read once
         mp_zpk_opts zo = {level, o->threads, o->volume_limit, &prog, 0, kz, keep, kz ? mp_import_take : NULL, game};

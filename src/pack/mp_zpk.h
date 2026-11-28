@@ -54,6 +54,18 @@ int mp_zpk_write(mp_source *src, const uint32_t *files, size_t n, const mp_zpk_o
                  const mp_zpk_sink *sink, uint8_t **index, size_t *index_len, uint8_t (*sha)[32],
                  mp_zpk_stats *st, mp_err *e);
 
+// The most the packs of files[0..n) take as mp_zpk_write writes them with o, known before anything is read:
+// at most volumes_max volumes, volume_bytes_max bytes in them with their headers, and an ampr_zstd.index of
+// index_max bytes. Each chunk counts at its raw length (one is never stored larger), or at its stored length
+// when it is kept (o->keep); a volume ends only when the next chunk does not fit in o->volume_limit, so every
+// one but the last holds more than room = volume_limit - 64 - the largest chunk:
+// volumes_max = min(4096, chunks, room > 0 ? chunk bytes / room + 1 : chunks).
+typedef struct {
+    uint32_t volumes_max;
+    uint64_t volume_bytes_max, index_max;
+} mp_zpk_bound;
+int mp_zpk_bound_of(mp_source *src, const uint32_t *files, size_t n, const mp_zpk_opts *o, mp_zpk_bound *b, mp_err *e);
+
 // The chunks of files[0..n) only, as mp_zpk_write writes them, into volumes numbered from
 // o->first_volume: no volume headers and no index (mp_zpk_build_index and mp_zpk_volume_header make
 // them). chunks holds the files' chunk records in the index's order (path_hash, path); first[k], where

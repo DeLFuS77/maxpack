@@ -519,6 +519,47 @@ done:
     return rc;
 }
 
+int mp_zpk_bound_of(mp_source *src, const uint32_t *files, size_t n, const mp_zpk_opts *o, mp_zpk_bound *b,
+                    mp_err *e) {
+    memset(b, 0, sizeof *b);
+    uint64_t nchunks = 0, bytes = 0, largest = 0, strings = 0;
+    for (size_t k = 0; k < n; k++) {
+        const mp_entry *en = mp_source_entry(src, files[k]);
+        uint64_t cnt = (en->size + MP_BLOCK_V1 - 1) / MP_BLOCK_V1;
+        long zi = o->keep && o->keep_from ? o->keep[k] : -1;
+        nchunks += cnt;
+        strings += strlen(en->path);
+        if (zi < 0) {   // compressed: never stored larger than its raw blocks
+            bytes += en->size;
+            uint64_t first = en->size < MP_BLOCK_V1 ? en->size : MP_BLOCK_V1;
+            if (first > largest) largest = first;
+            continue;
+        }
+        // kept: as the packs store it (a raw chunk takes its raw length, a compressed one less)
+        uint64_t kc = 0;
+        const uint64_t *rec = mp_zpk_file_chunks(o->keep_from, (size_t)zi, &kc);
+        if (mp_zpk_size(o->keep_from, (size_t)zi) != en->size || kc != cnt) {
+            mp_err_set(e, "%s is not of the size of its packed file", en->path);
+            return -1;
+        }
+        for (uint64_t j = 0; j < cnt; j++) {
+            uint64_t stored = ((rec[j] >> 44) & 0x3FFFF) + 1;
+            bytes += stored;
+            if (stored > largest) largest = stored;
+        }
+    }
+    uint64_t v = nchunks;
+    if (o->volume_limit > MP_ZPK_VOL_HEADER + largest) {
+        uint64_t room = o->volume_limit - MP_ZPK_VOL_HEADER - largest;
+        if (bytes / room + 1 < v) v = bytes / room + 1;
+    }
+    if (v > MP_ZPK_MAX_VOLUMES) v = MP_ZPK_MAX_VOLUMES;
+    b->volumes_max = (uint32_t)v;
+    b->volume_bytes_max = bytes + MP_ZPK_VOL_HEADER * v;
+    b->index_max = MP_ZPK_HEADER + 32ull * n + 8 * nchunks + 8 * v + strings;
+    return 0;
+}
+
 // ---- Volumes in a folder ---------------------------------------------------------------------
 
 typedef struct {

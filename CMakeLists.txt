@@ -198,6 +198,9 @@ if(MAXPACK_BUILD_TESTS)
   mp_add_test(test_exfat_write)
   set_tests_properties(test_exfat_write PROPERTIES FIXTURES_SETUP exfat_write)
   mp_add_test(test_exfat_verify FIXTURES)
+  # pack into an .exfat image, from a dump, with its DLC and from an image (the DLC fixtures are packages)
+  mp_add_test(test_exfat_pack FPKG)
+  set_tests_properties(test_exfat_pack PROPERTIES TIMEOUT 600)
   mp_add_test(test_source_images IMAGES)
   set_tests_properties(test_source_images PROPERTIES TIMEOUT 300)
   mp_add_test(test_source_fpkg FPKG)
@@ -291,6 +294,11 @@ if(MAXPACK_BUILD_TESTS)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_cli.py $<TARGET_FILE:maxpack> ${MP_FIXTURES_DIR}
     ${MP_TEST_TMP}/cli)
   set_tests_properties(test_cli PROPERTIES FIXTURES_REQUIRED "exfat;images;fpkg;playgo" TIMEOUT 300)
+  # pack --exfat from the command line (tests/tools/test_exfat_cli.py)
+  add_test(NAME test_exfat_cli COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_exfat_cli.py $<TARGET_FILE:maxpack> ${MP_FIXTURES_DIR}
+    ${MP_TEST_TMP}/exfat_cli)
+  set_tests_properties(test_exfat_cli PROPERTIES FIXTURES_REQUIRED exfat TIMEOUT 300)
   # maxpack send against a fake MaxPack for the console (tests/tools/test_send.py)
   add_test(NAME test_send COMMAND ${Python3_EXECUTABLE} -I
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_send.py $<TARGET_FILE:maxpack> ${MP_FIXTURES_DIR}

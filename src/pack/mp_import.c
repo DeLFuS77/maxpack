@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // A game packed already with zstd or LZ4 packs as a source of its original files (mp_import.h): its loose
-// files, the AMPR files and the other tool's runtime left out, and the files of its packs, read decompressed
-// from them. The volumes are read through the source, so the packs may be in a folder, an image or a package.
+// files, the AMPR files, the other tool's runtime and a MaxPack image's maxpack.sums left out, and the files of
+// its packs, read decompressed from them. The volumes are read through the source, so the packs may be in a
+// folder, an image or a package.
 #include "mp_import.h"
 
 #include <stdio.h>
@@ -17,6 +18,7 @@
 
 #define ZPK_INDEX "ampr_zstd.index"
 #define DUMP_INDEX "ampr_emu.index"
+#define SUMS "maxpack.sums"         // what a MaxPack .exfat holds of its own at its root (mp_exfat_fmt.h)
 #define ZPK_INDEX_MAX (512u << 20)  // what ampr-emu-ng takes (AMPR_EMU_PACK_INDEX_MAX_BYTES)
 #define DUMP_INDEX_MAX (512u << 20)
 #define APP0_LEN 6u                 // "/app0/" before each path of ampr_emu.index
@@ -68,7 +70,7 @@ static int istarts(const char *s, const char *prefix) {
 int mp_import_left_out(const char *path) {
     return mp_pack_already_packed(path) || mp_import_lz4(path) || ieq(path, DUMP_INDEX) ||
            ieq(path, "ampr_commands.bin") || ieq(path, "apr_emu.log") || ieq(path, "ampr_emu.log") ||
-           ieq(path, MP_RUNTIME_PATH);
+           ieq(path, MP_RUNTIME_PATH) || ieq(path, SUMS);
 }
 
 int mp_import_lz4(const char *path) { return istarts(path, "ampr_assets"); }

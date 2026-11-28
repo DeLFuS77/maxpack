@@ -5,7 +5,8 @@
 Usage: make_exfat.py --out <folder>
 
 Writes basic.exfat (+ basic.manifest.tsv and basic.dirs.tsv), truncated_head.exfat,
-truncated_tail.exfat, fatloop.exfat, cid.exfat and fake.pkg. Everything is deterministic.
+truncated_tail.exfat, fatloop.exfat, cid.exfat, badnames.exfat and fake.pkg. Everything is
+deterministic.
 """
 import argparse
 import os
@@ -382,6 +383,11 @@ def main():
     # the region: info --json says it.
     cid = b'{"titleId": "TEST00003", "contentId": "EP9000-TEST00003_00-MAXPACKCONTENTID", "contentVersion": "01.000.000"}'
     w("cid.exfat", build([(p, cid, None) if p == "sce_sys/param.json" else (p, d, v) for p, d, v in basic_files()])[0])
+    # Names a MaxPack image cannot hold (a ':', a '?', and two that differ only in case beyond ASCII) but its
+    # reader takes: pack --exfat must list the three at once. Empty, so they stay loose (a packed file's name
+    # is only in the indexes, never in the image's folders).
+    w("badnames.exfat", build(basic_files() + [("a:b.bin", b"", None), ("q?.bin", b"", None),
+                                               ("x/Ä.bin", b"", None), ("x/ä.bin", b"", None)])[0])
     print("fixtures: %d files, %d folders, image of %d bytes in %s"
           % (len(files), len(dirs), len(img), args.out))
 

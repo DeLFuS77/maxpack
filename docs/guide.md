@@ -624,6 +624,7 @@ arguments, `MaxPack` opens the window; `maxpack --help` shows the usage.
 maxpack analyze <folder|image|package> [options]
 maxpack analyze <folder|image|package> --levels [L,L,...] [options]
 maxpack pack <folder|image|package> -o <output> [options]
+maxpack pack <folder|image|package> -o <game.exfat> --exfat [options]
 maxpack unpack <game.p5z> --folder|--original -o <folder> [--threads N]
 maxpack add <game.p5z> --dlc <DLC> [--dlc ...] [options]
 maxpack update <game.p5z> <new dump> [options]
@@ -656,9 +657,10 @@ maxpack pack "D:\dumps\MyGame.exfat" -o "D:\games\MyGame [PPSA00000].p5z" --p5z 
 
 | Option | What it does | Example |
 |---|---|---|
-| `-o OUTPUT` | Where to put the result: with `--folder`, a new or empty folder; with `--p5z`, a file that does not exist, in a folder that does. | `-o "E:\homebrew\PPSA00000"` |
+| `-o OUTPUT` | Where to put the result: with `--folder`, a new or empty folder; with `--p5z` or `--exfat`, a file that does not exist, in a folder that does. | `-o "E:\homebrew\PPSA00000"` |
 | `--folder` | Folder output, ready for the console. It is what you get if you say nothing. | `--folder` |
 | `--p5z` | Output in a single `.p5z` file. | `--p5z` |
+| `--exfat` | Output in a single `.exfat` image that any loader of exFAT images mounts. See [`pack --exfat`](#pack---exfat-one-image-for-any-loader). | `--exfat` |
 | `--level N` | zstd level, 1 to 22 (19 by default). | `--level 22` |
 | `--threads N` | Threads (by default, all the CPU's). The result is the same with any number. | `--threads 8` |
 | `--passcode P` | The 32-character passcode of a package, when it is not the default (32 zeros). | `--passcode MyPasscode-0123456789abcdefghijk` |
@@ -674,7 +676,7 @@ maxpack pack "D:\dumps\MyGame.exfat" -o "D:\games\MyGame [PPSA00000].p5z" --p5z 
 
 What it guarantees:
 - It never writes to the source, and the output cannot be the game or inside it.
-- It does not accept an output that is not empty, or a `.p5z` that already exists.
+- It does not accept an output that is not empty, or a `.p5z` or `.exfat` that already exists.
 - A game packed already with zstd or LZ4 packs is packed from the files it was made of (below); one with
   damaged packs or a file missing is refused. It refuses paths that differ only in letter case.
 - An interrupted pack does not mount, and an interrupted or damaged `.p5z` is detected when opened.
@@ -705,6 +707,41 @@ the input) while paused cancels as usual. `unpack`, `verify` (also `--quick`), `
 time, and neither does `send`. The result line also has
 `left_out_files` and `left_out_bytes`, `dlc_data`, `dlc_license` and `dlc_bytes` (the DLC put inside,
 below), `from_packed`, `packed_level` and `kept_packs` (a game packed already, below) and `completeness`.
+
+### `pack --exfat`: one image for any loader
+
+```
+maxpack pack "D:\dumps\MyGame.exfat" -o "E:\images\PPSA00000.exfat" --exfat --runtime "D:\ampr-emu-ng\libSceAmpr.sprx"
+```
+
+`--exfat` writes the game as a single `.exfat` file: the same tree `--folder` makes (the loose files, the
+packs, both indexes, `fakelib/`, and with `--dlc` the `addcontN/` folders and `dlc_emu.ini`), laid out
+inside an exFAT volume that ShadowMountPlus and Kraken Mount mount as any other `.exfat` image. It also
+holds `maxpack.sums`, hidden at its root: the SHA-256 of every file the image holds and of every file of
+the dump, the list MaxPack checks the image against. The format is in [exfat-image.md](exfat-image.md).
+
+It is made in one pass, straight from the dump, with no folder in between. Before the first file, MaxPack
+works out from the sizes the most the packs can take, and lays the image out for that; then each file is
+appended as it is made, and the folders, the FAT and the boot region are written at the end. The image
+ends with 0.5 % of its data free (64 MiB to 512 MiB).
+
+- `-o` must be `<name>.exfat`, with a name of 1 to 63 bytes (`bad_name`, exit code 2), a file that
+  does not exist (`exists`) in a folder that does. Without `--exfat`, an `-o` that ends in `.exfat`
+  stops with "add --exfat (or --folder for a folder of that name)".
+- It takes the other pack options but `--max-file-size`.
+- Before anything is written, it refuses a game whose loose files have names an exFAT image cannot hold
+  (a `:` or a `?`, two names that differ only in case, ...), all of them at once: each one on stderr as
+  `bad name: <path>: <why>`, with the code `bad_names`. The names of the packed files do not count (they
+  are only inside the packs). A source without `eboot.bin` and `sce_sys/param.json` at its root is
+  refused too (`not_a_game`).
+- Once written, the image is read back as a quick verify reads it: every file it holds against
+  `maxpack.sums` ("Verifying the image", the phase `verifying` with `--progress json`). One that does
+  not read back as it was written is deleted, with the code `verify_failed`. A cancel, also during that
+  read, deletes it and exits with 130, as any other.
+- The same dump and options give the same bytes, whatever `--threads` is. The result line's
+  `output_size` is the image's size.
+- `maxpack.sums` is never in `ampr_emu.index`, and an image packed again (into a `.p5z`, say) leaves it
+  out with the other files MaxPack adds.
 
 ### A game packed already
 

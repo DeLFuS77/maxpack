@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// exFAT image tests: the tiny tree, written through mp_pack_out_exfat in mp_pack_run's order, and the small
-// helpers the other cases write their own streams with.
+// exFAT image tests: the tiny tree, written through mp_pack_out_exfat in mp_pack_run's order, the small
+// helpers the other cases write their own streams with, and a game packed into an image by mp_pack_run.
 #ifndef MP_EXFAT_FIXTURE_H
 #define MP_EXFAT_FIXTURE_H
 
@@ -10,8 +10,12 @@
 #include <string.h>
 
 #include "mp_exfat.h"
+#include "mp_exfat_fmt.h"
 #include "mp_fixture.h"
 #include "mp_hash.h"
+#include "mp_idx3.h"
+#include "mp_source.h"
+#include "mp_sums.h"
 #include "mp_zpk.h"
 
 #define MPT_XF_MTIME 1714979290       // the tiny tree's gen_mtime and the date of all its files but one
@@ -252,6 +256,142 @@ static inline int mpt_exfat_tiny(const char *path, const mp_exfat_opts *o, uint6
     if (rc != 0) fprintf(stderr, "mpt_exfat_tiny %s: %s\n", path, e.msg);
     mpt_tiny_free(&t);
     return rc;
+}
+
+// ---- a game packed into an image ----------------------------------------------------------------------
+
+// What packing into an image gave: mp_pack_run's return (-2: the output could not be made), its result and
+// error, and the output's code (mp_pack_out_exfat_code).
+typedef struct {
+    int rc;
+    mp_pack_result r;
+    mp_err e;
+    const char *code;
+} mpt_xpack;
+
+// Packs src with o into the image dst (removed first, only inside MP_TEST_TMP) by mp_pack_run.
+static inline mpt_xpack mpt_pack_exfat_with(const char *src, const char *dst, const mp_pack_opts *o) {
+    mpt_xpack k;
+    memset(&k, 0, sizeof k);
+    mpt_clear(dst);
+    mpt_parent_dirs(dst);
+    mp_pack_out out;
+    if (mp_pack_out_exfat(dst, NULL, &out, &k.e) != 0) {
+        k.rc = -2;
+        return k;
+    }
+    k.rc = mp_pack_run(src, &out, o, &k.r, &k.e);
+    k.code = mp_pack_out_exfat_code(&out);
+    out.destroy(out.ctx);
+    return k;
+}
+
+// Packs src (folder, image or package) into the image dst as mpt_pack does into a folder (4 threads, the default
+// level), with the runtime (or NULL), volumes of at most volume_limit bytes and the DLC dlc[0..ndlc).
+static inline mpt_xpack mpt_pack_exfat(const char *src, const char *dst, const char *runtime, uint64_t volume_limit,
+                                       const char *const *dlc, size_t ndlc) {
+    mp_pack_opts o;
+    mp_pack_opts_default(&o);
+    o.threads = 4;
+    o.progress = 0;
+    o.runtime = runtime;
+    o.volume_limit = volume_limit;
+    o.dlc = dlc;
+    o.ndlc = ndlc;
+    return mpt_pack_exfat_with(src, dst, &o);
+}
+
+// The bytes of the file path of s (malloc'd, at least 1 byte), or NULL.
+static inline uint8_t *mpt_source_whole(mp_source *s, const char *path, size_t *n) {
+    long i = mp_source_find(s, path);
+    *n = 0;
+    if (i < 0) return NULL;
+    size_t len = (size_t)mp_source_entry(s, (size_t)i)->size;
+    uint8_t *b = malloc(len + 1);
+    if (!b || mp_source_read(s, (size_t)i, 0, b, len, NULL) != 0) {
+        free(b);
+        return NULL;
+    }
+    *n = len;
+    return b;
+}
+
+// The SHA-256 of bytes [from, end) of file i of s. 0, or -1 when it cannot be read.
+static inline int mpt_source_sha(mp_source *s, size_t i, uint64_t from, uint8_t out[32]) {
+    uint64_t size = mp_source_entry(s, i)->size;
+    uint8_t *b = malloc(4u << 20);
+    mp_sha256 h;
+    mp_sha256_init(&h);
+    for (uint64_t off = from; b && off < size; off += 4u << 20) {
+        size_t k = size - off < (4u << 20) ? (size_t)(size - off) : (4u << 20);
+        if (mp_source_read(s, i, off, b, k, NULL) != 0) {
+            free(b);
+            return -1;
+        }
+        mp_sha256_update(&h, b, k);
+    }
+    mp_sha256_final(&h, out);
+    int rc = b ? 0 : -1;
+    free(b);
+    return rc;
+}
+
+// The files an image's ampr_emu.index leaves out: itself, maxpack.sums and the packs.
+static inline int mpt_not_in_idx3(const char *path) {
+    return !strcmp(path, "ampr_emu.index") || !strcmp(path, MP_EXFAT_SUMS) || !strcmp(path, "ampr_zstd.index") ||
+           mp_glob_match("ampr_zstd-*.pak", path);
+}
+
+// 1 when the image's ampr_emu.index lists exactly every file of the image but ampr_emu.index, maxpack.sums,
+// ampr_zstd.index and the volumes, with their sizes, and every packed original of its maxpack.sums, with its
+// size, and never maxpack.sums; else 0, with each difference said.
+static inline int mpt_idx3_matches_image(const char *img) {
+    mp_err e = {{0}};
+    mp_source *s = NULL;
+    if (mp_source_open(img, &s, &e) != 0) {
+        MP_FAIL_("%s: %s", img, e.msg);
+        return 0;
+    }
+    size_t n = 0, nrows = 0, want = 0;
+    uint8_t *d = mpt_source_whole(s, "ampr_emu.index", &n);
+    mp_idx3_entry *rows = NULL;
+    mp_sums sums;
+    memset(&sums, 0, sizeof sums);
+    int ok = d && mp_idx3_parse(d, n, &rows, &nrows, &e) == 0 && mp_sums_read(s, &sums, &e) == 0;
+    if (!ok) MP_FAIL_("%s: its ampr_emu.index or its maxpack.sums cannot be read: %s", img, e.msg);
+    for (size_t i = 0; ok && i < mp_source_count(s); i++) {
+        const mp_entry *en = mp_source_entry(s, i);
+        if (mpt_not_in_idx3(en->path)) continue;
+        want++;
+        long r = mp_idx3_find(rows, nrows, en->path);
+        if (r < 0 || rows[r].size != en->size) {
+            MP_FAIL_("%s: the file %s is not in its ampr_emu.index with its size", img, en->path);
+            ok = 0;
+        }
+    }
+    for (size_t i = 0; ok && i < sums.man.n; i++) {
+        const mp_manifest_entry *m = &sums.man.v[i];
+        if (!(m->flags & MP_MANIFEST_PACKED)) continue;
+        want++;
+        long r = mp_idx3_find(rows, nrows, m->path);
+        if (r < 0 || rows[r].size != m->size) {
+            MP_FAIL_("%s: the packed %s is not in its ampr_emu.index with its size", img, m->path);
+            ok = 0;
+        }
+    }
+    if (ok && mp_idx3_find(rows, nrows, MP_EXFAT_SUMS) >= 0) {
+        MP_FAIL_("%s: its ampr_emu.index lists maxpack.sums", img);
+        ok = 0;
+    }
+    if (ok && want != nrows) {
+        MP_FAIL_("%s: its ampr_emu.index lists %zu files, not %zu", img, nrows, want);
+        ok = 0;
+    }
+    mp_sums_free(&sums);
+    mp_idx3_entries_free(rows, nrows);
+    free(d);
+    mp_source_close(s);
+    return ok;
 }
 
 #endif

@@ -3,10 +3,10 @@
 // ampr_zstd-NNN.pak, AMPRZPK1, as Dump Forge, Alembic or a .zstd exFAT image make it) or with LZ4 packs
 // (ampr_assets.index and its volumes, AMPRPAK4: drakmor's ampr_emu, exFAT2AMPR, Dump Forge's LZ4; see
 // mp_lz4pk.h). The loose files of the source but the AMPR files (the indexes, the packs and their sidecars,
-// ampr_commands.bin and the runtime's logs) and the other tool's runtime (fakelib/libSceAmpr.sprx), and the
-// files in its packs, decompressed as they are read, with the size the packs give and the date ampr_emu.index
-// (zstd) or the manifest (LZ4) gives. The packs are read from the source itself, so a folder, an image or a
-// package with packs in it all work; nothing is ever written to it.
+// ampr_commands.bin and the runtime's logs), the other tool's runtime (fakelib/libSceAmpr.sprx) and the
+// maxpack.sums of a MaxPack .exfat, and the files in its packs, decompressed as they are read, with the size the
+// packs give and the date ampr_emu.index (zstd) or the manifest (LZ4) gives. The packs are read from the source
+// itself, so a folder, an image or a package with packs in it all work; nothing is ever written to it.
 #ifndef MP_IMPORT_H
 #define MP_IMPORT_H
 
@@ -63,7 +63,8 @@ void mp_import_keep(mp_source *s, int on);
 int mp_import_take(void *s, uint64_t chunk, void *buf, size_t cap, uint32_t *len);
 // The bytes read from the volumes of its packs so far (0 for another source).
 uint64_t mp_import_volume_bytes(mp_source *s);
-// 1 for a file of a packed game that mp_import_open leaves out (the AMPR files and the runtime).
+// 1 for a file of a packed game that mp_import_open leaves out (the AMPR files, the runtime and the maxpack.sums
+// of a MaxPack .exfat, at the root, ASCII case aside).
 int mp_import_left_out(const char *path);
 // 1 for what LZ4 packs are at the root (ampr_assets.index, its sidecars, its packs, an ampr_assets folder),
 // ASCII case aside.

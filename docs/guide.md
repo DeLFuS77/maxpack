@@ -625,6 +625,7 @@ maxpack analyze <folder|image|package> [options]
 maxpack analyze <folder|image|package> --levels [L,L,...] [options]
 maxpack pack <folder|image|package> -o <output> [options]
 maxpack pack <folder|image|package> -o <game.exfat> --exfat [options]
+maxpack pack <game.p5z> -o <game.exfat> --exfat [--runtime FILE]
 maxpack unpack <game.p5z> --folder|--original -o <folder> [--threads N]
 maxpack add <game.p5z> --dlc <DLC> [--dlc ...] [options]
 maxpack update <game.p5z> <new dump> [options]
@@ -743,6 +744,39 @@ ends with 0.5 % of its data free (64 MiB to 512 MiB).
 - `maxpack.sums` is never in `ampr_emu.index`, and an image packed again (into a `.p5z`, say) leaves it
   out, whether the image has packs or not; with packs, the other files MaxPack adds go too, as for
   [a game packed already](#a-game-packed-already).
+
+#### From a `.p5z`
+
+```
+maxpack pack "D:\games\MyGame [PPSA00000].p5z" -o "E:\images\PPSA00000.exfat" --exfat
+```
+
+A `.p5z` is packed already, so its image is made without compressing anything again: it holds the folder
+`unpack --folder` would write (the same files, byte for byte), with `maxpack.sums`, and nothing goes
+through a folder in between. The `.p5z` is only read.
+
+- **The packs:** the volumes of a `.p5z` as packed are copied as they are, byte for byte. Those of a `.p5z`
+  that grew (`add`, `update`) hold their chunks in any order and with room between them, so they are laid
+  out again as `unpack --folder` lays them out, with a new `ampr_zstd.index` (and its `archive_id`, which
+  `maxpack.sums` gives too); the chunks themselves are copied as they are. The result line says which:
+  `relaid`.
+- **`--runtime FILE`:** that `libSceAmpr.sprx` goes to `fakelib/` instead of the one the `.p5z` has (or
+  goes in, when it has none), and `ampr_emu.index` is made again with its row. A `fakelib/libSceAmpr.sprx`
+  of the dump that it replaces is `replaced` in `maxpack.sums`: only the `.p5z` keeps it. Without it, the
+  image has the `.p5z`'s runtime, if any; `runtime_without_zstd` says, as for any pack, when the one it
+  has does not seem to read zstd packs.
+- **Options:** `-o`, `--runtime`, `--threads`, `--volume-limit` (for the volumes laid out again) and
+  `--progress json` and `--control stdin` go with it. `--level`, `--keep-packs`, `--keep-loose`, `--dlc`,
+  `--leave-out-leftovers` and `--max-file-size` stop it with exit code 2 ("does not go with a .p5z: its
+  packs are copied as they are"), and so does a `.p5z` given without `--exfat` ("a .p5z is packed already:
+  pack --exfat makes an .exfat of it; unpack --folder, the folder"). A `.p5z` is told by its first bytes,
+  not by its name.
+- **The DLC** a `.p5z` carries (`addcontN/` and `dlc_emu.ini`) go into the image with the game.
+- Everything else is as above: the names checked first (`bad_names`, `not_a_game`), the read-back
+  (`verify_failed`), a cancel (130) that leaves nothing, the same bytes from the same `.p5z`. The progress
+  is "Copying into the image" (the phase `copying`), then "Verifying the image". The result line has
+  `original_size` (the dump's), `output_size` (the image's), `bytes` (what the image's files take),
+  `relaid` and `runtime_without_zstd`.
 
 ### A game packed already
 

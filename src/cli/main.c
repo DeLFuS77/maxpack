@@ -41,6 +41,8 @@ static void usage(FILE *out) {
             "  maxpack analyze <folder|image|package> [options]\n"
             "  maxpack analyze <folder|image|package> --levels [L,L,...] [options]   compare the levels\n"
             "  maxpack pack <folder|image|package> -o <output> [--dlc <DLC> ...] [options]\n"
+            "  maxpack pack <game.p5z> -o <game.exfat> --exfat [--runtime FILE]   the .p5z as one image, its\n"
+            "                     packs copied as they are (laid out again for a .p5z that grew)\n"
             "  maxpack unpack <game.p5z> --folder|--original -o <folder> [--threads N]\n"
             "  maxpack add <game.p5z> --dlc <DLC> [--dlc ...] [options]   DLC into a .p5z already made\n"
             "  maxpack update <game.p5z> <new dump> [options]   only what a new version of the game changes\n"
@@ -923,12 +925,85 @@ static int ends_with_ci(const char *s, const char *suffix) {
     return 1;
 }
 
+static int recover_note(const char *path);
+
+// 1 when path is a file that starts as a .p5z does (MAXPKP5Z), whatever its name.
+static int is_p5z_file(const char *path) {
+    if (mp_path_kind(path) != 1) return 0;
+    mp_file *f = NULL;
+    uint8_t h[8];
+    size_t got = 0;
+    if (mp_file_open_read(path, &f, NULL) != 0) return 0;
+    int ok = mp_file_pread(f, h, sizeof h, 0, &got, NULL) == 0 && got == sizeof h && !memcmp(h, "MAXPKP5Z", 8);
+    mp_file_close(f);
+    return ok;
+}
+
+// pack <game.p5z> --exfat: the folder for the console of the .p5z in one image, its packs copied as they are
+// (laid out again for one that grew) and nothing compressed again; with --runtime, that runtime and the
+// ampr_emu.index that goes with it. dst has been checked as pack --exfat checks it.
+static int convert_p5z(const char *src, const char *dst, const mp_pack_opts *po, const mp_exfat_opts *xo) {
+    recover_note(src);
+    mp_err e = {{0}};
+    mp_p5z *p = NULL;
+    if (mp_p5z_open(src, &p, &e) != 0) {
+        g_err_code = "bad_input";
+        fprintf(stderr, "error: %s\n", e.msg);
+        return 1;
+    }
+    uint64_t original = 0;
+    const mp_pack_manifest *man = mp_p5z_manifest(p);
+    for (size_t i = 0; i < man->n; i++) original += man->v[i].size;
+    mp_pack_out out;
+    if (mp_pack_out_exfat(dst, xo, &out, &e) != 0) {
+        fprintf(stderr, "error: %s\n", e.msg);
+        mp_p5z_close(p);
+        return 1;
+    }
+    mp_unpack_opts uo = {po->volume_limit, 1, "Copying into the image", po->runtime};
+    mp_unpack_result r;
+    uint64_t t0 = mp_now_ns();
+    int rc = mp_unpack_to(p, &out, &uo, &r, &e);
+    const char *code = rc != 0 ? mp_pack_out_exfat_code(&out) : NULL;
+    out.destroy(out.ctx);
+    mp_p5z_close(p);
+    if (rc != 0) {
+        if (code) g_err_code = code;   // the image refused: bad_names, not_a_game, verify_failed
+        say_left(e.msg, dst, mp_path_kind(dst) != 0, NULL);
+        return 1;
+    }
+    uint64_t size = 0;
+    mp_stat(dst, &size, NULL);
+    FILE *hum = g_json ? stderr : stdout;   // with --progress json, stdout is JSON only
+    fprintf(hum, "Converted to %s (%.0f s): %s\n", dst, (double)(mp_now_ns() - t0) / 1e9,
+            r.relaid ? "its packs laid out again, as the .p5z grew (nothing compressed again)"
+                     : "its packs copied as they are");
+    fprintf(hum, "  .exfat: ");
+    print_size(hum, size);
+    fprintf(hum, "\n");
+    if (po->runtime) fprintf(hum, "  runtime: %s, with ampr_emu.index made again for it\n", MP_RUNTIME_PATH);
+    if (g_json) {
+        char extra[256];
+        snprintf(extra, sizeof extra,
+                 ",\"original_size\":%llu,\"output_size\":%llu,\"bytes\":%llu,\"relaid\":%s,"
+                 "\"runtime_without_zstd\":%s",
+                 (unsigned long long)original, (unsigned long long)size, (unsigned long long)r.bytes,
+                 r.relaid ? "true" : "false", r.runtime_without_zstd ? "true" : "false");
+        json_result(1, NULL, extra);
+    }
+    if (r.runtime_without_zstd)
+        fprintf(stderr, "warning: the fakelib/libSceAmpr.sprx runtime does not seem to read zstd packs: use "
+                        "ampr-emu-ng's libSceAmpr.sprx (--runtime)\n");
+    return 0;
+}
+
 static int run_pack(int argc, char **argv) {
     mp_pack_opts o;
     mp_pack_opts_default(&o);
     const char *src = NULL, *dst = NULL;
     int p5z = 0, exfat = 0, kind_given = 0;   // the output: a folder, a .p5z or an .exfat; said with a flag
     uint64_t max_size = 0;
+    const char *not_for_p5z = NULL;   // the first option given that a .p5z to convert does not take
     const char **keep = calloc((size_t)argc + 1, sizeof *keep), **dlc = calloc((size_t)argc + 1, sizeof *dlc);
     if (!keep || !dlc) {
         free(keep);
@@ -952,13 +1027,18 @@ static int run_pack(int argc, char **argv) {
             kind_given = 1;
         } else if (!strcmp(a, "--leave-out-leftovers")) {
             o.leave_out_leftovers = 1;
+            if (!not_for_p5z) not_for_p5z = "--leave-out-leftovers";
         } else if (!strcmp(a, "--keep-packs")) {
             o.keep_packs = 1;
+            if (!not_for_p5z) not_for_p5z = "--keep-packs";
         } else if (!strcmp(a, "-o") || !strcmp(a, "--level") || !strcmp(a, "--threads") ||
                    !strcmp(a, "--runtime") || !strcmp(a, "--keep-loose") || !strcmp(a, "--max-file-size") ||
                    !strcmp(a, "--volume-limit") || !strcmp(a, "--dlc")) {
             if (!has_value) return bad_usage("missing value for", a);
             const char *v = argv[++i];
+            if (!not_for_p5z && (!strcmp(a, "--level") || !strcmp(a, "--keep-loose") || !strcmp(a, "--max-file-size") ||
+                                 !strcmp(a, "--dlc")))
+                not_for_p5z = a;
             char *end = NULL;
             if (!strcmp(a, "--dlc")) {
                 dlc[o.ndlc++] = v;
@@ -997,6 +1077,16 @@ static int run_pack(int argc, char **argv) {
     }
     if (!src) return bad_usage("missing the game's folder or image", NULL);
     if (!dst) return bad_usage("missing the output (-o)", NULL);
+    // a .p5z is packed already: only an image is made of it, its packs as they are
+    int from_p5z = is_p5z_file(src);
+    if (from_p5z && !exfat)
+        return bad_usage("a .p5z is packed already: pack --exfat makes an .exfat of it; unpack --folder, the folder",
+                         src);
+    if (from_p5z && not_for_p5z) {
+        char msg[128];
+        snprintf(msg, sizeof msg, "%s does not go with a .p5z: its packs are copied as they are", not_for_p5z);
+        return bad_usage(msg, src);
+    }
     if (max_size && !p5z) return bad_usage("--max-file-size only works with --p5z", NULL);
     if (!kind_given && ends_with_ci(dst, ".exfat"))
         return bad_usage("add --exfat (or --folder for a folder of that name)", dst);
@@ -1050,6 +1140,11 @@ static int run_pack(int argc, char **argv) {
     // an image is read back once written, as verify --quick would (its cancel and pause are --control stdin's)
     readback_seen seen = {0, 0, 0};
     mp_exfat_opts xo = {{readback_progress, &seen}, {quick_cancelled, NULL}};
+    if (from_p5z) {
+        free(keep);
+        free(dlc);
+        return convert_p5z(src, dst, &o, &xo);
+    }
     int made = p5z     ? mp_pack_out_p5z_ex(dst, o.threads, max_size, &out, &e)
                : exfat ? mp_pack_out_exfat(dst, &xo, &out, &e)
                        : mp_pack_out_dir(dst, &out, &e);

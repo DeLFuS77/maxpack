@@ -355,6 +355,26 @@ done:
     return rc;
 }
 
+void mp_zpk_relayout_bound(const mp_zpk *z, uint64_t volume_limit, mp_zpk_bound *b) {
+    uint64_t bytes = 0, largest = 0, strings = 0;
+    for (uint64_t k = 0; k < z->nchunks; k++) {
+        uint64_t stored = C_STORED(z->chunks[k]);
+        bytes += stored;
+        if (stored > largest) largest = stored;
+    }
+    for (size_t i = 0; i < z->n; i++) strings += strlen(z->f[i].path);
+    // a volume ends only when the next chunk does not fit: each one but the last holds more than room
+    uint64_t v = z->nchunks;
+    if (volume_limit > MP_ZPK_VOL_HEADER + largest) {
+        uint64_t room = volume_limit - MP_ZPK_VOL_HEADER - largest;
+        if (bytes / room + 1 < v) v = bytes / room + 1;
+    }
+    if (v > MP_ZPK_MAX_VOLUMES) v = MP_ZPK_MAX_VOLUMES;
+    b->volumes_max = (uint32_t)v;
+    b->volume_bytes_max = bytes + MP_ZPK_VOL_HEADER * v;
+    b->index_max = MP_ZPK_HEADER + 32ull * z->n + 8 * z->nchunks + 8 * v + strings;
+}
+
 long mp_zpk_find(const mp_zpk *z, const char *path) {
     uint64_t h = mp_zpk_path_hash(path);
     size_t lo = 0, hi = z->n;

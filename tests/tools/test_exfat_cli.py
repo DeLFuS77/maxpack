@@ -135,6 +135,44 @@ rc, so, err = run("pack", BASIC, "--exfat", "-o", c, "--progress", "json", "--co
 check("cancel", rc == 130 and result_of(so).get("error") == "cancelled" and not os.path.exists(c),
       "rc=%d %s %s" % (rc, so[-200:], err[-300:]))
 
+# A .p5z converted into an image: nothing compressed again, only the options that go with it
+gp = fresh(os.path.join(TMP, "g.p5z"))
+rc, so, err = run("pack", BASIC, "--p5z", "-o", gp, "--level", "3")
+check("p5z_to_convert", rc == 0 and os.path.isfile(gp), "rc=%d %s" % (rc, err[-300:]))
+cx = fresh(os.path.join(TMP, "c.exfat"))
+rc, so, err = run("pack", gp, "--exfat", "-o", cx, "--progress", "json")
+res = result_of(so)
+check("convert_p5z",
+      rc == 0 and res.get("ok") is True and os.path.isfile(cx) and res.get("output_size") == os.path.getsize(cx)
+      and res.get("relaid") is False and res.get("runtime_without_zstd") is True
+      and os.path.getsize(cx) % 65536 == 0 and "Verifying the image" in err,
+      "rc=%d %s %s" % (rc, so[-400:], err[-300:]))
+rc, so, err = run("pack", gp, "--exfat", "-o", cx)
+check("convert_exists", rc == 2 and "already exists" in err, "rc=%d %s" % (rc, err[-300:]))
+fresh(cx)
+rc, so, err = run("pack", gp, "--exfat", "-o", cx)
+check("convert_text", rc == 0 and "Converted to" in so and "copied as they are" in so,
+      "rc=%d %s %s" % (rc, so[-300:], err[-300:]))
+fresh(cx)
+for extra in (["--level", "3"], ["--keep-packs"], ["--keep-loose", "*.bin"], ["--dlc", BASIC],
+              ["--leave-out-leftovers"], ["--max-file-size", "9"]):
+    rc, so, err = run("pack", gp, "--exfat", "-o", cx, *extra)
+    check("convert_refuses_" + extra[0].lstrip("-"),
+          rc == 2 and "does not go with a .p5z: its packs are copied as they are" in err and not os.path.exists(cx),
+          "rc=%d %s" % (rc, err[-300:]))
+for kind in ([], ["--p5z"], ["--folder"]):
+    out = fresh(os.path.join(TMP, "from_p5z" + (".p5z" if kind == ["--p5z"] else "")))
+    rc, so, err = run("pack", gp, "-o", out, *kind)
+    check("convert_needs_exfat" + "".join(kind).replace("-", "_"),
+          rc == 2 and "a .p5z is packed already" in err and "unpack --folder" in err and not os.path.exists(out),
+          "rc=%d %s" % (rc, err[-300:]))
+cc = fresh(os.path.join(TMP, "cancel_c.exfat"))
+rc, so, err = run("pack", gp, "--exfat", "-o", cc, "--progress", "json", "--control", "stdin",
+                  stdin=subprocess.DEVNULL)
+check("convert_cancel", rc == 130 and result_of(so).get("error") == "cancelled" and not os.path.exists(cc),
+      "rc=%d %s %s" % (rc, so[-200:], err[-300:]))
+fresh(gp)
+
 # What the window asks
 rc, so, _ = run("--capabilities")
 check("capabilities_exfat", rc == 0 and json.loads(so or "{}").get("exfat") is True, so)

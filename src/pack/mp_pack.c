@@ -115,7 +115,7 @@ static int read_whole(mp_source *src, size_t i, size_t max, uint8_t **out, size_
     return 0;
 }
 
-static int read_runtime(const char *path, uint8_t **out, size_t *len, int64_t *mtime, mp_err *e) {
+int mp_pack_read_runtime(const char *path, uint8_t **out, size_t *len, int64_t *mtime, mp_err *e) {
     uint64_t size = 0;
     *out = NULL;
     if (mp_stat(path, &size, mtime) != 0 || mp_path_kind(path) != 1) {
@@ -270,7 +270,7 @@ int mp_pack_run(const char *src_path, mp_pack_out *out, const mp_pack_opts *o, m
         if (ieq(p, "sce_sys/param.json")) param = i;
     }
     int64_t rt_mtime = 0;
-    if (o->runtime && read_runtime(o->runtime, &rt, &rt_len, &rt_mtime, e) != 0) goto done;
+    if (o->runtime && mp_pack_read_runtime(o->runtime, &rt, &rt_len, &rt_mtime, e) != 0) goto done;
 
     // 2. Role of each file and rows of ampr_emu.index (what will be left in the folder).
     size_t nrows = 0, npack = 0;

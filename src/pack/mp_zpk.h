@@ -129,6 +129,9 @@ uint64_t mp_zpk_stored_bytes(const mp_zpk *z);   // what every chunk takes in th
 // fresh pack) and writes the volume headers.
 int mp_zpk_relayout(mp_zpk *z, uint64_t volume_limit, const mp_zpk_sink *sink, mp_progress *prog, uint8_t **index,
                     size_t *len, uint8_t aid[16], mp_err *e);
+// The most mp_zpk_relayout writes of z at volume_limit, known before anything is read: mp_zpk_bound_of's
+// formulas over z's files and chunks, each chunk at the length it is stored with.
+void mp_zpk_relayout_bound(const mp_zpk *z, uint64_t volume_limit, mp_zpk_bound *b);
 size_t mp_zpk_count(const mp_zpk *z);
 const char *mp_zpk_path(const mp_zpk *z, size_t i);
 uint64_t mp_zpk_size(const mp_zpk *z, size_t i);

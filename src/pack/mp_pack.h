@@ -131,6 +131,9 @@ int mp_pack_copy_file(mp_source *src, size_t i, const char *rel, int role, mp_pa
 // Writes the n bytes of p to out as rel.
 int mp_pack_put_buffer(mp_pack_out *out, const char *rel, int role, const uint8_t *p, size_t n, int64_t mtime,
                        mp_err *e);
+// The runtime given with --runtime (a file of 1 byte to 64 MiB): its bytes in *out (malloc'd), *len of them, and
+// its date. 0, or -1 with e set and *out NULL.
+int mp_pack_read_runtime(const char *path, uint8_t **out, size_t *len, int64_t *mtime, mp_err *e);
 
 // Folder ready for the console. The folder must not exist or must be empty.
 int mp_pack_out_dir(const char *out_dir, mp_pack_out *out, mp_err *e);

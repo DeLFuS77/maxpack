@@ -101,8 +101,38 @@ char *mp_p5z_sums_json(const mp_p5z_sums *s);
 int mp_unpack_folder(mp_p5z *p, const char *out_dir, unsigned threads, int progress, mp_err *e);
 // The same with volumes of at most volume_limit bytes (MP_ZPK_VOLUME_LIMIT, smaller in tests) for a .p5z that
 // grew: its volumes are laid out again as pack --folder lays them out; one that did not is copied as it is.
+// It is mp_unpack_to into mp_pack_out_dir.
 int mp_unpack_folder_ex(mp_p5z *p, const char *out_dir, uint64_t volume_limit, unsigned threads, int progress,
                         mp_err *e);
+
+// How mp_unpack_to writes. volume_limit: of the volumes of a .p5z that grew, laid out again (0:
+// MP_ZPK_VOLUME_LIMIT). progress: on stderr (the hook gets it anyway), as phase (NULL: "Extracting the folder").
+// runtime: the libSceAmpr.sprx to put at fakelib/ instead of the .p5z's (NULL keeps the .p5z's, or none).
+typedef struct {
+    uint64_t volume_limit;
+    int progress;
+    const char *phase;
+    const char *runtime;
+} mp_unpack_opts;
+
+// What it wrote: bytes, of every file (each volume with its header); relaid, 1 when the volumes were laid out
+// again (a .p5z that grew); runtime_without_zstd, as pack's: the runtime it put does not seem to read zstd packs.
+typedef struct {
+    uint64_t bytes;
+    int relaid;
+    int runtime_without_zstd;
+} mp_unpack_result;
+
+// The folder for the console of a .p5z into any packing output (a folder, an .exfat image), nothing compressed
+// again. In order: out->plan (when it has one) with each file's exact size, and the volumes laid out again at
+// their largest (mp_zpk_relayout_bound); every record but the originals, in the .p5z's order, as it is stored
+// (the volumes of one that did not grow through out->zpk, byte for byte), a record dated 0 with the game's
+// newest date (the manifest's); for a .p5z that grew, its volumes and ampr_zstd.index laid out again
+// (mp_zpk_relayout, its archive_id a fresh pack's); with o->runtime, that file at fakelib/libSceAmpr.sprx right
+// after ampr_emu.index, which is made again from the manifest with the runtime's row; last, out->finish with the
+// manifest, where a loose runtime of the dump that o->runtime replaces is marked MP_MANIFEST_REPLACED. It does
+// not destroy out.
+int mp_unpack_to(mp_p5z *p, mp_pack_out *out, const mp_unpack_opts *o, mp_unpack_result *r, mp_err *e);
 int mp_unpack_original(mp_p5z *p, const char *out_dir, unsigned threads, int progress, mp_err *e);
 void mp_p5z_close(mp_p5z *p);
 

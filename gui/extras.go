@@ -145,6 +145,8 @@ func (a *App) runQueue(ctx context.Context, q *queue) jobs.Summary {
 				a.onItem(i, state, detail)
 			}
 		},
+		// the names an .exfat cannot hold go to the page with the error that follows
+		OnNames: page.names,
 	}
 	sum := runner.RunQueue(ctx, q.jobs, o)
 

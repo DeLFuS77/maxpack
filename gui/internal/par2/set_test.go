@@ -171,6 +171,21 @@ func TestInspectRefusesNames(t *testing.T) {
 	}
 }
 
+// A set may name a plain .exfat, as it does a .p5z: MaxPack makes repair data for the images it makes too. A set
+// made for one is its own.
+func TestSafeNameExfat(t *testing.T) {
+	for name, want := range map[string]bool{"Copper Vale [PPSA01234].exfat": true, "a.EXFAT": true, "a.p5z": true,
+		"a.exfat.tmp": false, "x/a.exfat": false, `x\a.exfat`: false, "c:a.exfat": false, ".exfat": false, "a.exfat\x00": false} {
+		if safeName(name) != want {
+			t.Errorf("%q: %v", name, !want)
+		}
+	}
+	image := protected(t, t.TempDir(), "Copper Vale [PPSA01234].exfat", noise(40_000, 15), 4096, 0, 1)
+	if got := Inspect(image); got.State != StateMatch || got.Name != "Copper Vale [PPSA01234].exfat" {
+		t.Errorf("the set of an .exfat: %+v", got)
+	}
+}
+
 func TestInspectUnreadable(t *testing.T) {
 	dir := t.TempDir()
 	p5z := writeFile(t, filepath.Join(dir, "a.p5z"), noise(10_000, 13))

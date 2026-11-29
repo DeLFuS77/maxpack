@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -39,8 +40,9 @@ var ErrClosing = errors.New("the window is closing")
 // --leave-out-leftovers; "dlc": pack takes --dlc, and info --json says what a DLC is and the DLC a
 // game carries; "grow": add, update and compact grow a .p5z by appending, and info --json says how
 // many times one grew; "pause": --control stdin takes "pause" and "resume"; "import": pack takes a game
-// packed already with zstd packs, and --keep-packs, and info --json says its packs.
-var Required = []string{"progress_json", "control_stdin", "max_file_size", "info_json", "icon", "packs", "content_id", "levels", "measure", "images", "fpkg", "passcode", "completeness", "dlc", "grow", "pause", "import"}
+// packed already with zstd packs, and --keep-packs, and info --json says its packs; "exfat": pack takes
+// --exfat and reads the image back before it ends, and verify, unpack and info read an .exfat it made.
+var Required = []string{"progress_json", "control_stdin", "max_file_size", "info_json", "icon", "packs", "content_id", "levels", "measure", "images", "fpkg", "passcode", "completeness", "dlc", "grow", "pause", "import", "exfat"}
 
 // passcode is the one of Settings › FPKG passcode ("" is the default, which the engine knows).
 var passcode atomic.Value
@@ -174,6 +176,18 @@ type RunOptions struct {
 	// Pause, when there is one, is the pause of the queue: the engine is told "pause" on its input while
 	// it is on (also when it starts so), and "resume" once it is off
 	Pause *Pause
+	// Stderr, when there is one, also gets what the engine writes on its stderr, as it comes (the names an
+	// .exfat cannot hold, which its result only counts); it is written to until RunWith returns
+	Stderr io.Writer
+}
+
+// alsoTo is RunOptions.Stderr as the engine's stderr is copied to it: a write it refuses never stops that copy,
+// which would leave the engine writing to a closed pipe.
+type alsoTo struct{ w io.Writer }
+
+func (a alsoTo) Write(b []byte) (int, error) {
+	a.w.Write(b)
+	return len(b), nil
 }
 
 // RunWith is Run with options.
@@ -192,6 +206,9 @@ func RunWith(ctx context.Context, core string, args []string, options RunOptions
 	}
 	var stderr bytes.Buffer
 	command.Stderr = &stderr
+	if options.Stderr != nil {
+		command.Stderr = io.MultiWriter(&stderr, alsoTo{options.Stderr})
+	}
 	if err := command.Start(); err != nil {
 		return Event{}, -1, err
 	}

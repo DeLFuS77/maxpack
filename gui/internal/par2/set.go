@@ -7,7 +7,7 @@ package par2
 // .p5z only if it protects one file of the .p5z's size and of the MD5 of its first 16 KiB (the
 // hash16k of PAR2): any other is the set of another file, and is never used. A .p5z damaged in its
 // first 16 KiB (its header) still knows its own set: by the MD5 of other blocks of the file, which
-// its IFSC packet has.
+// its IFSC packet has. An .exfat MaxPack made has its set as a .p5z does, by the same rules.
 
 import (
 	"crypto/md5"
@@ -117,12 +117,19 @@ func files(p5z string) (index string, volumes []string) {
 	return index, volumes
 }
 
-// safeName tells whether the name of a file in a set is the plain name of a .p5z: repairing writes
-// it in a folder of the window's, so it may not be in another folder or go up from it, and the engine
-// checks what was repaired as a .p5z.
+// safeName tells whether the name of a file in a set is the plain name of a .p5z or of an .exfat (MaxPack
+// makes repair data for both): repairing writes it in a folder of the window's, so it may not be in
+// another folder or go up from it, and the engine checks what was repaired as what it is.
 func safeName(name string) bool {
-	return name != "" && !strings.ContainsAny(name, `/\:`) && !strings.ContainsRune(name, 0) &&
-		len(name) > len(".p5z") && strings.EqualFold(name[len(name)-len(".p5z"):], ".p5z")
+	if name == "" || strings.ContainsAny(name, `/\:`) || strings.ContainsRune(name, 0) {
+		return false
+	}
+	for _, ext := range []string{".p5z", ".exfat"} {
+		if len(name) > len(ext) && strings.EqualFold(name[len(name)-len(ext):], ext) {
+			return true
+		}
+	}
+	return false
 }
 
 // Inspect tells what the set next to a .p5z is.

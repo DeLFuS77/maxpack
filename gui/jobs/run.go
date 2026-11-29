@@ -3,9 +3,11 @@
 package jobs
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -35,6 +37,10 @@ const (
 	StatePacking   = "packing"
 	StateVerifying = "verifying"
 	StateUnpacking = "unpacking"
+	// the engine reads an .exfat back against its maxpack.sums before it ends (the window's verify comes next)
+	StateReadingBack = "reading_back"
+	// a .p5z becoming an .exfat next to it, its packs copied as they are
+	StateConverting = "converting"
 	// making the repair data of a .p5z, and repairing one with it (see repair.go)
 	StateProtecting = "protecting"
 	StateRepairing  = "repairing"
@@ -55,7 +61,7 @@ type TopItem struct {
 }
 
 // Summary is what a queue did. Saved is what the games done take less than before: a dump folder
-// against the game, an image against its file (Item.SizeBefore). NoZstdRuntime are the folders done
+// against the game, an image against its file (Item.SizeBefore). NoZstdRuntime are the folders and .exfat done
 // that will not start until given
 // a libSceAmpr.sprx that reads zstd (they have none, or one that does not); a .p5z is never one.
 // Trashed, Deleted and Kept are the originals that went to the recycle bin, were deleted for good
@@ -84,9 +90,39 @@ type Journal interface {
 	Remove(path string)
 }
 
+// BadName is a name of a game that an .exfat cannot hold, as the engine says it on stderr: the path of the
+// file or folder in the game, and why (forbidden_char, case_clash, too_long...).
+type BadName struct {
+	Path string `json:"path"`
+	Why  string `json:"why"`
+}
+
+// maxBadNames is how many of the names an .exfat cannot hold go to the page: the detail says how many there are.
+const maxBadNames = 100
+
+// parseBadNames reads the names an .exfat cannot hold from what the engine wrote on stderr: its lines
+// "bad name: <path>: <why>" (the lines split at \n and at \r, as its progress is written over itself), each
+// split at its last ": ", as a name may hold one. It gives the first maxBadNames of them, and how many there are.
+func parseBadNames(stderr string) (names []BadName, total int) {
+	lines := strings.FieldsFunc(stderr, func(r rune) bool { return r == '\n' || r == '\r' })
+	for _, line := range lines {
+		rest, ok := strings.CutPrefix(line, "bad name: ")
+		at := strings.LastIndex(rest, ": ")
+		if !ok || at < 0 {
+			continue
+		}
+		total++
+		if len(names) < maxBadNames {
+			names = append(names, BadName{Path: rest[:at], Why: strings.TrimSpace(rest[at+len(": "):])})
+		}
+	}
+	return names, total
+}
+
 // Runner runs the plans one at a time. OnEvent gets the progress of the engine (and of par2) for the
-// game i of the plans; OnItem, each change of its state, and with an error or a skip, why. Journal,
-// when there is one, is told what is written apart; Log gets a line for each original removed or
+// game i of the plans; OnItem, each change of its state, and with an error or a skip, why; OnNames, the
+// names an .exfat of it cannot hold (the first maxBadNames), right before OnItem says the error bad_names.
+// Journal, when there is one, is told what is written apart; Log gets a line for each original removed or
 // kept. Par2 is maxpack-par2, "" when there is none (then no repair data is made). Pause, when there is
 // one, is the pause of the queue: while it is on, the engine at work pauses, maxpack-par2 is suspended,
 // and no game, step or run of either starts.
@@ -95,6 +131,7 @@ type Runner struct {
 	Par2    string
 	OnEvent func(i int, e core.Event)
 	OnItem  func(i int, state, detail string)
+	OnNames func(i int, names []BadName)
 	Journal Journal
 	Log     func(line string)
 	Pause   *core.Pause
@@ -186,10 +223,15 @@ func (r *Runner) forget(path string) {
 // engine runs one command of the engine; ok is whether it said so. onEvent, when given, sees
 // each line first.
 func (r *Runner) engine(ctx context.Context, i int, args []string, o Options, onEvent func(core.Event)) (result core.Event, ok bool, failure string) {
+	return r.engineStderr(ctx, i, args, o, onEvent, nil)
+}
+
+// engineStderr is engine, with what the engine writes on stderr also given to stderr when there is one.
+func (r *Runner) engineStderr(ctx context.Context, i int, args []string, o Options, onEvent func(core.Event), stderr io.Writer) (result core.Event, ok bool, failure string) {
 	if r.hold(ctx) != nil {
 		return result, false, "cancelled"
 	}
-	options := core.RunOptions{Low: o.LowPriority, Pause: r.Pause}
+	options := core.RunOptions{Low: o.LowPriority, Pause: r.Pause, Stderr: stderr}
 	if len(args) > 0 && args[0] == "send" && o.ConsoleCode != "" {
 		options.Env = []string{SendCodeEnv + "=" + o.ConsoleCode}
 	}
@@ -237,8 +279,9 @@ type outcome struct {
 // Run does the plans in order: a game is packed and then verified (or unpacked, or only
 // verified, as o.Mode says), and the next one begins whatever happened to it. A plan with a
 // Block is skipped. Every game is made apart, in Tmp, verified, and only then takes its name (with
-// Replace, the place of the old one, which stays whole if anything fails or is cancelled). With
-// o.Originals, the original of a game compressed goes once its new one is in its place.
+// Replace, the place of the old one, which stays whole if anything fails or is cancelled). An .exfat is
+// read back by the engine before it is verified. With o.Originals, the original of a game compressed goes
+// once its new one is in its place, and never when that lacks files of it (an .exfat whose verify skipped some).
 func (r *Runner) Run(ctx context.Context, plans []Plan, o Options) Summary {
 	return r.RunQueue(ctx, NewQueue(plans), o)
 }
@@ -320,8 +363,38 @@ func (r *Runner) RunQueue(ctx context.Context, q *Queue, o Options) Summary {
 	return sum
 }
 
-// writesFolder tells whether the output of a mode is a folder (else it is a .p5z).
-func writesFolder(mode Mode) bool { return mode != ModeP5z }
+// writesFolder tells whether the output of a mode is a folder (else it is a file: a .p5z or an .exfat).
+func writesFolder(mode Mode) bool { return mode != ModeP5z && mode != ModeExfat && mode != ModeConvert }
+
+// readingBack is the hook of a pack to an .exfat: then sees each line, and the first progress of the engine's
+// read-back of the image (its phase "verifying") says StateReadingBack.
+func (r *Runner) readingBack(i int, then func(core.Event)) func(core.Event) {
+	said := false
+	return func(e core.Event) {
+		then(e)
+		if !said && e.Kind == "progress" && e.Phase == "verifying" {
+			said = true
+			r.item(i, StateReadingBack, "")
+		}
+	}
+}
+
+// imageFailure is the detail of an .exfat the engine did not make, from its failure and what it wrote on stderr:
+// the names the image cannot hold go to OnNames, and the detail says how many there are ("bad_names:<n>"); what
+// is not a game is "exfat_not_a_game", as the window's not_a_game is Update's. Any other failure stays as it is.
+func (r *Runner) imageFailure(i int, failure, stderr string) string {
+	switch failure {
+	case "bad_names":
+		names, total := parseBadNames(stderr)
+		if r.OnNames != nil {
+			r.OnNames(i, names)
+		}
+		return fmt.Sprintf("bad_names:%d", total)
+	case "not_a_game":
+		return "exfat_not_a_game"
+	}
+	return failure
+}
 
 // one does a plan.
 func (r *Runner) one(ctx context.Context, i int, p Plan, o Options) outcome {
@@ -382,7 +455,7 @@ func (r *Runner) one(ctx context.Context, i int, p Plan, o Options) outcome {
 		return fail(StateError, "io: "+err.Error())
 	}
 	// what is made is hidden until it is verified and has its name: a folder is made here (the
-	// engine writes in an empty one), a .p5z as soon as the engine tells its first progress
+	// engine writes in an empty one), a file (a .p5z, an .exfat) as soon as the engine tells its first progress
 	hidden := false
 	if writesFolder(o.Mode) {
 		if err := os.Mkdir(p.Tmp, 0o755); err != nil {
@@ -396,7 +469,7 @@ func (r *Runner) one(ctx context.Context, i int, p Plan, o Options) outcome {
 		}
 	}
 
-	working, compress := StateUnpacking, o.Mode == ModeP5z || o.Mode == ModeFolder
+	working, compress := StateUnpacking, o.Mode == ModeP5z || o.Mode == ModeFolder || o.Mode == ModeExfat
 	if compress {
 		working = StatePacking
 	}
@@ -406,14 +479,24 @@ func (r *Runner) one(ctx context.Context, i int, p Plan, o Options) outcome {
 	if compress && p.Item.Watched && !redo {
 		before, beforeBusy, _ = watch.Signature(p.Item.Path)
 	}
-	result, ok, failure := r.engine(ctx, i, p.Args, o, hide)
+	// an .exfat is read back by the engine before it ends, a step of its own; and the names it cannot hold are
+	// only on the engine's stderr
+	onPack, said := hide, &bytes.Buffer{}
+	var stderr io.Writer
+	if o.Mode == ModeExfat {
+		onPack, stderr = r.readingBack(i, hide), said
+	}
+	result, ok, failure := r.engineStderr(ctx, i, p.Args, o, onPack, stderr)
 	if !ok {
+		if o.Mode == ModeExfat {
+			failure = r.imageFailure(i, failure, said.String())
+		}
 		return fail(endState(false, failure), discard(failure))
 	}
-	// a folder made with a runtime that does not read zstd will not start: said, and it goes on. A
-	// .p5z is not: MaxPack for the console puts its own ampr-emu-ng in when it plays one
+	// a folder or an .exfat made with a runtime that does not read zstd will not start: said, and it goes on.
+	// A .p5z is not: MaxPack for the console puts its own ampr-emu-ng in when it plays one
 	var notes []string
-	if bad, _ := result.Raw["runtime_without_zstd"].(bool); bad && o.Mode == ModeFolder {
+	if bad, _ := result.Raw["runtime_without_zstd"].(bool); bad && (o.Mode == ModeFolder || o.Mode == ModeExfat) {
 		notes = append(notes, "runtime_without_zstd")
 	}
 	// made from a game packed already: compressed again, or with its packs kept at their level
@@ -425,17 +508,23 @@ func (r *Runner) one(ctx context.Context, i int, p Plan, o Options) outcome {
 		}
 	}
 	// "unpack --original" checks every file against its SHA-256 as it writes it; the others are
-	// verified by the engine before they take their name
-	saved := uint64(0)
+	// verified by the engine before they take their name (an .exfat, read back already, wholly too)
+	saved, skipped := uint64(0), uint64(0)
 	if o.Mode != ModeOriginal {
 		r.item(i, StateVerifying, "")
-		_, ok, failure = r.engine(ctx, i, []string{"verify", p.Tmp}, o, nil)
+		var checked core.Event
+		checked, ok, failure = r.engine(ctx, i, []string{"verify", p.Tmp}, o, nil)
 		if !ok {
 			state := endState(false, failure)
 			if failure != "cancelled" {
 				failure = "verify_failed: " + failure
 			}
 			return fail(state, discard(failure))
+		}
+		// the files of the dump an .exfat does not hold, which only a .p5z keeps (the dump tool's
+		// ampr_emu.index, a fakelib/libSceAmpr.sprx the runtime replaced): said, and its original stays
+		if skipped = number(checked, "files_skipped"); skipped > 0 && compress {
+			notes = append(notes, fmt.Sprintf("files_skipped:%d", skipped))
 		}
 		// against what the game took before: an image's file, what the disk gets back (an .ffpfsc is
 		// compressed, and the game in it is bigger than the file), else the game the engine read; and,
@@ -478,8 +567,8 @@ func (r *Runner) one(ctx context.Context, i int, p Plan, o Options) outcome {
 		notes = append(notes, "watch_redone") // it changed after it was compressed: compressed again
 	}
 	if len(p.Replace) > 0 {
-		// the repair data of the old .p5z goes with it: it protected that one
-		oldSet := o.Mode == ModeP5z && par2.Inspect(p.Out).State == par2.StateMatch
+		// the repair data of the old .p5z or .exfat goes with it: it protected that one
+		oldSet := (o.Mode == ModeP5z || o.Mode == ModeExfat) && par2.Inspect(p.Out).State == par2.StateMatch
 		// the old one is in the journal while it is apart: a cut between the renames puts it back (Clean)
 		r.keep(p.Out + OldSuffix)
 		var leftover bool
@@ -521,16 +610,21 @@ func (r *Runner) one(ctx context.Context, i int, p Plan, o Options) outcome {
 		return fail(StateError, discard("io: "+err.Error()))
 	}
 	end := outcome{saved: saved, state: StateOK}
-	if compress && p.Item.Watched {
+	switch {
+	case compress && p.Item.Watched:
 		notes = append(notes, "original_kept_watched") // the watched folder never takes an original away
-	} else if compress && ro.Originals != OriginalsKeep && !p.KeepOriginal {
+	case compress && ro.Originals != OriginalsKeep && !p.KeepOriginal && skipped > 0:
+		// what was made lacks files of it: the original is the only copy of them, and is never taken away
+		r.log("Kept, %d of its files are not in %s (only a .p5z keeps them): %s", skipped, p.Out, p.Item.Path)
+		notes = append(notes, "original_kept_not_stored")
+	case compress && ro.Originals != OriginalsKeep && !p.KeepOriginal:
 		end.original = r.removeOriginal(p, ro)
 		if end.original.note != "" {
 			notes = append(notes, end.original.note)
 		}
 	}
-	// the repair data comes last: the .p5z is done and good whatever becomes of it
-	if o.Mode == ModeP5z && o.Repair > 0 {
+	// the repair data comes last: the .p5z or .exfat is done and good whatever becomes of it
+	if (o.Mode == ModeP5z || o.Mode == ModeExfat) && o.Repair > 0 {
 		end.protect = true
 		r.item(i, StateProtecting, "")
 		made, note := r.protect(ctx, i, p.Out, o)

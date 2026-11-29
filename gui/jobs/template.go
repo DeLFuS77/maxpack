@@ -146,8 +146,8 @@ func paramContentID(folder string) string {
 // RenamePlan is what Rename would do with a game: from where to where (in its own folder), and
 // why it cannot when it cannot: "same_name" (it has it already), "name_taken" (something else has
 // it, or a name its repair data would take), "duplicate_target" (another game of the list would take
-// it) or "cannot_read" (what it is is not known). Set are the files of the repair data of a .p5z,
-// which take its new name with it.
+// it) or "cannot_read" (what it is is not known). Set are the files of the repair data of a .p5z or
+// an .exfat, which take its new name with it.
 type RenamePlan struct {
 	Item     Item
 	From, To string
@@ -158,8 +158,8 @@ type RenamePlan struct {
 // Move is a file that takes another name.
 type Move struct{ From, To string }
 
-// setMoves are the files of the set of a .p5z (named after it: see par2.Files) with the names they
-// take when the .p5z is renamed from to to.
+// setMoves are the files of the set of a .p5z or an .exfat (named after it: see par2.Files) with the
+// names they take when it is renamed from to to.
 func setMoves(from, to string) []Move {
 	var moves []Move
 	base := filepath.Base(from)
@@ -226,7 +226,8 @@ func PlanRename(items []Item, template string) []RenamePlan {
 			continue
 		}
 		p.To = filepath.Join(filepath.Dir(p.From), newName(it, template))
-		if it.Kind == "p5z" {
+		// a .p5z and an .exfat take their repair data with them
+		if it.Kind == "p5z" || it.Kind == "exfat" {
 			p.Set = setMoves(p.From, p.To)
 		}
 		switch {
@@ -293,7 +294,7 @@ func renameWithSet(p RenamePlan) error {
 }
 
 // Rename does the plans: a game whose new name (or one of its repair data) something took meanwhile
-// is skipped, and nothing is ever replaced. A .p5z takes the files of its repair data with it.
+// is skipped, and nothing is ever replaced. A .p5z or an .exfat takes the files of its repair data with it.
 func Rename(plans []RenamePlan) []RenameResult {
 	results := make([]RenameResult, len(plans))
 	for i, p := range plans {

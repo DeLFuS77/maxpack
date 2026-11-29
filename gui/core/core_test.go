@@ -3,6 +3,7 @@
 package core
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -184,6 +185,39 @@ func TestCapabilitiesOfAnotherVersion(t *testing.T) {
 		}
 	}
 }
+
+// What the engine says on stderr also goes where RunOptions.Stderr says, as it comes: the names an .exfat cannot
+// hold, which its result only counts as bad_names.
+func TestRunStderr(t *testing.T) {
+	t.Setenv(fakecore.Env, "exfat")
+	t.Setenv(fakecore.ExfatFailEnv, "bad_names")
+	var buf bytes.Buffer
+	out := filepath.Join(t.TempDir(), "x.exfat.maxpack-tmp")
+	result, code, err := RunWith(context.Background(), os.Args[0], []string{"pack", "game", "-o", out, "--exfat"}, RunOptions{Stderr: &buf}, nil)
+	if err != nil || code != 1 || result.Raw["error"] != "bad_names" {
+		t.Fatalf("code %d, %+v, %v", code, result.Raw, err)
+	}
+	lines := 0
+	for _, line := range strings.Split(buf.String(), "\n") {
+		if strings.HasPrefix(line, "bad name: ") {
+			lines++
+		}
+	}
+	if lines != 3 {
+		t.Errorf("%d lines of bad names in %q", lines, buf.String())
+	}
+	// a writer that refuses what it is given changes nothing of a run that ends well (its progress in words is on
+	// stderr too)
+	t.Setenv(fakecore.ExfatFailEnv, "")
+	result, code, err = RunWith(context.Background(), os.Args[0], []string{"pack", "game", "-o", out, "--exfat"}, RunOptions{Stderr: refusing{}}, nil)
+	if err != nil || code != 0 || result.Raw["ok"] != true {
+		t.Errorf("with a writer that fails: code %d, %+v, %v", code, result.Raw, err)
+	}
+}
+
+type refusing struct{}
+
+func (refusing) Write([]byte) (int, error) { return 0, errors.New("refused") }
 
 // With low priority the engine runs below the other programs, so the PC stays usable: below
 // normal on Windows, nice 10 elsewhere. Without it, at the priority of the window.

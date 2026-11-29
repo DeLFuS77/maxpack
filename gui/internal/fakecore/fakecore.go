@@ -63,7 +63,19 @@ import (
 //     {"event":"resumed"} and ends well (as "writes" does), "cancel" or the end of the input ends as
 //     cancelled.
 //   - "ticks": prints a line every 10 ms, for a minute (to be suspended).
+//   - "exfat": pack … --exfat -o OUT writes OUT (the head of an exFAT volume, then some bytes), tells the
+//     progress of packing and then of its read-back (the phase "verifying", as the real one tells it), and
+//     ends well; or fails as ExfatFailEnv says, as the real one does. verify ends well, with SkippedEnv
+//     files of the dump skipped (0 by default): the ones only a .p5z keeps.
 const Env = "MP_FAKE_CORE"
+
+// ExfatFailEnv makes pack --exfat of the mode "exfat" fail as the real one does: "bad_names" says three names an
+// image cannot hold on stderr ("bad name: <path>: <why>") and writes nothing; "not_a_game" writes nothing;
+// "verify_failed" writes its output, tells its read-back and then deletes it. Each ends with that error, exit 1.
+const ExfatFailEnv = "MP_FAKE_EXFAT_FAIL"
+
+// SkippedEnv is how many files of the dump verify of the mode "exfat" says it skipped (files_skipped).
+const SkippedEnv = "MP_FAKE_SKIPPED"
 
 // LinesEnv is the file where "pauses" keeps each line of its input.
 const LinesEnv = "MP_FAKE_LINES"
@@ -260,6 +272,8 @@ func run(mode string, args []string) int {
 		return 2
 	case "pauses":
 		return pauses(args)
+	case "exfat":
+		return exfat(args)
 	case "ticks":
 		for end := time.Now().Add(time.Minute); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
 			fmt.Println("tick")
@@ -387,6 +401,52 @@ func waitCancel() {
 			return
 		}
 	}
+}
+
+// exfat is the mode "exfat" (see Env and ExfatFailEnv).
+func exfat(args []string) int {
+	if len(args) > 0 && args[0] == "verify" {
+		skipped, _ := strconv.Atoi(os.Getenv(SkippedEnv))
+		fmt.Println(`{"event":"progress","phase":"verifying","done":1,"total":1}`)
+		fmt.Printf("{\"event\":\"result\",\"ok\":true,\"files_ok\":3,\"files_bad\":0,\"files_skipped\":%d}\n", skipped)
+		return 0
+	}
+	out := output(args)
+	if len(args) < 2 || args[0] != "pack" || !hasArg(args, "--exfat") || out == "" {
+		fmt.Fprintln(os.Stderr, "error: not pack <source> -o <image> --exfat:", args)
+		return 2
+	}
+	fail := os.Getenv(ExfatFailEnv)
+	switch fail {
+	case "bad_names":
+		fmt.Fprintln(os.Stderr, "bad name: a:b.bin: forbidden_char")
+		fmt.Fprintln(os.Stderr, "bad name: q?.bin: forbidden_char")
+		fmt.Fprintln(os.Stderr, "bad name: x/ä.bin: case_clash")
+		fmt.Fprintln(os.Stderr, "\nerror: 3 names an exFAT image cannot hold: a:b.bin, q?.bin, x/ä.bin")
+		fmt.Println(`{"event":"result","ok":false,"error":"bad_names"}`)
+		return 1
+	case "not_a_game":
+		fmt.Fprintln(os.Stderr, "error: not a game (no eboot.bin or sce_sys/param.json):", args[1])
+		fmt.Println(`{"event":"result","ok":false,"error":"not_a_game"}`)
+		return 1
+	}
+	if err := os.WriteFile(out, []byte("\xEB\x76\x90EXFAT   an image"), 0o644); err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		return 1
+	}
+	// as the real one, it also tells its progress in words on stderr, each line written over the one before
+	fmt.Println(`{"event":"progress","phase":"packing","done":1,"total":2}`)
+	fmt.Fprint(os.Stderr, "Packing (zstd level 19):  50.0 %")
+	fmt.Println(`{"event":"progress","phase":"verifying","done":1,"total":1}`)
+	fmt.Fprint(os.Stderr, "\rVerifying the image: 100.0 %\n")
+	if fail == "verify_failed" {
+		os.Remove(out)
+		fmt.Fprintln(os.Stderr, "error: the image does not read back as it was written")
+		fmt.Println(`{"event":"result","ok":false,"error":"verify_failed"}`)
+		return 1
+	}
+	fmt.Println(`{"event":"result","ok":true,"original_size":10,"output_size":8}`)
+	return 0
 }
 
 // pauses is the mode "pauses" (see Env).

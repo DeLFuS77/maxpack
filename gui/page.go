@@ -355,8 +355,8 @@ func (a *App) plans(section string, items []jobs.Item, choices Choices) ([]jobs.
 	if section == "compress" || o.Mode == jobs.ModeRepair || o.Mode == jobs.ModeProtect || grows {
 		o.Threads = saved.Threads
 	}
-	// repair data only for a .p5z, of a percentage the window offers
-	if (o.Mode != jobs.ModeP5z && o.Mode != jobs.ModeProtect) || !par2.ValidPercent(o.Repair) {
+	// repair data only for a .p5z and an .exfat, of a percentage the window offers
+	if (o.Mode != jobs.ModeP5z && o.Mode != jobs.ModeExfat && o.Mode != jobs.ModeProtect) || !par2.ValidPercent(o.Repair) {
 		o.Repair = 0
 	}
 	// a .p5z that grows gets its repair data made again when it had some of its own (see jobs/grow.go):

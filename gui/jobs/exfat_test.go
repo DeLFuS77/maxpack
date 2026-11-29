@@ -3,6 +3,11 @@
 package jobs
 
 import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -10,6 +15,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/DeLFuS77/maxpack/gui/internal/fakecore"
 	"github.com/DeLFuS77/maxpack/gui/internal/par2"
 )
 
@@ -168,5 +174,233 @@ func TestIsExfatName(t *testing.T) {
 		if IsExfatName(name) != want {
 			t.Errorf("%q: %v", name, !want)
 		}
+	}
+}
+
+// The names the engine refuses, from its stderr: each line split at its last ": " (a name may hold ": " or "; "),
+// whatever else is between them (its progress, written over itself with \r), and the first 100 of them kept.
+func TestParseBadNames(t *testing.T) {
+	stderr := "bad name: a: b.bin: forbidden_char\r\n\rVerifying the image: 50.0 %" + "\nbad name: x; y.bin: case_clash\n"
+	for n := 0; n < 150; n++ {
+		stderr += fmt.Sprintf("bad name: f%03d.bin: too_long\n", n)
+	}
+	names, total := parseBadNames(stderr)
+	if len(names) < 2 || names[0] != (BadName{Path: "a: b.bin", Why: "forbidden_char"}) || names[1] != (BadName{Path: "x; y.bin", Why: "case_clash"}) {
+		t.Fatalf("%+v", names[:min(3, len(names))])
+	}
+	if maxBadNames != 100 || len(names) != 100 || total != 152 || names[99] != (BadName{Path: "f097.bin", Why: "too_long"}) {
+		t.Errorf("%d names of %d, the last %+v", len(names), total, names[len(names)-1])
+	}
+	if names, total := parseBadNames("error: io\n"); names != nil || total != 0 {
+		t.Errorf("without a bad name: %+v %d", names, total)
+	}
+}
+
+// exfatPlan plans a game to an .exfat for the stand-in engine in mode exfat, which fails as fail says ("" ends well).
+func exfatPlan(t *testing.T, fail string, it Item, o Options) (Plan, Options) {
+	t.Helper()
+	t.Setenv(fakecore.Env, "exfat")
+	t.Setenv(fakecore.ExfatFailEnv, fail)
+	o.Mode = ModeExfat
+	if o.Dest == "" {
+		o.Dest = t.TempDir()
+	}
+	return PlanCompress([]Item{it}, o, newFS())[0], o
+}
+
+// gone tells whether nothing is at path.
+func gone(path string) bool {
+	_, err := os.Lstat(path)
+	return errors.Is(err, fs.ErrNotExist)
+}
+
+// An .exfat is packed, read back by the engine against its maxpack.sums (a step of its own, said at the first
+// progress of that read), verified by the window, and only then takes its name.
+func TestRunExfatSteps(t *testing.T) {
+	p, o := exfatPlan(t, "", item("Copper Vale", "PPSA01234", 10), Options{})
+	rec := newRecorder()
+	sum := (&Runner{Core: os.Args[0], OnItem: rec.item}).Run(context.Background(), []Plan{p}, o)
+	if got := strings.Join(rec.states[0], ","); got != "waiting,packing,reading_back,verifying,ok" || sum.Done != 1 {
+		t.Fatalf("states %s, %+v (%q)", got, sum, rec.details[0])
+	}
+	if data, err := os.ReadFile(p.Out); err != nil || !bytes.HasPrefix(data, []byte("\xEB\x76\x90EXFAT   ")) {
+		t.Errorf("Out: %q %v", data, err)
+	}
+	if !gone(p.Tmp) {
+		t.Errorf("Tmp is still there: %s", p.Tmp)
+	}
+}
+
+// The names an .exfat cannot hold are told (OnNames) before the error, which says how many there are; the engine
+// writes nothing, and nothing is left.
+func TestRunExfatBadNames(t *testing.T) {
+	p, o := exfatPlan(t, "bad_names", item("Copper Vale", "PPSA01234", 10), Options{})
+	rec := newRecorder()
+	var said []BadName
+	var before []string
+	r := &Runner{Core: os.Args[0], OnItem: rec.item, OnNames: func(i int, names []BadName) {
+		rec.mu.Lock()
+		defer rec.mu.Unlock()
+		if i == 0 {
+			said, before = names, append([]string{}, rec.states[0]...)
+		}
+	}}
+	r.Run(context.Background(), []Plan{p}, o)
+	if state, detail := rec.last(0); state != StateError || detail != "bad_names:3" {
+		t.Errorf("%s %q", state, detail)
+	}
+	want := []BadName{{"a:b.bin", "forbidden_char"}, {"q?.bin", "forbidden_char"}, {"x/ä.bin", "case_clash"}}
+	if !slices.Equal(said, want) || len(before) == 0 || slices.Contains(before, StateError) {
+		t.Errorf("names %+v, told after %v", said, before)
+	}
+	if !gone(p.Out) || !gone(p.Tmp) {
+		t.Errorf("left: Out %v, Tmp %v", !gone(p.Out), !gone(p.Tmp))
+	}
+}
+
+// What is not a game is the window's exfat_not_a_game (its not_a_game is Update's), and an image the engine did not
+// read back as it wrote it is verify_failed: nothing is left of either.
+func TestRunExfatRefusals(t *testing.T) {
+	for fail, want := range map[string]string{"not_a_game": "exfat_not_a_game", "verify_failed": "verify_failed"} {
+		p, o := exfatPlan(t, fail, item("Copper Vale", "PPSA01234", 10), Options{})
+		rec := newRecorder()
+		sum := (&Runner{Core: os.Args[0], OnItem: rec.item}).Run(context.Background(), []Plan{p}, o)
+		if state, detail := rec.last(0); state != StateError || detail != want || sum.Failed != 1 {
+			t.Errorf("%s: %s %q", fail, state, detail)
+		}
+		if !gone(p.Out) || !gone(p.Tmp) {
+			t.Errorf("%s: left: Out %v, Tmp %v", fail, !gone(p.Out), !gone(p.Tmp))
+		}
+	}
+}
+
+// A cancelled .exfat leaves nothing.
+func TestRunExfatCancelLeavesNothing(t *testing.T) {
+	t.Setenv(fakecore.Env, "waits")
+	o := Options{Mode: ModeExfat, Dest: t.TempDir()}
+	plans := PlanCompress([]Item{item("Copper Vale", "PPSA01234", 10)}, o, newFS())
+	sum, state, detail := runCancelled(t, plans, o)
+	if sum.Cancelled != 1 || state != StateCancelled || detail != "cancelled" {
+		t.Errorf("%+v %s %q", sum, state, detail)
+	}
+	if !gone(plans[0].Out) || !gone(plans[0].Tmp) {
+		t.Errorf("left: Out %v, Tmp %v", !gone(plans[0].Out), !gone(plans[0].Tmp))
+	}
+}
+
+// With Delete originals, an original whose .exfat lacks files of it (the window's verify skipped them: the dump's
+// own ampr_emu.index, a fakelib/libSceAmpr.sprx the runtime replaced, which only a .p5z keeps) is never taken
+// away, to the recycle bin or for good, and the row says why; one the image has whole goes.
+func TestRunExfatKeepsOriginalNotStored(t *testing.T) {
+	for _, c := range []struct {
+		originals, skipped string
+	}{{OriginalsDelete, "2"}, {OriginalsTrash, "2"}, {OriginalsDelete, ""}, {OriginalsTrash, ""}} {
+		t.Setenv(fakecore.SkippedEnv, c.skipped)
+		bin := &fakeBin{}
+		useBin(t, bin)
+		source := filepath.Join(t.TempDir(), "Copper Vale")
+		os.MkdirAll(filepath.Join(source, "sce_sys"), 0o755)
+		os.WriteFile(filepath.Join(source, "eboot.bin"), []byte("the game"), 0o644)
+		it := item("Copper Vale", "PPSA01234", 8)
+		it.Path = source
+		p, o := exfatPlan(t, "", it, Options{Originals: c.originals})
+		rec := newRecorder()
+		sum := (&Runner{Core: os.Args[0], OnItem: rec.item}).Run(context.Background(), []Plan{p}, o)
+		state, detail := rec.last(0)
+		if c.skipped != "" {
+			if state != StateOK || !hasPart(detail, "files_skipped:2") || !hasPart(detail, "original_kept_not_stored") || gone(source) ||
+				len(bin.trashed)+len(bin.deleted) != 0 || sum.Trashed+sum.Deleted+sum.Kept != 0 {
+				t.Errorf("%s, 2 skipped: %s %q, the source gone %v, %+v", c.originals, state, detail, gone(source), sum)
+			}
+			continue
+		}
+		if state != StateOK || hasPart(detail, "original_kept_not_stored") || strings.Contains(detail, "files_skipped") || !gone(source) ||
+			sum.Trashed+sum.Deleted != 1 {
+			t.Errorf("%s, none skipped: %s %q, the source gone %v, %+v", c.originals, state, detail, gone(source), sum)
+		}
+	}
+}
+
+// An .exfat gets its repair data as a .p5z does, last, and it is the image's own; a new image takes the set of the
+// one it replaces away with it.
+func TestRunExfatRepairData(t *testing.T) {
+	t.Setenv(fakecore.Par2Env, "makes")
+	p, o := exfatPlan(t, "", item("Copper Vale", "PPSA01234", 10), Options{Repair: 5})
+	rec := newRecorder()
+	sum := (&Runner{Core: os.Args[0], Par2: os.Args[0], OnItem: rec.item}).Run(context.Background(), []Plan{p}, o)
+	if got := strings.Join(rec.states[0], ","); got != "waiting,packing,reading_back,verifying,protecting,ok" || sum.Protected != 1 {
+		t.Fatalf("states %s, %+v (%q)", got, sum, rec.details[0])
+	}
+	if info := par2.Inspect(p.Out); info.State != par2.StateMatch {
+		t.Errorf("the set of the image: %+v", info)
+	}
+	// made again over it, without repair data: its old set goes with it
+	o.Repair = 0
+	again := PlanCompress([]Item{p.Item}, o, newFS())[0]
+	if files := par2.Files(p.Out); len(again.Replace) == 0 || len(files) != 2 {
+		t.Fatalf("Replace %v, the set %v", again.Replace, files)
+	}
+	on, state, detail := lastDetail()
+	(&Runner{Core: os.Args[0], OnItem: on}).Run(context.Background(), []Plan{again}, o)
+	if *state != StateOK || len(par2.Files(p.Out)) != 0 {
+		t.Errorf("%s %q, the set %v", *state, *detail, par2.Files(p.Out))
+	}
+}
+
+// Rename takes an .exfat's repair data with it, as a .p5z's.
+func TestRenameExfatMovesSet(t *testing.T) {
+	d := t.TempDir()
+	path := filepath.Join(d, "x.exfat")
+	for _, name := range []string{"x.exfat", "x.exfat.par2", "x.exfat.vol0+1.par2"} {
+		os.WriteFile(filepath.Join(d, name), []byte(name), 0o644)
+	}
+	it := Item{Kind: "exfat", Path: path, Name: "Copper Vale", TitleID: "PPSA01234"}
+	plans := PlanRename([]Item{it}, DefaultTemplate)
+	to := filepath.Join(d, "Copper Vale [PPSA01234].exfat")
+	want := []Move{{From: path + ".par2", To: to + ".par2"}, {From: path + ".vol0+1.par2", To: to + ".vol0+1.par2"}}
+	if plans[0].Block != "" || plans[0].To != to || !slices.Equal(plans[0].Set, want) {
+		t.Fatalf("%+v", plans[0])
+	}
+	if results := Rename(plans); results[0].State != StateOK {
+		t.Fatalf("%+v", results[0])
+	}
+	if got := strings.Join(names(t, d), "|"); got != "Copper Vale [PPSA01234].exfat|Copper Vale [PPSA01234].exfat.par2|Copper Vale [PPSA01234].exfat.vol0+1.par2" {
+		t.Errorf("%s", got)
+	}
+}
+
+// With the engine: an .exfat made of a game is one MaxPack made, read back as its own step; and a game whose names
+// an image cannot hold says each of them.
+func TestRealEngineExfat(t *testing.T) {
+	engine, fixtures := needCore(t)
+	it := describe(t, engine, filepath.Join(fixtures, "basic.exfat"))
+	o := Options{Mode: ModeExfat, Dest: t.TempDir(), Level: 19}
+	plans := PlanCompress([]Item{it}, o, newFS())
+	rec := newRecorder()
+	(&Runner{Core: engine, OnItem: rec.item}).Run(context.Background(), plans, o)
+	if state, detail := rec.last(0); state != StateOK || !slices.Contains(rec.states[0], StateReadingBack) {
+		t.Fatalf("%s %q, states %v", state, detail, rec.states[0])
+	}
+	if made := describe(t, engine, plans[0].Out); made.Kind != "exfat" || !made.MaxpackImage {
+		t.Errorf("what was made: %+v", made)
+	}
+	bad := describe(t, engine, filepath.Join(fixtures, "badnames.exfat"))
+	plans = PlanCompress([]Item{bad}, o, newFS())
+	rec = newRecorder()
+	var paths []string
+	r := &Runner{Core: engine, OnItem: rec.item, OnNames: func(_ int, names []BadName) {
+		for _, n := range names {
+			paths = append(paths, n.Path)
+		}
+	}}
+	r.Run(context.Background(), plans, o)
+	if state, detail := rec.last(0); state != StateError || detail != "bad_names:3" {
+		t.Errorf("%s %q", state, detail)
+	}
+	if !slices.Equal(paths, []string{"a:b.bin", "q?.bin", "x/ä.bin"}) {
+		t.Errorf("names %q", paths)
+	}
+	if !gone(plans[0].Out) || !gone(plans[0].Tmp) {
+		t.Errorf("left: Out %v, Tmp %v", !gone(plans[0].Out), !gone(plans[0].Tmp))
 	}
 }

@@ -252,7 +252,8 @@ const (
 // Plan is what will be done with one game: where it goes, what it replaces, what to tell the
 // user and, if it cannot be done, why not. Block is "same_as_source", "no_space", "fat32_too_big"
 // or, for an .exfat, "fat32_too_big_exfat" ("" when it can go). Warnings are "fat32" (an .exfat's
-// is "fat32_exfat"), "needs_runtime" (only for a folder and an .exfat), "may_not_fit",
+// is "fat32_exfat": on FAT32, a .p5z of a game over 4 GiB less one byte, an .exfat whose image, the
+// game and exfatRoom, is), "needs_runtime" (only for a folder and an .exfat), "may_not_fit",
 // "duplicate_target" and "no_title_id" (only for a .p5z). A Plan with Replace is one the user
 // accepted to replace: not going on with it is a matter of dropping the plan.
 type Plan struct {
@@ -443,11 +444,13 @@ func plan(items []Item, o Options, fs FS, out func(Item) string, args func(it It
 		}
 		p.Args = args(it, p.Tmp)
 		if fat32 {
-			if kind, err := fs.Type(o.Dest); err == nil && strings.EqualFold(kind, "fat32") && made > fat32Max {
-				warning, block := "fat32", "fat32_too_big"
-				if o.Mode == ModeExfat {
-					warning, block = "fat32_exfat", "fat32_too_big_exfat"
-				}
+			// the most the file takes: a .p5z, what goes into it; an image, that and its room (the repair
+			// data is a file of its own)
+			file, warning, block := made, "fat32", "fat32_too_big"
+			if o.Mode == ModeExfat {
+				file, warning, block = made+exfatRoom(made), "fat32_exfat", "fat32_too_big_exfat"
+			}
+			if kind, err := fs.Type(o.Dest); err == nil && strings.EqualFold(kind, "fat32") && file > fat32Max {
 				p.Warnings = append(p.Warnings, warning)
 				switch {
 				case !o.ContinueFat32:

@@ -100,8 +100,9 @@ func TestExfatNameStem63(t *testing.T) {
 	}
 }
 
-// An .exfat on FAT32 past 4 GiB is blocked as a .p5z is, with its own codes; going on anyway adds nothing, as the
-// engine takes no --max-file-size with --exfat.
+// An .exfat on FAT32 whose image (the game and exfatRoom) would pass 4 GiB less one byte is blocked as a .p5z is,
+// with its own codes; going on anyway adds nothing, as the engine takes no --max-file-size with --exfat. The repair
+// data, a file of its own, does not count.
 func TestPlanCompressExfatFat32(t *testing.T) {
 	dest := t.TempDir()
 	f := fakeFS{free: 1000 * gib, typ: "FAT32"}
@@ -118,6 +119,21 @@ func TestPlanCompressExfatFat32(t *testing.T) {
 	p = PlanCompress([]Item{small}, Options{Mode: ModeExfat, Dest: dest}, f)[0]
 	if len(p.Warnings) != 0 || p.Block != "" {
 		t.Errorf("3 GiB: warnings %v, Block %q", p.Warnings, p.Block)
+	}
+	// just under 4 GiB: the data fits, the image does not; a .p5z of it is not warned
+	under := item("Copper Vale", "PPSA01234", 4*gib-32*mib)
+	p = PlanCompress([]Item{under}, Options{Mode: ModeExfat, Dest: dest}, f)[0]
+	if p.Block != "fat32_too_big_exfat" || !hasWarning(p, "fat32_exfat") {
+		t.Errorf("4 GiB less 32 MiB: warnings %v, Block %q", p.Warnings, p.Block)
+	}
+	if p = PlanCompress([]Item{under}, Options{Mode: ModeP5z, Dest: dest}, f)[0]; len(p.Warnings) != 0 || p.Block != "" {
+		t.Errorf("a .p5z of 4 GiB less 32 MiB: warnings %v, Block %q", p.Warnings, p.Block)
+	}
+	// an image that fits, whose repair data would take it past 4 GiB with it
+	fits := item("Copper Vale", "PPSA01234", 3800*mib)
+	p = PlanCompress([]Item{fits}, Options{Mode: ModeExfat, Dest: dest, Repair: 10}, f)[0]
+	if p.Need <= fat32Max || len(p.Warnings) != 0 || p.Block != "" {
+		t.Errorf("3800 MiB with repair data: Need %d, warnings %v, Block %q", p.Need, p.Warnings, p.Block)
 	}
 }
 

@@ -41,6 +41,12 @@ All notable changes to MaxPack are listed here. The format follows
   `fsck_exfat -n` on macOS, besides a check with an independent reader that its files are the ones
   `maxpack.sums` lists (`tests/tools/test_exfat_fsck.py`).
 
+### Fixed
+
+- `unpack --folder` of a `.p5z` that grew (`add`, `update`) reads each of its volumes whole against its SHA-256
+  before it lays the packs out again, and a damaged one stops it ("the SHA-256 does not match"): their chunks
+  used to be copied into the folder unchecked. `pack <game.p5z> --exfat` does the same.
+
 ## [1.2.0] - 2026-11-28
 
 ### Added

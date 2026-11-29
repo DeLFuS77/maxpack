@@ -324,7 +324,7 @@ MP_TEST(unpack_refusals) {
 
 // A hostile image: a root file named "..\em.txt" (Windows reads the backslash as a separator: a file of the folder
 // above the output) and a maxpack.sums that lists it so, right in all else. Nothing is written outside the output,
-// and neither unpack nor verify takes it.
+// and neither unpack nor verify takes it: an image they cannot read (MP_VERIFY_INVALID).
 MP_TEST(hostile_name) {
     if (!ready()) return;
     const char *evil = TMP "/evil.exfat";
@@ -335,15 +335,52 @@ MP_TEST(hostile_name) {
     mp_make_dirs(TMP "/ev", &e);
     int rc = mp_unpack_original_exfat(evil, TMP "/ev/out", 2, 0, &ns, &e);
     if (rc == 0) mp_path_list_free(&ns);
-    MP_CHECK(rc == -1);
+    MP_CHECK(rc == MP_VERIFY_INVALID);
     MP_CHECK_CONTAINS(e.msg, "..\\em.txt");
     MP_CHECK(mp_path_kind(TMP "/ev/em.txt") == 0);
     MP_CHECK(mp_path_kind(TMP "/ev/out") == 0);   // refused before anything is made
     mp_verify_result r;
-    MP_CHECK(mp_verify_exfat(evil, 2, 0, &r, &ve) == -1);
+    MP_CHECK(mp_verify_exfat(evil, 2, 0, &r, &ve) == MP_VERIFY_INVALID);
     MP_CHECK(ve.msg[0] != 0);
     mpt_clear(TMP "/ev");
     mpt_clear(evil);
+}
+
+// maxpack.sums damaged (a bit of its title_id): the image cannot be checked against it, and verify and unpack
+// --original say so as the quick verify does (MP_VERIFY_INVALID, which a front end gives as verify --quick's
+// MP_QV_ERROR: invalid); nothing is made.
+MP_TEST(damaged_sums_invalid) {
+    if (!ready()) return;
+    static const char head[] = "maxpack.sums 1\ntitle_id\t";
+    const char *img = TMP "/bad_sums.exfat";
+    size_t n = 0;
+    uint8_t *b = mpt_slurp(IMG, &n);
+    size_t at = n;
+    for (size_t i = 0; b && i + sizeof head <= n && at == n; i += 512)   // files start on clusters
+        if (!memcmp(b + i, head, sizeof head - 1)) at = i + sizeof head - 1;
+    if (at == n) {
+        MP_FAIL_("maxpack.sums is not in %s", IMG);
+        free(b);
+        return;
+    }
+    b[at] ^= 0x01;
+    mpt_clear(img);
+    mpt_put(img, b, n);
+    free(b);
+    mp_err e = {{0}}, u = {{0}}, q = {{0}};
+    mp_verify_result r;
+    MP_CHECK(mp_verify_exfat(img, 2, 0, &r, &e) == MP_VERIFY_INVALID);
+    MP_CHECK_CONTAINS(e.msg, "damaged");
+    mp_path_list ns;
+    mpt_clear(TMP "/bad_sums_orig");
+    MP_CHECK(mp_unpack_original_exfat(img, TMP "/bad_sums_orig", 2, 0, &ns, &u) == MP_VERIFY_INVALID);
+    MP_CHECK_CONTAINS(u.msg, "damaged");
+    MP_CHECK(ns.n == 0 && mp_path_kind(TMP "/bad_sums_orig") == 0);
+    mp_qv_report rep;
+    MP_CHECK(mp_exfat_verify_quick(img, NULL, NULL, &rep, &q) == MP_QV_ERROR);
+    MP_CHECK_CONTAINS(q.msg, "damaged");
+    mp_qv_report_free(&rep);
+    mpt_clear(img);
 }
 
 // A cancel stops both as it stops pack and verify: -1 and "cancelled".
@@ -429,6 +466,7 @@ int main(void) {
     MP_RUN(unpack_original);
     MP_RUN(unpack_refusals);
     MP_RUN(hostile_name);
+    MP_RUN(damaged_sums_invalid);
     MP_RUN(cancelled);
     MP_RUN(describe_maxpack);
     MP_RUN(describe_other);

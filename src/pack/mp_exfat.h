@@ -82,6 +82,10 @@ int mp_exfat_verify_quick(const char *path, const mp_qv_progress *progress, cons
 // An exFAT image without maxpack.sums, made by another tool: there is nothing to check it against, nor to
 // rebuild the dump from. e says "<path> cannot be verified: it was not made by MaxPack (it has no maxpack.sums)".
 #define MP_VERIFY_NOT_MAXPACK (-2)
+// An image it cannot check against its maxpack.sums: its layout or maxpack.sums is damaged, or it cannot be read
+// as an exFAT image (what mp_exfat_verify_quick returns MP_QV_ERROR for; e says which). A front end says it as
+// verify --quick says that (invalid).
+#define MP_VERIFY_INVALID (-3)
 
 // What a report's why ("sha256", "header", "read", "missing", "size", "extra") says of a file of an .exfat, in
 // words for its FAILED line; another why, as it is.
@@ -94,7 +98,8 @@ const char *mp_exfat_why_text(const char *why);
 // the same size and SHA-256 is checked); a replaced original, which only a .p5z keeps, is counted in
 // files_skipped and said on stderr as "skipped: <path>: not in the .exfat (only a .p5z keeps it)". The
 // failures are listed on stderr as mp_verify_p5z lists them ("FAILED: <path>: <why>"). 0 when it could check,
-// MP_VERIFY_NOT_MAXPACK, or -1 with e set (an image it cannot read, a damaged layout or maxpack.sums, a cancel).
+// MP_VERIFY_NOT_MAXPACK, MP_VERIFY_INVALID (a damaged layout or maxpack.sums, an image it cannot read), or -1
+// with e set (out of memory, a cancel).
 int mp_verify_exfat(const char *path, unsigned threads, int progress, mp_verify_result *r, mp_err *e);
 
 // Paths, each from malloc.
@@ -107,8 +112,9 @@ void mp_path_list_free(mp_path_list *l);   // and empties it
 // The original dump of a MaxPack .exfat into out_dir (new, or an empty folder): every original but the
 // replaced ones, the loose ones from their copy in the image and the packed ones decoded from its packs, each
 // checked against its SHA-256 in maxpack.sums and dated as it was, threads at a time. not_stored gets the
-// replaced ones, which only a .p5z keeps, in path order (empty when it fails). 0, MP_VERIFY_NOT_MAXPACK (and
-// nothing is made), or -1 with e set; what it wrote is left for the caller to delete.
+// replaced ones, which only a .p5z keeps, in path order (empty when it fails). 0, MP_VERIFY_NOT_MAXPACK or
+// MP_VERIFY_INVALID (an image or a maxpack.sums it cannot read: nothing is made), or -1 with e set; what it
+// wrote is left for the caller to delete.
 int mp_unpack_original_exfat(const char *path, const char *out_dir, unsigned threads, int progress,
                              mp_path_list *not_stored, mp_err *e);
 

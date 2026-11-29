@@ -218,6 +218,15 @@ static int copy_volume(mp_p5z *p, size_t i, uint32_t vol, const mp_zpk_sink *vol
     return vols->vol_header(vols->ctx, vol, c.hdr, e);
 }
 
+// A record read only to check it against its SHA-256 (p5z_read_file does): its bytes go nowhere but the progress.
+static int check_piece(void *ctx, const void *p, size_t n, mp_err *e) {
+    (void)p;
+    if (mp_cancel_check(e) != 0) return -1;
+    mp_progress_add(ctx, n);
+    mp_progress_maybe_print(ctx);
+    return 0;
+}
+
 // A file made here (ampr_emu.index, the runtime) into out, with its progress.
 static int put_made(mp_pack_out *out, const char *path, int role, const uint8_t *b, size_t n, int64_t mtime,
                     mp_progress *prog, mp_err *e) {
@@ -316,6 +325,8 @@ int mp_unpack_to(mp_p5z *p, mp_pack_out *out, const mp_unpack_opts *o, mp_unpack
         pl.volumes_max = b.volumes_max;
         pl.volume_bytes_max = b.volume_bytes_max;
         total += mp_zpk_stored_bytes(z);
+        for (size_t i = 0; i < p->nfiles; i++)   // each volume is read once more, to be checked (step 2)
+            if (p->files[i].role == MP_ROLE_VOLUME) total += p->files[i].size;
     }
     pl.files = pf;
     pl.nfiles = k;
@@ -325,9 +336,15 @@ int mp_unpack_to(mp_p5z *p, mp_pack_out *out, const mp_unpack_opts *o, mp_unpack
     if (out->plan && out->plan(out->ctx, &pl, e) != 0) goto done;
     if (rt && mp_idx3_build(rows, nrows, &idx3, &idx3_len, e) != 0) goto done;   // after the names are checked
 
-    // 2. Every record but the originals, in the .p5z's order: the volumes of one that did not grow as they are.
+    // 2. A .p5z that grew: each of its volumes read whole against its SHA-256 first. Laying them out again
+    // (step 3) copies their chunks without that check, and an image's maxpack.sums hashes what it was given:
+    // a damaged chunk would be certified there as good. A damaged volume stops it before anything is copied.
     mp_progress_init(&prog, phase, total, o->progress);
     prog_on = 1;
+    for (size_t i = 0; z && i < p->nfiles; i++)
+        if (p->files[i].role == MP_ROLE_VOLUME && p5z_read_file(p, i, check_piece, &prog, e) != 0) goto done;
+
+    // Then every record but the originals, in the .p5z's order: the volumes of one that did not grow as they are.
     uint32_t vol = 0;
     int packs = 0, found = 0;
     for (size_t i = 0; i < p->nfiles; i++) {
@@ -379,6 +396,8 @@ int mp_unpack_to(mp_p5z *p, mp_pack_out *out, const mp_unpack_opts *o, mp_unpack
         m.v = mv;
         if (z) memcpy(m.archive_id, aid, 16);   // the packs laid out again carry a new one
     }
+    for (size_t i = 0; i < m.n; i++)
+        if (!(m.v[i].flags & MP_MANIFEST_REPLACED)) r->original_bytes += m.v[i].size;
     if (mp_cancel_check(e) != 0) goto done;
     if (o->progress) fprintf(stderr, "\r%s: 100.0 %%\n", phase);
     if (out->finish(out->ctx, &m, e) != 0) goto done;

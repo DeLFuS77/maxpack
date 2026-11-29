@@ -160,7 +160,8 @@ no OS call outside `mp_platform.h`, so the console builds the same file.
   that `maxpack.sums` does not list. Each one that does not match is reported with a `why`: `sha256`, `header`,
   `read`, `missing` (listed, not in the image), `size` (in the image with another size) or `extra` (in the
   image, not listed). An image without `maxpack.sums` was made by another tool and is not checked: the code
-  `not_maxpack`.
+  `not_maxpack`. One whose layout or `maxpack.sums` does not check is not checked further: the code `invalid`,
+  which the full verify and the original dump give too.
 - **The full verify** (`verify`: `mp_verify_exfat` in `src/pack/mp_exfat_read.c`): the quick verify, then every
   `packed` original decoded from the image's packs and checked against its SHA-256. A `loose` original is its
   stored copy, so it is not checked again: its `stored` record must give it the same size and SHA-256. A

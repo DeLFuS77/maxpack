@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // pack <game.p5z> --exfat (mp_unpack_to into mp_pack_out_exfat): the .p5z's packs copied as they are, laid out
-// again for a .p5z that grew, the runtime and ampr_emu.index made again with a runtime, its DLC, the same bytes
-// twice, and the names an image cannot hold.
+// again for a .p5z that grew (and refused when one of its volumes is damaged), the runtime and ampr_emu.index made
+// again with a runtime, its DLC, the same bytes twice, and the names an image cannot hold.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -10,6 +10,7 @@
 #include "mp_grow.h"
 #include "mp_idx3.h"
 #include "mp_p5z.h"
+#include "mp_p5z_internal.h"
 #include "mp_test.h"
 
 #define FX MP_FIXTURES_DIR
@@ -19,6 +20,7 @@
 #define LIMIT MP_ZPK_VOLUME_LIMIT
 #define SMALL 262208
 #define V1 TMP "/v1.p5z"   // MPT_BASIC packed with volumes of SMALL bytes
+#define GROWN TMP "/g.p5z"   // V1 after an update (need_grown)
 
 // What converting a .p5z gave: mp_unpack_to's return (-2: the .p5z or the output could not be opened), its
 // result and error, and the image's code.
@@ -195,9 +197,11 @@ MP_TEST(v1_packs_identical) {
     mpt_clear(TMP "/v1.exfat");
 }
 
-// A .p5z that grew (update): its volumes laid out again, as unpack --folder lays them out at the same limit.
-MP_TEST(grown_relaid) {
-    if (need_v1() != 0) return;
+// GROWN, made once: V1 updated to its next version, random.bin's first 4096 bytes changed to zeros, so its first
+// chunk is stored smaller and the chunks after it move (the packs laid out again get a new archive_id).
+static int need_grown(void) {
+    if (mp_path_kind(GROWN) == 1) return 0;
+    if (need_v1() != 0) return -1;
     mp_p5z *p = open_p5z(V1);
     mp_err e = {{0}};
     mpt_clear(TMP "/dump2");
@@ -205,22 +209,22 @@ MP_TEST(grown_relaid) {
     mp_p5z_close(p);
     if (rc != 0) {
         MP_FAIL_("unpack --original: %s", e.msg);
-        return;
+        return -1;
     }
-    // the next version: random.bin's first 4096 bytes changed, to zeros, so its first chunk is stored smaller
-    // and the chunks after it move (the packs laid out again get a new archive_id)
     size_t n = 0;
     uint8_t *b = mpt_slurp(TMP "/dump2/random.bin", &n);
     MP_CHECK(b && n > 4096);
-    if (!b || n <= 4096) return;
+    if (!b || n <= 4096) {
+        free(b);
+        return -1;
+    }
     memset(b, 0, 4096);
     mpt_put(TMP "/dump2/random.bin", b, n);
     free(b);
     mp_set_mtime(TMP "/dump2/random.bin", 1714979400, NULL);
     mpt_put_text(TMP "/dump2/sce_sys/param.json", "{\"titleId\": \"TEST00001\", \"contentVersion\": \"01.001.000\"}");
     mp_set_mtime(TMP "/dump2/sce_sys/param.json", 1714979400, NULL);
-    mpt_clear(TMP "/g.p5z");
-    mpt_copy_file(V1, TMP "/g.p5z");
+    mpt_copy_file(V1, GROWN);
     mp_grow_opts go;
     mp_grow_opts_default(&go);
     go.threads = 2;
@@ -228,21 +232,31 @@ MP_TEST(grown_relaid) {
     go.force = 1;
     go.volume_limit = SMALL;
     mp_grow_result gr;
-    if (mp_grow_update(TMP "/g.p5z", TMP "/dump2", &go, &gr, &e) != 0) {
+    rc = mp_grow_update(GROWN, TMP "/dump2", &go, &gr, &e);
+    mpt_clear(TMP "/dump2");
+    if (rc != 0) {
         MP_FAIL_("update: %s", e.msg);
-        return;
+        mpt_clear(GROWN);
+        return -1;
     }
-    p = open_p5z(TMP "/g.p5z");
+    return 0;
+}
+
+// A .p5z that grew (update): its volumes laid out again, as unpack --folder lays them out at the same limit.
+MP_TEST(grown_relaid) {
+    if (need_grown() != 0) return;
+    mp_p5z *p = open_p5z(GROWN);
     MP_CHECK(p && mp_p5z_version(p) == 2);
     uint8_t old_aid[16] = {0};
     if (p) memcpy(old_aid, mp_p5z_manifest(p)->archive_id, 16);
     mp_p5z_close(p);
-    conv c = convert(TMP "/g.p5z", TMP "/g.exfat", SMALL, NULL);
+    conv c = convert(GROWN, TMP "/g.exfat", SMALL, NULL);
     if (!converted(&c, "grown")) return;
     MP_CHECK_EQ_U64(c.r.relaid, 1);
     // maxpack.sums has the archive_id of the packs laid out again, not the .p5z's
     mp_source *img = open_src(TMP "/g.exfat");
     mp_sums s;
+    size_t n = 0;
     uint8_t *zidx = img ? mpt_source_whole(img, "ampr_zstd.index", &n) : NULL;
     if (zidx && n >= 40 && read_sums(TMP "/g.exfat", &s)) {
         MP_CHECK(memcmp(s.man.archive_id, zidx + 24, 16) == 0);
@@ -253,15 +267,69 @@ MP_TEST(grown_relaid) {
     }
     free(zidx);
     mp_source_close(img);
-    if (unpack_folder(TMP "/g.p5z", TMP "/g_folder", SMALL) != 0) return;
+    if (unpack_folder(GROWN, TMP "/g_folder", SMALL) != 0) return;
     MP_CHECK(mp_path_kind(TMP "/g_folder/ampr_zstd-002.pak") == 1);
     MP_CHECK(image_is_folder(TMP "/g.exfat", TMP "/g_folder"));
     MP_CHECK_EQ_U64(c.r.bytes, mpt_dir_size(TMP "/g_folder"));
     MP_CHECK(quick_ok(TMP "/g.exfat"));
     MP_CHECK(mpt_idx3_matches_image(TMP "/g.exfat"));
-    mpt_clear(TMP "/dump2");
     mpt_clear(TMP "/g_folder");
     mpt_clear(TMP "/g.exfat");
+}
+
+// A .p5z that grew with one bit flipped in a chunk of its packs: laying them out again copies the chunks as they
+// are, and the image's maxpack.sums would vouch for the damaged one. Each volume is read whole against its
+// SHA-256 first: the conversion is refused with the damaged file's error and leaves no image, and unpack
+// --folder, which lays them out the same way, refuses it too.
+MP_TEST(grown_damaged_refused) {
+    if (need_grown() != 0) return;
+    mp_p5z *p = open_p5z(GROWN);
+    if (!p) return;
+    mp_zpk *z = NULL;
+    mp_err e = {{0}};
+    uint32_t vol = 0, stored = 0;
+    uint64_t off = 0, at = 0;
+    char name[32] = "";
+    if (mp_p5z_zpk(p, &z, &e) == 0) {
+        for (size_t i = 0; i < mp_zpk_count(z); i++)   // the first chunk of the first file that has one
+            if (mp_zpk_chunk(z, i, 0, &vol, &off, &stored, NULL) == 0 && stored > 1) break;
+        snprintf(name, sizeof name, "ampr_zstd-%03u.pak", vol);
+        for (size_t i = 0; stored > 1 && i < p->nfiles; i++)
+            if (p->files[i].role == MP_ROLE_VOLUME && !strcmp(p->files[i].path, name) &&
+                p->files[i].storage == P5Z_STORE_RAW)
+                at = p->files[i].data_off + off + stored / 2;
+    }
+    mp_zpk_close(z);
+    mp_p5z_close(p);
+    if (!at) {
+        MP_FAIL_("no chunk of the packs found in %s: %s", GROWN, e.msg);
+        return;
+    }
+    size_t n = 0;
+    uint8_t *b = mpt_slurp(GROWN, &n);
+    if (!b || at >= n) {
+        free(b);
+        MP_FAIL_("cannot change byte %llu of %s", (unsigned long long)at, GROWN);
+        return;
+    }
+    b[at] ^= 0x10;
+    mpt_clear(TMP "/g_bad.p5z");
+    mpt_put(TMP "/g_bad.p5z", b, n);
+    free(b);
+    conv c = convert(TMP "/g_bad.p5z", TMP "/g_bad.exfat", SMALL, NULL);
+    MP_CHECK(c.rc == -1);
+    MP_CHECK_CONTAINS(c.e.msg, name);
+    MP_CHECK_CONTAINS(c.e.msg, "the SHA-256 does not match (file damaged in the .p5z)");
+    MP_CHECK(c.code == NULL);
+    MP_CHECK_EQ_U64(mp_path_kind(TMP "/g_bad.exfat"), 0);
+    mpt_clear(TMP "/g_bad_folder");
+    p = open_p5z(TMP "/g_bad.p5z");
+    mp_err fe = {{0}};
+    MP_CHECK(p && mp_unpack_folder_ex(p, TMP "/g_bad_folder", SMALL, 2, 0, &fe) == -1);
+    MP_CHECK_CONTAINS(fe.msg, "the SHA-256 does not match (file damaged in the .p5z)");
+    mp_p5z_close(p);
+    mpt_clear(TMP "/g_bad_folder");
+    mpt_clear(TMP "/g_bad.p5z");
 }
 
 // With a runtime: that file at fakelib/libSceAmpr.sprx and its row in ampr_emu.index, the dump's own runtime
@@ -440,6 +508,7 @@ int main(void) {
     mpt_clear(TMP);
     MP_RUN(v1_packs_identical);
     MP_RUN(grown_relaid);
+    MP_RUN(grown_damaged_refused);
     MP_RUN(with_runtime);
     MP_RUN(with_dlc);
     MP_RUN(deterministic);

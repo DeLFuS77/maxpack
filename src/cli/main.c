@@ -957,9 +957,6 @@ static int convert_p5z(const char *src, const char *dst, const mp_pack_opts *po,
         fprintf(stderr, "error: %s\n", e.msg);
         return 1;
     }
-    uint64_t original = 0;
-    const mp_pack_manifest *man = mp_p5z_manifest(p);
-    for (size_t i = 0; i < man->n; i++) original += man->v[i].size;
     mp_pack_out out;
     if (mp_pack_out_exfat(dst, xo, &out, &e) != 0) {
         fprintf(stderr, "error: %s\n", e.msg);
@@ -990,10 +987,11 @@ static int convert_p5z(const char *src, const char *dst, const mp_pack_opts *po,
     if (po->runtime) fprintf(hum, "  runtime: %s, with ampr_emu.index made again for it\n", MP_RUNTIME_PATH);
     if (g_json) {
         char extra[256];
+        // original_size as pack gives it: the originals the image holds, the replaced ones aside
         snprintf(extra, sizeof extra,
                  ",\"original_size\":%llu,\"output_size\":%llu,\"bytes\":%llu,\"relaid\":%s,"
                  "\"runtime_without_zstd\":%s",
-                 (unsigned long long)original, (unsigned long long)size, (unsigned long long)r.bytes,
+                 (unsigned long long)r.original_bytes, (unsigned long long)size, (unsigned long long)r.bytes,
                  r.relaid ? "true" : "false", r.runtime_without_zstd ? "true" : "false");
         json_result(1, NULL, extra);
     }
@@ -1864,6 +1862,7 @@ static int run_unpack(int argc, char **argv) {
             fprintf(stderr, "error: %s\n", e.msg);
             return 1;
         }
+        if (rc == MP_VERIFY_INVALID) g_err_code = "invalid";   // as verify --quick says a damaged image
     } else {
         recover_note(src);
         mp_p5z *p = NULL;
@@ -1984,13 +1983,19 @@ static void quick_fields(const mp_qv_report *r, mp_jbuf *b) {
     mp_jbuf_raw(b, "]");
 }
 
+// What a path that is not a file is, for "error: <this> <path>" where a .p5z or an .exfat is wanted.
+static const char *not_a_file(const char *path) {
+    int kind = mp_path_kind(path);
+    if (kind == 0) return "does not exist:";
+    return kind == 2 ? "is a folder, not a .p5z or .exfat file:" : "is not a .p5z or .exfat file:";
+}
+
 // verify --quick: 0 everything matched, 1 something did not or it could not check, 130 cancelled. A .p5z
 // against its index, an .exfat (told by its first bytes) against its maxpack.sums.
 static int run_verify_quick(const char *target, int json) {
     if (mp_path_kind(target) != 1) {
         g_err_code = "bad_input";
-        fprintf(stderr, "error: %s %s\n", mp_path_kind(target) == 0 ? "does not exist:" : "is not a .p5z or .exfat file:",
-                target);
+        fprintf(stderr, "error: %s %s\n", not_a_file(target), target);
         if (json && !g_json) printf("{\"ok\":false,\"error\":\"bad_input\"}\n");
         return 1;
     }
@@ -2126,6 +2131,7 @@ static int run_verify(int argc, char **argv) {
     if (rc != 0) {
         // an image without maxpack.sums was made by another tool: there is nothing to check it against
         if (rc == MP_VERIFY_NOT_MAXPACK) g_err_code = "not_maxpack";
+        if (rc == MP_VERIFY_INVALID) g_err_code = "invalid";   // its layout or maxpack.sums: as verify --quick says it
         fprintf(stderr, "error: %s\n", e.msg);
         return 1;
     }
@@ -2472,7 +2478,7 @@ static int run_send(int argc, char **argv) {
         }
     }
     if (drives && addr) return bad_usage("send --drives takes only the console's address", p5z);
-    if (drives && discard) return bad_usage("--discard takes a .p5z, not --drives", NULL);
+    if (drives && discard) return bad_usage("--discard takes a .p5z or an .exfat, not --drives", NULL);
     if (drives) {   // its one argument is the address
         addr = p5z;
         p5z = NULL;
@@ -2504,7 +2510,7 @@ static int run_send(int argc, char **argv) {
     const char *fail_code = NULL;
     if (mp_path_kind(p5z) != 1) {
         fail_code = "bad_input";
-        mp_err_set(&e, "%s %s", mp_path_kind(p5z) == 0 ? "does not exist:" : "is not a .p5z or .exfat file:", p5z);
+        mp_err_set(&e, "%s %s", not_a_file(p5z), p5z);
     } else if (!mp_send_name_ok(base)) {
         fail_code = "bad_name";
         mp_err_set(&e, "the console takes only a plain .p5z or .exfat name of at most 200 bytes (no '/', '\\', '..' or "

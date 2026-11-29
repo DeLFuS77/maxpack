@@ -116,20 +116,25 @@ typedef struct {
 } mp_unpack_opts;
 
 // What it wrote: bytes, of every file (each volume with its header); relaid, 1 when the volumes were laid out
-// again (a .p5z that grew); runtime_without_zstd, as pack's: the runtime it put does not seem to read zstd packs.
+// again (a .p5z that grew); runtime_without_zstd, as pack's: the runtime it put does not seem to read zstd packs;
+// original_bytes, the dump's size as pack gives it (loose_bytes + packed_bytes): the originals the output holds,
+// loose or packed, without the replaced ones (those of the .p5z, and a runtime o->runtime replaces).
 typedef struct {
     uint64_t bytes;
     int relaid;
     int runtime_without_zstd;
+    uint64_t original_bytes;
 } mp_unpack_result;
 
 // The folder for the console of a .p5z into any packing output (a folder, an .exfat image), nothing compressed
 // again. In order: out->plan (when it has one) with each file's exact size, and the volumes laid out again at
-// their largest (mp_zpk_relayout_bound); every record but the originals, in the .p5z's order, as it is stored
-// (the volumes of one that did not grow through out->zpk, byte for byte), a record dated 0 with the game's
-// newest date (the manifest's); for a .p5z that grew, its volumes and ampr_zstd.index laid out again
-// (mp_zpk_relayout, its archive_id a fresh pack's); with o->runtime, that file at fakelib/libSceAmpr.sprx right
-// after ampr_emu.index, which is made again from the manifest with the runtime's row; last, out->finish with the
+// their largest (mp_zpk_relayout_bound); for a .p5z that grew, each of its volume records read whole against its
+// SHA-256 (the relayout copies their chunks unchecked; a damaged one stops it: "<volume>: the SHA-256 does not
+// match (file damaged in the .p5z)"); every record but the originals, in the .p5z's order, as it is stored (the
+// volumes of one that did not grow through out->zpk, byte for byte), a record dated 0 with the game's newest
+// date (the manifest's); for a .p5z that grew, its volumes and ampr_zstd.index laid out again (mp_zpk_relayout,
+// its archive_id a fresh pack's); with o->runtime, that file at fakelib/libSceAmpr.sprx right after
+// ampr_emu.index, which is made again from the manifest with the runtime's row; last, out->finish with the
 // manifest, where a loose runtime of the dump that o->runtime replaces is marked MP_MANIFEST_REPLACED. It does
 // not destroy out.
 int mp_unpack_to(mp_p5z *p, mp_pack_out *out, const mp_unpack_opts *o, mp_unpack_result *r, mp_err *e);

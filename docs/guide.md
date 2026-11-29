@@ -765,8 +765,9 @@ through a folder in between. The `.p5z` is only read, except that a change of it
 - **The packs:** the volumes of a `.p5z` as packed are copied as they are, byte for byte. Those of a `.p5z`
   that grew (`add`, `update`) hold their chunks in any order and with room between them, so they are laid
   out again as `unpack --folder` lays them out, with a new `ampr_zstd.index` (and its `archive_id`, which
-  `maxpack.sums` gives too); the chunks themselves are copied as they are. The result line says which:
-  `relaid`.
+  `maxpack.sums` gives too); the chunks themselves are copied as they are, once each volume of the `.p5z` has
+  been read whole against its SHA-256 (a damaged one stops it, and no image is left). The result line says
+  which: `relaid`.
 - **`--runtime FILE`:** that `libSceAmpr.sprx` goes to `fakelib/` instead of the one the `.p5z` has (or
   goes in, when it has none), and `ampr_emu.index` is made again with its row. A `fakelib/libSceAmpr.sprx`
   of the dump that it replaces is `replaced` in `maxpack.sums`: only the `.p5z` keeps it. Without it, the
@@ -782,8 +783,9 @@ through a folder in between. The `.p5z` is only read, except that a change of it
 - Everything else is as above: the names checked first (`bad_names`, `not_a_game`), the read-back
   (`verify_failed`), a cancel (130) that leaves nothing, the same bytes from the same `.p5z`. The progress
   is "Copying into the image" (the phase `copying`), then "Verifying the image". The result line has
-  `original_size` (the dump's), `output_size` (the image's), `bytes` (what the image's files take),
-  `relaid` and `runtime_without_zstd`.
+  `original_size` (the dump's, as `pack` gives it: the files of the dump the image holds, loose or packed,
+  without the ones `maxpack.sums` says `replaced`), `output_size` (the image's), `bytes` (what the image's
+  files take), `relaid` and `runtime_without_zstd`.
 
 ### A game packed already
 
@@ -970,7 +972,8 @@ maxpack compact "D:\games\MyGame [PPSA00000].p5z" -o "D:\games\MyGame compact.p5
 - **The console:** a `.p5z` that grew has an index of version 2, and its packs need ampr-emu-ng
   `v0.5.1-maxpack.2` or later (its p5z mode takes chunks in any order and room between them): play it
   from the `.p5z` with MaxPack for the console. The installer of the console refuses it (`grown_p5z`);
-  `unpack --folder` lays its volumes out again, so the folder it gives works anywhere.
+  `unpack --folder` lays its volumes out again, so the folder it gives works anywhere (each volume is read
+  whole against its SHA-256 first: a damaged one stops it).
 - **Repair data:** the PAR2 data of a `.p5z` no longer match it once it grew: the command line says so,
   and the window makes them again when the `.p5z` had them.
 - **`compact`** makes a new `.p5z` without the room `add` and `update` leave (old indexes, the files an
@@ -997,7 +1000,8 @@ are not rebuilt: only a `.p5z` keeps them. Each one is said on stderr as `warnin
 (only a .p5z keeps it)`, the result line's `not_stored` lists them (it is `[]` for a `.p5z`, which keeps
 everything), and the exit code is still 0. An `.exfat` without `maxpack.sums` was not made by MaxPack: it
 stops with "cannot be verified: it was not made by MaxPack (it has no maxpack.sums)", the code `not_maxpack`
-and exit code 1, and nothing is written.
+and exit code 1, and nothing is written. One whose `maxpack.sums` is damaged (or that cannot be read as an
+exFAT image) stops the same way with what is wrong and the code `invalid`, as `verify --quick` says it.
 
 ### `verify`: check
 
@@ -1031,7 +1035,8 @@ replaced) are not in it: each one is said on stderr as `skipped: <path>: not in 
 it)` and counted as skipped, as in `verify: 217 OK, 0 failed, 2 skipped (0 s)`. An `.exfat` without
 `maxpack.sums` was made by another tool, and there is nothing to check it against: `verify` and
 `verify --quick` stop with "<path> cannot be verified: it was not made by MaxPack (it has no maxpack.sums)",
-the code `not_maxpack` and exit code 1. `info` still describes it.
+the code `not_maxpack` and exit code 1. `info` still describes it. One whose layout or `maxpack.sums` is
+damaged cannot be checked against it either: both stop with what is wrong, the code `invalid` and exit code 1.
 
 ### `send`: a `.p5z` or an `.exfat` to the console
 

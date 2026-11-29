@@ -102,7 +102,8 @@ typedef struct {
     uint64_t need;          // "no_space": how many more bytes the drive would need, when the console says it
     int deleted;            // mp_send_discard: 1 when there was something to delete (have says how much)
     unsigned retries;       // broken connections it went past
-    char sha256[65];        // an .exfat: its SHA-256 (64 lowercase hex) once it was hashed, as finish carried it
+    char sha256[65];        // an .exfat mp_send returned 0 for: its SHA-256 (64 lowercase hex), as finish carried
+                            // it; "" for a .p5z and after any failure (cleared, even once it was hashed)
     size_t nbad;            // verify_failed: how many the console listed (at most MP_SEND_MAX_BAD)
     mp_send_bad *bad;       // malloc'd (mp_send_result_free)
 } mp_send_result;

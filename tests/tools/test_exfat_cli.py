@@ -190,8 +190,29 @@ rt = os.path.join(TMP, "runtime.sprx")
 with open(rt, "w") as f:
     f.write("AMPRZPK1 test runtime")
 xi = fresh(os.path.join(TMP, "a.exfat"))
-rc, so, err = run("pack", srca, "--exfat", "-o", xi, "--runtime", rt, "--level", "3")
+rc, so, err = run("pack", srca, "--exfat", "-o", xi, "--runtime", rt, "--level", "3", "--progress", "json")
 check("read_image", rc == 0 and os.path.isfile(xi), "rc=%d %s" % (rc, err[-300:]))
+exfat_original = result_of(so).get("original_size")
+
+# original_size is the dump's as pack says it, whatever the output and the way to it: the files of the dump the
+# output holds, loose or packed, without the ones MaxPack replaces (here the dump tool's list and the old runtime)
+want = sum(os.path.getsize(os.path.join(r, f)) for r, _, fs in os.walk(srca) for f in fs)
+want -= len("dump tool list") + len("old runtime")
+sp = fresh(os.path.join(TMP, "srcA.p5z"))
+rc1, so1, err1 = run("pack", srca, "--p5z", "-o", sp, "--runtime", rt, "--level", "3", "--progress", "json")
+sc = fresh(os.path.join(TMP, "srcA.exfat"))
+rc2, so2, err2 = run("pack", sp, "--exfat", "-o", sc, "--progress", "json")
+# packed without the runtime (the old one kept), converted with it (the old one replaced then)
+sp0 = fresh(os.path.join(TMP, "srcA_kept.p5z"))
+rc3, so3, err3 = run("pack", srca, "--p5z", "-o", sp0, "--level", "3")
+sc0 = fresh(os.path.join(TMP, "srcA_kept.exfat"))
+rc4, so4, err4 = run("pack", sp0, "--exfat", "-o", sc0, "--runtime", rt, "--progress", "json")
+sizes = [exfat_original, result_of(so1).get("original_size"), result_of(so2).get("original_size"),
+         result_of(so4).get("original_size")]
+check("original_size_same", (rc1, rc2, rc3, rc4) == (0, 0, 0, 0) and sizes == [want] * 4,
+      "rc=%s %s, want %d: %s" % ((rc1, rc2, rc3, rc4), sizes, want, (err1 + err2 + err3 + err4)[-400:]))
+for path in (sp, sc, sp0, sc0):
+    fresh(path)
 
 
 def json_of(text):
@@ -251,6 +272,40 @@ check("verify_exfat_bad", rc == 1 and "FAILED: ampr_zstd-000.pak" in err and " 0
       so + err[-400:])
 fresh(xbad)
 
+# maxpack.sums damaged (one bit of its title_id): verify and unpack --original say invalid, as verify --quick does
+data = bytearray(open(xi, "rb").read())
+SUMS_HEAD = b"maxpack.sums 1\ntitle_id\t"
+at = data.find(SUMS_HEAD)
+xsums = fresh(os.path.join(TMP, "bad_sums.exfat"))
+if at > 0:
+    data[at + len(SUMS_HEAD)] ^= 0x01
+    with open(xsums, "wb") as f:
+        f.write(data)
+check("bad_sums_made", at > 0 and os.path.isfile(xsums))
+rc, so, err = run("verify", "--quick", xsums, "--json")
+check("bad_sums_verify_quick", rc == 1 and json_of(so).get("error") == "invalid", so + err[-300:])
+rc, so, err = run("verify", xsums, "--progress", "json")
+check("bad_sums_verify", rc == 1 and result_of(so).get("error") == "invalid" and "damaged" in err,
+      "rc=%d %s %s" % (rc, so[-200:], err[-300:]))
+ob = fresh(os.path.join(TMP, "orig_bad_sums"))
+rc, so, err = run("unpack", xsums, "--original", "-o", ob, "--progress", "json")
+check("bad_sums_unpack_original", rc == 1 and result_of(so).get("error") == "invalid" and "damaged" in err
+      and not os.path.exists(ob), "rc=%d %s %s" % (rc, so[-200:], err[-300:]))
+fresh(xsums)
+# the backup boot region changed: the layout does not check, and verify says invalid as verify --quick does
+data[at + len(SUMS_HEAD)] ^= 0x01
+data[12 * 512 + 100] ^= 0x01
+xlay = fresh(os.path.join(TMP, "bad_layout.exfat"))
+with open(xlay, "wb") as f:
+    f.write(data)
+del data
+rc, so, err = run("verify", "--quick", xlay, "--json")
+check("bad_layout_verify_quick", rc == 1 and json_of(so).get("error") == "invalid", so + err[-300:])
+rc, so, err = run("verify", xlay, "--progress", "json")
+check("bad_layout_verify", rc == 1 and result_of(so).get("error") == "invalid",
+      "rc=%d %s %s" % (rc, so[-200:], err[-300:]))
+fresh(xlay)
+
 # an image without maxpack.sums: nothing to check it against
 NOT_MP = "cannot be verified: it was not made by MaxPack (it has no maxpack.sums)"
 rc, so, err = run("verify", BASIC, "--progress", "json")
@@ -265,6 +320,15 @@ check("verify_quick_not_maxpack_progress_json", rc == 1 and result_of(so).get("e
       so + err[-300:])
 rc, so, err = run("verify", xi, "--against", BASIC)
 check("verify_exfat_against", rc == 2 and "maxpack.sums" in err, err[-300:])
+# a folder where a .p5z or an .exfat is wanted is said to be a folder
+rc, so, err = run("verify", "--quick", srca, "--json")
+check("verify_quick_folder", rc == 1 and "is a folder, not a .p5z or .exfat file" in err
+      and json_of(so).get("error") == "bad_input", so + err[-300:])
+rc, so, err = run("send", srca, "127.0.0.1:9", "--code", "123456", "--json")
+check("send_folder", rc == 1 and "is a folder, not a .p5z or .exfat file" in err
+      and result_of(so).get("error") == "bad_input", "rc=%d %s %s" % (rc, so[-200:], err[-300:]))
+rc, so, err = run("send", "--discard", "--drives", "127.0.0.1", "--code", "123456")
+check("send_discard_drives", rc == 2 and "--discard takes a .p5z or an .exfat, not --drives" in err, err[-300:])
 # the usage errors of an image speak of the image (their first line; the usage follows)
 rc, so, err = run("verify", "--quick", xi, "--against", BASIC)
 first = err.splitlines()[0] if err else ""

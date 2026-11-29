@@ -59,11 +59,11 @@ static void ximg_close(ximg *x) {
     memset(x, 0, sizeof *x);
 }
 
-// The image at path and its maxpack.sums: 0, MP_VERIFY_NOT_MAXPACK (it has none) or -1, with e set as the quick
-// verify sets it.
+// The image at path and its maxpack.sums: 0, MP_VERIFY_NOT_MAXPACK (it has none) or MP_VERIFY_INVALID (the image
+// or its maxpack.sums cannot be read), with e set as the quick verify sets it.
 static int ximg_open(const char *path, ximg *x, mp_err *e) {
     memset(x, 0, sizeof *x);
-    if (mp_exfat_open(path, &x->src, e) != 0) return -1;
+    if (mp_exfat_open(path, &x->src, e) != 0) return MP_VERIFY_INVALID;
     mp_err se = {{0}};
     int r = mp_sums_read(x->src, &x->sums, &se);
     if (r == 0) return 0;
@@ -74,7 +74,7 @@ static int ximg_open(const char *path, ximg *x, mp_err *e) {
     else
         mp_err_set(e, "%s is unusable: %s", MP_EXFAT_SUMS, se.msg);
     ximg_close(x);
-    return r > 0 ? MP_VERIFY_NOT_MAXPACK : -1;
+    return r > 0 ? MP_VERIFY_NOT_MAXPACK : MP_VERIFY_INVALID;
 }
 
 // The image's packs: its ampr_zstd.index, the volumes read through its files. 0, or -1 with e set.
@@ -234,6 +234,7 @@ int mp_verify_exfat(const char *path, unsigned threads, int progress, mp_verify_
     mp_qv_cancel qca = {quick_cancel, NULL};
     mp_qv_report q;
     int qr = mp_exfat_verify_quick(path, &qpr, &qca, &q, e);
+    int invalid = qr == MP_QV_ERROR;   // its layout or maxpack.sums did not check, or it could not be read
     if (qr == MP_QV_CHECKED) {
         if (qp.last < q.total) mp_progress_add(&prog, q.total - qp.last);
         // each packed original, decoded from the packs, in parallel
@@ -301,7 +302,7 @@ int mp_verify_exfat(const char *path, unsigned threads, int progress, mp_verify_
     ximg_close(&x);
     if (qr == MP_QV_CHECKED) return 0;
     memset(r, 0, sizeof *r);
-    return qr == MP_QV_NOT_MAXPACK ? MP_VERIFY_NOT_MAXPACK : -1;
+    return qr == MP_QV_NOT_MAXPACK ? MP_VERIFY_NOT_MAXPACK : invalid ? MP_VERIFY_INVALID : -1;
 }
 
 // ---- the original dump ------------------------------------------------------------------------------

@@ -1836,8 +1836,9 @@ static int run_unpack(int argc, char **argv) {
         }
     }
     if (!src) return bad_usage("missing the .p5z or .exfat file", NULL);
-    if (!mode) return bad_usage("give --folder (folder for the console) or --original (original dump)", NULL);
     int image = mp_path_kind(src) == 1 && mp_exfat_is_image(src);
+    if (!mode && image) return bad_usage("give --original (original dump): an .exfat is the folder for the console already", NULL);
+    if (!mode) return bad_usage("give --folder (folder for the console) or --original (original dump)", NULL);
     if (image && mode == 1) return bad_usage("an .exfat is the folder already: copy its files, or play it as it is", NULL);
     if (!dst) return bad_usage("missing the output folder (-o)", NULL);
     if (mp_path_kind(dst) == 1) {
@@ -2096,7 +2097,11 @@ static int run_verify(int argc, char **argv) {
     }
     if (!target) return bad_usage("missing the .p5z, the .exfat or the folder to verify", NULL);
     if (json && !quick) return bad_usage("--json goes with --quick (verify --progress json gives its result as JSON)", NULL);
-    if (quick && against) return bad_usage("--quick checks a .p5z against its own SHA-256 hashes, not --against", NULL);
+    if (quick && against)
+        return bad_usage(mp_path_kind(target) == 1 && mp_exfat_is_image(target)
+                             ? "--quick checks an .exfat against its own maxpack.sums, not --against"
+                             : "--quick checks a .p5z against its own SHA-256 hashes, not --against",
+                         NULL);
     if (quick) return run_verify_quick(target, json);
     int kind = mp_path_kind(target);
     if (kind == 0) {

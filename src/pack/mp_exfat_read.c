@@ -244,9 +244,12 @@ int mp_verify_exfat(const char *path, unsigned threads, int progress, mp_verify_
             if (s->man.v[i].flags & MP_MANIFEST_PACKED) c[n++].m = &s->man.v[i];
         if (!packs_ok) mp_progress_add(&prog, packed_bytes);
         vctx v = {x.z, c, &prog};
-        mp_parallel_run(threads ? threads : 1, n, packed_work, &v, NULL);
+        int pr = mp_parallel_run(threads ? threads : 1, n, packed_work, &v, NULL);
         if (mp_cancel_check(e) != 0) {
             qr = MP_QV_CANCELLED;
+        } else if (pr != 0) {   // it ran nothing (packed_work never fails): no thread lock could be made
+            mp_err_set(e, "out of memory: the packed files could not be checked");
+            qr = MP_QV_ERROR;
         } else {
             if (progress) fprintf(stderr, "\rVerifying: 100.0 %%\n");
             r->bytes_checked = prog.done;
@@ -481,11 +484,14 @@ int mp_unpack_original_exfat(const char *path, const char *out_dir, unsigned thr
         u.cap = largest < PIECE ? (largest ? (size_t)largest : 1) : PIECE;
         u.prog = &prog;
         u.mu = mu;
-        mp_parallel_run(threads, n, unpack_work, &u, NULL);
+        int pr = mp_parallel_run(threads, n, unpack_work, &u, NULL);
         if (mp_cancel_check(e) != 0) {
             rc = -1;
         } else if (u.failed) {
             *e = u.err;
+            rc = -1;
+        } else if (pr != 0) {   // it ran nothing: no thread lock could be made
+            mp_err_set(e, "out of memory: the files of the dump could not be written");
             rc = -1;
         } else if (progress) {
             fprintf(stderr, "\rRebuilding the original: 100.0 %%\n");

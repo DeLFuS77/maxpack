@@ -265,6 +265,15 @@ check("verify_quick_not_maxpack_progress_json", rc == 1 and result_of(so).get("e
       so + err[-300:])
 rc, so, err = run("verify", xi, "--against", BASIC)
 check("verify_exfat_against", rc == 2 and "maxpack.sums" in err, err[-300:])
+# the usage errors of an image speak of the image (their first line; the usage follows)
+rc, so, err = run("verify", "--quick", xi, "--against", BASIC)
+first = err.splitlines()[0] if err else ""
+check("verify_quick_exfat_against", rc == 2 and ".exfat" in first and "maxpack.sums" in first and ".p5z" not in first,
+      err[-300:])
+rc, so, err = run("unpack", xi, "-o", os.path.join(TMP, "no_mode"))
+first = err.splitlines()[0] if err else ""
+check("unpack_exfat_no_mode", rc == 2 and "--original" in first and ".exfat" in first and "--folder" not in first
+      and not os.path.exists(os.path.join(TMP, "no_mode")), err[-300:])
 
 # unpack --original: the dump back but what only a .p5z keeps, which it lists
 o = fresh(os.path.join(TMP, "orig"))

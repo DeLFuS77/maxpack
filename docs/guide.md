@@ -1033,9 +1033,9 @@ it)` and counted as skipped, as in `verify: 217 OK, 0 failed, 2 skipped (0 s)`. 
 `verify --quick` stop with "<path> cannot be verified: it was not made by MaxPack (it has no maxpack.sums)",
 the code `not_maxpack` and exit code 1. `info` still describes it.
 
-### `send`: a `.p5z` to the console
+### `send`: a `.p5z` or an `.exfat` to the console
 
-`maxpack send` sends a `.p5z` to MaxPack for the console over the network. The console writes it to
+`maxpack send` sends a `.p5z` or an `.exfat` to MaxPack for the console over the network. The console writes it to
 `<drive>/homebrew/` as `<name>.maxpack-recv`, runs the quick verify on it when it has it whole, and only
 then gives it its name, so its library never sees half a game; one that arrived damaged keeps its
 `.maxpack-recv` name and the console says what did not match. If the connection breaks, the PC or the
@@ -1054,19 +1054,29 @@ whole send (Ctrl+C, `cancel`, the end of the input, a stall, the `.p5z` unreadab
 right) tells the console the PC left (`/leave`), so that it lets go of the receive at once; "kept" is said only
 when something arrived.
 
+An `.exfat` goes the same way, with one addition (send contract v4): the console verifies it against the
+SHA-256 of the whole file, which the PC computes while it sends and gives in `finish`'s body. When the console
+already has the first part of it (a resume, or its offset went back), the PC first reads those bytes from the
+file to hash them (`--json`: `progress` of the phase `hashing`), then goes on, so the hash is always of the
+file as it is here. An image of another tool can be sent too, as long as it is an exFAT image of at least
+1 MiB with `eboot.bin` and `sce_sys/param.json` at its root: it is checked here before any request, and
+otherwise stops with exit code 1 (`invalid`). A MaxPack for the console before 1.2.0 knows no images and
+answers `bad_name` to the name: it ends with exit code 19 (`exfat_unsupported`, "update MaxPack for the
+console to 1.2.0 or later"), also with `--discard`.
+
 On the console, turn on Settings > **Receive games from the PC**: its page then shows a 6-digit pairing
 code. Without it the console takes nothing: anyone on the home network could write to its drives. The code
 travels in clear on the home network (there is no encryption), so another device there could read it.
 
 | Use | What it does | Example |
 |---|---|---|
-| `send <game.p5z> <ps5-ip> --code C` | Sends it to the console's internal storage (or its first drive). | `maxpack send "D:\games\MyGame [PPSA00000].p5z" 192.168.1.20 --code 482913` |
+| `send <game.p5z\|game.exfat> <ps5-ip> --code C` | Sends it to the console's internal storage (or its first drive). | `maxpack send "D:\games\MyGame [PPSA00000].p5z" 192.168.1.20 --code 482913` |
 | `--drive ID` | To another drive of the console: `internal`, `usb0`... | `--drive usb0` |
 | `send --drives <ps5-ip> --code C` | Lists the console's drives with their free space (`--json`: as JSON). | `maxpack send --drives 192.168.1.20 --code 482913` |
-| `send --discard <game.p5z> <ps5-ip> --code C` | Deletes what the console received of it (its `.maxpack-recv`) on that drive (`--drive`), with the console's own request for it: never a new receive, so a full drive does not refuse it. Only its name is used (the `.p5z` need not be on the PC any more). It says when nothing of it was there; a `.p5z` that is there whole is never touched. While the console lets go of a receive of it (409 `busy` with `retry_after`), it waits and asks again, up to 75 s (`--json`: `{"event":"waiting","seconds":N}` lines); still busy then, exit code 8. A console without that request: `discard_unsupported` (exit code 1). | `maxpack send --discard "D:\games\MyGame [PPSA00000].p5z" 192.168.1.20 --code 482913` |
+| `send --discard <game.p5z\|game.exfat> <ps5-ip> --code C` | Deletes what the console received of it (its `.maxpack-recv`) on that drive (`--drive`), with the console's own request for it: never a new receive, so a full drive does not refuse it. Only its name is used (the `.p5z` need not be on the PC any more). It says when nothing of it was there; a `.p5z` that is there whole is never touched. While the console lets go of a receive of it (409 `busy` with `retry_after`), it waits and asks again, up to 75 s (`--json`: `{"event":"waiting","seconds":N}` lines); still busy then, exit code 8. A console without that request: `discard_unsupported` (exit code 1). | `maxpack send --discard "D:\games\MyGame [PPSA00000].p5z" 192.168.1.20 --code 482913` |
 | `<ps5-ip>` | The console's IP address, as its page shows it (no leading zeros); `a.b.c.d:port` when it is not on port 8095. | `192.168.1.20` |
 | `MAXPACK_SEND_CODE` | The code can come in this environment variable instead of `--code`, so other programs of the PC do not see it on the command line (the window does that). | |
-| `--json` | One JSON line per event on stdout, as `--progress json`: `started` (the drive, and what the console had already), `progress` of the phases `sending` (with `rate` in bytes a second and `eta` in seconds) and `verifying` (the console's), `retry`, `paused`, and the `result` (with `kept` and `have` when it did not end: whether the console keeps what arrived, and how much; `slept` when this PC slept through it). With `--discard`, one line: `ok`, `deleted` (whether there was anything) and `had` (its bytes). | `--json` |
+| `--json` | One JSON line per event on stdout, as `--progress json`: `started` (the drive, and what the console had already), `progress` of the phases `hashing` (an `.exfat` only: the bytes the console has already, read here to hash them), `sending` (with `rate` in bytes a second and `eta` in seconds) and `verifying` (the console's), `retry`, `paused`, and the `result` (with `kept` and `have` when it did not end: whether the console keeps what arrived, and how much; `slept` when this PC slept through it). With `--discard`, one line: `ok`, `deleted` (whether there was anything) and `had` (its bytes). | `--json` |
 | `--control stdin` | `cancel` stops it, and the console keeps what arrived; so does the end of the input (a window closed or gone). `pause` is not taken: the console would stop the receive. | |
 | `--delete-on-cancel` | With `--control stdin`: `cancel` makes the console delete what it received (the end of the input still keeps it). Off by default. | |
 | `--chunk N`, `--retries N`, `--retry-wait MS` | Bytes per request (default 32 MiB, at most 64 MiB); tries after a broken connection (10, but 1 while the console has never answered: "no answer" in about 11 s; any answer begins the count again); the wait after the first one (1 s, doubling up to 30 s; at most 30000). The connect waits 5 s at most. | `--retries 20` |
@@ -1087,9 +1097,9 @@ and message:
 | 6 | 5 wrong codes in a row: the console takes none from this PC for a minute. |
 | 7 | The `.p5z` is already on that drive. |
 | 8 | The console is busy (another receive, an install, a verify or a test compression; with `--discard`, a receive of that very file at work). |
-| 9 | Not enough free space on that drive (the `.p5z` and 256 MiB more); when part of it is there already, how much (delete it with `--discard`). |
+| 9 | Not enough free space on that drive (the file and 256 MiB more); when part of it is there already, how much (delete it with `--discard`). |
 | 10 | The drive is FAT32 and the `.p5z` is 4 GiB or more. |
-| 11 | A file name the console does not take: a plain `*.p5z` name of at most 200 bytes, without `/`, `\`, `..` or control characters. |
+| 11 | A file name the console does not take: a plain `*.p5z` or `*.exfat` name of at most 200 bytes, without `/`, `\`, `..` or control characters. |
 | 12 | The console has no such drive. |
 | 13 | It arrived damaged: what did not match is listed (`FAILED: ...`); send it again. |
 | 14 | The receive was cancelled on the console. |
@@ -1097,6 +1107,7 @@ and message:
 | 16 | Nothing moved on the console for `--stall` seconds, or this PC slept that long while sending: it keeps what arrived. |
 | 17 | The console could not write it to that drive, again and again (full, read-only or failing). |
 | 18 | `--discard`: the console could not delete it (what it said follows). |
+| 19 | An `.exfat`: this MaxPack for the console takes no images (it answered `bad_name` to the name): update it to 1.2.0 or later. |
 | 130 | Cancelled or stopped here (`kept` in the JSON says whether the console keeps what arrived). |
 
 What the console answers, for anyone writing a client (port 8095, the same server as its page, every
@@ -1105,10 +1116,10 @@ request with the header `X-MaxPack-Code: <6 digits>`; refusals are JSON `{"error
 | Request | Answer |
 |---|---|
 | `GET /api/receive/drives` | `{"drives":[{"id":"internal","free":N,"total":N,"fs":"..."},...]}` |
-| `POST /api/receive/start` with `{"name","size","drive"}` | `{"id":"<token>","have":N}`; `have` > 0 when a `.maxpack-recv` of that name and size is there. 409 `exists` or `busy`, 507 `no_space` (with `have`, the bytes of a `.maxpack-recv` of that name there already, and `need`, how many more the drive would need), 400 `bad_name` or `fat32`, 404 `no_drive` |
+| `POST /api/receive/start` with `{"name","size","drive"}` | `{"id":"<token>","have":N}`; `have` > 0 when a `.maxpack-recv` of that name and size is there. 409 `exists` or `busy`, 507 `no_space` (with `have`, the bytes of a `.maxpack-recv` of that name there already, and `need`, how many more the drive would need), 400 `bad_name` or `fat32`, 404 `no_drive`. Names are `*.p5z` or `*.exfat` (ASCII case-insensitive); a console before 1.2.0 answers `bad_name` to an `.exfat` name, which the PC says as `exfat_unsupported` |
 | `PUT /api/receive/data?id=&offset=` with the bytes (64 MiB at most) | `{"have":N}`; `offset` must be `have`, else 409 `offset` with `{"have":N}` |
 | `GET /api/receive/status?id=` | `{"have","size","state":"receiving|verifying|done|failed|cancelled|paused","reason":"idle|write_error|stopped","verify":{"bytes","total","bad":[...]}}` |
-| `POST /api/receive/finish?id=` | 202: the console verifies it; `done` once it has its name, `failed` with what did not match |
+| `POST /api/receive/finish?id=` | 202: the console verifies it; `done` once it has its name, `failed` with what did not match. For an `.exfat` (v4) it carries `Content-Type: application/json` and `{"sha256":"<64 lowercase hex>"}`, the SHA-256 of the whole file (400 `bad_sha256` without it): the console verifies the file against it, and a mismatch is `failed` with `[{"path":<name>,"why":"sha256","expected":...,"found":...}]`. A `.p5z`'s finish has no body |
 | `POST /api/receive/cancel?id=` | The partial file goes; `cancelled` |
 | `POST /api/receive/leave?id=` | The PC stopped and keeps what arrived: the console pauses that receive (`reason: left`, resumed by `start` as an idle one) and answers `{"have":N}`; on one that is not receiving, it changes nothing. The PC tries once, 2 s, and reads nothing back |
 | `POST /api/receive/discard` with `{"name","drive"}` | Deletes `<name>.maxpack-recv` on that drive if it is there, whatever its size and with no space check, and ends a paused receive of it (one receiving with no request for 60 s is paused first): `{"deleted":true,"bytes":N}`, or `{"deleted":false}` when nothing is there. Never a `.p5z`. 409 `busy` while a receive of it is at work (`retry_after`: seconds until it lets go of it; none while it verifies), 400 `bad_name`, 404 `no_drive`, 500 `delete_failed` with the system's words in `detail` |

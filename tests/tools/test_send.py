@@ -4,6 +4,7 @@
 
 Usage: test_send.py <maxpack> <fixtures folder> <temporary folder>
 """
+import hashlib
 import http.server
 import json
 import os
@@ -77,12 +78,20 @@ class Console:
         self.left = 0              # leave requests taken (on a receive at work)
         self.leaves = []           # the token of each leave asked
         self.quiet_until = 0.0     # discard of a receive at work: busy with retry_after until this time
+        # contract v4: an .exfat name, and its finish carries the file's SHA-256 (False: a console of 1.1.0)
+        self.v4 = False
+        self.finish_bodies = []    # (name, content type, body) of each finish
 
     def have(self):
         return len(self.partial.get(self.key, b""))
 
 
 C = Console()
+
+
+def ok_name(name):
+    ok = name.endswith(".p5z") or (C.v4 and name.endswith(".exfat"))
+    return ok and "/" not in name and "\\" not in name
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -129,7 +138,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 name, size, drive = req.get("name", ""), req.get("size", -1), req.get("drive", "")
                 if drive not in [d["id"] for d in C.drives]:
                     return self.refuse(404, "no_drive")
-                if not name.endswith(".p5z") or "/" in name or "\\" in name:
+                if not ok_name(name):
                     return self.refuse(400, "bad_name")
                 if (drive, name) in C.done:
                     return self.refuse(409, "exists")
@@ -152,7 +161,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 C.discarded.append((drive, name))
                 if drive not in [d["id"] for d in C.drives]:
                     return self.refuse(404, "no_drive")
-                if not name.endswith(".p5z") or "/" in name or "\\" in name:
+                if not ok_name(name):
                     return self.refuse(400, "bad_name")
                 key = (drive, name)
                 if C.key == key and C.state == "verifying":
@@ -221,11 +230,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     C.pause_after, C.state = None, "paused"
                 return self.answer(200, {"have": C.have()})
             if (method, url.path) == ("POST", "/api/receive/finish"):
-                self.rfile.read(n)
+                body = self.rfile.read(n)
+                C.finish_bodies.append((C.key[1] if C.key else None, self.headers.get("Content-Type"), body))
                 if C.state == "paused":
                     return self.refuse(409, "paused", reason=C.pause_reason, have=C.have())
                 if C.have() != C.size:
                     return self.refuse(409, "not_complete")
+                if C.v4 and C.key[1].endswith(".exfat"):
+                    try:
+                        want = json.loads(body or b"{}").get("sha256")
+                    except ValueError:
+                        want = None
+                    if not isinstance(want, str) or len(want) != 64:
+                        return self.refuse(400, "bad_sha256")
+                    found = hashlib.sha256(bytes(C.partial[C.key])).hexdigest()
+                    if want != found:
+                        C.verify_bad = [{"path": C.key[1], "why": "sha256", "expected": want, "found": found}]
                 C.state, C.verify_polls = "verifying", 0
                 self.send_response(202)
                 self.send_header("Content-Length", "0")
@@ -793,6 +813,101 @@ def full_on_resume():
 res = refused("no_space_on_resume", "no_space", 9, full_on_resume, words="arrived")
 check("no_space_on_resume_keeps", res.get("kept") is True and res.get("have") == 2 * 65536 and C.starts == 1, str(res))
 
+# ---- an .exfat (contract v4): finish carries the SHA-256 of the whole file ------------------------
+EXF = os.path.join(TMP, "Test Game [PPSA10002].exfat")
+EXNAME = os.path.basename(EXF)
+if os.path.exists(EXF):
+    os.remove(EXF)
+rc, _, err = run("pack", os.path.join(FX, "basic.exfat"), "--exfat", "-o", EXF, "--threads", "2")
+check("pack_exfat", rc == 0, err[-300:])
+IMG = open(EXF, "rb").read()
+ISIZE = len(IMG)
+IHASH = hashlib.sha256(IMG).hexdigest()
+MIB = 1048576
+BIG = ["--chunk", str(MIB), "--retry-wait", "20"]
+check("image_is_several_chunks", ISIZE > 8 * MIB, str(ISIZE))
+
+
+def hashes():
+    return [json.loads(b[2])["sha256"] for b in C.finish_bodies]
+
+
+C.reset()
+C.v4 = True
+rc, so, err = run("send", EXF, ADDR, "--code", CODE, "--json", *BIG)
+res = result(events(so))
+check("send_exfat_whole", rc == 0 and res.get("ok") is True and C.done.get(("internal", EXNAME)) == IMG
+      and [b[2] for b in C.finish_bodies] == [b'{"sha256":"%s"}' % IHASH.encode()]
+      and C.finish_bodies[0][1] == "application/json", "rc=%d %s %s %s" % (rc, so[-300:], err[-300:], C.finish_bodies))
+check("send_exfat_whole_no_hashing_event", not any(e.get("phase") == "hashing" for e in events(so)), so[:300])
+
+C.reset()
+C.v4 = True
+C.partial[("internal", EXNAME)] = bytearray(IMG[:3 * MIB])
+C.size = ISIZE
+rc, so, err = run("send", EXF, ADDR, "--code", CODE, "--json", *BIG)
+evs = events(so)
+check("send_exfat_resume", rc == 0 and C.put_offsets[:1] == [3 * MIB] and C.done.get(("internal", EXNAME)) == IMG
+      and hashes() == [IHASH]
+      and any(e.get("event") == "progress" and e.get("phase") == "hashing" for e in evs),
+      "rc=%d %s %s %s" % (rc, C.put_offsets[:3], so[-300:], err[-300:]))
+
+C.reset()
+C.v4 = True
+C.partial[("internal", EXNAME)] = bytearray(IMG[:2 * MIB])
+C.size = ISIZE
+C.offset_once = MIB
+rc, so, err = run("send", EXF, ADDR, "--code", CODE, *BIG)
+check("send_exfat_offset_back", rc == 0 and C.put_offsets[:3] == [2 * MIB, MIB, 2 * MIB]
+      and C.done.get(("internal", EXNAME)) == IMG and hashes() == [IHASH],
+      "rc=%d %s %s" % (rc, C.put_offsets[:4], err[-300:]))
+
+# a console of 1.1.0 knows no .exfat: it says bad_name, which here is exfat_unsupported
+C.reset()
+rc, so, err = run("send", EXF, ADDR, "--code", CODE, "--json", *BIG)
+res = result(events(so))
+check("send_exfat_old_console", rc == 19 and res.get("error") == "exfat_unsupported"
+      and "update MaxPack for the console" in err, "rc=%d %s %s" % (rc, so[-300:], err[-300:]))
+C.reset()
+rc, so, err = run("send", "--discard", EXF, ADDR, "--code", CODE)
+check("discard_exfat_old_console", rc == 19 and "update MaxPack for the console" in err, "rc=%d %s" % (rc, err[-300:]))
+
+# a .p5z finish has no body, v4 or not
+C.reset()
+C.v4 = True
+rc, so, err = run("send", P5Z, ADDR, "--code", CODE, *SMALL)
+check("send_p5z_no_body", rc == 0 and [b[2] for b in C.finish_bodies] == [b""],
+      "rc=%d %s %s" % (rc, C.finish_bodies, err[-300:]))
+
+# what is not an image is refused here, before any request
+junk = os.path.join(TMP, "x.exfat")
+open(junk, "wb").write(os.urandom(2 * MIB))
+C.reset()
+C.v4 = True
+rc, so, err = run("send", junk, ADDR, "--code", CODE, "--json")
+check("send_exfat_not_an_image", rc == 1 and result(events(so)).get("error") == "invalid" and not C.requests,
+      "rc=%d %s %s" % (rc, so[-300:], err[-300:]))
+
+# an image from another tool goes too (it carries no maxpack.sums, and needs none)
+other = os.path.join(TMP, "Other [PPSA01234].exfat")
+shutil.copyfile(os.path.join(FX, "basic.exfat"), other)
+C.reset()
+C.v4 = True
+rc, so, err = run("send", other, ADDR, "--code", CODE, *BIG)
+check("send_third_party_image", rc == 0 and ("internal", os.path.basename(other)) in C.done,
+      "rc=%d %s" % (rc, err[-300:]))
+
+# the bytes the console has are not those the PC hashed (what it kept was not this file's): its hash check fails
+C.reset()
+C.v4 = True
+C.partial[("internal", EXNAME)] = bytearray(b"\x01" + IMG[1:3 * MIB])
+C.size = ISIZE
+rc, so, err = run("send", EXF, ADDR, "--code", CODE, "--json", *BIG)
+res = result(events(so))
+check("send_exfat_hash_differs", rc == 13 and res.get("error") == "verify_failed" and hashes() == [IHASH]
+      and [x["why"] for x in res.get("bad", [])] == ["sha256"] and res["bad"][0]["expected"] == IHASH,
+      "rc=%d %s %s" % (rc, so[-400:], err[-300:]))
+
 # ---- usage -------------------------------------------------------------------------------------
 rc, _, err = run("send", P5Z, ADDR)
 check("usage_needs_the_code", rc == 2 and "--code" in err, err[-300:])
@@ -807,9 +922,10 @@ check("usage_retry_wait_at_most_30_s", rc == 2, err[-300:])
 rc, _, err = run("send", P5Z, ADDR, "--code", CODE, "--chunk", "100")
 check("usage_chunk", rc == 2, err[-300:])
 rc, so, _ = run("--help")
-check("help_send", "maxpack send <game.p5z> <ps5-ip> --code" in so and "maxpack send --drives" in so, so[-3000:])
+check("help_send", "maxpack send <game.p5z|game.exfat> <ps5-ip> --code" in so and "maxpack send --drives" in so, so[-3000:])
 rc, so, _ = run("--capabilities")
 check("capabilities_send", json.loads(so or "{}").get("send") is True, so)
+check("capabilities_send_exfat", json.loads(so or "{}").get("send_exfat") is True, so)
 
 server.shutdown()
 print("test_send: %d failures" % len(failures))

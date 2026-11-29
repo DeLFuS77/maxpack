@@ -59,7 +59,23 @@ MP_TEST(stall_moved) {
     MP_CHECK(mp_send_stall_look(&st, 711 * S, 331 * S, STALL) == MP_STALL_NOTHING_MOVED);
 }
 
+// The names the console takes: a plain *.p5z or *.exfat, whatever the case of the extension.
+MP_TEST(name_rules) {
+    MP_CHECK(mp_send_name_ok("a.exfat") == 1);
+    MP_CHECK(mp_send_name_ok("A.EXFAT") == 1);
+    MP_CHECK(mp_send_name_ok("x.p5z") == 1);
+    MP_CHECK(mp_send_name_ok("Game [PPSA01234].ExFat") == 1);
+    MP_CHECK(mp_send_name_ok(".exfat") == 0);
+    MP_CHECK(mp_send_name_ok(".p5z") == 0);
+    MP_CHECK(mp_send_name_ok("a.exfat.tmp") == 0);
+    MP_CHECK(mp_send_name_ok("a/b.exfat") == 0);
+    MP_CHECK(mp_send_name_ok("a\\b.exfat") == 0);
+    MP_CHECK(mp_send_name_ok("a..b.exfat") == 0);
+    MP_CHECK(mp_send_name_ok("exfat") == 0);
+}
+
 int main(void) {
+    MP_RUN(name_rules);
     MP_RUN(stall_awake);
     MP_RUN(stall_after_a_sleep);
     MP_RUN(stall_one_long_gap);

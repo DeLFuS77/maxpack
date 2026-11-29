@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Sending a .p5z to MaxPack for the console (see mp_send.h). One request at a time, each on a connection of
+// Sending a .p5z or an .exfat to MaxPack for the console (see mp_send.h). One request at a time, each on a connection of
 // its own; a connection that breaks is tried again from what the console says it has, and a receive the
 // console paused is started again (but one stopped on the console is not). Nothing the console says is
 // trusted further than it has to be: every string it sends loses its control characters and is cut at
@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "mp_hash.h"
 #include "mp_http.h"
 #include "mp_json.h"
 #include "mp_platform.h"
@@ -72,15 +73,27 @@ int mp_send_set_code(mp_send_opts *o, const char *code) {
     return 0;
 }
 
+// 1 when name ends in ext (".p5z", ".exfat"), the case of its letters aside.
+static int has_ext(const char *name, const char *ext) {
+    size_t n = strlen(name), k = strlen(ext);
+    if (n < k) return 0;
+    for (size_t i = 0; i < k; i++)
+        if ((name[n - k + i] | 32) != ext[i]) return 0;   // the extensions are lowercase letters and digits
+    return 1;
+}
+
+static int is_exfat(const char *name) { return has_ext(name, ".exfat"); }
+
 int mp_send_name_ok(const char *name) {
     size_t n = strlen(name);
-    if (n < 5 || n > 200 || strstr(name, "..")) return 0;
+    int p5z = has_ext(name, ".p5z"), exfat = has_ext(name, ".exfat");
+    if (!(p5z && n >= 5) && !(exfat && n >= 7)) return 0;
+    if (n > 200 || strstr(name, "..")) return 0;
     for (size_t i = 0; i < n; i++) {
         unsigned char c = (unsigned char)name[i];
         if (c == '/' || c == '\\' || c < 0x20 || c == 0x7f) return 0;
     }
-    const char *x = name + n - 4;
-    return x[0] == '.' && (x[1] | 32) == 'p' && x[2] == '5' && (x[3] | 32) == 'z';
+    return 1;
 }
 
 void mp_send_result_free(mp_send_result *r) {
@@ -116,6 +129,14 @@ typedef struct {
     int left;               // the console was told the PC left (once)
     int deleted;            // the console was told to delete what it received (cancel with delete_on_cancel)
     uint64_t drive_total;   // the size of the drive it goes to, as the console lists it (0: not known)
+    // an .exfat: the SHA-256 of the file as the PC has read it, always of a prefix of it
+    int exfat;
+    mp_sha256 sha;
+    uint64_t hashed;        // bytes of the file in sha
+    int hex_done;           // sha was finished: r->sha256 holds the hex
+    mp_file *f;             // the file, and the buffer and size of the PUTs (for the hashing apart from them)
+    uint8_t *buf;
+    size_t chunk;
 } sender;
 
 // ---- the stall -----------------------------------------------------------------------------------
@@ -272,6 +293,12 @@ static int refused(sender *s, int status, const mp_json *j) {
     const char *c = NULL;
     for (size_t i = 0; i < sizeof known / sizeof *known; i++)
         if (!strcmp(code, known[i])) c = known[i];
+    // an .exfat name the console takes for a bad one: a console that knows no images (names that cannot be sent
+    // were refused here before any request)
+    if (c && !strcmp(c, "bad_name") && is_exfat(s->r->name)) {
+        return fail(s, "exfat_unsupported", "this MaxPack for the console takes no .exfat images: update MaxPack for the "
+                                            "console to 1.2.0 or later%s", NULL);
+    }
     if (!c) {
         char what[700];
         snprintf(what, sizeof what, "%d %s%s%s", status, code, *s->r->detail ? ": " : "", s->r->detail);
@@ -325,7 +352,7 @@ static int refused(sender *s, int status, const mp_json *j) {
         return fail(s, c, "that drive of the console is FAT32, which holds no file of 4 GiB or more: send it to an "
                           "exFAT drive%s", NULL);
     if (!strcmp(c, "bad_name"))
-        return fail(s, c, "the console does not take this file name (a plain .p5z name of at most 200 bytes): %s",
+        return fail(s, c, "the console does not take this file name (a plain .p5z or .exfat name of at most 200 bytes): %s",
                     s->r->name);
     return fail(s, c, "the console has no drive %s", s->r->drive);
 }
@@ -561,6 +588,40 @@ static int resync(sender *s, char *id, size_t cap, uint64_t *have) {
     return -1;
 }
 
+// ---- the SHA-256 of an .exfat ---------------------------------------------------------------------
+
+// Hashes the file from s->hashed up to upto, read from it (the bytes the console already has, or those a PUT
+// went back over). The stall begins again after it: this PC was at work. 0, or -1 (cancelled, or the file cannot
+// be read: "io").
+static int hash_to(sender *s, const char *id, uint64_t upto) {
+    uint64_t from = s->hashed;
+    while (s->hashed < upto) {
+        if (stopped_here(s, id)) return -1;
+        size_t n = upto - s->hashed < s->chunk ? (size_t)(upto - s->hashed) : s->chunk, got = 0;
+        if (mp_file_pread(s->f, s->buf, n, s->hashed, &got, s->e) != 0 || got != n) {
+            if (got != n) mp_err_set(s->e, "the .exfat changed while it was being sent");
+            s->r->code = "io";
+            return -1;
+        }
+        mp_sha256_update(&s->sha, s->buf, n);
+        s->hashed += n;
+        if (s->h && s->h->hashing) s->h->hashing(s->h->ctx, s->hashed, s->r->size);
+    }
+    if (s->hashed > from) mp_send_stall_moved(&s->stall, mp_now_with_sleep_ns());
+    return 0;
+}
+
+// The hex of the whole file, hashed once: what finish carries.
+static int hash_all(sender *s, const char *id) {
+    if (s->hex_done) return 0;
+    if (hash_to(s, id, s->r->size) != 0) return -1;
+    uint8_t d[32];
+    mp_sha256_final(&s->sha, d);
+    mp_sha256_hex(d, s->r->sha256);
+    s->hex_done = 1;
+    return 0;
+}
+
 // The bytes, from what the console has to the end. 0 once it has them all, -1 to stop.
 static int send_bytes(sender *s, mp_file *f, uint8_t *buf, size_t chunk, char *id, size_t cap, uint64_t *have) {
     unsigned same = 0;
@@ -569,10 +630,17 @@ static int send_bytes(sender *s, mp_file *f, uint8_t *buf, size_t chunk, char *i
         if (same > MAX_SAME)
             return fail(s, "console_error", "the console answers without taking the bytes%s", NULL);
         size_t n = s->r->size - *have < chunk ? (size_t)(s->r->size - *have) : chunk, got = 0;
+        // an .exfat: the hash is of a prefix of the file; what the console has (or the PC sent before) and has not
+        // gone into it yet is read from the file first
+        if (s->exfat && *have > s->hashed && hash_to(s, id, *have) != 0) return -1;
         if (mp_file_pread(f, buf, n, *have, &got, s->e) != 0 || got != n) {
-            if (got != n) mp_err_set(s->e, "the .p5z changed while it was being sent");
+            if (got != n) mp_err_set(s->e, "the file changed while it was being sent");
             s->r->code = "io";
             return -1;
+        }
+        if (s->exfat && *have <= s->hashed && s->hashed < *have + n) {
+            mp_sha256_update(&s->sha, buf + (s->hashed - *have), (size_t)(*have + n - s->hashed));
+            s->hashed = *have + n;
         }
         char put[256];
         query_id(put, sizeof put, "/api/receive/data", id);
@@ -626,7 +694,14 @@ static int finish_and_wait(sender *s, char *id, size_t cap, uint64_t *have) {
     query_id(fin, sizeof fin, "/api/receive/finish", id);
     int st = 0, at = -1;
     mp_json *j = NULL;
-    if (call(s, "POST", fin, NULL, NULL, 0, &st, &j) != 0) {
+    // an .exfat: finish carries the SHA-256 of the whole file (contract v4); a .p5z's has no body
+    char body[96] = "";
+    if (s->exfat) {
+        if (hash_all(s, id) != 0) return -1;
+        snprintf(body, sizeof body, "{\"sha256\":\"%s\"}", s->r->sha256);
+    }
+    if (call(s, "POST", fin, s->exfat ? "application/json" : NULL, s->exfat ? body : NULL, s->exfat ? strlen(body) : 0,
+             &st, &j) != 0) {
         if (wait_retry(s, id, *have) != 0) return -1;
         at = status(s, id, *have, have, &vd, &vt, reason, NULL);   // did it begin?
     } else if (st == 200 || st == 202) {
@@ -668,7 +743,7 @@ static int prepare(sender *s, const char *path, mp_file **f) {
     while (base > path && base[-1] != '/' && base[-1] != '\\') base--;
     snprintf(r->name, sizeof r->name, "%s", base);
     if (strlen(base) >= sizeof r->name || !mp_send_name_ok(r->name))
-        return fail(s, "bad_name", "the console takes only a plain .p5z name of at most 200 bytes: %s", base);
+        return fail(s, "bad_name", "the console takes only a plain .p5z or .exfat name of at most 200 bytes: %s", base);
     if (f && (mp_file_open_read(path, f, s->e) != 0 || mp_file_size(*f, &r->size, s->e) != 0)) {
         r->code = "io";
         return -1;
@@ -716,6 +791,8 @@ int mp_send(const char *path, const mp_send_opts *o, const mp_send_hooks *h, mp_
     uint64_t have = 0;
     if (prepare(&s, path, &f) != 0 || start(&s, id, sizeof id, &have) != 0) goto done;
     s.token = id;
+    s.exfat = is_exfat(r->name);
+    if (s.exfat) mp_sha256_init(&s.sha);
     r->resumed_from = have;
     s.watching = 1;
     mp_send_stall_moved(&s.stall, mp_now_with_sleep_ns());
@@ -726,6 +803,9 @@ int mp_send(const char *path, const mp_send_opts *o, const mp_send_hooks *h, mp_
         fail(&s, "io", "out of memory%s", NULL);
         goto done;
     }
+    s.f = f;
+    s.buf = buf;
+    s.chunk = chunk;
     for (unsigned rounds = 0;; rounds++) {
         if (rounds > MAX_ROUNDS) {   // it keeps pausing, starting again or saying it has not all of it
             fail(&s, "console_error", "the console does not finish the receive%s", NULL);
@@ -759,6 +839,7 @@ done:
     r->have = have > s.best_have ? have : s.best_have;
     free(buf);
     mp_file_close(f);
+    if (rc != 0) r->sha256[0] = 0;   // only a send that arrived says it
     return rc;
 }
 

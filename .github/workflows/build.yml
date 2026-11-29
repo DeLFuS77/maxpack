@@ -36,7 +36,10 @@ jobs:
       - run: cmake --build build -j 4
       # exfatprogs: fsck.exfat for the test images; MP_MOUNT_EXFAT also mounts them read-only
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends exfatprogs
-      - run: ctest --test-dir build --output-on-failure
+      - run: ctest --test-dir build --output-on-failure -E "^test_exfat_fsck$"
+      # on its own with -V, so that each image's fsck.exfat and kernel mount line shows when they pass too
+      # (ctest runs the tests that make its fixtures again first)
+      - run: ctest --test-dir build --output-on-failure -V -R "^test_exfat_fsck$"
         env:
           MP_REQUIRE_FSCK: "1"
           MP_MOUNT_EXFAT: "1"
@@ -123,7 +126,8 @@ jobs:
           echo "MAXPACK_CORE=${core}" >> "${GITHUB_ENV}"
           "${core}" --version
 
-      # the exFAT images through the system's own checker: fsck_exfat -n on the attached image. Only the
+      # the exFAT images through the system's own checker: fsck_exfat -n on the image attached as a raw disk
+      # image (hdiutil -imagekey diskimage-class=CRawDiskImage: an .exfat is not a name it knows). Only the
       # fixtures and the CLI are needed: the images of test_exfat_write are not there, the script skips them
       - name: exFAT images (fsck_exfat)
         if: runner.os == 'macOS'

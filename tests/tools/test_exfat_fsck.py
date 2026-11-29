@@ -8,7 +8,8 @@ Makes images with the CLI (a fixture game, a folder game, the same in volumes of
 .p5z) and takes the ones test_exfat_write left in <temporary folder>/exfat_write. For each one:
   - tools/exfat_ref.py lists exactly the stored files of maxpack.sums, plus maxpack.sums itself;
   - Linux: fsck.exfat -n gives 0;
-  - macOS: hdiutil attach -nomount -readonly, fsck_exfat -n on the device gives 0, hdiutil detach;
+  - macOS: hdiutil attach -imagekey diskimage-class=CRawDiskImage -nomount -readonly (a raw image), fsck_exfat
+    -n on the device gives 0, hdiutil detach;
   - with MP_MOUNT_EXFAT=1 (Linux): a read-only kernel mount (sudo -n mount), the SHA-256 of every stored
     file read through it equals maxpack.sums, then sudo -n umount.
 Without fsck.exfat or fsck_exfat the test is skipped (rc 0); with MP_REQUIRE_FSCK=1 that is a failure.
@@ -90,7 +91,8 @@ def fsck_linux(label, img):
 
 
 def fsck_mac(label, img):
-    rc, out = run(["hdiutil", "attach", "-nomount", "-readonly", img])
+    # a raw image with a name hdiutil does not know (.exfat) is "not recognized" unless it is told the class
+    rc, out = run(["hdiutil", "attach", "-imagekey", "diskimage-class=CRawDiskImage", "-nomount", "-readonly", img])
     dev = None
     for line in out.split("\n"):
         m = re.match(r"(/dev/disk\d+)\b", line)

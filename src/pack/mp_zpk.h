@@ -157,6 +157,10 @@ int mp_zpk_read_stored(mp_zpk *z, uint64_t c, void *buf, size_t cap, uint32_t *s
 void mp_zpk_close(mp_zpk *z);
 
 int mp_zpk_volsrc_dir(const char *dir, mp_zpk_volsrc *out, mp_err *e);   // opens on demand
+// The volumes of a source's files (an image's): volume k is its entry ampr_zstd-%03u.pak, read through s, which
+// must stay open while out is used. Safe across threads, as mp_source_read.
+int mp_zpk_volsrc_source(mp_source *s, mp_zpk_volsrc *out, mp_err *e);
+// Frees what mp_zpk_volsrc_dir or mp_zpk_volsrc_source made (vs->ctx is NULL after).
 void mp_zpk_volsrc_free(mp_zpk_volsrc *vs);
 
 #endif

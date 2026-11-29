@@ -10,6 +10,7 @@
 #include "mp_playgo.h"
 #include "mp_rules.h"
 #include "mp_source.h"
+#include "mp_sums.h"
 
 #define RUNTIME_PATH "fakelib/libSceAmpr.sprx"
 #define INDEX_PATH "ampr_zstd.index"
@@ -134,10 +135,31 @@ static int complete_unreadable(mp_source *s, mp_complete *c, mp_dlc_list *dlc, m
     return rc;
 }
 
+// An image MaxPack made: what its maxpack.sums says of the dump it was made of.
+static void describe_sums(const mp_sums *s, mp_describe *d) {
+    const mp_pack_manifest *m = &s->man;
+    d->maxpack_image = 1;
+    snprintf(d->title_id, sizeof d->title_id, "%s", m->title_id);
+    snprintf(d->version, sizeof d->version, "%s", m->content_version);
+    snprintf(d->name, sizeof d->name, "%s", m->title_name);
+    d->original_size = d->packed_files = d->not_stored = 0;
+    for (size_t i = 0; i < m->n; i++) {
+        d->original_size += m->v[i].size;
+        d->packed_files += (m->v[i].flags & MP_MANIFEST_PACKED) != 0;
+        d->not_stored += (m->v[i].flags & MP_MANIFEST_REPLACED) != 0;
+    }
+    d->files = m->n;
+    d->packed_level = m->level;
+}
+
 static int describe_source(const char *path, mp_describe *d, mp_complete *c, mp_dlc_list *dlc, mp_err *e) {
     mp_source *s = NULL;
     if (mp_source_open_as(path, MP_OPEN_ANY, &s, e) != 0) return -1;
     int rc = -1;
+    // an .exfat MaxPack made carries maxpack.sums; one that does not read leaves it described as any image
+    mp_sums sums;
+    memset(&sums, 0, sizeof sums);
+    int maxpack_image = mp_source_kind_of(s) == MP_SRC_EXFAT && mp_sums_read(s, &sums, NULL) == 0;
     snprintf(d->kind, sizeof d->kind, "%s", mp_source_kind_name(s));
     snprintf(d->inner, sizeof d->inner, "%s", mp_source_inner_name(s));
     d->compressed = mp_source_compressed(s);
@@ -228,8 +250,10 @@ static int describe_source(const char *path, mp_describe *d, mp_complete *c, mp_
         if (!c) mp_complete_free(&scratch);
         if (crc != 0) goto done;
     }
+    if (maxpack_image) describe_sums(&sums, d);
     rc = 0;
 done:
+    mp_sums_free(&sums);
     mp_source_close(s);
     return rc;
 }

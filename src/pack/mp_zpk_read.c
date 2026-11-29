@@ -537,9 +537,61 @@ int mp_zpk_volsrc_dir(const char *dir, mp_zpk_volsrc *out, mp_err *e) {
     return 0;
 }
 
+// ---- Volumes of a source's files (an image's) -----------------------------------------------------
+
+typedef struct {
+    mp_source *s;
+    long entry[MP_ZPK_MAX_VOLUMES];   // the entry ampr_zstd-NNN.pak of each volume, or -1
+} srcsrc;
+
+static int ssrc_read(void *ctx, uint32_t vol, uint64_t off, void *buf, size_t n, mp_err *e) {
+    srcsrc *d = ctx;
+    long i = vol < MP_ZPK_MAX_VOLUMES ? d->entry[vol] : -1;
+    if (i < 0) {
+        mp_err_set(e, "volume ampr_zstd-%03u.pak is missing", vol);
+        return -1;
+    }
+    uint64_t size = mp_source_entry(d->s, (size_t)i)->size;
+    if (off > size || n > size - off) {
+        mp_err_set(e, "truncated volume ampr_zstd-%03u.pak", vol);
+        return -1;
+    }
+    return mp_source_read(d->s, (size_t)i, off, buf, n, e);
+}
+
+static uint64_t ssrc_size(void *ctx, uint32_t vol) {
+    srcsrc *d = ctx;
+    long i = vol < MP_ZPK_MAX_VOLUMES ? d->entry[vol] : -1;
+    return i < 0 ? 0 : mp_source_entry(d->s, (size_t)i)->size;
+}
+
+int mp_zpk_volsrc_source(mp_source *s, mp_zpk_volsrc *out, mp_err *e) {
+    memset(out, 0, sizeof *out);
+    srcsrc *d = malloc(sizeof *d);
+    if (!d) {
+        mp_err_set(e, "out of memory");
+        return -1;
+    }
+    d->s = s;
+    for (uint32_t v = 0; v < MP_ZPK_MAX_VOLUMES; v++) {
+        char name[32];
+        snprintf(name, sizeof name, "ampr_zstd-%03u.pak", v);
+        d->entry[v] = mp_source_find(s, name);
+    }
+    out->read = ssrc_read;
+    out->size = ssrc_size;
+    out->ctx = d;
+    return 0;
+}
+
 void mp_zpk_volsrc_free(mp_zpk_volsrc *vs) {
-    dirsrc *d = vs ? vs->ctx : NULL;
-    if (!d) return;
+    if (!vs || !vs->ctx) return;
+    if (vs->read == ssrc_read) {
+        free(vs->ctx);
+        vs->ctx = NULL;
+        return;
+    }
+    dirsrc *d = vs->ctx;
     for (uint32_t v = 0; v < MP_ZPK_MAX_VOLUMES; v++) mp_file_close(d->f[v]);
     mp_mutex_free(d->mu);
     free(d->dir);

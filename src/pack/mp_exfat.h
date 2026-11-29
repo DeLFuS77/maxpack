@@ -8,6 +8,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 
 #include "mp_err.h"
 #include "mp_pack.h"
@@ -75,5 +76,45 @@ int mp_exfat_check_layout(const char *path, mp_exfat_layout *l, mp_err *e);
 // global state; progress and cancel may be NULL, e may be NULL.
 int mp_exfat_verify_quick(const char *path, const mp_qv_progress *progress, const mp_qv_cancel *cancel,
                           mp_qv_report *report, mp_err *e);
+
+// ---- reading a MaxPack .exfat through its maxpack.sums (mp_exfat_read.c, the PC's: threads, cancel) ----------
+
+// An exFAT image without maxpack.sums, made by another tool: there is nothing to check it against, nor to
+// rebuild the dump from. e says "<path> cannot be verified: it was not made by MaxPack (it has no maxpack.sums)".
+#define MP_VERIFY_NOT_MAXPACK (-2)
+
+// What a report's why ("sha256", "header", "read", "missing", "size", "extra") says of a file of an .exfat, in
+// words for its FAILED line; another why, as it is.
+const char *mp_exfat_why_text(const char *why);
+
+// The full verify of a MaxPack .exfat: the quick verify (mp_exfat_verify_quick: the layout, each stored file
+// against maxpack.sums, what it does not list), then each packed original decoded from the image's packs
+// against its SHA-256, in parallel as mp_verify_p5z does. files_ok and files_bad count the stored files and the
+// packed originals; a loose original is its stored copy and is not counted again (that maxpack.sums gives it
+// the same size and SHA-256 is checked); a replaced original, which only a .p5z keeps, is counted in
+// files_skipped and said on stderr as "skipped: <path>: not in the .exfat (only a .p5z keeps it)". The
+// failures are listed on stderr as mp_verify_p5z lists them ("FAILED: <path>: <why>"). 0 when it could check,
+// MP_VERIFY_NOT_MAXPACK, or -1 with e set (an image it cannot read, a damaged layout or maxpack.sums, a cancel).
+int mp_verify_exfat(const char *path, unsigned threads, int progress, mp_verify_result *r, mp_err *e);
+
+// Paths, each from malloc.
+typedef struct {
+    char **v;
+    size_t n;
+} mp_path_list;
+void mp_path_list_free(mp_path_list *l);   // and empties it
+
+// The original dump of a MaxPack .exfat into out_dir (new, or an empty folder): every original but the
+// replaced ones, the loose ones from their copy in the image and the packed ones decoded from its packs, each
+// checked against its SHA-256 in maxpack.sums and dated as it was, threads at a time. not_stored gets the
+// replaced ones, which only a .p5z keeps, in path order (empty when it fails). 0, MP_VERIFY_NOT_MAXPACK (and
+// nothing is made), or -1 with e set; what it wrote is left for the caller to delete.
+int mp_unpack_original_exfat(const char *path, const char *out_dir, unsigned threads, int progress,
+                             mp_path_list *not_stored, mp_err *e);
+
+// What an .exfat holds, for people (as mp_p5z_info for a .p5z): title, ID, version, files, packs and size, and
+// whether MaxPack made it (an image without maxpack.sums is described from its files, and cannot be verified).
+// 0, or -1 with e set when it cannot be read.
+int mp_exfat_info(const char *path, FILE *out, mp_err *e);
 
 #endif

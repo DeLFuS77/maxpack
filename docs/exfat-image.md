@@ -144,3 +144,22 @@ A reader refuses:
 
 `mp_sums_write` (in `src/pack/mp_sums.c`) writes it and `mp_sums_parse` reads it; the code has no global state and
 no OS call outside `mp_platform.h`, so the console builds the same file.
+
+## How MaxPack reads it
+
+- **The quick verify** (`verify --quick`, and the read-back after writing: `mp_exfat_verify_quick` in
+  `src/pack/mp_exfat_verify.c`, which the console builds too): the layout above, then every `stored` record read
+  once and hashed (a volume from byte 64, its header checked by its own fields), then every file of the image
+  that `maxpack.sums` does not list. Each one that does not match is reported with a `why`: `sha256`, `header`,
+  `read`, `missing` (listed, not in the image), `size` (in the image with another size) or `extra` (in the
+  image, not listed). An image without `maxpack.sums` was made by another tool and is not checked: the code
+  `not_maxpack`.
+- **The full verify** (`verify`: `mp_verify_exfat` in `src/pack/mp_exfat_read.c`): the quick verify, then every
+  `packed` original decoded from the image's packs and checked against its SHA-256. A `loose` original is its
+  stored copy, so it is not checked again: its `stored` record must give it the same size and SHA-256. A
+  `replaced` original is skipped, and said so.
+- **The original dump** (`unpack --original`: `mp_unpack_original_exfat`): every original but the `replaced`
+  ones, copied from the image (`loose`) or decoded from its packs (`packed`), each checked against its SHA-256
+  and dated with its `mtime`; the `replaced` ones are listed as not stored.
+- **`info`** takes the title, the version, the name and the dump's files and sizes from `maxpack.sums`, and the
+  packs' level from its `level`.

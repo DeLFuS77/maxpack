@@ -142,6 +142,7 @@ int mp_pack_out_dir(const char *out_dir, mp_pack_out *out, mp_err *e);
 
 typedef struct {
     uint64_t files_ok, files_bad, bytes_checked;
+    uint64_t files_skipped;   // an .exfat: the originals it does not keep (mp_verify_exfat); else 0
 } mp_verify_result;
 
 // Checks the whole .p5z: each stored file and each packed file against the SHA-256 in the

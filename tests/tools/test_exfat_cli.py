@@ -173,6 +173,141 @@ check("convert_cancel", rc == 130 and result_of(so).get("error") == "cancelled" 
       "rc=%d %s %s" % (rc, so[-200:], err[-300:]))
 fresh(gp)
 
+# ---- info, verify and unpack --original of an .exfat, through its maxpack.sums ----------------------------
+# srcA: BASIC's dump with a dump tool's list and an old runtime of its own, which the image replaces (not kept)
+bp = fresh(os.path.join(TMP, "basic.p5z"))
+rc, so, err = run("pack", BASIC, "--p5z", "-o", bp, "--level", "3")
+srca = fresh(os.path.join(TMP, "srcA"))
+rc2, so2, err2 = run("unpack", bp, "--original", "-o", srca, "--progress", "json")
+check("read_source", rc == 0 and rc2 == 0 and result_of(so2).get("not_stored") == [],
+      "rc=%d/%d %s %s" % (rc, rc2, so2[-300:], err + err2[-300:]))
+with open(os.path.join(srca, "ampr_emu.index"), "w") as f:
+    f.write("dump tool list")
+os.makedirs(os.path.join(srca, "fakelib"), exist_ok=True)
+with open(os.path.join(srca, "fakelib", "libSceAmpr.sprx"), "w") as f:
+    f.write("old runtime")
+rt = os.path.join(TMP, "runtime.sprx")
+with open(rt, "w") as f:
+    f.write("AMPRZPK1 test runtime")
+xi = fresh(os.path.join(TMP, "a.exfat"))
+rc, so, err = run("pack", srca, "--exfat", "-o", xi, "--runtime", rt, "--level", "3")
+check("read_image", rc == 0 and os.path.isfile(xi), "rc=%d %s" % (rc, err[-300:]))
+
+
+def json_of(text):
+    try:
+        return json.loads(text or "{}")
+    except ValueError:
+        return {}
+
+
+rc, so, err = run("info", "--json", xi)
+d = json_of(so)
+check("info_json_maxpack_image", rc == 0 and d.get("kind") == "exfat" and d.get("maxpack_image") is True
+      and d.get("not_stored") == 2 and d.get("title_id") == "TEST00001", so + err[-300:])
+rc, so, err = run("info", "--json", BASIC)
+d = json_of(so)
+check("info_json_other_image", rc == 0 and d.get("maxpack_image") is False and d.get("not_stored") == 0,
+      so + err[-300:])
+rc, so, err = run("info", xi)
+check("info_text", rc == 0 and "made by MaxPack" in so and "not made by MaxPack" not in so and "TEST00001" in so
+      and "ampr_emu.index" in so, so + err[-300:])
+rc, so, err = run("info", BASIC)
+check("info_text_other", rc == 0 and "not made by MaxPack" in so and "TEST00001" in so, so + err[-300:])
+
+rc, so, err = run("verify", xi)
+check("verify_exfat", rc == 0 and so.startswith("verify: ") and " 0 failed, 2 skipped" in so
+      and "skipped: ampr_emu.index: not in the .exfat (only a .p5z keeps it)" in err
+      and "skipped: fakelib/libSceAmpr.sprx: not in the .exfat (only a .p5z keeps it)" in err,
+      so + err[-400:])
+rc, so, err = run("verify", xi, "--progress", "json", "--threads", "2")
+res = result_of(so)
+check("verify_exfat_json", rc == 0 and res.get("ok") is True and res.get("files_bad") == 0
+      and res.get("files_skipped") == 2 and res.get("files_ok", 0) > 200, so[-400:] + err[-300:])
+rc, so, err = run("verify", "--quick", xi, "--json")
+d = json_of(so)
+check("verify_quick_exfat", rc == 0 and d.get("ok") is True and d.get("bad_count") == 0 and d.get("version") == 1
+      and d.get("volumes") == 1 and d.get("files", 0) > 0 and "verify --quick: " in err, so + err[-300:])
+
+# one byte flipped in volume 0's chunks
+data = bytearray(open(xi, "rb").read())
+at = data.find(b"AMPRZDT1")
+xbad = fresh(os.path.join(TMP, "bad.exfat"))
+data[at + 64 + 200] ^= 0x5A
+with open(xbad, "wb") as f:
+    f.write(data)
+del data
+rc, so, err = run("verify", "--quick", xbad, "--progress", "json")
+res = result_of(so)
+check("verify_quick_exfat_bad", rc == 1 and res.get("ok") is False and res.get("error") == "verify_failed"
+      and res.get("bad_count") == 1 and "FAILED: ampr_zstd-000.pak" in err, so[-400:] + err[-300:])
+rc, so, err = run("verify", "--quick", xbad, "--json")
+d = json_of(so)
+bad0 = (d.get("bad") or [{}])[0]
+check("verify_quick_exfat_bad_json", rc == 1 and d.get("ok") is False and bad0.get("path") == "ampr_zstd-000.pak"
+      and bad0.get("why") == "sha256" and bad0.get("kind") == "volume", so + err[-300:])
+rc, so, err = run("verify", xbad)
+check("verify_exfat_bad", rc == 1 and "FAILED: ampr_zstd-000.pak" in err and " 0 failed" not in so,
+      so + err[-400:])
+fresh(xbad)
+
+# an image without maxpack.sums: nothing to check it against
+NOT_MP = "cannot be verified: it was not made by MaxPack (it has no maxpack.sums)"
+rc, so, err = run("verify", BASIC, "--progress", "json")
+check("verify_not_maxpack", rc == 1 and result_of(so).get("error") == "not_maxpack" and NOT_MP in err,
+      "rc=%d %s %s" % (rc, so[-200:], err[-300:]))
+rc, so, err = run("verify", "--quick", BASIC, "--json")
+d = json_of(so)
+check("verify_quick_not_maxpack", rc == 1 and d.get("ok") is False and d.get("error") == "not_maxpack"
+      and NOT_MP in d.get("message", ""), so + err[-300:])
+rc, so, err = run("verify", "--quick", BASIC, "--progress", "json")
+check("verify_quick_not_maxpack_progress_json", rc == 1 and result_of(so).get("error") == "not_maxpack",
+      so + err[-300:])
+rc, so, err = run("verify", xi, "--against", BASIC)
+check("verify_exfat_against", rc == 2 and "maxpack.sums" in err, err[-300:])
+
+# unpack --original: the dump back but what only a .p5z keeps, which it lists
+o = fresh(os.path.join(TMP, "orig"))
+rc, so, err = run("unpack", xi, "--original", "-o", o, "--progress", "json")
+res = result_of(so)
+same = True
+for root, _, files in os.walk(srca):
+    for name in files:
+        rel = os.path.relpath(os.path.join(root, name), srca).replace(os.sep, "/")
+        got = os.path.join(o, rel)
+        if rel in ("ampr_emu.index", "fakelib/libSceAmpr.sprx"):
+            same = same and not os.path.exists(got)
+        else:
+            same = same and os.path.isfile(got) and open(got, "rb").read() == open(os.path.join(root, name), "rb").read()
+check("unpack_original_exfat", rc == 0 and res.get("ok") is True
+      and res.get("not_stored") == ["ampr_emu.index", "fakelib/libSceAmpr.sprx"] and same
+      and "warning: ampr_emu.index: not in the .exfat (only a .p5z keeps it)" in err,
+      "rc=%d %s %s" % (rc, so[-300:], err[-300:]))
+rc, so, err = run("unpack", xi, "--original", "-o", fresh(o))
+check("unpack_original_exfat_text", rc == 0 and "Original dump rebuilt to" in so
+      and "2 files of the dump are not in the .exfat" in so, so + err[-300:])
+fresh(o)
+rc, so, err = run("unpack", xi, "--folder", "-o", o)
+check("unpack_folder_exfat", rc == 2 and "an .exfat is the folder already: copy its files, or play it as it is" in err
+      and not os.path.exists(o), "rc=%d %s" % (rc, err[-300:]))
+rc, so, err = run("unpack", BASIC, "--original", "-o", o, "--progress", "json")
+check("unpack_not_maxpack", rc == 1 and result_of(so).get("error") == "not_maxpack" and NOT_MP in err
+      and not os.path.exists(o), "rc=%d %s %s" % (rc, so[-200:], err[-300:]))
+# a cancel (the input closed at once): 130, and nothing is left of the unpack
+rc, so, err = run("verify", xi, "--progress", "json", "--control", "stdin", stdin=subprocess.DEVNULL)
+check("verify_exfat_cancel", rc == 130 and result_of(so).get("error") == "cancelled",
+      "rc=%d %s %s" % (rc, so[-200:], err[-300:]))
+rc, so, err = run("unpack", xi, "--original", "-o", o, "--progress", "json", "--control", "stdin",
+                  stdin=subprocess.DEVNULL)
+check("unpack_exfat_cancel", rc == 130 and result_of(so).get("error") == "cancelled" and not os.path.exists(o),
+      "rc=%d %s %s" % (rc, so[-200:], err[-300:]))
+rc, so, _ = run("--help")
+check("help_exfat_read", "maxpack unpack <game.p5z|game.exfat>" in so and "maxpack verify <game.p5z|game.exfat|folder>" in so
+      and "maxpack info <game.p5z|game.exfat>" in so and "maxpack verify --quick <game.exfat>" in so, so[:3000])
+fresh(xi)
+fresh(srca)
+fresh(bp)
+
 # What the window asks
 rc, so, _ = run("--capabilities")
 check("capabilities_exfat", rc == 0 and json.loads(so or "{}").get("exfat") is True, so)

@@ -184,7 +184,7 @@ type RenameResult struct {
 // (in its case), a dump folder takes the name of an original, and a folder for the console its
 // TITLE_ID. A file whose extension is not the one of what the engine says it is (an image renamed:
 // MaxPack for the console, for one, finds images by their extension) takes the extension of what
-// it is.
+// it is. An .exfat keeps at most ExfatStemMax bytes before its extension, as the engine names one.
 func newName(it Item, template string) string {
 	switch {
 	case it.Kind == "folder" && (it.Packed || it.Packs == "lz4"): // one for the console, zstd or LZ4
@@ -196,7 +196,11 @@ func newName(it Item, template string) string {
 	if want := kindExt(it.Kind); want != "" && !strings.EqualFold(ext, want) {
 		ext = want
 	}
-	return nameIn(it, template, maxName-len(ext)) + ext
+	room := maxName - len(ext)
+	if it.Kind == "exfat" {
+		room = ExfatStemMax
+	}
+	return nameIn(it, template, room) + ext
 }
 
 // sameFile tells whether two paths are one file: on a file system that ignores case, a change of

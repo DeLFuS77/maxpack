@@ -132,7 +132,7 @@ func TestStartRemovesOriginals(t *testing.T) {
 		it := jobs.Item{Path: source, TitleID: "PPSA10001", Name: "Starfall Odyssey", Kind: kind, OriginalSize: 10, HasZstdRuntime: true}
 		events := newPageEvents()
 		a := pageApp(os.Args[0], events)
-		if err := a.Start(c.section, []jobs.Item{it}, Choices{Options: jobs.Options{Dest: t.TempDir()}, DeleteOriginals: c.ask}); err != nil {
+		if err := a.Start(c.section, []jobs.Item{it}, Choices{Options: jobs.Options{Mode: jobs.ModeP5z, Dest: t.TempDir()}, DeleteOriginals: c.ask}); err != nil {
 			t.Fatal(err)
 		}
 		sum := events.wait(t)
@@ -247,11 +247,13 @@ func TestOpenLink(t *testing.T) {
 func TestNamePreview(t *testing.T) {
 	a := &App{}
 	p := a.NamePreview("{title} [{id}] [{region}] [v{version}]", nil)
-	if p.P5z != "Starfall Odyssey [PPSA10001] [EUR] [v01.000.021].p5z" || p.Original != "Starfall Odyssey [PPSA10001] [EUR] [v01.000.021]" || p.Folder != "PPSA10001" || p.Error {
+	if p.P5z != "Starfall Odyssey [PPSA10001] [EUR] [v01.000.021].p5z" || p.Original != "Starfall Odyssey [PPSA10001] [EUR] [v01.000.021]" || p.Folder != "PPSA10001" ||
+		p.Exfat != "Starfall Odyssey [PPSA10001] [EUR] [v01.000.021].exfat" || p.Error {
 		t.Errorf("%+v", p)
 	}
 	it := jobs.Item{Path: "x", Name: "Iron Harbor", TitleID: "PPSA10002", Version: "01.000.000", Kind: "exfat"}
-	if p := a.NamePreview("{title} [{id}] [{region}] [v{version}]", &it); p.P5z != "Iron Harbor [PPSA10002] [v01.000.000].p5z" || p.Folder != "PPSA10002" {
+	if p := a.NamePreview("{title} [{id}] [{region}] [v{version}]", &it); p.P5z != "Iron Harbor [PPSA10002] [v01.000.000].p5z" || p.Folder != "PPSA10002" ||
+		p.Exfat != "Iron Harbor [PPSA10002] [v01.000.000].exfat" {
 		t.Errorf("%+v", p)
 	}
 	if p := a.NamePreview("{name}", nil); !p.Error || p.P5z != "Starfall Odyssey [PPSA10001].p5z" {

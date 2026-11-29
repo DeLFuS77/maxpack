@@ -368,9 +368,9 @@ func TestPlanTellsReplaceSize(t *testing.T) {
 	if err != nil || plans[0].Out != folder || plans[0].ReplaceSize != 150 {
 		t.Fatalf("%+v %v", plans, err)
 	}
-	// a mode that is not of the section is its default: an installer, the original dump
+	// a mode that is not of the section is its default: an .exfat, the original dump
 	plans, _ = a.Plan("compress", []jobs.Item{item}, Choices{Options: jobs.Options{Mode: jobs.ModeConsole, Dest: dest}})
-	if !strings.Contains(strings.Join(plans[0].Args, " "), "--p5z") {
+	if !strings.Contains(strings.Join(plans[0].Args, " "), "--exfat") {
 		t.Fatalf("%v", plans[0].Args)
 	}
 	packed := jobs.Item{Path: old, TitleID: "PPSA00001", Name: "Juego", Kind: "p5z", OriginalSize: 1000}

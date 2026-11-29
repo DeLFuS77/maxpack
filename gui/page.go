@@ -283,8 +283,9 @@ func (a *App) Details(path string) (GameDetails, error) {
 func sectionOptions(section string, o jobs.Options) (jobs.Options, error) {
 	switch section {
 	case "compress":
-		if o.Mode != jobs.ModeFolder {
-			o.Mode = jobs.ModeP5z
+		// a .p5z or a folder when the page says so; else an .exfat, what Made for gives by default
+		if o.Mode != jobs.ModeP5z && o.Mode != jobs.ModeFolder {
+			o.Mode = jobs.ModeExfat
 		}
 	case "decompress":
 		if o.Mode != jobs.ModeConsole {

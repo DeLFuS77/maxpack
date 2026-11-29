@@ -99,6 +99,37 @@ func TestWatchRedoPlan(t *testing.T) {
 	}
 }
 
+// The watched folder makes what Made for says, an .exfat too, but only a .p5z is ever made again by itself (fail
+// closed): the record of an .exfat it made keeps no title ID, as only a .p5z's does, so the game handed over again,
+// grown, finds that .exfat in the destination already, and nothing replaces it, even one of this game in this version.
+func TestWatchRedoNeverExfat(t *testing.T) {
+	useSettings(t, t.TempDir())
+	a := &App{core: os.Args[0], fs: realFS{}}
+	it, p5z, w := watchedGame(t, a, "01.000.000")
+	choices := Choices{Options: jobs.Options{Mode: jobs.ModeExfat, Dest: filepath.Dir(p5z)}}
+	out := jobs.PlanCompress([]jobs.Item{it}, choices.Options, realFS{})[0].Out
+	if !jobs.IsExfatName(out) {
+		t.Fatalf("not an .exfat: %q", out)
+	}
+	infoOf(t, map[string]map[string]any{filepath.Base(out): {"kind": "exfat", "maxpack_image": true, "title_id": it.TitleID, "version": it.Version}})
+	os.WriteFile(out, []byte("the .exfat the watched folder made"), 0o644)
+	a.WatchEnded(it.Path, true, out, it.TitleID, it.Version, false)
+	if made, ok := w.MadeOf(it.Path); !ok || made.Out != out || made.TitleID != "" {
+		t.Fatalf("what it ended: %+v %v", made, ok)
+	}
+	more(t, it, "late.bin")()
+	if found, err := w.Poll(); err != nil || len(found) != 1 {
+		t.Fatalf("not handed over again: %v %v", found, err)
+	}
+	views, err := a.Plan("compress", []jobs.Item{it}, choices)
+	if err != nil || len(views) != 1 || len(views[0].Replace) != 1 || views[0].WatchSkip != "watch_exists" || views[0].ReplaceIf != nil || views[0].WatchRedo {
+		t.Fatalf("%+v %v", views, err)
+	}
+	if plans, _, _ := a.plans("compress", []jobs.Item{it}, choices); plans[0].ReplaceIf != nil || plans[0].WatchSkip != "watch_exists" {
+		t.Errorf("start: %+v", plans[0])
+	}
+}
+
 // Never a .p5z of another version (C2): a dump that changed to another version in the same folder (an update
 // dumped over the old one) is not made again in place of the .p5z made of the old one. Newer, the row says both
 // versions and how to update it; older, that the destination has a newer one, and nothing is done (M8).

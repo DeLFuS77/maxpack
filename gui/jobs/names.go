@@ -122,6 +122,19 @@ func P5zNameAs(it Item, template string) string {
 	return nameIn(it, template, maxName-len(".p5z")) + ".p5z"
 }
 
+// ExfatStemMax is the most bytes an .exfat's name may have before .exfat: the engine refuses a longer one
+// (bad_name).
+const ExfatStemMax = 63
+
+// IsExfatName tells whether a name ends in .exfat, in any case.
+func IsExfatName(name string) bool { return strings.EqualFold(filepath.Ext(name), ".exfat") }
+
+// ExfatNameAs is the name of the .exfat of a game by a template: at most ExfatStemMax bytes before .exfat,
+// the title giving way first, so its TITLE_ID stays.
+func ExfatNameAs(it Item, template string) string {
+	return nameIn(it, template, ExfatStemMax) + ".exfat"
+}
+
 // folderName is the name of the folder of an unpacked original by a template.
 func folderName(it Item, template string) string { return nameIn(it, template, maxName) }
 

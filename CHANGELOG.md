@@ -6,6 +6,41 @@ All notable changes to MaxPack are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **`pack --exfat`**: the game in a single `.exfat` image, written in one pass straight from the dump, with no
+  folder in between. It holds the same tree as `--folder` (the loose files, the packs, both indexes, `fakelib/`,
+  and with `--dlc` the `addcontN/` folders and `dlc_emu.ini`) plus `maxpack.sums`, hidden at its root: the
+  SHA-256 of every file the image holds and of every file of the dump (version 1, in
+  [docs/exfat-image.md](docs/exfat-image.md)). The geometry is fixed: the volume at byte 0 with no partition
+  table, 512-byte sectors, 64 KiB clusters and one FAT; the label is the TITLE_ID, the dates are the files' own
+  (in UTC), and the image ends with 0.5 % of its data free (64 MiB to 512 MiB). The same dump and options give
+  the same bytes, whatever `--threads` is. It is made to be mounted by any loader of exFAT images, such as
+  ShadowMountPlus or Kraken Mount; it has not been tried on a console yet. Once written, the image is read
+  back as `verify --quick` reads it (the phase `verifying`); one that does not read back is deleted
+  (`verify_failed`). `-o` must be `<name>.exfat` with a name of 1 to 63 bytes (`bad_name`), and a game with names
+  an exFAT image cannot hold (a `:` or a `?`, two names that differ only in case, ...) is refused with all of
+  them listed (`bad_names`), as is a source without `eboot.bin` and `sce_sys/param.json` at its root
+  (`not_a_game`). `pack --volume-limit N` makes smaller volumes, for testing.
+- **`pack <game.p5z> --exfat`**: a `.p5z` into an image without compressing anything again: its packs are
+  copied as they are, except those of a `.p5z` that grew (`add`, `update`), which are laid out again with a new
+  `ampr_zstd.index` (`relaid` in the result line). `--runtime` goes with it; the options that change the packs
+  (`--level`, `--keep-packs`, `--dlc`, ...) are refused.
+- **`verify`, `verify --quick`, `unpack --original` and `info` on an `.exfat`**: they read the image through its
+  `maxpack.sums`. `verify --quick` reports `sha256`, `header`, `read`, `missing`, `size` and `extra`; `verify`
+  also decodes every packed file of the dump; `unpack --original` rebuilds the dump, dated with the original
+  dates, and lists as not stored what only a `.p5z` keeps (`not_stored`); `info` takes the title, version,
+  name and sizes from `maxpack.sums` (`maxpack_image`, `not_stored`). An `.exfat` without `maxpack.sums` was
+  made by another tool: `not_maxpack` (exit code 1). `verify --json` says `files_skipped`.
+- **`send` of an `.exfat`** (send contract v4): the same upload as a `.p5z`, and the finish request carries the
+  SHA-256 of the whole file, hashed while it is sent (and, on a resume, over what the console already has
+  first). A console without image support says `bad_name` and `send` ends with exit code 19
+  (`exfat_unsupported`): update MaxPack for the console to 1.2.0 or later.
+- `--capabilities` says `exfat` and `send_exfat`.
+- **fsck in CI**: every test image goes through `fsck.exfat -n` and a read-only kernel mount on Linux, and
+  `fsck_exfat -n` on macOS, besides a check with an independent reader that its files are the ones
+  `maxpack.sums` lists (`tests/tools/test_exfat_fsck.py`).
+
 ## [1.2.0] - 2026-11-28
 
 ### Added

@@ -170,3 +170,21 @@ no OS call outside `mp_platform.h`, so the console builds the same file.
   and dated with its `mtime`; the `replaced` ones are listed as not stored.
 - **`info`** takes the title, the version, the name and the dump's files and sizes from `maxpack.sums`, and the
   packs' level from its `level`.
+
+## What the CI checks
+
+`tests/tools/test_exfat_fsck.py` (the ctest `test_exfat_fsck`) makes images with the CLI (a fixture game, a
+folder game with 1000 small files, one of 5 MB and accented names, the same in volumes of 256 KiB with
+`--volume-limit 262208`, and a converted `.p5z`) and takes the ones `test_exfat_write` leaves in the test's
+temporary folder. For each image:
+
+- `tools/exfat_ref.py ls` (a reader that shares no code with the engine) lists exactly the files `maxpack.sums`
+  stores, with their sizes, plus `maxpack.sums`;
+- **Linux:** `fsck.exfat -n` (exfatprogs) ends with 0;
+- **macOS:** `hdiutil attach -nomount -readonly`, `fsck_exfat -n` on the device ends with 0, `hdiutil detach`;
+- **Linux, with `MP_MOUNT_EXFAT=1`:** a read-only kernel mount (`sudo -n mount -t exfat -o ro,loop`); the SHA-256
+  of every stored file read through the kernel equals `maxpack.sums` (a volume from byte 64); `sudo -n umount`.
+
+Without `fsck.exfat` or `fsck_exfat` the test says "skipped" and ends with 0; with `MP_REQUIRE_FSCK=1`, which
+the Linux job and the macOS step of the CI set, that is a failure.
+

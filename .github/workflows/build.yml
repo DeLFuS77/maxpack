@@ -34,7 +34,12 @@ jobs:
           python-version: "3.14"
       - run: cmake -B build -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build -j 4
+      # exfatprogs: fsck.exfat for the test images; MP_MOUNT_EXFAT also mounts them read-only
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends exfatprogs
       - run: ctest --test-dir build --output-on-failure
+        env:
+          MP_REQUIRE_FSCK: "1"
+          MP_MOUNT_EXFAT: "1"
 
   # Windows and macOS only on main, on tags and by hand (to save CI minutes)
   windows:
@@ -117,6 +122,16 @@ jobs:
           fi
           echo "MAXPACK_CORE=${core}" >> "${GITHUB_ENV}"
           "${core}" --version
+
+      # the exFAT images through the system's own checker: fsck_exfat -n on the attached image. Only the
+      # fixtures and the CLI are needed: the images of test_exfat_write are not there, the script skips them
+      - name: exFAT images (fsck_exfat)
+        if: runner.os == 'macOS'
+        env:
+          MP_REQUIRE_FSCK: "1"
+        run: |
+          python3 -I tests/tools/make_exfat.py --out build/fixtures
+          python3 -I tests/tools/test_exfat_fsck.py "${MAXPACK_CORE}" build/fixtures build/tmp
 
       # maxpack-par2: par2cmdline-turbo from third_party/par2cmdline-turbo (pinned at its v1.5.0 tag),
       # built as its own CI builds its releases: MSBuild with clang-cl on Windows (its static runtime),

@@ -305,6 +305,12 @@ if(MAXPACK_BUILD_TESTS)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_exfat_cli.py $<TARGET_FILE:maxpack> ${MP_FIXTURES_DIR}
     ${MP_TEST_TMP}/exfat_cli)
   set_tests_properties(test_exfat_cli PROPERTIES FIXTURES_REQUIRED exfat TIMEOUT 300)
+  # the exFAT images through fsck.exfat -n (Linux) or fsck_exfat -n (macOS), and with MP_MOUNT_EXFAT=1
+  # a read-only kernel mount; skipped without the tool unless MP_REQUIRE_FSCK=1 (tests/tools/test_exfat_fsck.py)
+  add_test(NAME test_exfat_fsck COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_exfat_fsck.py $<TARGET_FILE:maxpack> ${MP_FIXTURES_DIR}
+    ${MP_TEST_TMP})
+  set_tests_properties(test_exfat_fsck PROPERTIES FIXTURES_REQUIRED "exfat;exfat_write" TIMEOUT 600)
   # maxpack send against a fake MaxPack for the console (tests/tools/test_send.py)
   add_test(NAME test_send COMMAND ${Python3_EXECUTABLE} -I
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_send.py $<TARGET_FILE:maxpack> ${MP_FIXTURES_DIR}

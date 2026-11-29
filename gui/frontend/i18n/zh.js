@@ -299,7 +299,7 @@ texts.zh = {
   doneGames: "游戏",
   doneInBin: bytes => "回收站中有 " + size(bytes) + " 的原始文件：清空后空间才会回来。",
   doneDeleted: bytes => "已永久删除 " + size(bytes) + " 的原始文件。",
-  doneKept: n => "保留了 " + n + " 个原始文件：无法移到回收站。",
+  doneKept: n => "保留了 " + n + " 个原始文件：原因见各行。",
   state_queued: "已排队",
   detail_original_trashed: "原始文件在回收站中",
   detail_original_deleted: "原始文件已永久删除",

@@ -299,7 +299,7 @@ texts.pt = {
   doneGames: "Jogos",
   doneInBin: bytes => size(bytes) + " de originais na lixeira: o espaço volta quando ela for esvaziada.",
   doneDeleted: bytes => size(bytes) + " de originais apagados de vez.",
-  doneKept: n => n === 1 ? "1 original mantido: não pode ir para a lixeira." : n + " originais mantidos: não podem ir para a lixeira.",
+  doneKept: n => n === 1 ? "1 original foi mantido: a linha dele diz por quê." : n + " originais foram mantidos: cada linha diz por quê.",
   state_queued: "Na fila",
   detail_original_trashed: "o original está na lixeira",
   detail_original_deleted: "o original foi apagado de vez",

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"github.com/DeLFuS77/maxpack/gui/core"
 	"github.com/DeLFuS77/maxpack/gui/internal/par2/par2test"
 	"github.com/DeLFuS77/maxpack/gui/jobs"
+	"github.com/DeLFuS77/maxpack/gui/settings"
 )
 
 // A queue of Compress makes a .p5z or a folder when the page says so, and an .exfat for any other mode it sends.
@@ -116,5 +118,54 @@ func TestPlansKeepRepairForExfat(t *testing.T) {
 func TestRequiredExfat(t *testing.T) {
 	if !slices.Contains(core.Required, "exfat") {
 		t.Errorf("%v", core.Required)
+	}
+}
+
+// keptChecks loads the texts of every language (argv: the folder, their codes) and prints a line for each problem
+// of the end notice's count of the originals kept.
+const keptChecks = `
+"use strict";
+const fs = require("fs"), path = require("path"), vm = require("vm");
+const dir = process.argv[1], codes = JSON.parse(process.argv[2]);
+const context = { size: bytes => bytes + " B", time: seconds => seconds + " s", navigator: {} };
+vm.createContext(context);
+let source = "";
+for (const name of ["base", ...codes]) source += fs.readFileSync(path.join(dir, "i18n", name + ".js"), "utf8") + "\n;\n";
+vm.runInContext(source + "this.texts = texts;", context);
+const { texts } = context;
+const problems = [];
+const bins = { en: "recycle bin", es: "papelera", de: "Papierkorb", fr: "corbeille", it: "cestino", pt: "lixeira", ru: "корзин",
+  ja: "ごみ箱", ko: "휴지통", zh: "回收站", ar: "سلة المحذوفات" };
+for (const code of codes) {
+  if (!bins[code]) { problems.push(code + ": no word for the recycle bin in this check"); continue; }
+  for (const n of [1, 2, 5, 21]) {
+    const text = texts[code].doneKept(n);
+    if (text.includes(bins[code])) problems.push(code + ".doneKept(" + n + ") gives a reason: " + text);
+  }
+}
+const want = { en: ["1 original was kept: its row says why.", "3 originals were kept: each row says why."],
+  es: ["Se ha conservado 1 original: su fila dice por qué.", "Se han conservado 3 originales: cada fila dice por qué."] };
+for (const [code, [one, three]] of Object.entries(want)) {
+  if (texts[code].doneKept(1) !== one || texts[code].doneKept(3) !== three) problems.push(code + ".doneKept: " + texts[code].doneKept(1) + " / " + texts[code].doneKept(3));
+}
+console.log(problems.join("\n"));
+`
+
+// The end notice counts every original kept, whatever kept it (no recycle bin there, or an .exfat that lacks files
+// of it), so its text gives no reason of its own: each row's detail says why.
+func TestPageDoneKeptNeutral(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("no node: the page's texts cannot be run")
+	}
+	codes, _ := json.Marshal(settings.Languages)
+	out, err := exec.Command(node, "-e", keptChecks, "frontend", string(codes)).CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	for _, problem := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		if problem != "" {
+			t.Error(problem)
+		}
 	}
 }

@@ -299,7 +299,7 @@ texts.fr = {
   doneGames: "Jeux",
   doneInBin: bytes => size(bytes) + " d'originaux dans la corbeille : leur espace revient quand elle est vidée.",
   doneDeleted: bytes => size(bytes) + " d'originaux supprimés définitivement.",
-  doneKept: n => n < 2 ? n + " original gardé : il ne peut pas aller à la corbeille." : n + " originaux gardés : ils ne peuvent pas aller à la corbeille.",
+  doneKept: n => n < 2 ? n + " original a été gardé : sa ligne dit pourquoi." : n + " originaux ont été gardés : chaque ligne dit pourquoi.",
   state_queued: "En file",
   detail_original_trashed: "l'original est dans la corbeille",
   detail_original_deleted: "l'original est supprimé définitivement",

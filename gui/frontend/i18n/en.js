@@ -299,7 +299,7 @@ texts.en = {
   doneGames: "Games",
   doneInBin: bytes => size(bytes) + " of originals in the recycle bin: their space comes back once it is emptied.",
   doneDeleted: bytes => size(bytes) + " of originals deleted for good.",
-  doneKept: n => n === 1 ? "1 original kept: it cannot go to the recycle bin." : n + " originals kept: they cannot go to the recycle bin.",
+  doneKept: n => n === 1 ? "1 original was kept: its row says why." : n + " originals were kept: each row says why.",
   state_queued: "Queued",
   detail_original_trashed: "the original is in the recycle bin",
   detail_original_deleted: "the original is deleted for good",

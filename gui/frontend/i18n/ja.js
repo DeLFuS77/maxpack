@@ -299,7 +299,7 @@ texts.ja = {
   doneGames: "ゲーム",
   doneInBin: bytes => size(bytes) + " の元のデータがごみ箱にあります。空にすると容量が戻ります。",
   doneDeleted: bytes => size(bytes) + " の元のデータを完全に削除しました。",
-  doneKept: n => n + " 件の元のデータを残しました: ごみ箱に移せません。",
+  doneKept: n => n + " 件の元のデータを残しました: 理由は各行に表示されています。",
   state_queued: "キュー待ち",
   detail_original_trashed: "元のデータはごみ箱にあります",
   detail_original_deleted: "元のデータは完全に削除されました",

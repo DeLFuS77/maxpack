@@ -299,7 +299,7 @@ texts.it = {
   doneGames: "Giochi",
   doneInBin: bytes => size(bytes) + " di originali nel cestino: il loro spazio torna quando viene svuotato.",
   doneDeleted: bytes => size(bytes) + " di originali eliminati definitivamente.",
-  doneKept: n => n === 1 ? "1 originale conservato: non può andare nel cestino." : n + " originali conservati: non possono andare nel cestino.",
+  doneKept: n => n === 1 ? "1 originale è stato conservato: la sua riga dice perché." : n + " originali sono stati conservati: ogni riga dice perché.",
   state_queued: "In coda",
   detail_original_trashed: "l'originale è nel cestino",
   detail_original_deleted: "l'originale è stato eliminato definitivamente",

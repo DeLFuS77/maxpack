@@ -302,7 +302,7 @@ texts.ar = {
   doneGames: "الألعاب",
   doneInBin: bytes => size(bytes) + " من الأصول في سلة المحذوفات: تعود مساحتها عند تفريغها.",
   doneDeleted: bytes => "حُذف نهائيًا " + size(bytes) + " من الأصول.",
-  doneKept: n => "احتُفظ بـ " + arCount(n, "أصل واحد", "أصلين", "أصول", "أصلًا") + ": لا يمكن نقلها إلى سلة المحذوفات.",
+  doneKept: n => "احتُفظ بـ " + arCount(n, "أصل واحد", "أصلين", "أصول", "أصلًا") + ": السبب مذكور في سطر كل لعبة.",
   state_queued: "في قائمة الانتظار",
   detail_original_trashed: "الأصل في سلة المحذوفات",
   detail_original_deleted: "حُذف الأصل نهائيًا",

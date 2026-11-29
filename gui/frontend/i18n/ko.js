@@ -299,7 +299,7 @@ texts.ko = {
   doneGames: "게임",
   doneInBin: bytes => "원본 " + size(bytes) + "이(가) 휴지통에 있습니다. 비우면 공간이 돌아옵니다.",
   doneDeleted: bytes => "원본 " + size(bytes) + "을(를) 영구 삭제했습니다.",
-  doneKept: n => "원본 " + n + "개를 남겼습니다: 휴지통으로 갈 수 없습니다.",
+  doneKept: n => "원본 " + n + "개를 남겼습니다: 이유는 각 행에 나와 있습니다.",
   state_queued: "대기열",
   detail_original_trashed: "원본은 휴지통에 있습니다",
   detail_original_deleted: "원본은 영구 삭제되었습니다",

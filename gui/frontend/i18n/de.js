@@ -299,7 +299,7 @@ texts.de = {
   doneGames: "Spiele",
   doneInBin: bytes => size(bytes) + " an Originalen im Papierkorb: Ihr Platz kommt zurück, sobald er geleert ist.",
   doneDeleted: bytes => size(bytes) + " an Originalen endgültig gelöscht.",
-  doneKept: n => n === 1 ? "1 Original behalten: Es kann nicht in den Papierkorb." : n + " Originale behalten: Sie können nicht in den Papierkorb.",
+  doneKept: n => n === 1 ? "1 Original wurde behalten: Seine Zeile sagt, warum." : n + " Originale wurden behalten: Jede Zeile sagt, warum.",
   state_queued: "Eingereiht",
   detail_original_trashed: "das Original ist im Papierkorb",
   detail_original_deleted: "das Original ist endgültig gelöscht",

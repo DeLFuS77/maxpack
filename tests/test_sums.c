@@ -308,6 +308,68 @@ MP_TEST(sums_refusals) {
     }
 }
 
+// A text with one record of that path, as a stored file or as a loose original (with its right end hash). X in
+// path becomes a NUL byte.
+static char *one_path(int stored, const char *path, size_t *n) {
+    char t[1024];
+    snprintf(t, sizeof t,
+             "maxpack.sums 1\ntitle_id\tPPSA01234\ncontent_version\t01.000.000\ntitle_name\tx\nlevel\t0\n"
+             "archive_id\t00000000000000000000000000000000\n%s" SHA_ABC "\t%s\n%s",
+             stored ? "stored\t1\nfile\t3\t1\t" : "stored\t0\noriginal\t1\nloose\t3\t1\t", path,
+             stored ? "original\t0\nend\t0\n" : "end\t0\n");
+    size_t tl = strlen(t);
+    for (size_t i = 0; i < tl; i++)
+        if (t[i] == 'X') t[i] = 0;
+    return rehash(t, tl, n);
+}
+
+// A path a reader would write outside the folder it rebuilds the dump in (or could not write there) makes the
+// file damaged, with the record named: as a .p5z's manifest refuses it (mp_pack_path_check), and a drive letter.
+MP_TEST(sums_unsafe_paths) {
+    static const char *const bad[] = {"..\\x", "../x", "a/../b", "a/..", "./x", "a//b", "/x", "a\\b",
+                                      "C:/x", "C:x", "c:", "aXb"};
+    for (int stored = 0; stored < 2; stored++) {
+        for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {
+            size_t n = 0;
+            char *t = one_path(stored, bad[i], &n), what[64];
+            snprintf(what, sizeof what, "%s path %s", stored ? "stored" : "original", bad[i]);
+            refused(what, t, n, stored ? "damaged (stored record 1" : "damaged (original record 1");
+            free(t);
+        }
+        // what a game has: folders, dots and colons inside a name
+        static const char *const good[] = {"a/b.bin", "sce_sys/param.json", "a..b/.x", "ab:c", "1:x"};
+        for (size_t i = 0; i < sizeof good / sizeof *good; i++) {
+            size_t n = 0;
+            char *t = one_path(stored, good[i], &n);
+            mp_sums p;
+            mp_err e = {{0}};
+            if (mp_sums_parse(t, n, &p, &e) != 0) MP_FAIL_("%s is refused: %s", good[i], e.msg);
+            else mp_sums_free(&p);
+            free(t);
+        }
+    }
+    // the writer refuses what the reader would
+    mp_sums_stored st;
+    memset(&st, 0, sizeof st);
+    st.path = "../x";
+    st.kind = MP_SUMS_FILE;
+    mp_manifest_entry o;
+    memset(&o, 0, sizeof o);
+    o.path = "C:/x";
+    mp_sums s;
+    char *out = NULL;
+    size_t len = 0;
+    mp_err e = {{0}}, e2 = {{0}};
+    build(&s, &st, 1, NULL, 0);
+    set_man(&s, "PPSA01234", "Copper Vale", 0);
+    MP_CHECK(mp_sums_write(&s, &out, &len, &e) == -1 && out == NULL);
+    MP_CHECK_CONTAINS(e.msg, "../x");
+    build(&s, NULL, 0, &o, 1);
+    set_man(&s, "PPSA01234", "Copper Vale", 0);
+    MP_CHECK(mp_sums_write(&s, &out, &len, &e2) == -1 && out == NULL);
+    MP_CHECK_CONTAINS(e2.msg, "C:/x");
+}
+
 MP_TEST(sums_size_max_bounds) {
     enum { N = 3000 };
     mp_sums_stored *st = calloc(N, sizeof *st);
@@ -376,6 +438,7 @@ int main(void) {
     MP_RUN(sums_roundtrip);
     MP_RUN(sums_title_controls);
     MP_RUN(sums_refusals);
+    MP_RUN(sums_unsafe_paths);
     MP_RUN(sums_size_max_bounds);
     MP_RUN(sums_read_image);
     MP_TEST_MAIN_END();

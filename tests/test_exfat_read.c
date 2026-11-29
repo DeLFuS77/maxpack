@@ -61,6 +61,113 @@ static int damaged_copy(const char *dst) {
     return 0;
 }
 
+// A line of maxpack.sums, without its LF.
+typedef struct {
+    const char *p;
+    size_t n;
+} sline;
+
+// The path of a record line: after its fourth TAB.
+static const char *sline_path(const sline *l, size_t *n) {
+    const char *p = l->p;
+    for (int t = 0; t < 4; t++) p = (const char *)memchr(p, '\t', l->n - (size_t)(p - l->p)) + 1;
+    *n = l->n - (size_t)(p - l->p);
+    return p;
+}
+
+static int cmp_sline(const void *a, const void *b) {
+    size_t an, bn;
+    const char *ap = sline_path(a, &an), *bp = sline_path(b, &bn);
+    int c = memcmp(ap, bp, an < bn ? an : bn);
+    return c ? c : (an > bn) - (an < bn);
+}
+
+// IMG with its root file `from` named `to` (as long, ASCII) in its directory entry, and its maxpack.sums listing it
+// so, the same length, its records sorted again and its end hash made again: what a hostile tool could write. The
+// reader checks no entry set's checksum, so only the name changes.
+static int renamed_copy(const char *dst, const char *from, const char *to) {
+    size_t n = 0, fl = strlen(from);
+    uint8_t *b = mpt_slurp(IMG, &n);
+    uint8_t f16[128], t16[128];
+    if (!b || strlen(to) != fl || fl > 64) {
+        MP_FAIL_("renamed_copy: %s", b ? "names of other lengths" : "cannot read the image");
+        free(b);
+        return -1;
+    }
+    for (size_t k = 0; k < fl; k++) {
+        f16[2 * k] = (uint8_t)from[k];
+        t16[2 * k] = (uint8_t)to[k];
+        f16[2 * k + 1] = t16[2 * k + 1] = 0;
+    }
+    size_t hits = 0, s0 = n, stop = 0;
+    for (size_t i = 0; i + 2 * fl <= n; i++)
+        if (!memcmp(b + i, f16, 2 * fl)) {
+            memcpy(b + i, t16, 2 * fl);
+            hits++;
+        }
+    for (size_t i = 0; i + 15 <= n && s0 == n; i += 512)   // maxpack.sums starts on a cluster
+        if (!memcmp(b + i, "maxpack.sums 1\n", 15)) s0 = i;
+    const uint8_t *end = NULL;
+    for (size_t i = s0; s0 < n && i + 5 <= n && !end; i++)
+        if (!memcmp(b + i, "\nend\t", 5)) end = b + i + 1;
+    const uint8_t *lf = end ? memchr(end, '\n', n - (size_t)(end - b)) : NULL;
+    if (hits != 1 || !lf) {
+        MP_FAIL_("renamed_copy: %zu names, maxpack.sums %s", hits, lf ? "found" : "not found");
+        free(b);
+        return -1;
+    }
+    stop = (size_t)(lf - b) + 1;
+    // its lines before `end`, the path renamed in place, each list of records sorted again
+    sline *l = calloc(stop - s0, sizeof *l);
+    char *out = malloc(stop - s0 + 70);
+    size_t nl = 0, at = 0;
+    for (const uint8_t *p = b + s0; p < end;) {
+        const uint8_t *e = memchr(p, '\n', (size_t)(end - p));
+        l[nl].p = (const char *)p;
+        l[nl].n = (size_t)(e - p);
+        size_t pl = 0;
+        if (memchr(l[nl].p, '\t', l[nl].n)) {
+            const char *path = l[nl].n > 9 && (memcmp(p, "file\t", 5) == 0 || memcmp(p, "volume\t", 7) == 0 ||
+                                               memcmp(p, "loose\t", 6) == 0 || memcmp(p, "packed\t", 7) == 0 ||
+                                               memcmp(p, "replaced\t", 9) == 0)
+                                   ? sline_path(&l[nl], &pl)
+                                   : NULL;
+            if (path && pl == fl && !memcmp(path, from, fl)) memcpy((char *)path, to, fl);
+        }
+        nl++;
+        p = e + 1;
+    }
+    for (size_t i = 0; i < nl; i++) {
+        unsigned long cnt = 0;
+        if (sscanf(l[i].p, "stored\t%lu", &cnt) == 1 || sscanf(l[i].p, "original\t%lu", &cnt) == 1) {
+            if (cnt > 1) qsort(&l[i + 1], cnt, sizeof *l, cmp_sline);
+            i += cnt;
+        }
+    }
+    for (size_t i = 0; i < nl; i++) {
+        memcpy(out + at, l[i].p, l[i].n);
+        at += l[i].n;
+        out[at++] = '\n';
+    }
+    uint8_t d[32];
+    char hex[65];
+    mpt_xf_sha(out, at, d);
+    mp_sha256_hex(d, hex);
+    at += (size_t)snprintf(out + at, stop - s0 + 70 - at, "end\t%s", hex);
+    out[at++] = '\n';
+    int rc = at == stop - s0 ? 0 : -1;
+    if (rc != 0) MP_FAIL_("renamed_copy: maxpack.sums of %zu bytes, not %zu", at, stop - s0);
+    if (rc == 0) {
+        memcpy(b + s0, out, stop - s0);
+        mpt_clear(dst);
+        mpt_put(dst, b, n);
+    }
+    free(out);
+    free(l);
+    free(b);
+    return rc;
+}
+
 MP_TEST(make_image) {
     mpt_clear(TMP);
     if (mpt_pack(MPT_BASIC, TMP "/basic.p5z", 1, NULL) != 0) return;
@@ -215,6 +322,30 @@ MP_TEST(unpack_refusals) {
     MP_CHECK_CONTAINS(full.msg, "not empty");
 }
 
+// A hostile image: a root file named "..\em.txt" (Windows reads the backslash as a separator: a file of the folder
+// above the output) and a maxpack.sums that lists it so, right in all else. Nothing is written outside the output,
+// and neither unpack nor verify takes it.
+MP_TEST(hostile_name) {
+    if (!ready()) return;
+    const char *evil = TMP "/evil.exfat";
+    if (renamed_copy(evil, "empty.txt", "..\\em.txt") != 0) return;
+    mp_err e = {{0}}, ve = {{0}};
+    mp_path_list ns;
+    mpt_clear(TMP "/ev");
+    mp_make_dirs(TMP "/ev", &e);
+    int rc = mp_unpack_original_exfat(evil, TMP "/ev/out", 2, 0, &ns, &e);
+    if (rc == 0) mp_path_list_free(&ns);
+    MP_CHECK(rc == -1);
+    MP_CHECK_CONTAINS(e.msg, "..\\em.txt");
+    MP_CHECK(mp_path_kind(TMP "/ev/em.txt") == 0);
+    MP_CHECK(mp_path_kind(TMP "/ev/out") == 0);   // refused before anything is made
+    mp_verify_result r;
+    MP_CHECK(mp_verify_exfat(evil, 2, 0, &r, &ve) == -1);
+    MP_CHECK(ve.msg[0] != 0);
+    mpt_clear(TMP "/ev");
+    mpt_clear(evil);
+}
+
 // A cancel stops both as it stops pack and verify: -1 and "cancelled".
 MP_TEST(cancelled) {
     if (!ready()) return;
@@ -297,6 +428,7 @@ int main(void) {
     MP_RUN(verify_not_maxpack);
     MP_RUN(unpack_original);
     MP_RUN(unpack_refusals);
+    MP_RUN(hostile_name);
     MP_RUN(cancelled);
     MP_RUN(describe_maxpack);
     MP_RUN(describe_other);

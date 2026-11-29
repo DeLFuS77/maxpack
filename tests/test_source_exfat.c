@@ -181,6 +181,63 @@ MP_TEST(exfat_huge_dir_rejected) {
     mp_source_close(s);
 }
 
+// basic.exfat with the name of its folder "many" (UTF-16LE, in its directory entry) made into another of the same
+// length, written to dst. The reader does not check the entry set's checksum, so only the name changes.
+static int rename_many(const char *dst, const uint16_t to[4]) {
+    size_t n = 0;
+    char *b = slurp(FX "/basic.exfat", &n);
+    static const uint8_t from[8] = {'m', 0, 'a', 0, 'n', 0, 'y', 0};
+    size_t hits = 0, at = 0;
+    for (size_t i = 0; b && i + 8 <= n; i++)
+        if (!memcmp(b + i, from, 8)) {
+            hits++;
+            at = i;
+        }
+    if (hits != 1) {
+        MP_FAIL_("the name \"many\" is %zu times in basic.exfat", hits);
+        free(b);
+        return -1;
+    }
+    for (int k = 0; k < 4; k++) {
+        b[at + 2 * k] = (char)(to[k] & 0xFF);
+        b[at + 2 * k + 1] = (char)(to[k] >> 8);
+    }
+    mp_err e = {{0}};
+    int rc = mp_make_dirs(MP_TEST_TMP "/source_exfat", &e) == 0 && mp_write_file(dst, b, n, &e) == 0 ? 0 : -1;
+    if (rc != 0) MP_FAIL_("%s: %s", dst, e.msg);
+    free(b);
+    return rc;
+}
+
+// A name exFAT cannot hold that a reader would take for a path: a backslash (which Windows reads as a
+// separator, "..\x" going up), or a NUL (which would cut the name short).
+MP_TEST(exfat_backslash_or_nul_name_rejected) {
+    static const uint16_t up[4] = {'.', '.', '\\', 'y'}, back[4] = {'m', '\\', 'n', 'y'}, nul[4] = {'m', 0, 'n', 'y'},
+                          ok[4] = {'m', 'a', 'n', 'z'};
+    const char *p = MP_TEST_TMP "/source_exfat/renamed.exfat";
+    mp_err e = {{0}};
+    mp_source *s = NULL;
+    if (rename_many(p, ok) != 0) return;
+    MP_CHECK(mp_source_open(p, &s, &e) == 0);   // the same image with another name is read
+    MP_CHECK(s && find_entry(s, "manz/f000.json") >= 0);
+    mp_source_close(s);
+    s = NULL;
+    const uint16_t *bad[3] = {up, back, nul};
+    const char *want[3] = {"invalid name: ..\\y", "invalid name: m\\ny", "invalid name"};
+    for (int k = 0; k < 3; k++) {
+        mp_err be = {{0}};
+        if (rename_many(p, bad[k]) != 0) return;
+        if (mp_source_open(p, &s, &be) != -1) {
+            MP_FAIL_("the name %d was read", k);
+            mp_source_close(s);
+            s = NULL;
+            continue;
+        }
+        MP_CHECK_CONTAINS(be.msg, want[k]);
+    }
+    mp_remove_file(p);
+}
+
 MP_TEST(source_find_all) {
     mp_source *s = open_basic();
     if (!s) return;
@@ -202,5 +259,6 @@ int main(void) {
     MP_RUN(exfat_fatloop_fails);
     MP_RUN(exfat_huge_length_rejected);
     MP_RUN(exfat_huge_dir_rejected);
+    MP_RUN(exfat_backslash_or_nul_name_rejected);
     MP_TEST_MAIN_END();
 }

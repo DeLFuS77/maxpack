@@ -140,7 +140,14 @@ A reader refuses:
 - a file over 256 MiB (before reading it);
 - a first line other than `maxpack.sums 1` (a higher version says a newer MaxPack wrote it);
 - an unknown or out-of-order key, a count that does not match, or records out of `strcmp` order;
-- a CR, an uppercase hex digit, or an `end` hash that does not match (damaged), or no `end` line (cut short).
+- a CR, an uppercase hex digit, or an `end` hash that does not match (damaged), or no `end` line (cut short);
+- a path, stored or original, that could not be written under the folder a reader rebuilds the dump in, as a
+  `.p5z`'s manifest refuses it: absolute, with a backslash, a NUL, an empty part, `.` or `..`, of 1018 bytes or
+  more, with a name of more than 255 bytes, or beginning with a drive letter (`C:`). It is damaged too, and the message names the record
+  (`maxpack.sums is damaged (original record 3: ...)`).
+
+The image's own reader (`mp_source_exfat`) refuses a name with a backslash or a NUL, which exFAT cannot hold and a
+reader would take for a path, as it refuses `/`, `.` and `..`.
 
 `mp_sums_write` (in `src/pack/mp_sums.c`) writes it and `mp_sums_parse` reads it; the code has no global state and
 no OS call outside `mp_platform.h`, so the console builds the same file.

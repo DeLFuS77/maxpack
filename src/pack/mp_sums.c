@@ -10,8 +10,25 @@
 
 #include "mp_exfat_fmt.h"
 #include "mp_hash.h"
+#include "mp_idx3.h"
 
 #define BAD "maxpack.sums is damaged"
+
+// A path a reader may join to the folder it writes in: what a .p5z's manifest takes (mp_pack_path_check:
+// relative, no backslash, no empty part, '.' or '..'), not beginning with a drive letter ("C:"), and without a
+// NUL (len, its bytes). 0, or -1 with e saying why.
+static int path_safe(const char *p, size_t len, mp_err *e) {
+    if (memchr(p, 0, len)) {
+        mp_err_set(e, "path with a NUL byte");
+        return -1;
+    }
+    if (mp_pack_path_check(p, e) != 0) return -1;
+    if (((p[0] >= 'A' && p[0] <= 'Z') || (p[0] >= 'a' && p[0] <= 'z')) && p[1] == ':') {
+        mp_err_set(e, "path with a drive letter: %s", p);
+        return -1;
+    }
+    return 0;
+}
 
 // ---- writing --------------------------------------------------------------------------------
 
@@ -107,6 +124,11 @@ int mp_sums_write(const mp_sums *s, char **out, size_t *len, mp_err *e) {
             mp_err_set(e, "a stored path is empty or has a TAB or a line break");
             goto done;
         }
+        mp_err pe = {{0}};
+        if (path_safe(s->stored[i].path, strlen(s->stored[i].path), &pe) != 0) {
+            mp_err_set(e, "a stored path cannot be in maxpack.sums: %s", pe.msg);
+            goto done;
+        }
         if (s->stored[i].kind != MP_SUMS_FILE && s->stored[i].kind != MP_SUMS_VOLUME) {
             mp_err_set(e, "\"%s\" has an unknown kind", s->stored[i].path);
             goto done;
@@ -116,6 +138,11 @@ int mp_sums_write(const mp_sums *s, char **out, size_t *len, mp_err *e) {
     for (size_t i = 0; i < s->man.n; i++) {
         if (!path_ok(s->man.v[i].path)) {
             mp_err_set(e, "an original path is empty or has a TAB or a line break");
+            goto done;
+        }
+        mp_err pe = {{0}};
+        if (path_safe(s->man.v[i].path, strlen(s->man.v[i].path), &pe) != 0) {
+            mp_err_set(e, "an original path cannot be in maxpack.sums: %s", pe.msg);
             goto done;
         }
         if (s->man.v[i].flags & ~(uint32_t)(MP_MANIFEST_PACKED | MP_MANIFEST_REPLACED) ||
@@ -285,9 +312,10 @@ static int copy_value(char *dst, size_t cap, const char *v, size_t vl) {
     return 1;
 }
 
-// One record line: size, mtime, sha and path (after the kind word, already matched).
+// One record line: size, mtime, sha and path (after the kind word, already matched); *plen, the path's bytes
+// (a NUL among them is for the caller to refuse).
 static int record(const char *v, size_t vl, uint64_t *size, int64_t *mtime, uint8_t sha[32],
-                  char **path) {
+                  char **path, size_t *plen) {
     const char *t[3];
     size_t at = 0;
     for (int i = 0; i < 3; i++) {
@@ -307,6 +335,7 @@ static int record(const char *v, size_t vl, uint64_t *size, int64_t *mtime, uint
     memcpy(c, pa, pl);
     c[pl] = 0;
     *path = c;
+    *plen = pl;
     return 1;
 }
 
@@ -390,8 +419,10 @@ int mp_sums_parse(const char *p, size_t n, mp_sums *out, mp_err *e) {
 
     cur c = {nl + 1, p + last};
     const char *ls, *v;
-    size_t ll, vl;
-    uint64_t cnt;
+    size_t ll, vl, pl = 0;
+    uint64_t cnt, at = 0;
+    const char *what = "";
+    mp_err pe = {{0}};
     // the header
     if (!next_line(&c, &ls, &ll) || !key_value(ls, ll, "title_id", &v, &vl) ||
         !copy_value(out->man.title_id, sizeof out->man.title_id, v, vl))
@@ -424,8 +455,13 @@ int mp_sums_parse(const char *p, size_t n, mp_sums *out, mp_err *e) {
         int k;
         if (!next_line(&c, &ls, &ll) || (k = record_kind(ls, ll, "file", "volume", &rest, &rl)) < 0) goto bad;
         mp_sums_stored *r = &out->stored[i];
-        if (!record(rest, rl, &r->size, &r->mtime, r->sha, &r->path)) goto bad;
+        if (!record(rest, rl, &r->size, &r->mtime, r->sha, &r->path, &pl)) goto bad;
         out->nstored = (size_t)i + 1;   // so mp_sums_free frees its path
+        if (path_safe(r->path, pl, &pe) != 0) {
+            what = "stored";
+            at = i + 1;
+            goto unsafe;
+        }
         r->kind = k == 1 ? MP_SUMS_VOLUME : MP_SUMS_FILE;
         if (i && strcmp(out->stored[i - 1].path, r->path) >= 0) goto bad;
     }
@@ -449,13 +485,23 @@ int mp_sums_parse(const char *p, size_t n, mp_sums *out, mp_err *e) {
             k = 2;
         }
         mp_manifest_entry *r = &out->man.v[i];
-        if (!record(rest, rl, &r->size, &r->mtime, r->sha, &r->path)) goto bad;
+        if (!record(rest, rl, &r->size, &r->mtime, r->sha, &r->path, &pl)) goto bad;
         out->man.n = (size_t)i + 1;
+        if (path_safe(r->path, pl, &pe) != 0) {
+            what = "original";
+            at = i + 1;
+            goto unsafe;
+        }
         r->flags = k == 0 ? 0 : k == 1 ? MP_MANIFEST_PACKED : MP_MANIFEST_REPLACED;
         if (i && strcmp(out->man.v[i - 1].path, r->path) >= 0) goto bad;
     }
     if (c.p != c.end) goto bad;   // something between the last record and `end`
     return 0;
+unsafe:   // a path a reader would write outside its folder, or could not write there
+    mp_sums_free(out);
+    memset(out, 0, sizeof *out);
+    mp_err_set(e, BAD " (%s record %" PRIu64 ": %s)", what, at, pe.msg);
+    return -1;
 bad:
     mp_sums_free(out);
     memset(out, 0, sizeof *out);

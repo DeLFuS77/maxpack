@@ -60,7 +60,10 @@ type Settings struct {
 	Runtime  string
 	LastDest string
 	Mode     jobs.Mode
-	Level    int
+	// ExfatMigrated marks a file of MaxPack 1.3.0 on: a Mode of "p5z" from before was moved to
+	// "exfat" once (Load, in memory only); Save always writes true
+	ExfatMigrated bool
+	Level         int
 	// DeleteOriginals is what Compress starts with: each original goes once its new one is made,
 	// verified and in its place; to the recycle bin, or for good with DeletePermanently
 	DeleteOriginals   bool
@@ -113,10 +116,10 @@ const fileName = "settings.json"
 var Dir = portable.DataFolder
 
 // Defaults are the settings of a first run: no language chosen (the system's), the system theme,
-// an installer (.p5z), level 19, the originals kept, the normal priority, the names of before, and
+// an .exfat image per game, level 19, the originals kept, the normal priority, the names of before, and
 // no repair data (5 % when it is turned on).
 func Defaults() Settings {
-	return Settings{Theme: "system", Mode: jobs.ModeP5z, Level: 19, NameTemplate: jobs.DefaultTemplate, RepairPercent: par2.DefaultPercent}
+	return Settings{Theme: "system", Mode: jobs.ModeExfat, ExfatMigrated: true, Level: 19, NameTemplate: jobs.DefaultTemplate, RepairPercent: par2.DefaultPercent}
 }
 
 // EffectiveLang is the language the window speaks: the one chosen, else the one of the system,
@@ -130,7 +133,7 @@ func (s Settings) EffectiveLang() string {
 
 func validMode(m jobs.Mode) bool {
 	switch m {
-	case jobs.ModeP5z, jobs.ModeFolder, jobs.ModeOriginal, jobs.ModeConsole, jobs.ModeVerify:
+	case jobs.ModeExfat, jobs.ModeP5z, jobs.ModeFolder, jobs.ModeOriginal, jobs.ModeConsole, jobs.ModeVerify:
 		return true
 	}
 	return false
@@ -255,6 +258,7 @@ func Load() (Settings, error) {
 	read("Runtime", &s.Runtime)
 	read("LastDest", &s.LastDest)
 	read("Mode", &s.Mode)
+	read("ExfatMigrated", &s.ExfatMigrated)
 	read("Level", &s.Level)
 	read("DeleteOriginals", &s.DeleteOriginals)
 	read("DeletePermanently", &s.DeletePermanently)
@@ -274,6 +278,14 @@ func Load() (Settings, error) {
 	read("LibraryFolder", &s.LibraryFolder)
 	read("QuietEnd", &s.QuietEnd)
 	read("UpdateCheck", &s.UpdateCheck)
+	// a file of before 1.3.0 made .p5z the default: it reads .exfat once, in memory; the next save
+	// writes the marker, so a .p5z chosen from then on stays
+	if !s.ExfatMigrated {
+		if s.Mode == jobs.ModeP5z {
+			s.Mode = jobs.ModeExfat
+		}
+		s.ExfatMigrated = true
+	}
 	return s.Normalize(), nil
 }
 
@@ -283,6 +295,7 @@ func Save(s Settings) error {
 	if err != nil {
 		return err
 	}
+	s.ExfatMigrated = true
 	data, err := json.MarshalIndent(s.Normalize(), "", "  ")
 	if err != nil {
 		return err

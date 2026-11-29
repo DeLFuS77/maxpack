@@ -17,6 +17,7 @@ import (
 type Mode string
 
 const (
+	ModeExfat    Mode = "exfat"    // compress to one .exfat image per game, which MaxPack for the console, ShadowMountPlus and Kraken Mount play
 	ModeP5z      Mode = "p5z"      // compress to an installer, one .p5z
 	ModeFolder   Mode = "folder"   // compress to a folder to play from the USB
 	ModeOriginal Mode = "original" // unpack to the original dump
@@ -26,6 +27,7 @@ const (
 	ModeProtect  Mode = "protect"  // check a .p5z, then add repair data to it
 	ModeAddDLC   Mode = "add_dlc"  // put DLC into a .p5z already made, by appending to it
 	ModeUpdate   Mode = "update"   // a .p5z becomes a new dump of its game: only what it changes is added
+	ModeConvert  Mode = "convert"  // a .p5z made into an .exfat next to it, its packs copied as they are (Details only, never saved)
 	ModeSend     Mode = "send"     // a .p5z goes to MaxPack for the console, which verifies it when it has it
 )
 

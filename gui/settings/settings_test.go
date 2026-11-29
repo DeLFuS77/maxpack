@@ -22,7 +22,7 @@ func useFolder(t *testing.T) string {
 
 func TestSettingsRoundtrip(t *testing.T) {
 	useFolder(t)
-	want := Settings{Lang: "en", Theme: "dark", Runtime: `C:\emu\runtime.elf`, LastDest: `D:\Juegos`, Mode: "folder", Level: 7, NameTemplate: "{title} [{id}]",
+	want := Settings{Lang: "en", Theme: "dark", Runtime: `C:\emu\runtime.elf`, LastDest: `D:\Juegos`, Mode: "folder", Level: 7, NameTemplate: "{title} [{id}]", ExfatMigrated: true,
 		RepairData: true, RepairPercent: 10, KeepLeftovers: true, KeepPacks: true}
 	if err := Save(want); err != nil {
 		t.Fatal(err)
@@ -40,7 +40,7 @@ func TestSettingsDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	// no language chosen: the window speaks the one of the system (English when it has none)
-	if got.Mode != "p5z" || got.Level != 19 || got.Lang != "" || got.Theme != "system" || got.KeepLeftovers || got.KeepPacks {
+	if got.Mode != "exfat" || !got.ExfatMigrated || got.Level != 19 || got.Lang != "" || got.Theme != "system" || got.KeepLeftovers || got.KeepPacks {
 		t.Fatalf("default: %+v", got)
 	}
 	if lang := got.EffectiveLang(); lang != SystemLang() || !ValidLang(lang) {
@@ -58,7 +58,7 @@ func TestSettingsCorruptFallsBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Theme != "dark" || got.LastDest != `E:\x` || got.Level != 19 || got.Mode != "p5z" || got.Lang != "" {
+	if got.Theme != "dark" || got.LastDest != `E:\x` || got.Level != 19 || got.Mode != "exfat" || got.Lang != "" {
 		t.Fatalf("partial: %+v", got)
 	}
 	os.WriteFile(file, []byte(`{ esto no es json`), 0o644)
@@ -315,5 +315,76 @@ func TestLibraryFolderNormalized(t *testing.T) {
 	}
 	if got, err := Load(); err != nil || got.LibraryFolder != abs {
 		t.Errorf("kept: %q, %v", got.LibraryFolder, err)
+	}
+}
+
+func writeSettings(t *testing.T, folder, text string) string {
+	t.Helper()
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(folder, fileName)
+	if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return file
+}
+
+func TestSettingsMigratesP5zOnce(t *testing.T) {
+	folder := useFolder(t)
+	const text = `{"Mode":"p5z","Level":7}`
+	file := writeSettings(t, folder, text)
+	before, err := os.Stat(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		got, err := Load()
+		if err != nil || got.Mode != "exfat" || got.Level != 7 || !got.ExfatMigrated {
+			t.Fatalf("load %d: %+v, %v", i, got, err)
+		}
+		data, _ := os.ReadFile(file)
+		after, _ := os.Stat(file)
+		if string(data) != text || !after.ModTime().Equal(before.ModTime()) {
+			t.Fatalf("load %d wrote the file: %q", i, data)
+		}
+	}
+	got, _ := Load()
+	got.Mode = "p5z"
+	if err := Save(got); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(file)
+	if !strings.Contains(string(data), `"ExfatMigrated": true`) {
+		t.Fatalf("the save did not mark it: %s", data)
+	}
+	for i := 0; i < 2; i++ {
+		if got, err := Load(); err != nil || got.Mode != "p5z" {
+			t.Fatalf("after the save, load %d: %+v, %v", i, got, err)
+		}
+	}
+}
+
+func TestSettingsMigrationKeepsTheRest(t *testing.T) {
+	for text, want := range map[string]string{
+		`{"Mode":"folder"}`:                   "folder",
+		`{"Mode":"original"}`:                 "original",
+		`{"Mode":"p5z","ExfatMigrated":true}`: "p5z",
+	} {
+		folder := useFolder(t)
+		writeSettings(t, folder, text)
+		if got, err := Load(); err != nil || string(got.Mode) != want {
+			t.Fatalf("%s: %+v, %v; expected %s", text, got, err, want)
+		}
+	}
+}
+
+func TestSettingsSaveMarks(t *testing.T) {
+	useFolder(t)
+	if err := Save(Settings{Mode: "p5z"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := Load(); err != nil || got.Mode != "p5z" || !got.ExfatMigrated {
+		t.Fatalf("%+v, %v", got, err)
 	}
 }

@@ -29,7 +29,7 @@ const (
 	originalStays   = iota // nothing was asked, or it could not go (with why)
 	originalTrashed        // in the recycle bin
 	originalDeleted        // deleted for good
-	originalKept           // kept: its drive has no recycle bin, or it does not fit in it
+	originalKept           // kept: its drive has no recycle bin, or it does not fit in it; or its .exfat lacks files of it
 )
 
 // originalFate is what became of an original: how, the size it took, and the note for the

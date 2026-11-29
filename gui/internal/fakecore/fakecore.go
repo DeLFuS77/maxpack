@@ -72,9 +72,13 @@ const Env = "MP_FAKE_CORE"
 // ExfatFailEnv makes pack --exfat of the mode "exfat" fail as the real one does: "bad_names" says three names an
 // image cannot hold on stderr ("bad name: <path>: <why>") and writes nothing; "not_a_game" writes nothing;
 // "verify_failed" writes its output, tells its read-back and then deletes it. Each ends with that error, exit 1.
+// Two more stand in for what goes wrong around it: "waits" writes its output, tells its read-back and waits for
+// cancel (the line "cancel", or its input closed), then ends as cancelled (exit 130) and leaves its output, as an
+// engine stopped before it took it away would; "files_bad" packs well, and verify then finds a damaged file.
 const ExfatFailEnv = "MP_FAKE_EXFAT_FAIL"
 
-// SkippedEnv is how many files of the dump verify of the mode "exfat" says it skipped (files_skipped).
+// SkippedEnv is what verify of the mode "exfat" says of files_skipped, the files of the dump it skipped, as JSON:
+// 0 by default, "none" leaves it out, and any other value goes as it is ("-1", "1.5", "\"2\"", "null"...).
 const SkippedEnv = "MP_FAKE_SKIPPED"
 
 // LinesEnv is the file where "pauses" keeps each line of its input.
@@ -406,9 +410,21 @@ func waitCancel() {
 // exfat is the mode "exfat" (see Env and ExfatFailEnv).
 func exfat(args []string) int {
 	if len(args) > 0 && args[0] == "verify" {
-		skipped, _ := strconv.Atoi(os.Getenv(SkippedEnv))
 		fmt.Println(`{"event":"progress","phase":"verifying","done":1,"total":1}`)
-		fmt.Printf("{\"event\":\"result\",\"ok\":true,\"files_ok\":3,\"files_bad\":0,\"files_skipped\":%d}\n", skipped)
+		if os.Getenv(ExfatFailEnv) == "files_bad" {
+			fmt.Fprintln(os.Stderr, "FAILED: eboot.bin: the SHA-256 does not match")
+			fmt.Println(`{"event":"result","ok":false,"files_ok":2,"files_bad":1,"files_skipped":0}`)
+			return 1
+		}
+		skipped := ""
+		switch said := os.Getenv(SkippedEnv); said {
+		case "":
+			skipped = `,"files_skipped":0`
+		case "none":
+		default:
+			skipped = `,"files_skipped":` + said
+		}
+		fmt.Println(`{"event":"result","ok":true,"files_ok":3,"files_bad":0` + skipped + `}`)
 		return 0
 	}
 	out := output(args)
@@ -439,6 +455,11 @@ func exfat(args []string) int {
 	fmt.Fprint(os.Stderr, "Packing (zstd level 19):  50.0 %")
 	fmt.Println(`{"event":"progress","phase":"verifying","done":1,"total":1}`)
 	fmt.Fprint(os.Stderr, "\rVerifying the image: 100.0 %\n")
+	if fail == "waits" {
+		waitCancel()
+		fmt.Println(`{"event":"result","ok":false,"error":"cancelled"}`)
+		return 130
+	}
 	if fail == "verify_failed" {
 		os.Remove(out)
 		fmt.Fprintln(os.Stderr, "error: the image does not read back as it was written")

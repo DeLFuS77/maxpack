@@ -15,6 +15,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/DeLFuS77/maxpack/gui/core"
 	"github.com/DeLFuS77/maxpack/gui/internal/fakecore"
 	"github.com/DeLFuS77/maxpack/gui/internal/par2"
 )
@@ -258,11 +259,33 @@ func TestRunExfatBadNames(t *testing.T) {
 	}
 }
 
-// What is not a game is the window's exfat_not_a_game (its not_a_game is Update's), and an image the engine did not
-// read back as it wrote it is verify_failed: nothing is left of either.
+// dumpSource is a dump of its own to compress (a folder in a TempDir, never the fixtures), for the tests that
+// take originals away, and the stand-in of the recycle bin they go to.
+func dumpSource(t *testing.T) (Item, *fakeBin) {
+	t.Helper()
+	bin := &fakeBin{}
+	useBin(t, bin)
+	source := filepath.Join(t.TempDir(), "Copper Vale")
+	os.MkdirAll(filepath.Join(source, "sce_sys"), 0o755)
+	os.WriteFile(filepath.Join(source, "eboot.bin"), []byte("the game"), 0o644)
+	it := item("Copper Vale", "PPSA01234", 8)
+	it.Path = source
+	return it, bin
+}
+
+// untouched tells whether the original of it is there, and neither went to the recycle bin nor was deleted.
+func untouched(it Item, bin *fakeBin) bool {
+	return !gone(filepath.Join(it.Path, "eboot.bin")) && len(bin.trashed)+len(bin.deleted) == 0
+}
+
+// What is not a game is the window's exfat_not_a_game (its not_a_game is Update's), an image the engine did not
+// read back as it wrote it is verify_failed, and one the window's verify finds damaged is verify_failed with what
+// it found: nothing is left of any, and with Delete originals on, the original is never taken away.
 func TestRunExfatRefusals(t *testing.T) {
-	for fail, want := range map[string]string{"not_a_game": "exfat_not_a_game", "verify_failed": "verify_failed"} {
-		p, o := exfatPlan(t, fail, item("Copper Vale", "PPSA01234", 10), Options{})
+	for fail, want := range map[string]string{"not_a_game": "exfat_not_a_game", "verify_failed": "verify_failed",
+		"files_bad": "verify_failed: files_bad:1", "bad_names": "bad_names:3"} {
+		it, bin := dumpSource(t)
+		p, o := exfatPlan(t, fail, it, Options{Originals: OriginalsDelete})
 		rec := newRecorder()
 		sum := (&Runner{Core: os.Args[0], OnItem: rec.item}).Run(context.Background(), []Plan{p}, o)
 		if state, detail := rec.last(0); state != StateError || detail != want || sum.Failed != 1 {
@@ -271,52 +294,90 @@ func TestRunExfatRefusals(t *testing.T) {
 		if !gone(p.Out) || !gone(p.Tmp) {
 			t.Errorf("%s: left: Out %v, Tmp %v", fail, !gone(p.Out), !gone(p.Tmp))
 		}
+		if !untouched(it, bin) || sum.Trashed+sum.Deleted+sum.Kept != 0 {
+			t.Errorf("%s: the original: %+v, %+v", fail, bin, sum)
+		}
 	}
 }
 
-// A cancelled .exfat leaves nothing.
+// An .exfat cancelled while the engine reads it back, with what it wrote still there, leaves nothing; with Delete
+// originals on, the original is never taken away.
 func TestRunExfatCancelLeavesNothing(t *testing.T) {
-	t.Setenv(fakecore.Env, "waits")
-	o := Options{Mode: ModeExfat, Dest: t.TempDir()}
-	plans := PlanCompress([]Item{item("Copper Vale", "PPSA01234", 10)}, o, newFS())
-	sum, state, detail := runCancelled(t, plans, o)
-	if sum.Cancelled != 1 || state != StateCancelled || detail != "cancelled" {
-		t.Errorf("%+v %s %q", sum, state, detail)
+	it, bin := dumpSource(t)
+	p, o := exfatPlan(t, "waits", it, Options{Originals: OriginalsDelete})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	rec := newRecorder()
+	written := false
+	r := &Runner{Core: os.Args[0], OnItem: rec.item, OnEvent: func(_ int, e core.Event) {
+		if e.Phase == "verifying" {
+			_, err := os.Stat(p.Tmp)
+			written = written || err == nil
+			cancel()
+		}
+	}}
+	sum := r.Run(ctx, []Plan{p}, o)
+	if state, detail := rec.last(0); sum.Cancelled != 1 || state != StateCancelled || detail != "cancelled" || !slices.Contains(rec.states[0], StateReadingBack) {
+		t.Errorf("%+v %s %q, states %v", sum, state, detail, rec.states[0])
 	}
-	if !gone(plans[0].Out) || !gone(plans[0].Tmp) {
-		t.Errorf("left: Out %v, Tmp %v", !gone(plans[0].Out), !gone(plans[0].Tmp))
+	if !written {
+		t.Error("nothing was written before the cancel")
+	}
+	if !gone(p.Out) || !gone(p.Tmp) {
+		t.Errorf("left: Out %v, Tmp %v", !gone(p.Out), !gone(p.Tmp))
+	}
+	if !untouched(it, bin) || sum.Trashed+sum.Deleted+sum.Kept != 0 {
+		t.Errorf("the original: %+v, %+v", bin, sum)
 	}
 }
 
 // With Delete originals, an original whose .exfat lacks files of it (the window's verify skipped them: the dump's
 // own ampr_emu.index, a fakelib/libSceAmpr.sprx the runtime replaced, which only a .p5z keeps) is never taken
-// away, to the recycle bin or for good, and the row says why; one the image has whole goes.
+// away, to the recycle bin or for good: it is counted as kept, and the row says why. So is one whose verify does
+// not say plainly how many it skipped (no files_skipped, or not a whole number of none or more). One the image has
+// whole goes.
 func TestRunExfatKeepsOriginalNotStored(t *testing.T) {
 	for _, c := range []struct {
 		originals, skipped string
-	}{{OriginalsDelete, "2"}, {OriginalsTrash, "2"}, {OriginalsDelete, ""}, {OriginalsTrash, ""}} {
+		note               string // the note of the files skipped, "" for none
+	}{
+		{OriginalsDelete, "2", "files_skipped:2"}, {OriginalsTrash, "2", "files_skipped:2"},
+		{OriginalsDelete, "none", ""}, {OriginalsTrash, "none", ""}, {OriginalsDelete, "-1", ""}, {OriginalsDelete, "1.5", ""},
+		{OriginalsDelete, `"2"`, ""}, {OriginalsDelete, "null", ""}, {OriginalsDelete, "1e300", ""},
+	} {
 		t.Setenv(fakecore.SkippedEnv, c.skipped)
-		bin := &fakeBin{}
-		useBin(t, bin)
-		source := filepath.Join(t.TempDir(), "Copper Vale")
-		os.MkdirAll(filepath.Join(source, "sce_sys"), 0o755)
-		os.WriteFile(filepath.Join(source, "eboot.bin"), []byte("the game"), 0o644)
-		it := item("Copper Vale", "PPSA01234", 8)
-		it.Path = source
+		it, bin := dumpSource(t)
 		p, o := exfatPlan(t, "", it, Options{Originals: c.originals})
+		rec := newRecorder()
+		var logged []string
+		r := &Runner{Core: os.Args[0], OnItem: rec.item, Log: func(line string) { logged = append(logged, line) }}
+		sum := r.Run(context.Background(), []Plan{p}, o)
+		state, detail := rec.last(0)
+		if state != StateOK || !hasPart(detail, "original_kept_not_stored") || !untouched(it, bin) || sum.Kept != 1 || sum.Trashed+sum.Deleted != 0 {
+			t.Errorf("%s, files_skipped %s: %s %q, %+v, %+v", c.originals, c.skipped, state, detail, bin, sum)
+		}
+		// the log says why it stayed
+		why := "of its files are not in"
+		if c.note == "" {
+			why = "did not say how many of its files it lacks (files_skipped " + map[string]string{"none": "missing"}[c.skipped]
+		}
+		if len(logged) != 1 || !strings.HasPrefix(logged[0], "Kept, ") || !strings.Contains(logged[0], why) || !strings.HasSuffix(logged[0], it.Path) {
+			t.Errorf("%s, files_skipped %s: the log %q", c.originals, c.skipped, logged)
+		}
+		if strings.Contains(detail, "files_skipped") != (c.note != "") || c.note != "" && !hasPart(detail, c.note) {
+			t.Errorf("%s, files_skipped %s: the note of the files skipped in %q", c.originals, c.skipped, detail)
+		}
+	}
+	for _, originals := range []string{OriginalsDelete, OriginalsTrash} {
+		t.Setenv(fakecore.SkippedEnv, "")
+		it, _ := dumpSource(t)
+		p, o := exfatPlan(t, "", it, Options{Originals: originals})
 		rec := newRecorder()
 		sum := (&Runner{Core: os.Args[0], OnItem: rec.item}).Run(context.Background(), []Plan{p}, o)
 		state, detail := rec.last(0)
-		if c.skipped != "" {
-			if state != StateOK || !hasPart(detail, "files_skipped:2") || !hasPart(detail, "original_kept_not_stored") || gone(source) ||
-				len(bin.trashed)+len(bin.deleted) != 0 || sum.Trashed+sum.Deleted+sum.Kept != 0 {
-				t.Errorf("%s, 2 skipped: %s %q, the source gone %v, %+v", c.originals, state, detail, gone(source), sum)
-			}
-			continue
-		}
-		if state != StateOK || hasPart(detail, "original_kept_not_stored") || strings.Contains(detail, "files_skipped") || !gone(source) ||
-			sum.Trashed+sum.Deleted != 1 {
-			t.Errorf("%s, none skipped: %s %q, the source gone %v, %+v", c.originals, state, detail, gone(source), sum)
+		if state != StateOK || hasPart(detail, "original_kept_not_stored") || strings.Contains(detail, "files_skipped") || !gone(it.Path) ||
+			sum.Trashed+sum.Deleted != 1 || sum.Kept != 0 {
+			t.Errorf("%s, none skipped: %s %q, the source gone %v, %+v", originals, state, detail, gone(it.Path), sum)
 		}
 	}
 }

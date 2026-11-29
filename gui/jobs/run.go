@@ -5,10 +5,12 @@ package jobs
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -65,7 +67,8 @@ type TopItem struct {
 // that will not start until given
 // a libSceAmpr.sprx that reads zstd (they have none, or one that does not); a .p5z is never one.
 // Trashed, Deleted and Kept are the originals that went to the recycle bin, were deleted for good
-// or stayed because their drive has no bin (with Options.Originals), and TrashedSize and
+// or stayed although Options.Originals said they would go (their drive has no bin, or they do not fit in
+// it; or their .exfat lacks files of them: each one's detail says why), and TrashedSize and
 // DeletedSize what they take. Protected are the games done that got repair data, ProtectedSize what
 // it takes, and Unprotected the ones done that did not get the repair data asked for (their .p5z is
 // good: why is in their detail); Repaired, the .p5z repaired.
@@ -264,6 +267,22 @@ func (r *Runner) engineStderr(ctx context.Context, i int, args []string, o Optio
 func number(e core.Event, key string) uint64 {
 	n, _ := e.Raw[key].(float64)
 	return uint64(n)
+}
+
+// skippedOf is how many files of the dump the verify of an .exfat says it skipped (files_skipped), and whether it
+// says so plainly: a whole number, of none or more, that a count can be. When it does not, unsaid is what it says
+// instead ("missing" when it says nothing), and the image is to be taken as lacking files of its dump.
+func skippedOf(checked core.Event) (skipped uint64, plain bool, unsaid string) {
+	said, there := checked.Raw["files_skipped"]
+	n, isNumber := said.(float64)
+	switch {
+	case !there:
+		return 0, false, "missing"
+	case !isNumber || n < 0 || n != math.Trunc(n) || n > 1<<53:
+		as, _ := json.Marshal(said)
+		return 0, false, string(as)
+	}
+	return uint64(n), true, ""
 }
 
 // outcome is how a game ended: its state, why, what it saved and what became of its original.
@@ -510,6 +529,9 @@ func (r *Runner) one(ctx context.Context, i int, p Plan, o Options) outcome {
 	// "unpack --original" checks every file against its SHA-256 as it writes it; the others are
 	// verified by the engine before they take their name (an .exfat, read back already, wholly too)
 	saved, skipped := uint64(0), uint64(0)
+	// whether the verify said plainly how many files of the dump it skipped; when it did not, an .exfat is taken
+	// as lacking some, and its original stays (why is unsaid, for the log)
+	plain, unsaid := true, ""
 	if o.Mode != ModeOriginal {
 		r.item(i, StateVerifying, "")
 		var checked core.Event
@@ -523,7 +545,12 @@ func (r *Runner) one(ctx context.Context, i int, p Plan, o Options) outcome {
 		}
 		// the files of the dump an .exfat does not hold, which only a .p5z keeps (the dump tool's
 		// ampr_emu.index, a fakelib/libSceAmpr.sprx the runtime replaced): said, and its original stays
-		if skipped = number(checked, "files_skipped"); skipped > 0 && compress {
+		if o.Mode == ModeExfat {
+			skipped, plain, unsaid = skippedOf(checked)
+		} else {
+			skipped = number(checked, "files_skipped")
+		}
+		if skipped > 0 && compress {
 			notes = append(notes, fmt.Sprintf("files_skipped:%d", skipped))
 		}
 		// against what the game took before: an image's file, what the disk gets back (an .ffpfsc is
@@ -613,10 +640,15 @@ func (r *Runner) one(ctx context.Context, i int, p Plan, o Options) outcome {
 	switch {
 	case compress && p.Item.Watched:
 		notes = append(notes, "original_kept_watched") // the watched folder never takes an original away
-	case compress && ro.Originals != OriginalsKeep && !p.KeepOriginal && skipped > 0:
-		// what was made lacks files of it: the original is the only copy of them, and is never taken away
-		r.log("Kept, %d of its files are not in %s (only a .p5z keeps them): %s", skipped, p.Out, p.Item.Path)
-		notes = append(notes, "original_kept_not_stored")
+	case compress && ro.Originals != OriginalsKeep && !p.KeepOriginal && (skipped > 0 || !plain):
+		// what was made lacks files of it, or may: the original is the only copy of them, and is never taken away
+		if plain {
+			r.log("Kept, %d of its files are not in %s (only a .p5z keeps them): %s", skipped, p.Out, p.Item.Path)
+		} else {
+			r.log("Kept, the verify of %s did not say how many of its files it lacks (files_skipped %s): %s", p.Out, unsaid, p.Item.Path)
+		}
+		end.original = originalFate{how: originalKept, note: "original_kept_not_stored"}
+		notes = append(notes, end.original.note)
 	case compress && ro.Originals != OriginalsKeep && !p.KeepOriginal:
 		end.original = r.removeOriginal(p, ro)
 		if end.original.note != "" {

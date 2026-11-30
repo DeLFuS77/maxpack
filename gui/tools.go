@@ -130,7 +130,7 @@ func (a *App) MeasurePC(folder string) (MeasureResult, error) {
 // of them that starts stops it (ErrCancelled), as CancelEstimate of its path and the updater do. What an estimate
 // of the game at that level found already (see estimateCache) is given as it is.
 func (a *App) Estimate(it jobs.Item, level int) (jobs.LevelRow, error) {
-	if row, ok := a.cachedEstimate(it.Path, level, false); ok {
+	if row, ok := a.cachedEstimate(it.Path, level, false, 0); ok {
 		return row, nil
 	}
 	engine, err := a.engine()
@@ -145,7 +145,7 @@ func (a *App) Estimate(it jobs.Item, level int) (jobs.LevelRow, error) {
 	saved, _ := settings.Load()
 	row, err := jobs.Estimate(ctx, engine, it, level, jobs.EstimateThreads(runtime.NumCPU(), saved.Threads))
 	if err == nil {
-		a.keepEstimate(it.Path, level, row, false)
+		a.keepEstimate(it.Path, level, row, false, 0)
 	}
 	return row, err
 }
@@ -178,15 +178,19 @@ func (a *App) EstimateGames(items []jobs.Item, level int) ([]EstimateResult, err
 	saved, _ := settings.Load()
 	results := []EstimateResult{}
 	for i, it := range items {
+		// stopped: also when the games left were kept
+		if ctx.Err() != nil {
+			return results, jobs.ErrCancelled
+		}
 		r := EstimateResult{I: i, Path: it.Path, Level: level}
-		row, ok := a.cachedEstimate(it.Path, level, true)
+		row, ok := a.cachedEstimate(it.Path, level, true, saved.Threads)
 		if !ok {
 			row, err = jobs.EstimateAsked(ctx, engine, it, level, saved.Threads)
 			if ctx.Err() != nil || errors.Is(err, jobs.ErrCancelled) {
 				return results, jobs.ErrCancelled
 			}
 			if err == nil {
-				a.keepEstimate(it.Path, level, row, true)
+				a.keepEstimate(it.Path, level, row, true, saved.Threads)
 			}
 		}
 		r.Row = row
@@ -241,20 +245,22 @@ func (a *App) startEstimate(path string, list bool) (context.Context, func(), er
 }
 
 // estimateKept is an estimate found, of a file as it was then (size and time), and whether the Estimate button
-// found it (full: the threads of Settings, so its time is Compress's; an automatic one ran with fewer).
+// found it (full: with threads, the ones of Settings then, so its time is Compress's while Settings keeps them; an
+// automatic one ran with fewer).
 type estimateKept struct {
 	size    int64
 	modTime time.Time
 	row     jobs.LevelRow
 	full    bool
+	threads int
 }
 
 // estimateKey is where an estimate of the game at path and level is kept.
 func estimateKey(path string, level int) string { return pathKey(path) + "\x00" + strconv.Itoa(level) }
 
 // cachedEstimate gives what an estimate of the game at path and level found, while the game is as it was then;
-// full asks for one of the Estimate button.
-func (a *App) cachedEstimate(path string, level int, full bool) (jobs.LevelRow, bool) {
+// full asks for one of the Estimate button made with threads (the ones of Settings now).
+func (a *App) cachedEstimate(path string, level int, full bool, threads int) (jobs.LevelRow, bool) {
 	info, err := os.Stat(path)
 	if err != nil {
 		return jobs.LevelRow{}, false
@@ -262,14 +268,15 @@ func (a *App) cachedEstimate(path string, level int, full bool) (jobs.LevelRow, 
 	a.mutex.Lock()
 	defer a.mutex.Unlock()
 	kept, ok := a.estimates[estimateKey(path, level)]
-	if !ok || kept.size != info.Size() || !kept.modTime.Equal(info.ModTime()) || (full && !kept.full) {
+	if !ok || kept.size != info.Size() || !kept.modTime.Equal(info.ModTime()) || (full && (!kept.full || kept.threads != threads)) {
 		return jobs.LevelRow{}, false
 	}
 	return kept.row, true
 }
 
-// keepEstimate keeps what an estimate of the game at path and level found, with the game as it is now.
-func (a *App) keepEstimate(path string, level int, row jobs.LevelRow, full bool) {
+// keepEstimate keeps what an estimate of the game at path and level found, with the game as it is now (and, for
+// the Estimate button's, the threads it ran with).
+func (a *App) keepEstimate(path string, level int, row jobs.LevelRow, full bool, threads int) {
 	info, err := os.Stat(path)
 	if err != nil {
 		return
@@ -282,7 +289,7 @@ func (a *App) keepEstimate(path string, level int, row jobs.LevelRow, full bool)
 	if old, ok := a.estimates[estimateKey(path, level)]; ok && old.full && !full && old.size == info.Size() && old.modTime.Equal(info.ModTime()) {
 		return
 	}
-	a.estimates[estimateKey(path, level)] = estimateKept{size: info.Size(), modTime: info.ModTime(), row: row, full: full}
+	a.estimates[estimateKey(path, level)] = estimateKept{size: info.Size(), modTime: info.ModTime(), row: row, full: full, threads: threads}
 }
 
 // CancelEstimate stops the estimate of the game at path, if it is at work (another one goes on); it ends with

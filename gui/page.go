@@ -16,6 +16,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/DeLFuS77/maxpack/gui/core"
 	"github.com/DeLFuS77/maxpack/gui/internal/par2"
@@ -484,12 +485,21 @@ func (a *App) Start(section string, items []jobs.Item, opts Choices) error {
 		}
 		return errors.New("a job is already running")
 	}
-	// the estimate of a row (Estimate) gives way to the queue
+	// an estimate (a row's, or the Estimate button's) gives way to the queue, whose engine starts once its own ended
+	// (estimateWait at most); none starts meanwhile, as the queue is there
+	var estimateEnded chan struct{}
 	if a.estimateCancel != nil {
 		a.estimateCancel(nil)
+		estimateEnded = a.estimateEnded
 	}
 	a.queue = q
 	a.mutex.Unlock()
+	if estimateEnded != nil {
+		select {
+		case <-estimateEnded:
+		case <-time.After(estimateWait):
+		}
+	}
 	go func() {
 		sum := a.runQueue(ctx, q)
 		a.mutex.Lock()

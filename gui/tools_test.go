@@ -381,3 +381,82 @@ func TestEstimateCache(t *testing.T) {
 		t.Errorf("a changed file was not asked again: %+v", got)
 	}
 }
+
+// What the button found is kept with the threads it ran with: once Settings gives Compress other threads (Measure
+// this PC, or chosen), the time it said is not the one Compress would take, and the button asks the engine again.
+func TestEstimateCacheThreads(t *testing.T) {
+	useSettings(t, t.TempDir())
+	pkg := touch(t, t.TempDir(), "Copper Vale.pkg", 10)
+	a := &App{core: os.Args[0], emit: (&toolPage{}).emit, fs: realFS{}}
+	t.Setenv(fakecore.Env, "levels")
+	if got, _ := a.EstimateGames([]jobs.Item{{Path: pkg, Kind: "fpkg"}}, 19); len(got) != 1 || got[0].Error != "" {
+		t.Fatalf("%+v", got)
+	}
+	t.Setenv(fakecore.Env, "exists")
+	if got, _ := a.EstimateGames([]jobs.Item{{Path: pkg, Kind: "fpkg"}}, 19); got[0].Error != "" {
+		t.Errorf("the same threads asked again: %+v", got)
+	}
+	saveSettings(t, func(s *settings.Settings) { s.Threads = 6 })
+	if got, _ := a.EstimateGames([]jobs.Item{{Path: pkg, Kind: "fpkg"}}, 19); got[0].Error == "" {
+		t.Errorf("other threads took what was kept: %+v", got)
+	}
+	// an automatic estimate takes it whatever the threads
+	if row, err := a.Estimate(jobs.Item{Path: pkg, Kind: "fpkg"}, 19); err != nil || row.P5zSize != 400 {
+		t.Errorf("the automatic one: %+v %v", row, err)
+	}
+}
+
+// Stop estimating ends the run also when the games left were estimated before (kept): it gives what it told and
+// ErrCancelled.
+func TestEstimateGamesStopWithKept(t *testing.T) {
+	useSettings(t, t.TempDir())
+	folder := t.TempDir()
+	items := []jobs.Item{{Path: touch(t, folder, "a.pkg", 10), Kind: "fpkg"}, {Path: touch(t, folder, "b.pkg", 10), Kind: "fpkg"}}
+	var a *App
+	stops := 0
+	a = &App{core: os.Args[0], fs: realFS{}, emit: func(event string, data any) {
+		if event == "estimate:row" && stops == 1 {
+			a.StopEstimates()
+		}
+	}}
+	t.Setenv(fakecore.Env, "levels")
+	if got, err := a.EstimateGames(items, 19); err != nil || len(got) != 2 {
+		t.Fatalf("%+v %v", got, err)
+	}
+	stops = 1
+	got, err := a.EstimateGames(items, 19)
+	if !errors.Is(err, jobs.ErrCancelled) || len(got) != 1 {
+		t.Errorf("stopped with the rest kept: %+v %v", got, err)
+	}
+}
+
+// A queue that starts during an estimate waits for its engine to end before its own starts: they never run at once.
+func TestStartWaitsForTheEstimate(t *testing.T) {
+	useSettings(t, t.TempDir())
+	t.Setenv(fakecore.Env, "waits")
+	a := &App{core: os.Args[0], emit: (&toolPage{}).emit, fs: realFS{}}
+	ended := make(chan error, 1)
+	go func() { _, err := a.EstimateGames([]jobs.Item{{Path: touchFile(t, "a.pkg"), Kind: "fpkg"}}, 19); ended <- err }()
+	for start := time.Now(); !a.estimating(); time.Sleep(10 * time.Millisecond) {
+		if time.Since(start) > 10*time.Second {
+			t.Fatal("the estimates did not start")
+		}
+	}
+	it := jobs.Item{Path: t.TempDir(), TitleID: "PPSA01234", Name: "Copper Vale", Kind: "folder", OriginalSize: 10, HasZstdRuntime: true}
+	if err := a.Start("compress", []jobs.Item{it}, Choices{Options: jobs.Options{Mode: jobs.ModeP5z, Dest: t.TempDir()}}); err != nil {
+		t.Fatal(err)
+	}
+	if a.estimating() {
+		t.Error("the queue started with the estimate still at work")
+	}
+	if err := <-ended; !errors.Is(err, jobs.ErrCancelled) {
+		t.Errorf("the estimates: %v", err)
+	}
+	a.Cancel()
+	busy := func() bool { a.mutex.Lock(); defer a.mutex.Unlock(); return a.queue != nil }
+	for start := time.Now(); busy(); time.Sleep(10 * time.Millisecond) {
+		if time.Since(start) > 30*time.Second {
+			t.Fatal("still at work")
+		}
+	}
+}

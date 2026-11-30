@@ -91,6 +91,12 @@ func TestExfatRoom(t *testing.T) {
 		if got := exfatRoom(made, 18); got != want+18*65536 {
 			t.Errorf("exfatRoom(%d, 18) = %d, expected %d", made, got, want+18*65536)
 		}
+		// at most 4096 files (256 MiB): info's files counts the packed ones too, which are not stored one by one
+		for _, files := range []uint64{4096, 4097, 100000} {
+			if got := exfatRoom(made, files); got != want+256*mib {
+				t.Errorf("exfatRoom(%d, %d) = %d, expected %d", made, files, got, want+256*mib)
+			}
+		}
 	}
 	// a plan counts the files of its game
 	d := t.TempDir()

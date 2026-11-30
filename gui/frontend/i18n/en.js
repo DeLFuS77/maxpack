@@ -194,6 +194,7 @@ texts.en = {
   warn_fat32_exfat: "the destination is FAT32: if the .exfat passes 4 GiB, the drive refuses it and it is deleted",
   notSmaller: (kind, estimate) => "This file is already compressed: MaxPack's " + kind + " would be about the same size or bigger (" + estimate + "). You can keep it as it is.",
   packedSame: (kind, size) => "Already packed: MaxPack keeps its packs as they are, so the " + kind + " would take about the same (" + size + ").",
+  packedRepack: level => "Already packed: it will be packed again at level " + level + "; its size cannot be estimated beforehand.",
   estimateGo: "Estimate",
   estimateStop: "Stop estimating",
   estimateHint: "Compresses a sample of each game in the list at the chosen level and tells the size and the time it would give; nothing is written.",

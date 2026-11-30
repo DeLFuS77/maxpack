@@ -194,6 +194,7 @@ texts.ja = {
   warn_fat32_exfat: "保存先は FAT32 です。.exfat が 4 GiB を超えるとドライブが受け付けず、削除されます",
   notSmaller: (kind, estimate) => "このファイルはすでに圧縮されています。MaxPack の " + kind + " はほぼ同じか、より大きくなります（" + estimate + "）。このままにしておけます。",
   packedSame: (kind, size) => "パック済みです。MaxPack はそのパックをそのまま残すため、" + kind + " もほぼ同じサイズになります（" + size + "）。",
+  packedRepack: level => "パック済みです。レベル " + level + " でパックし直すため、サイズは事前に見積もれません。",
   estimateGo: "見積もる",
   estimateStop: "見積もりを止める",
   estimateHint: "リストの各ゲームのサンプルを選んだレベルで圧縮し、できるサイズとかかる時間を表示します。何も書き込みません。",

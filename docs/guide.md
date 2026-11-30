@@ -257,8 +257,9 @@ The sidebar has four work sections and Settings. Everything is explained, with s
    written. A file that is compressed already (a `.pkg`, an `.ffpfsc`, an image with compressed files)
    says before **Start** when what **Made for** makes would be about the same size or bigger ("This file
    is already compressed: ... You can keep it as it is"). A game packed already with zstd packs (an
-   `.exfat` or a folder) is not sampled: its row says "Already packed: MaxPack keeps its packs as they are,
-   so the .exfat would take about the same (...)". Neither ever blocks.
+   `.exfat` or a folder) is not sampled: with its packs kept, its row says "Already packed: MaxPack keeps
+   its packs as they are, so the .exfat would take about the same (...)"; packed again, **Estimate** says
+   its size cannot be estimated beforehand. Neither ever blocks.
 5. If you want, tick **Add repair data** and choose **1 %**, **5 %** (what it proposes) or **10 %** (see
    [Repair data](#repair-data) below). For a `.p5z` or an `.exfat`; a folder has none.
 6. Press **Compress**.

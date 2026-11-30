@@ -194,6 +194,7 @@ texts.fr = {
   warn_fat32_exfat: "la destination est en FAT32 : si le .exfat dépasse 4 Gio, le disque le refuse et il est supprimé",
   notSmaller: (kind, estimate) => "Ce fichier est déjà compressé : le " + kind + " de MaxPack ferait à peu près la même taille ou plus (" + estimate + "). Vous pouvez le garder tel quel.",
   packedSame: (kind, size) => "Déjà empaqueté : MaxPack garde ses packs tels quels, donc le " + kind + " ferait à peu près la même taille (" + size + ").",
+  packedRepack: level => "Déjà empaqueté : il sera empaqueté de nouveau au niveau " + level + " ; sa taille ne peut pas être estimée à l'avance.",
   estimateGo: "Estimer",
   estimateStop: "Arrêter l'estimation",
   estimateHint: "Compresse un échantillon de chaque jeu de la liste au niveau choisi et indique la taille et le temps que cela donnerait ; rien n'est écrit.",

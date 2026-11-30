@@ -194,6 +194,7 @@ texts.es = {
   warn_fat32_exfat: "el destino es FAT32: si el .exfat pasa de 4 GiB, la unidad no lo admite y se borra",
   notSmaller: (kind, estimate) => "Este archivo ya viene comprimido: el " + kind + " de MaxPack ocuparía lo mismo o más (" + estimate + "). Puedes dejarlo como está.",
   packedSame: (kind, size) => "Ya viene empaquetado: MaxPack conserva sus packs tal cual, así que el " + kind + " ocuparía más o menos lo mismo (" + size + ").",
+  packedRepack: level => "Ya viene empaquetado: se empaquetará de nuevo al nivel " + level + "; su tamaño no se puede estimar antes.",
   estimateGo: "Estimar",
   estimateStop: "Dejar de estimar",
   estimateHint: "Comprime una muestra de cada juego de la lista al nivel elegido y dice el tamaño y el tiempo que daría; no escribe nada.",

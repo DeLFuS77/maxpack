@@ -71,6 +71,7 @@ vm.runInContext(` + "`" + `(async () => {
   if (exfatRoom(200 * 1048576 * 1024) !== 512 * 1048576 + 200 * 1048576 * 1024 / 16384 + 1048576) say("exfatRoom(200 GiB): " + exfatRoom(200 * 1048576 * 1024));
   // and a cluster of 64 KiB for each file of the game, as Compare levels and the estimate count it
   if (exfatRoom(1073741824, 18) !== 68222976 + 18 * 65536) say("exfatRoom(1 GiB, 18 files): " + exfatRoom(1073741824, 18));
+  for (const files of [4096, 4097, 100000]) if (exfatRoom(1073741824, files) !== 68222976 + 256 * 1048576) say("exfatRoom(1 GiB, " + files + " files): " + exfatRoom(1073741824, files));
   if (levelMade({ FolderSize: 1073741824, FolderSeconds: 1 }, "exfat", 18).made !== 1073741824 + 68222976 + 18 * 65536) say("levelMade with 18 files: " + levelMade({ FolderSize: 1073741824 }, "exfat", 18).made);
   // the FAT32 dialog: its own words for an .exfat
   if (JSON.stringify(fat32Texts("exfat")) !== '["fat32TextExfat","fat32AnywayExfat"]' || fat32Texts("p5z")[0] !== "fat32Text") say("fat32Texts: " + JSON.stringify(fat32Texts("exfat")));
@@ -170,6 +171,13 @@ vm.runInContext(` + "`" + `(async () => {
   // its row says, with no estimate, that what Made for makes would take about the same as its file
   const zstdImage = { Kind: "exfat", Packs: "zstd", Packed: true, ImageSize: 8 * GB };
   if (wantsEstimate(image1(zstdImage))) say("a game packed already with zstd is sampled");
+  // packed again (Keep packs off): no warning, its size cannot be told beforehand
+  state.settings.KeepPacks = false;
+  if (wantsEstimate(image1(zstdImage))) say("packed again, it is sampled");
+  if (estimateWarning(image1(zstdImage))) say("packed again, it warns: " + estimateWarning(image1(zstdImage)));
+  if (rowWarnings(image1(zstdImage)).some(w => w.indexOf(t("packedRepack")(19)) === 0)) say("packed again, the row warns");
+  // its packs kept: about the same as its file
+  state.settings.KeepPacks = true;
   if (estimateWarning(image1(zstdImage)) !== t("packedSame")(".exfat", size(8 * GB))) say("a packed .exfat: " + estimateWarning(image1(zstdImage)));
   if (!rowWarnings(image1(zstdImage)).includes(t("packedSame")(".exfat", size(8 * GB)))) say("the packed row does not warn: " + rowWarnings(image1(zstdImage)));
   state.settings = Object.assign({}, state.settings, { Mode: "p5z" });
@@ -179,6 +187,7 @@ vm.runInContext(` + "`" + `(async () => {
   state.settings = Object.assign({}, state.settings, { Mode: "exfat" });
   if (estimateWarning(image1(Object.assign({}, zstdImage, { Content: "dlc" })))) say("a packed DLC warns");
   for (const st of ["ok", "waiting"]) if (estimateWarning(row(zstdImage, { state: st }))) say("a packed image warns in the state " + st);
+  state.settings.KeepPacks = false;
   for (const game of [{ Kind: "exfat" }, { Kind: "ufs2" }, { Kind: "pfs" }, { Kind: "folder", ImageSize: 0, Compressed: true }])
     if (wantsEstimate(image1(game))) say("estimated, though it can never be smaller: " + JSON.stringify(game));
   if (wantsEstimate(row(dump))) say("a dump folder is estimated");
@@ -311,8 +320,12 @@ vm.runInContext(` + "`" + `(async () => {
   await settle();
   if (calls.join() !== "EstimateGames D:/Copper Vale,D:/Iron Harbor.pkg,D:/Quiet Tide 19") say("asked: " + calls);
   if ($("estimate").textContent !== t("estimateStop") || $("estimate").disabled) say("the button while it runs: " + $("estimate").textContent);
-  // a game packed already is not sampled (the engine refuses it): its row says at once what it would take
-  if (estimateLineText(packed) !== t("packedSame")(".exfat", size(8.2 * GB))) say("a packed .exfat: " + estimateLineText(packed));
+  // a game packed already is not sampled (the engine refuses it): its row says at once what it would take, with its
+  // packs kept; packed again, that it is packed again at the level and its size cannot be told beforehand
+  if (estimateLineText(packed) !== t("packedRepack")(19)) say("a packed .exfat, packed again: " + estimateLineText(packed));
+  state.settings.KeepPacks = true;
+  if (estimateLineText(packed) !== t("packedSame")(".exfat", size(8.2 * GB))) say("a packed .exfat, its packs kept: " + estimateLineText(packed));
+  state.settings.KeepPacks = false;
   // each row as the window tells it: smaller, no smaller, and one with nothing to pack
   const folderRow = { Level: 19, P5zSize: 6 * GB, FolderSize: 7 * GB, P5zSeconds: 200, FolderSeconds: 240 };
   const pkgRow = { Level: 19, P5zSize: 7 * GB, FolderSize: 6.95 * GB, P5zSeconds: 100, FolderSeconds: 100 };

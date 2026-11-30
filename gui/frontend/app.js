@@ -73,10 +73,11 @@ const defaults = { Lang: "", Theme: "system", Runtime: "", LastDest: "", Mode: "
 const percents = [1, 5, 10];
 // what an .exfat takes beyond the game it holds (made), as jobs.exfatRoom counts it: its free clusters, 0.5 % of it
 // from 64 MiB to 512 MiB; its FAT, 4 bytes a cluster of 64 KiB; 1 MiB for the rest; and a cluster of 64 KiB for each
-// file of the game (files), the most the end of a file can leave unused
+// file of the game (files), the most the end of a file can leave unused, for 4096 files at most (the count takes in
+// the files that go into packs)
 const mib = 1048576;
 const exfatRoom = (bytes, files) => Math.min(Math.max(Math.ceil(bytes / 200), 64 * mib), 512 * mib) + Math.floor(bytes / 16384) + mib
-  + (Number(files) || 0) * 65536;
+  + Math.min(Number(files) || 0, 4096) * 65536;
 
 const $ = id => document.getElementById(id);
 const windows = /win/i.test(navigator.platform || navigator.userAgent || "");
@@ -3064,13 +3065,21 @@ const estimable = row => row.section === "compress" && readRow(row) && !isDlc(ro
 // refuses it), and its row says without one that what Made for makes would take about the same (packedSame)
 const wantsEstimate = row => estimable(row) && compressedFile(row.game) && !packedZstd(row.game) && estimateOf(row) === undefined
   && modeOf("compress") !== "folder";
-// what a row of a game packed already with zstd packs says for an .exfat or a .p5z: MaxPack keeps its packs, so it
-// would take about what its file or folder takes; "" for any other row, or for Made for Folder
+// what a row of a game packed already with zstd packs says for an .exfat or a .p5z with Keep packs on: MaxPack keeps
+// its packs, so it would take about what its file or folder takes; "" for any other row, with Keep packs off (it is
+// packed again: packedRepackText), or for Made for Folder
 function packedSameText(row) {
   const mode = modeOf("compress");
-  if (row.section !== "compress" || row.state || !row.game || !packedZstd(row.game) || mode === "folder") return "";
+  if (row.section !== "compress" || row.state || !row.game || !packedZstd(row.game) || mode === "folder" || !state.settings.KeepPacks) return "";
   const from = sizeBefore(row.game);
   return from ? t("packedSame")(isolate("." + mode), size(from)) : "";
+}
+// what Estimate says of a row of a game packed already with zstd packs: with Keep packs on, what packedSameText says;
+// off, that it is packed again at the level, whose size cannot be told beforehand (never a warning)
+function packedLineText(row) {
+  if (state.settings.KeepPacks) return packedSameText(row);
+  if (row.section !== "compress" || row.state || !row.game || !packedZstd(row.game)) return "";
+  return t("packedRepack")(estimateLevel());
 }
 // what Made for makes of a row and what its game takes now, by its estimate; null without one
 function estimateFigures(row) {
@@ -3093,7 +3102,7 @@ function estimateWarning(row) {
 function estimateLineText(row) {
   const estimate = estimateOf(row);
   if (row.section !== "compress" || row.state) return "";
-  if (estimate && typeof estimate === "object" && estimate.Packed) return packedSameText(row);
+  if (estimate && typeof estimate === "object" && estimate.Packed) return packedLineText(row);
   if (estimate && typeof estimate === "object" && estimate.Error) return t("estimateNone")(detailText(estimate.Error));
   const figures = estimateFigures(row);
   if (!figures || figures.auto) return "";

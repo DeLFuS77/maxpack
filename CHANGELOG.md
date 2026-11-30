@@ -25,8 +25,9 @@ All notable changes to MaxPack are listed here. The format follows
   how long it would take. A file compressed already (a `.pkg`, an `.ffpfsc`, an image with compressed
   files) is estimated by itself as it is added, and its row warns before Start when what Made for makes
   would be about the same size as the file or bigger. A game packed already with zstd packs (an `.exfat`
-  MaxPack or another tool made, a Dump Forge or Alembic folder) is not sampled: MaxPack keeps its packs as
-  they are, so its row says what Made for makes would take about the same. Neither ever blocks.
+  MaxPack or another tool made, a Dump Forge or Alembic folder) is not sampled: with Keep packs, MaxPack
+  keeps its packs as they are, so its row says what Made for makes would take about the same; packed again,
+  Estimate says its size cannot be estimated beforehand. Neither ever blocks.
 - **Convert to .exfat** in Details: a `.p5z` becomes an image next to it, its packs copied as they are
   (nothing compressed again), checked by the engine and by Verify; the `.p5z` is never changed, no original
   is removed and its end card offers Send. A `.p5z` that grew has its packs laid out again.

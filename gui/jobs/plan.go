@@ -39,12 +39,15 @@ const mib = uint64(1) << 20
 // exfatRoom is what an .exfat takes beyond the game it holds (made): the free clusters it ends with, 0.5 % of
 // it from 64 MiB to 512 MiB, which the engine's truncate allocates on NTFS; its FAT, 4 bytes a cluster of
 // 64 KiB; 1 MiB for the rest (the boot region, the bitmap, the folders); and a cluster for each of the files
-// of the game (files), the most the end of a file can leave unused. What an image stores is its loose files
-// and its packs, never more files than the game has, so that is the most it takes.
+// of the game (files), the most the end of a file can leave unused, for 4096 files at most (256 MiB): the
+// count of info --json takes in the files that go into packs, which are not stored one by one.
 func exfatRoom(made, files uint64) uint64 {
 	free := min(max((made+199)/200, 64*mib), 512*mib)
-	return free + made/16384 + mib + files*64*1024
+	return free + made/16384 + mib + min(files, exfatSlackFiles)*64*1024
 }
+
+// exfatSlackFiles is the most files exfatRoom gives a cluster of slack.
+const exfatSlackFiles = 4096
 
 // Item is a game the user gave. ContentID is the one of its param.json ("EP0001-PPSA10001_00-..."),
 // which tells its region; "" when it is not known. Kind is what the engine says it is: "folder",

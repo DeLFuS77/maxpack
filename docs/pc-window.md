@@ -125,10 +125,12 @@ smaller than its file (within 2 %) says so before **Start**: "This file is alrea
 nothing is blocked, and **Start** compresses it if you want.
 
 **A game packed already** with zstd packs (an `.exfat` MaxPack or another tool made, a folder of Dump
-Forge or Alembic) is never sampled: the engine estimates no game packed already. Its row says at once, and
-**Estimate** says the same: "Already packed: MaxPack keeps its packs as they are, so the .exfat would take
-about the same (…)", with what its file or folder takes. It is a warning only, as above. With **Made for**
-on a folder it says nothing.
+Forge or Alembic) is never sampled: the engine estimates no game packed already. With **Keep their packs**
+chosen, its row says at once, and **Estimate** says the same: "Already packed: MaxPack keeps its packs as
+they are, so the .exfat would take about the same (…)", with what its file or folder takes. It is a warning
+only, as above, and with **Made for** on a folder it says nothing. Compressed again, there is no warning,
+and **Estimate** says "Already packed: it will be packed again at level 19; its size cannot be estimated
+beforehand."
 
 **Complete dumps.** A dump that still carries the list of the original package's files
 (`sce_sys/playgo-hash-table.dat`) is checked against it as it is added: one that lacks some shows "3
@@ -145,7 +147,8 @@ every file of the game, so it never says complete, and nothing is left out becau
 Before anything starts, MaxPack adds up what the games may take on each drive (each one at most its
 original size, the game's and not its image's, with its repair data when it gets some; an `.exfat` takes
 what is made plus the free room the image keeps, 0.5 % of it, 64 to 512 MiB, a little for its FAT, and
-64 KiB for each file of the game, the most the end of a file can leave unused in the image)
+64 KiB for each file of the game, the most the end of a file can leave unused in the image, for 4096 files
+at most)
 and, if the queue
 may not fit, says so with the numbers: "up to 322.4 GB needed, 118.2 GB free". You can choose another
 destination or **Start anyway**: a game that fills its drive fails, and its original stays as it was.

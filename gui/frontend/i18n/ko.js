@@ -194,6 +194,7 @@ texts.ko = {
   warn_fat32_exfat: "대상이 FAT32입니다. .exfat가 4 GiB를 넘으면 드라이브가 받지 않아 삭제됩니다",
   notSmaller: (kind, estimate) => "이 파일은 이미 압축되어 있습니다. MaxPack의 " + kind + "는 크기가 거의 같거나 더 큽니다 (" + estimate + "). 그대로 두어도 됩니다.",
   packedSame: (kind, size) => "이미 패킹되어 있습니다. MaxPack은 그 팩을 그대로 두므로 " + kind + "도 크기가 거의 같습니다 (" + size + ").",
+  packedRepack: level => "이미 패킹되어 있습니다. 수준 " + level + "(으)로 다시 패킹되므로 크기를 미리 추정할 수 없습니다.",
   estimateGo: "예상하기",
   estimateStop: "예상 중지",
   estimateHint: "목록의 각 게임에서 표본을 골라 선택한 레벨로 압축하고, 나올 크기와 걸릴 시간을 알려 줍니다. 아무것도 쓰지 않습니다.",

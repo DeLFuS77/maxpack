@@ -543,6 +543,7 @@ texts.pt = {
   detail_send_exfat_unsupported: "este MaxPack para o console não aceita imagens .exfat: atualize-o para a 1.2.0 ou posterior",
   detail_send_invalid_exfat: "não é uma imagem de jogo que o console aceite (uma imagem exFAT de 1 MiB ou mais com eboot.bin e sce_sys/param.json na raiz)",
   detail_send_bad_name_exfat: "o console não aceita este nome de arquivo: dê ao .exfat um nome mais simples (Renomear) e envie de novo",
+  detail_send_refused: "O console não o aceitou",
   prefWatch: "Pasta vigiada",
   watchOn: "Comprimir o que chega a uma pasta",
   watchHint: "Enquanto o MaxPack estiver aberto (também minimizado), cada pasta de dump, imagem ou .pkg que chega à pasta é comprimida com as configurações de Comprimir quando passa um minuto sem mudar; os DLC vão junto. As subpastas não são olhadas, e o que falhou só é tentado de novo quando muda.",

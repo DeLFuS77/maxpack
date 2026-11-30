@@ -543,6 +543,7 @@ texts.zh = {
   detail_send_exfat_unsupported: "此主机版 MaxPack 不接受 .exfat 镜像：请更新到 1.2.0 或更高版本",
   detail_send_invalid_exfat: "这不是主机接受的游戏镜像（根目录有 eboot.bin 和 sce_sys/param.json、至少 1 MiB 的 exFAT 镜像）",
   detail_send_bad_name_exfat: "主机不接受此文件名：给 .exfat 起个更简单的名字（重命名）后再发送",
+  detail_send_refused: "主机未接受",
   prefWatch: "监视文件夹",
   watchOn: "压缩进入某个文件夹的内容",
   watchHint: "MaxPack 打开时（最小化也可），每个进入该文件夹顶层的转储文件夹、镜像或 .pkg，在一分钟内不再变化后，就会按「压缩」的设置被压缩；其 DLC 随之一起。不查看子文件夹；失败的项目只有在变化后才会重试。",

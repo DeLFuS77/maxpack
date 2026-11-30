@@ -543,6 +543,7 @@ texts.ko = {
   detail_send_exfat_unsupported: "이 콘솔용 MaxPack은 .exfat 이미지를 받지 않습니다: 1.2.0 이상으로 업데이트하세요",
   detail_send_invalid_exfat: "콘솔이 받는 게임 이미지가 아닙니다 (루트에 eboot.bin과 sce_sys/param.json이 있는 1 MiB 이상의 exFAT 이미지)",
   detail_send_bad_name_exfat: "콘솔이 이 파일 이름을 받지 않습니다: .exfat에 더 단순한 이름을 붙이고(이름 바꾸기) 다시 보내세요",
+  detail_send_refused: "콘솔이 받지 않았습니다",
   prefWatch: "감시 폴더",
   watchOn: "폴더에 들어오는 것을 압축",
   watchHint: "MaxPack이 열려 있는 동안(최소화해도), 폴더 맨 위에 들어온 덤프 폴더, 이미지, .pkg는 1분 동안 바뀌지 않으면 '압축'의 설정으로 압축됩니다. DLC도 함께 갑니다. 하위 폴더는 보지 않으며, 실패한 것은 바뀌었을 때만 다시 시도합니다.",

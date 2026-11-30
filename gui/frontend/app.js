@@ -543,9 +543,11 @@ function rowWarnings(row) {
 
 // detailText says a detail of the window in the language: codes ("exists"), codes with what
 // they are about ("tmp_not_deleted: <path>: <why>"), several joined by "; ", and the message of
-// the engine when it is not a code
+// the engine when it is not a code; the console's own words of a send it refused stay one part, "; " and all
 function detailText(detail) {
-  return String(detail || "").split("; ").filter(Boolean).map(partText).join("; ");
+  const text = String(detail || "");
+  if (/^send_refused: /.test(text)) return partText(text);
+  return text.split("; ").filter(Boolean).map(partText).join("; ");
 }
 function partText(part) {
   let found = /^files_bad:(\d+)$/.exec(part);
@@ -1854,10 +1856,10 @@ function madeP5z(job) {
 }
 
 // a send that did not end with the game on the console, where what arrived stays (stopped here or on the
-// console, cut off, stalled or slept through, a write error, arrived damaged, or a drive that filled up with
-// part of it there): it can be deleted there
+// console, cut off, stalled or slept through, a write error, arrived damaged or refused by the console's check, or a
+// drive that filled up with part of it there): it can be deleted there
 const leftOnConsole = row => row.section === "console" && !!row.game && (row.game.Kind === "p5z" || row.game.Kind === "exfat")
-  && /^send_(kept|may_keep|console_stopped|stalled|slept|write_error|unreachable|verify_failed|no_space_kept)(:|$)/.test(row.detail || "");
+  && /^send_(kept|may_keep|console_stopped|stalled|slept|write_error|unreachable|verify_failed|refused|no_space_kept)(:|$)/.test(row.detail || "");
 // Delete what arrived on the console of a send that did not end (name: the .p5z as it is said; path: what the
 // window is given, of which the console uses only the file name; drive: the drive it is on there). Asked first, as it
 // cannot be undone (the next send starts from nothing); nothing else starts meanwhile. hooks.start() runs once it

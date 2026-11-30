@@ -543,6 +543,7 @@ texts.ja = {
   detail_send_exfat_unsupported: "このコンソール用 MaxPack は .exfat イメージを受け付けません：1.2.0 以降に更新してください",
   detail_send_invalid_exfat: "コンソールが受け付けるゲームイメージではありません（ルートに eboot.bin と sce_sys/param.json がある 1 MiB 以上の exFAT イメージ）",
   detail_send_bad_name_exfat: "コンソールはこのファイル名を受け付けません：.exfat にもっと単純な名前を付けて（名前の変更）もう一度送ってください",
+  detail_send_refused: "コンソールが受け付けませんでした",
   prefWatch: "監視フォルダー",
   watchOn: "フォルダーに届いたものを圧縮",
   watchHint: "MaxPack が開いている間（最小化中も）、フォルダーの直下に届いたダンプフォルダー、イメージ、.pkg は、1 分間変化しなくなったら「圧縮」の設定で圧縮されます。DLC も一緒です。サブフォルダーは見ません。失敗したものは変化したときだけ再試行します。",

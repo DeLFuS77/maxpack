@@ -14,11 +14,16 @@ import (
 // SendFailEnv makes "send" of the modes "sends" end with that code, as the real one ends with each refusal
 // of the console (and "verify_failed" with what the console found wrong; "exfat_unsupported", "invalid" and
 // "bad_name" as it ends for an .exfat a console of 1.1.0 knows nothing of, an image that is no game's and a name the
-// console does not take). "<code>+kept" says the console keeps
+// console does not take; "verify_failed+refused" as it ends for an .exfat the console's check refused with nothing
+// listed, its words in detail: SendRefusedDetail). "<code>+kept" says the console keeps
 // what arrived (4096 bytes), "<code>+slept" that this PC slept meanwhile. For "send --discard", "nothing" says
 // there was nothing to delete, "waits" that the console let go of it after two waits, and any other code refuses
 // it (with the console's words in detail).
 const SendFailEnv = "MP_FAKE_SEND_FAIL"
+
+// SendRefusedDetail is what "verify_failed+refused" says the console said: its words for an .exfat it could not read
+// back, which hold a "; " of their own.
+const SendRefusedDetail = "it arrived whole but could not be read back now: Input/output error (os error 5); sent again, it goes on from what arrived and is checked again"
 
 // DrivesWaitEnv makes "send --drives" wait that many milliseconds before it answers (a console far away).
 const DrivesWaitEnv = "MP_FAKE_DRIVES_WAIT"
@@ -124,8 +129,13 @@ func send(mode string, args []string) int {
 	switch fail {
 	case "":
 	case "verify_failed":
-		bad, _ := json.Marshal([]map[string]any{{"path": "ampr_zstd-001.pak", "volume": 1, "why": "sha256"}})
 		fmt.Printf("{\"event\":\"progress\",\"phase\":\"verifying\",\"done\":%d,\"total\":%d}\n", size, size)
+		if extra == "refused" {
+			detail, _ := json.Marshal(SendRefusedDetail)
+			fmt.Printf("{\"event\":\"result\",\"ok\":false,\"error\":\"verify_failed\",\"message\":\"no\",\"detail\":%s,\"bad\":[]}\n", detail)
+			return 13
+		}
+		bad, _ := json.Marshal([]map[string]any{{"path": "ampr_zstd-001.pak", "volume": 1, "why": "sha256"}})
 		fmt.Printf("{\"event\":\"result\",\"ok\":false,\"error\":\"verify_failed\",\"bad\":%s}\n", bad)
 		return 13
 	default:

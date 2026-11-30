@@ -543,6 +543,7 @@ texts.de = {
   detail_send_exfat_unsupported: "dieses MaxPack für die Konsole nimmt keine .exfat-Images an: Aktualisieren Sie es auf 1.2.0 oder neuer",
   detail_send_invalid_exfat: "es ist kein Spiel-Image, das die Konsole annimmt (ein exFAT-Image ab 1 MiB mit eboot.bin und sce_sys/param.json im Stammverzeichnis)",
   detail_send_bad_name_exfat: "die Konsole nimmt diesen Dateinamen nicht an: Geben Sie der .exfat einen einfacheren (Umbenennen) und senden Sie sie erneut",
+  detail_send_refused: "Die Konsole hat es nicht angenommen",
   prefWatch: "Überwachter Ordner",
   watchOn: "Komprimieren, was in einem Ordner ankommt",
   watchHint: "Solange MaxPack geöffnet ist (auch minimiert), wird jeder Dump-Ordner, jedes Image und jede .pkg, die im Ordner ankommt, mit den Einstellungen von Komprimieren komprimiert, sobald sie sich eine Minute nicht geändert hat; ihre DLC kommen mit. Unterordner werden nicht durchsucht, und Fehlgeschlagenes wird erst nach einer Änderung erneut versucht.",

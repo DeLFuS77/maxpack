@@ -51,7 +51,9 @@ func PlanSend(items []Item, o Options) []Plan {
 
 // sendFailure is the detail of a send that did not end well: the console's refusals and what the engine
 // says of them get send_ codes, which the page says in words of their own (a "busy" console is not a .p5z
-// another MaxPack is changing); a .p5z that arrived damaged says what the console found wrong.
+// another MaxPack is changing); a .p5z that arrived damaged says what the console found wrong, and an .exfat whose
+// check the console refused with nothing listed (no game it plays, not the length sent, not read back now) says the
+// console's own words ("send_refused: <detail>", one part however they read).
 func sendFailure(code string, result core.Event) string {
 	kept, _ := result.Raw["kept"].(bool)
 	switch code {
@@ -96,6 +98,8 @@ func sendFailure(code string, result core.Event) string {
 		}
 		if len(bad) > 0 {
 			detail += ": " + strings.Join(bad, ", ")
+		} else if words, _ := result.Raw["detail"].(string); strings.TrimSpace(words) != "" {
+			return "send_refused: " + words
 		}
 	}
 	return detail

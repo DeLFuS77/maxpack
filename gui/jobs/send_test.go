@@ -125,6 +125,34 @@ func TestSendExfatRefusals(t *testing.T) {
 	}
 }
 
+// An .exfat the console's check refused with nothing listed (no game it plays, not the length sent, or not read
+// back now) is said in the console's own words, which the engine gives in detail, as one part however they read:
+// not as a send that arrived damaged. One that lists what did not match keeps that.
+func TestSendExfatRefusedByConsole(t *testing.T) {
+	t.Setenv(fakecore.Env, "sends")
+	dir := t.TempDir()
+	image := Item{Path: filepath.Join(dir, "Copper Vale [PPSA01234].exfat"), Name: "Copper Vale", TitleID: "PPSA01234", Kind: "exfat", ImageSize: 4096}
+	os.WriteFile(image.Path, make([]byte, 4096), 0o644)
+	o := sendOptions()
+	for fail, want := range map[string]string{
+		"verify_failed+refused": "send_refused: " + fakecore.SendRefusedDetail,
+		"verify_failed":         "send_verify_failed: ampr_zstd-001.pak",
+	} {
+		t.Setenv(fakecore.SendFailEnv, fail)
+		rec := newRecorder()
+		sum := (&Runner{Core: os.Args[0], OnItem: rec.item}).Run(context.Background(), PlanSend([]Item{image}, o), o)
+		if state, detail := rec.last(0); state != StateError || detail != want || sum.Failed != 1 {
+			t.Errorf("%s: %s %q", fail, state, detail)
+		}
+	}
+	// what the engine says: no bad items and no detail is still a damaged send, as before
+	for _, raw := range []map[string]any{{"bad": []any{}}, {"bad": []any{}, "detail": ""}, {}} {
+		if got := sendFailure("verify_failed", core.Event{Raw: raw}); got != "send_verify_failed" {
+			t.Errorf("%v: %q", raw, got)
+		}
+	}
+}
+
 // An .exfat the console has part of already is hashed here first (the v4 phase "hashing"), which the row shows
 // within Sending: its states are sending, verifying and ok, and the page is told of the hashing while it sends.
 func TestSendExfatHashing(t *testing.T) {

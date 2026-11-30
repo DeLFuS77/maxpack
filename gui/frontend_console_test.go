@@ -124,6 +124,11 @@ console.log(vm.runInContext(` + "`" + `(() => {
   if (consoleImageReason({ code: "no_game" }) !== t("consoleImg_no_game") || consoleImageReason({ code: "zzz" }) !== t("consoleImg_unreadable") || consoleImageReason({}) !== "") say("consoleImageReason");
   for (const code of ["not_exfat", "unreadable", "no_game", "bad_param", "mount_failed"]) if (typeof t("consoleImg_" + code) !== "string" || !t("consoleImg_" + code)) say("no text consoleImg_" + code);
   if (partText("send_exfat_unsupported") !== t("detail_send_exfat_unsupported")) say("send_exfat_unsupported: " + partText("send_exfat_unsupported"));
+  // an .exfat the console refused with nothing listed: its own words, as one part, after the lead; and it is left there
+  const words = "it arrived whole but could not be read back now: Input/output error (os error 5); sent again, it goes on from what arrived and is checked again";
+  if (detailText("send_refused: " + words) !== t("detail_send_refused") + ": " + words) say("send_refused: " + detailText("send_refused: " + words));
+  if (!leftOnConsole({ section: "console", game: { Kind: "exfat" }, detail: "send_refused: " + words })) say("a refused .exfat is not left on the console");
+  if (detailText("send_kept; send_stalled") !== t("detail_send_kept") + "; " + t("detail_send_stalled")) say("parts split as before");
   for (const key of ["send_invalid_exfat", "send_bad_name_exfat", "not_sendable"]) if (partText(key) !== t("detail_" + key)) say(key + ": " + partText(key));
   if (t("phase_hashing") === "phase_hashing" || !t("phase_hashing")) say("no text phase_hashing");
   return problems.join("\\n");

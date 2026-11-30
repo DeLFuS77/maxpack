@@ -66,7 +66,10 @@ import (
 //   - "exfat": pack … --exfat -o OUT writes OUT (the head of an exFAT volume, then some bytes), tells the
 //     progress of packing and then of its read-back (the phase "verifying", as the real one tells it), and
 //     ends well; or fails as ExfatFailEnv says, as the real one does. verify ends well, with SkippedEnv
-//     files of the dump skipped (0 by default): the ones only a .p5z keeps.
+//     files of the dump skipped (0 by default): the ones only a .p5z keeps; of a file whose name starts with
+//     "foreign" (an .exfat another tool made, with no maxpack.sums) it fails with not_maxpack, exit 1.
+//     unpack … --original -o OUT writes OUT/eboot.bin and ends well, saying the SkippedEnv files of the dump it
+//     does not hold (not_stored, a list of their names; none by default).
 const Env = "MP_FAKE_CORE"
 
 // ExfatFailEnv makes pack --exfat of the mode "exfat" fail as the real one does: "bad_names" says three names an
@@ -419,6 +422,33 @@ func waitCancel() {
 
 // exfat is the mode "exfat" (see Env and ExfatFailEnv).
 func exfat(args []string) int {
+	if len(args) > 1 && args[0] == "verify" && strings.HasPrefix(filepath.Base(args[1]), "foreign") {
+		fmt.Fprintln(os.Stderr, "error:", args[1], "cannot be verified: it was not made by MaxPack (it has no maxpack.sums)")
+		fmt.Println(`{"event":"result","ok":false,"error":"not_maxpack"}`)
+		return 1
+	}
+	if len(args) > 0 && args[0] == "unpack" && hasArg(args, "--original") && output(args) != "" {
+		out := output(args)
+		if err := os.MkdirAll(out, 0o755); err != nil {
+			fmt.Fprintln(os.Stderr, "error:", err)
+			return 1
+		}
+		if err := os.WriteFile(filepath.Join(out, "eboot.bin"), []byte("the game"), 0o644); err != nil {
+			fmt.Fprintln(os.Stderr, "error:", err)
+			return 1
+		}
+		fmt.Println(`{"event":"progress","phase":"unpacking","done":1,"total":1}`)
+		n, _ := strconv.Atoi(os.Getenv(SkippedEnv))
+		names := []string{}
+		for i := 0; i < n; i++ {
+			name := fmt.Sprintf("sce_sys/kept%d.bin", i)
+			fmt.Fprintf(os.Stderr, "warning: %s: not in the .exfat (only a .p5z keeps it)\n", name)
+			names = append(names, name)
+		}
+		said, _ := json.Marshal(names)
+		fmt.Printf("{\"event\":\"result\",\"ok\":true,\"not_stored\":%s}\n", said)
+		return 0
+	}
 	if len(args) > 0 && args[0] == "verify" {
 		fmt.Println(`{"event":"progress","phase":"verifying","done":1,"total":1}`)
 		if os.Getenv(ExfatFailEnv) == "files_bad" {

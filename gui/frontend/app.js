@@ -49,13 +49,20 @@ const images = [".exfat", ".ffpkg", ".ffpfs", ".ffpfsc", ".pkg", ".zstd"].map(ty
 // what each section takes, as the empty list says it: [type, its text or none]
 const takes = {
   compress: [["", "typeDump"], ...images],
-  decompress: [[".p5z", ""]],
-  verify: [[".p5z", ""], ["", "typePacked"]],
+  // an .exfat MaxPack made, to its original dump
+  decompress: [[".p5z", ""], [".exfat", ""]],
+  // an .exfat MaxPack made is verified against its maxpack.sums
+  verify: [[".p5z", ""], [".exfat", ""], ["", "typePacked"]],
   details: [["", "typeDump"], ...images, [".p5z", ""]],
   rename: [["", "typeDump"], ...images, [".p5z", ""]],
   // the Console section sends .p5z and .exfat, from the library folder and from elsewhere
   console: [[".p5z", ""], [".exfat", ""]],
 };
+// what Verify verifies: an .exfat MaxPack made (one of another tool has no maxpack.sums to be verified against), a
+// .p5z or a compressed folder
+const verifiable = game => !!game && (game.Kind === "exfat" ? !!game.MaxpackImage : !!game.Packed);
+// what can have repair data: a .p5z, or an .exfat MaxPack made
+const protectable = game => !!game && (game.Kind === "p5z" || (game.Kind === "exfat" && !!game.MaxpackImage));
 // what the Console section takes, dropped or given: a .p5z or an .exfat, by its extension in any case
 const sendable = path => /\.(p5z|exfat)$/i.test(path || "");
 const defaultTemplate = "{title} [{id}]";
@@ -245,7 +252,7 @@ function nextDescribe() {
         // the engine found a change of it that had stopped halfway (a power cut) and undid it
         if (game && game.Recovered) toast(t("recoveredToast")(game.Name || baseName(row.path)));
       }, error => { row.error = message(error); })
-      .then(() => (row.section === "verify" && row.game && row.game.Kind === "p5z" ? readRepair(row) : null))
+      .then(() => (row.section === "verify" && protectable(row.game) ? readRepair(row) : null))
       .finally(() => {
         describing--;
         paintRow(row);
@@ -265,7 +272,7 @@ function nextDescribe() {
   }
 }
 
-// readRepair asks the window what repair data a .p5z of the list has next to it
+// readRepair asks the window what repair data a .p5z or an .exfat of the list has next to it
 async function readRepair(row) {
   row.repair = await go.call("RepairInfo", row.path).catch(() => null);
   paintRow(row);
@@ -542,9 +549,9 @@ function rowWarnings(row) {
     if (fromDumpTool(c)) list.push(...copyProblems(c));
     else if (missingOf(game)) list.push(t("warn_missing_files")(missingOf(game)));
   }
-  // only a .p5z or a compressed folder can be verified: what the engine says is neither (a dump, or
-  // an image named as a .p5z) has nothing to verify
-  if (row.section === "verify" && !game.Packed) list.push(t("detail_not_packed"));
+  // only a .p5z, a compressed folder or an .exfat MaxPack made can be verified: what the engine says is none of them
+  // (a dump, or an image named as a .p5z) has nothing to verify, and an .exfat of another tool has no maxpack.sums
+  if (row.section === "verify" && !verifiable(game)) list.push(t(game.Kind === "exfat" ? "detail_not_maxpack" : "detail_not_packed"));
   // only a folder or an .exfat needs ampr-emu-ng in its fakelib/: MaxPack for the console puts its own in
   // when it plays a .p5z. One that lacks it is given the one in use, when there is one
   // (a game packed already loses the runtime the other tool gave it)
@@ -578,6 +585,9 @@ function partText(part) {
   if (found) return t("detail_bad_names")(+found[1]);
   found = /^files_skipped:(\d+)$/.exec(part);
   if (found) return t("detail_files_skipped")(+found[1]);
+  // the original dump of an .exfat: how many files of the dump the image did not keep
+  found = /^not_stored:(\d+)$/.exec(part);
+  if (found) return t("detail_not_stored")(+found[1]);
   found = /^send_letting_go: (\d+)$/.exec(part);
   if (found) return t("detail_send_letting_go")(+found[1]);
   found = /^watch_(other|older)_version: (\S+) (\S+)$/.exec(part);
@@ -769,10 +779,11 @@ function growFacts(game) {
   return [[t("factGrown"), t("grownTimes")(game.Grown)], [t("factUnused"), t("unusedFact")(size(game.UnusedBytes || 0))]];
 }
 // a row's note that is good news: a repair, or a .p5z grown with nothing else to say (its repair data
-// made again counts as good)
+// made again counts as good); and an .exfat verified or unpacked well, with the files of its dump it does not keep
+// said (only a .p5z keeps them)
 function goodNote(row) {
   if (row.state !== "ok") return false;
-  if (/^(repaired|repair_not_needed|sent|send_discarded|from_packed|from_packed_kept:\d+)$/.test(row.detail)) return true;
+  if (/^(repaired|repair_not_needed|sent|send_discarded|from_packed|from_packed_kept:\d+|files_skipped:\d+|not_stored:\d+)$/.test(row.detail)) return true;
   return /^(grown|nothing_to_do)(; repair_redone)?$/.test(row.detail);
 }
 
@@ -818,8 +829,8 @@ function paintFacts(row) {
   fact(facts, t("factPacked"), compressed ? t("yes") : t("no"));
   if (compressed) fact(facts, t("factPacks"), t("packsOf")(game.PackedFiles || 0, game.Volumes || 0));
   fact(facts, "ampr-emu-ng", game.HasZstdRuntime ? t("runtimeZstd") : game.HasRuntime ? t("runtimeOld") : t("runtimeNone"));
-  // the repair data of a .p5z (its card, as a double click opens it): how much, or none
-  if (game.Kind === "p5z") fact(facts, t("factRepair"), repairFactText(row.repair));
+  // the repair data of a .p5z or an .exfat MaxPack made (its card, as a double click opens it): how much, or none
+  if (protectable(game)) fact(facts, t("factRepair"), repairFactText(row.repair));
   const where = document.createElement("dd");
   where.className = "path-fact";
   where.textContent = game.Path;
@@ -828,13 +839,13 @@ function paintFacts(row) {
   facts.append(label, where);
 }
 
-// what the repair data next to a .p5z is, for its card in Details
+// what the repair data next to a .p5z or an .exfat is, for its card in Details
 function repairFactText(repair) {
   if (!repair || !repair.state || repair.state === "none") return t("repairNone");
   if (repair.state === "match") return t("repairFact")(repair.percent, repair.blocks, size(repair.blockSize));
   return repair.state === "other" ? t("repairOtherShort") : t("repairUnreadableLine");
 }
-// the line of a .p5z of Verify with repair data: what it can repair; and the set of another file
+// the line of a .p5z or an .exfat of Verify with repair data: what it can repair; and the set of another file
 function repairLineText(row) {
   const repair = row.repair;
   if (row.section !== "verify" || !repair) return "";
@@ -842,9 +853,9 @@ function repairLineText(row) {
   if (repair.state === "other") return t("repairOtherLine");
   return repair.state === "unreadable" ? t("repairUnreadableLine") : "";
 }
-// a .p5z of Verify that the engine found damaged and that has repair data of its own: it can be
-// repaired (not again once its repair data was found to be too little)
-const canRepair = row => row.section === "verify" && !!row.game && row.game.Kind === "p5z" && row.state === "error" && !!row.repair && row.repair.state === "match"
+// a .p5z or an .exfat MaxPack made of Verify that the engine found damaged and that has repair data of its own: it
+// can be repaired (not again once its repair data was found to be too little)
+const canRepair = row => row.section === "verify" && protectable(row.game) && row.state === "error" && !!row.repair && row.repair.state === "match"
   && !/^repair_not_possible/.test(row.detail);
 
 function paintRow(row) {
@@ -1160,7 +1171,7 @@ function paintRepairOptions() {
   $("repair-hint").textContent = why || t("repairDataHint");
   const list = state.lists.verify, verifyWhy = hasPar2() ? "" : t("repairNoPar2");
   paintPercents($("verify-percent"), !verifyWhy && !state.busy);
-  $("add-repair").disabled = !!verifyWhy || state.busy || !list.some(row => row.game && row.game.Kind === "p5z");
+  $("add-repair").disabled = !!verifyWhy || state.busy || !list.some(row => protectable(row.game));
   $("repair-damaged").disabled = !!verifyWhy || state.busy || !list.some(canRepair);
   $("verify-repair-why").hidden = !verifyWhy;
   $("verify-repair-why").textContent = verifyWhy;
@@ -1581,15 +1592,15 @@ function modeOf(section) {
 }
 
 // the games of the section that can go: read, not done yet, and of what the section works on;
-// repair data goes to every .p5z of Verify, and a repair to the damaged ones that have theirs
+// repair data goes to every .p5z and .exfat MaxPack made of Verify, and a repair to the damaged ones that have theirs
 function readyRows(section, kind) {
-  if (kind === "protect") return state.lists.verify.filter(row => row.game && row.game.Kind === "p5z");
+  if (kind === "protect") return state.lists.verify.filter(row => protectable(row.game));
   if (kind === "repair") return state.lists.verify.filter(canRepair);
   return state.lists[section].filter(row => {
     if (!row.game || row.state === "ok") return false;
     // a DLC goes inside its game, never alone
     if (section === "compress" && (cannotCompress(row.game) || isDlc(row.game))) return false;
-    if (section === "verify" && !row.game.Packed) return false;
+    if (section === "verify" && !verifiable(row.game)) return false;
     return true;
   });
 }

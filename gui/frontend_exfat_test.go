@@ -381,3 +381,70 @@ func TestPageEstimateWarning(t *testing.T) { runPageChecks(t, estimateChecks) }
 
 // TestPageEstimateButton: the Estimate button beside Start says what each game would give, per level and Made for.
 func TestPageEstimateButton(t *testing.T) { runPageChecks(t, buttonChecks) }
+
+// verifyChecks runs in node over the folder of the page, as exfatChecks does, and prints one line for each thing
+// Verify, Decompress and the repair data do not do or say as they should of an .exfat: one MaxPack made is verified,
+// unpacked to its original dump and given repair data as a .p5z; one of another tool says it cannot be verified.
+// argv: the folder.
+const verifyChecks = `
+"use strict";
+const fs = require("fs"), path = require("path"), vm = require("vm");
+const dir = process.argv[1];
+const element = () => ({ replaceChildren() {}, append() {}, classList: { toggle() {}, add() {}, remove() {}, contains: () => false }, style: {},
+  dataset: {}, setAttribute() {}, removeAttribute() {}, addEventListener() {}, content: { firstElementChild: { cloneNode: () => element() } }, querySelector: () => element() });
+const context = { navigator: {}, console, Promise, setTimeout: () => 0, clearTimeout() {} };
+context.window = context;
+context.document = { readyState: "loading", addEventListener() {}, getElementById: () => element(), querySelectorAll: () => [],
+  querySelector: () => element(), createElement: () => element(), body: element(), documentElement: element() };
+vm.createContext(context);
+let source = "";
+for (const name of ["i18n/base.js", "i18n/en.js", "app.js"]) source += fs.readFileSync(path.join(dir, name), "utf8") + "\n;\n";
+vm.runInContext(source, context);
+try { console.log(vm.runInContext(` + "`" + `(() => {
+  const problems = [];
+  const say = text => problems.push(text);
+  // what can be verified, and what can have repair data
+  if (!(verifiable({ Kind: "exfat", MaxpackImage: true }) && !verifiable({ Kind: "exfat" }) && verifiable({ Kind: "p5z", Packed: true })))
+    say("verifiable: " + [verifiable({ Kind: "exfat", MaxpackImage: true }), verifiable({ Kind: "exfat" }), verifiable({ Kind: "p5z", Packed: true })]);
+  if (verifiable({ Kind: "folder" }) || !verifiable({ Kind: "folder", Packed: true }) || verifiable(null)) say("verifiable of a folder");
+  if (!(protectable({ Kind: "exfat", MaxpackImage: true }) && !protectable({ Kind: "exfat" }) && !protectable({ Kind: "folder", Packed: true }) && protectable({ Kind: "p5z" })))
+    say("protectable: " + [protectable({ Kind: "exfat", MaxpackImage: true }), protectable({ Kind: "exfat" }), protectable({ Kind: "folder", Packed: true })]);
+  // what Verify and Decompress take, as the empty list says it
+  if (JSON.stringify(takes.verify) !== '[[".p5z",""],[".exfat",""],["","typePacked"]]') say("takes.verify: " + JSON.stringify(takes.verify));
+  if (JSON.stringify(takes.decompress) !== '[[".p5z",""],[".exfat",""]]') say("takes.decompress: " + JSON.stringify(takes.decompress));
+  // an .exfat of another tool says it cannot be verified; MaxPack's says nothing
+  const warnings = game => rowWarnings({ section: "verify", game, warnings: [], state: "", detail: "" });
+  if (!warnings({ Kind: "exfat" }).includes(t("detail_not_maxpack"))) say("another tool's .exfat: " + warnings({ Kind: "exfat" }));
+  if (warnings({ Kind: "exfat" }).includes(t("detail_not_packed"))) say("another tool's .exfat is said not compressed");
+  if (warnings({ Kind: "exfat", MaxpackImage: true }).length) say("MaxPack's .exfat: " + warnings({ Kind: "exfat", MaxpackImage: true }));
+  if (!warnings({ Kind: "folder" }).includes(t("detail_not_packed"))) say("a folder not compressed: " + warnings({ Kind: "folder" }));
+  // what its rows say
+  if (partText("not_stored:1") !== t("detail_not_stored")(1)) say("not_stored:1: " + partText("not_stored:1"));
+  if (partText("not_stored:3") !== t("detail_not_stored")(3)) say("not_stored:3: " + partText("not_stored:3"));
+  if (partText("not_maxpack") !== t("detail_not_maxpack")) say("not_maxpack: " + partText("not_maxpack"));
+  if (partText("exfat_is_folder") !== t("detail_exfat_is_folder")) say("exfat_is_folder: " + partText("exfat_is_folder"));
+  // files of the dump an image does not keep are a good note, not a warning
+  for (const detail of ["files_skipped:2", "not_stored:2"]) {
+    if (!goodNote({ state: "ok", detail })) say("not a good note: " + detail);
+    if (goodNote({ state: "error", detail })) say("a good note of an error: " + detail);
+  }
+  // a MaxPack .exfat found damaged with repair data of its own can be repaired; another tool's never
+  const damaged = game => ({ section: "verify", game, state: "error", repair: { state: "match" }, detail: "files_bad:1" });
+  if (!canRepair(damaged({ Kind: "exfat", MaxpackImage: true }))) say("a damaged MaxPack .exfat cannot be repaired");
+  if (canRepair(damaged({ Kind: "exfat" }))) say("another tool's .exfat can be repaired");
+  if (!canRepair(damaged({ Kind: "p5z" }))) say("a damaged .p5z cannot be repaired");
+  // the rows that go: Verify by what can be verified, Add repair data by what can have it
+  const row = game => ({ section: "verify", game, state: "", detail: "", warnings: [] });
+  const mine = row({ Kind: "exfat", MaxpackImage: true, Path: "D:/a.exfat" }), other = row({ Kind: "exfat", Path: "D:/b.exfat" }),
+    p5z = row({ Kind: "p5z", Packed: true, Path: "D:/c.p5z" }), folder = row({ Kind: "folder", Path: "D:/d" });
+  state.lists.verify = [mine, other, p5z, folder];
+  if (readyRows("verify").map(r => r.game.Path).join() !== "D:/a.exfat,D:/c.p5z") say("readyRows verify: " + readyRows("verify").map(r => r.game.Path));
+  if (readyRows("verify", "protect").map(r => r.game.Path).join() !== "D:/a.exfat,D:/c.p5z") say("readyRows protect: " + readyRows("verify", "protect").map(r => r.game.Path));
+  state.lists.verify = [];
+  return problems.join("\\n");
+})()` + "`" + `, context)); } catch (error) { console.log("fails: " + error.stack); }
+`
+
+// TestPageExfatVerify: Verify, Decompress and the repair data take an .exfat MaxPack made; one of another tool says
+// it cannot be verified; and the files of the dump an image does not keep are a good note.
+func TestPageExfatVerify(t *testing.T) { runPageChecks(t, verifyChecks) }

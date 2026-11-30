@@ -465,3 +465,181 @@ func TestRealEngineExfat(t *testing.T) {
 		t.Errorf("left: Out %v, Tmp %v", !gone(plans[0].Out), !gone(plans[0].Tmp))
 	}
 }
+
+// exfatItem is an .exfat in a TempDir of its own, named name: one MaxPack made (maxpack) or another tool's.
+func exfatItem(t *testing.T, name string, maxpack bool) Item {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(path, []byte("\xEB\x76\x90EXFAT   an image"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return Item{Path: path, Kind: "exfat", Name: "Copper Vale", TitleID: "PPSA01234", OriginalSize: 10, MaxpackImage: maxpack}
+}
+
+// Verify takes an .exfat MaxPack made, as the engine verifies it against its maxpack.sums; one of another tool has
+// none, and is blocked before the engine runs: it cannot be verified.
+func TestPlanVerifyExfat(t *testing.T) {
+	mine := exfatItem(t, "Copper Vale [PPSA01234].exfat", true)
+	p := PlanVerify([]Item{mine})[0]
+	if p.Block != "" || !slices.Equal(p.Args, []string{"verify", mine.Path}) {
+		t.Errorf("MaxPack's: %+v", p)
+	}
+	other := exfatItem(t, "foreign.exfat", false)
+	p = PlanVerify([]Item{other})[0]
+	if p.Block != "not_maxpack" || len(p.Args) != 0 {
+		t.Errorf("another tool's: %+v", p)
+	}
+	// a .p5z and a folder stay as they were
+	for _, it := range []Item{{Path: "D:/a.p5z", Kind: "p5z"}, {Path: "D:/Game", Kind: "folder", Packed: true}} {
+		if p := PlanVerify([]Item{it})[0]; p.Block != "" || !slices.Equal(p.Args, []string{"verify", it.Path}) {
+			t.Errorf("%s: %+v", it.Kind, p)
+		}
+	}
+}
+
+// Decompress › Original dump takes an .exfat MaxPack made; › Folder for the PS5 does not (an .exfat is that folder
+// already); and one of another tool is never unpacked.
+func TestPlanDecompressExfat(t *testing.T) {
+	mine := exfatItem(t, "Copper Vale [PPSA01234].exfat", true)
+	d := t.TempDir()
+	p := PlanDecompress([]Item{mine}, Options{Mode: ModeOriginal, Dest: d}, newFS())[0]
+	if p.Block != "" || p.Tmp == "" || !slices.Equal(p.Args, []string{"unpack", mine.Path, "--original", "-o", p.Tmp}) {
+		t.Errorf("Original dump: %+v", p)
+	}
+	if p := PlanDecompress([]Item{mine}, Options{Mode: ModeConsole, Dest: d}, newFS())[0]; p.Block != "exfat_is_folder" || len(p.Args) != 0 {
+		t.Errorf("Folder for the PS5: %+v", p)
+	}
+	other := exfatItem(t, "foreign.exfat", false)
+	for _, mode := range []Mode{ModeOriginal, ModeConsole} {
+		want := map[Mode]string{ModeOriginal: "not_maxpack", ModeConsole: "exfat_is_folder"}[mode]
+		if p := PlanDecompress([]Item{other}, Options{Mode: mode, Dest: d}, newFS())[0]; p.Block != want || len(p.Args) != 0 {
+			t.Errorf("another tool's, %s: %+v", mode, p)
+		}
+	}
+	// a .p5z still goes to both
+	p5z := Item{Path: filepath.Join(t.TempDir(), "a.p5z"), Kind: "p5z", Name: "Copper Vale", TitleID: "PPSA01234", OriginalSize: 10}
+	for _, mode := range []Mode{ModeOriginal, ModeConsole} {
+		if p := PlanDecompress([]Item{p5z}, Options{Mode: mode, Dest: d}, newFS())[0]; p.Block != "" || len(p.Args) == 0 {
+			t.Errorf(".p5z, %s: %+v", mode, p)
+		}
+	}
+}
+
+// The verify of an .exfat that lacks files of its dump (the ones only a .p5z keeps) ends well, and says how many;
+// one of another tool that reaches the engine is not_maxpack.
+func TestRunVerifyExfatSkipped(t *testing.T) {
+	t.Setenv(fakecore.Env, "exfat")
+	t.Setenv(fakecore.SkippedEnv, "2")
+	plans := PlanVerify([]Item{exfatItem(t, "Copper Vale [PPSA01234].exfat", true)})
+	rec := newRecorder()
+	sum := (&Runner{Core: os.Args[0], OnItem: rec.item}).Run(context.Background(), plans, Options{Mode: ModeVerify})
+	if state, detail := rec.last(0); state != StateOK || detail != "files_skipped:2" || sum.Done != 1 {
+		t.Errorf("%s %q %+v", state, detail, sum)
+	}
+	t.Setenv(fakecore.SkippedEnv, "")
+	rec = newRecorder()
+	(&Runner{Core: os.Args[0], OnItem: rec.item}).Run(context.Background(), plans, Options{Mode: ModeVerify})
+	if state, detail := rec.last(0); state != StateOK || detail != "" {
+		t.Errorf("none skipped: %s %q", state, detail)
+	}
+	foreign := exfatItem(t, "foreign.exfat", false)
+	rec = newRecorder()
+	(&Runner{Core: os.Args[0], OnItem: rec.item}).Run(context.Background(), []Plan{{Item: foreign, Args: []string{"verify", foreign.Path}}}, Options{Mode: ModeVerify})
+	if state, detail := rec.last(0); state != StateError || detail != "not_maxpack" {
+		t.Errorf("another tool's: %s %q", state, detail)
+	}
+}
+
+// An .exfat unpacked to its original dump ends well, and says how many files of the dump it did not keep.
+func TestRunUnpackExfatNotStored(t *testing.T) {
+	t.Setenv(fakecore.Env, "exfat")
+	t.Setenv(fakecore.SkippedEnv, "2")
+	o := Options{Mode: ModeOriginal, Dest: t.TempDir()}
+	plans := PlanDecompress([]Item{exfatItem(t, "Copper Vale [PPSA01234].exfat", true)}, o, newFS())
+	rec := newRecorder()
+	sum := (&Runner{Core: os.Args[0], OnItem: rec.item}).Run(context.Background(), plans, o)
+	if state, detail := rec.last(0); state != StateOK || detail != "not_stored:2" || sum.Done != 1 {
+		t.Fatalf("%s %q %+v", state, detail, sum)
+	}
+	if _, err := os.Stat(filepath.Join(plans[0].Out, "eboot.bin")); err != nil || !gone(plans[0].Tmp) {
+		t.Errorf("the dump: %v, Tmp left %v", err, !gone(plans[0].Tmp))
+	}
+	t.Setenv(fakecore.SkippedEnv, "")
+	o.Dest = t.TempDir()
+	plans = PlanDecompress([]Item{exfatItem(t, "Copper Vale [PPSA01234].exfat", true)}, o, newFS())
+	rec = newRecorder()
+	(&Runner{Core: os.Args[0], OnItem: rec.item}).Run(context.Background(), plans, o)
+	if state, detail := rec.last(0); state != StateOK || detail != "" {
+		t.Errorf("all kept: %s %q", state, detail)
+	}
+}
+
+// Add repair data and Repair take an .exfat MaxPack made, as a .p5z; one of another tool gets none.
+func TestPlanProtectRepairExfat(t *testing.T) {
+	mine := exfatItem(t, "Copper Vale [PPSA01234].exfat", true)
+	other := exfatItem(t, "foreign.exfat", false)
+	o := Options{Mode: ModeProtect, Repair: 5}
+	plans := PlanProtect([]Item{mine, other}, o, newFS())
+	if plans[0].Block != "" || plans[0].Need == 0 {
+		t.Errorf("MaxPack's: %+v", plans[0])
+	}
+	if plans[1].Block != "not_p5z" {
+		t.Errorf("another tool's: %+v", plans[1])
+	}
+	// a file named .exfat that the engine says is something else is not one
+	odd := mine
+	odd.Kind = "p5z"
+	if p := PlanProtect([]Item{odd}, o, newFS())[0]; p.Block != "not_p5z" {
+		t.Errorf("an .exfat the engine says is a .p5z: %+v", p)
+	}
+	o.Mode = ModeRepair
+	plans = PlanRepair([]Item{mine, other}, o, newFS())
+	if plans[0].Block != "no_repair_data" || plans[1].Block != "not_p5z" {
+		t.Errorf("Repair: %q %q", plans[0].Block, plans[1].Block)
+	}
+}
+
+// With the engine: an .exfat MaxPack made verifies, and unpacks to its original dump; the fixture basic.exfat, an
+// exFAT image made by another tool, is not MaxPack's, and is blocked; the engine itself says not_maxpack of it.
+func TestRealEngineVerifyExfat(t *testing.T) {
+	engine, fixtures := needCore(t)
+	source := describe(t, engine, filepath.Join(fixtures, "basic.exfat"))
+	if source.MaxpackImage {
+		t.Fatalf("basic.exfat is MaxPack's: %+v", source)
+	}
+	if p := PlanVerify([]Item{source})[0]; p.Block != "not_maxpack" {
+		t.Errorf("basic.exfat: %+v", p)
+	}
+	rec := newRecorder()
+	(&Runner{Core: engine, OnItem: rec.item}).Run(context.Background(), []Plan{{Item: source, Args: []string{"verify", source.Path}}}, Options{Mode: ModeVerify})
+	if state, detail := rec.last(0); state != StateError || detail != "not_maxpack" {
+		t.Errorf("the engine of basic.exfat: %s %q", state, detail)
+	}
+	o := Options{Mode: ModeExfat, Dest: t.TempDir(), Level: 3}
+	plans := PlanCompress([]Item{source}, o, newFS())
+	rec = newRecorder()
+	(&Runner{Core: engine, OnItem: rec.item}).Run(context.Background(), plans, o)
+	if state, detail := rec.last(0); state != StateOK {
+		t.Fatalf("made: %s %q", state, detail)
+	}
+	made := describe(t, engine, plans[0].Out)
+	verify := PlanVerify([]Item{made})
+	if verify[0].Block != "" {
+		t.Fatalf("what was made: %+v", verify[0])
+	}
+	rec = newRecorder()
+	(&Runner{Core: engine, OnItem: rec.item}).Run(context.Background(), verify, Options{Mode: ModeVerify})
+	if state, detail := rec.last(0); state != StateOK || !(detail == "" || strings.HasPrefix(detail, "files_skipped:")) {
+		t.Errorf("verify: %s %q", state, detail)
+	}
+	o = Options{Mode: ModeOriginal, Dest: t.TempDir()}
+	unpack := PlanDecompress([]Item{made}, o, newFS())
+	rec = newRecorder()
+	(&Runner{Core: engine, OnItem: rec.item}).Run(context.Background(), unpack, o)
+	if state, detail := rec.last(0); state != StateOK || !(detail == "" || strings.HasPrefix(detail, "not_stored:")) {
+		t.Errorf("unpack --original: %s %q", state, detail)
+	}
+	if _, err := os.Stat(filepath.Join(unpack[0].Out, "eboot.bin")); err != nil {
+		t.Errorf("the dump: %v", err)
+	}
+}

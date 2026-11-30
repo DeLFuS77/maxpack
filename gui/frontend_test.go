@@ -63,6 +63,9 @@ func pageCodes() []string {
 		"runtime_without_zstd",
 		// an .exfat image: names it cannot hold, not a game, and the files of the dump it leaves out
 		"bad_names", "exfat_not_a_game", "files_skipped", "original_kept_not_stored",
+		// Verify and Decompress of an .exfat: one another tool made, one for the PS5 already, and the files of the
+		// dump its original dump lacks
+		"not_maxpack", "exfat_is_folder", "not_stored",
 		"verify_failed", "files_bad", "exit", "cancelled", "io",
 		// what became of an original once checked
 		"original_trashed", "original_deleted", "original_kept_no_bin", "original_kept_too_big",

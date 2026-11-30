@@ -548,8 +548,14 @@ func PlanCompress(items []Item, o Options, fs FS) []Plan {
 	return plans
 }
 
+// notMaxpack tells whether it is an .exfat MaxPack did not make: with no maxpack.sums, there is nothing to verify
+// it against, nor to unpack it to its original dump with.
+func notMaxpack(it Item) bool { return it.Kind == "exfat" && !it.MaxpackImage }
+
 // PlanDecompress plans the unpacking of .p5z files: the original dump (ModeOriginal) or a
-// folder for the console (ModeConsole).
+// folder for the console (ModeConsole). An .exfat MaxPack made goes to its original dump only, less the files of
+// it the image does not keep (the run says how many): an .exfat is the folder for the console already
+// ("exfat_is_folder"), and one of another tool is never unpacked ("not_maxpack").
 func PlanDecompress(items []Item, o Options, fs FS) []Plan {
 	out := func(it Item) string {
 		if o.Mode == ModeConsole {
@@ -568,13 +574,35 @@ func PlanDecompress(items []Item, o Options, fs FS) []Plan {
 		}
 		return a
 	}
-	return plan(items, o, fs, out, args, false)
+	// the ones that cannot go are left out of the plan, so the room they would take counts for none
+	plans := make([]Plan, len(items))
+	var going []Item
+	var at []int
+	for i, it := range items {
+		switch {
+		case it.Kind == "exfat" && o.Mode == ModeConsole:
+			plans[i] = Plan{Item: it, Block: "exfat_is_folder"}
+		case notMaxpack(it):
+			plans[i] = Plan{Item: it, Block: "not_maxpack"}
+		default:
+			going, at = append(going, it), append(at, i)
+		}
+	}
+	for n, p := range plan(going, o, fs, out, args, false) {
+		plans[at[n]] = p
+	}
+	return plans
 }
 
-// PlanVerify plans the checking of .p5z files or folders; nothing is written.
+// PlanVerify plans the checking of .p5z files, folders and .exfat MaxPack made; nothing is written. An .exfat of
+// another tool has no maxpack.sums to be verified against: it is blocked ("not_maxpack"), and the engine never runs.
 func PlanVerify(items []Item) []Plan {
 	plans := make([]Plan, len(items))
 	for i, it := range items {
+		if notMaxpack(it) {
+			plans[i] = Plan{Item: it, Block: "not_maxpack"}
+			continue
+		}
 		plans[i] = Plan{Item: it, Args: []string{"verify", it.Path}}
 	}
 	return plans

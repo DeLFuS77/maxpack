@@ -421,7 +421,11 @@ func (r *Runner) one(ctx context.Context, i int, p Plan, o Options) outcome {
 	switch o.Mode {
 	case ModeVerify:
 		r.item(i, StateVerifying, "")
-		_, ok, failure := r.engine(ctx, i, p.Args, o, nil)
+		result, ok, failure := r.engine(ctx, i, p.Args, o, nil)
+		// an .exfat whole that lacks files of its dump (the ones only a .p5z keeps): good, and it says how many
+		if skipped := number(result, "files_skipped"); ok && skipped > 0 {
+			return fail(StateOK, fmt.Sprintf("files_skipped:%d", skipped))
+		}
 		return fail(endState(ok, failure), failure)
 	case ModeRepair:
 		return r.repairOne(ctx, i, p, o)
@@ -525,6 +529,11 @@ func (r *Runner) one(ctx context.Context, i int, p Plan, o Options) outcome {
 		} else {
 			notes = append(notes, "from_packed")
 		}
+	}
+	// the original dump of an .exfat lacks the files of it the image does not keep (the ones only a .p5z keeps):
+	// said, how many
+	if stored, _ := result.Raw["not_stored"].([]any); o.Mode == ModeOriginal && len(stored) > 0 {
+		notes = append(notes, fmt.Sprintf("not_stored:%d", len(stored)))
 	}
 	// "unpack --original" checks every file against its SHA-256 as it writes it; the others are
 	// verified by the engine before they take their name (an .exfat, read back already, wholly too)

@@ -95,6 +95,24 @@ func TestRepairInfo(t *testing.T) {
 	}
 }
 
+// The repair data of an .exfat is read as a .p5z's: its own set next to it is a match, and Details tells it.
+func TestRepairViewExfat(t *testing.T) {
+	dir := t.TempDir()
+	image := touch(t, dir, "Copper Vale [PPSA01234].exfat", 100_000)
+	if got := repairView(image); got.State != "none" {
+		t.Errorf("none: %+v", got)
+	}
+	if _, err := par2test.Write(image, filepath.Base(image), 4096, 2); err != nil {
+		t.Fatal(err)
+	}
+	if got := repairView(image); got.State != "match" || got.Blocks != 2 || got.BlockSize != 4096 {
+		t.Errorf("its own: %+v", got)
+	}
+	if got := repairView(touch(t, dir, "x.ffpkg", 10)); got.State != "" {
+		t.Errorf("an .ffpkg: %+v", got)
+	}
+}
+
 // A queue that compresses with repair data tells the page what the set of each game takes, and its
 // summary counts them; one that adds repair data to a .p5z does the same.
 func TestStartWithRepairData(t *testing.T) {

@@ -46,9 +46,9 @@ type GameDetails struct {
 	Repair               RepairView
 }
 
-// RepairView is the repair data of a .p5z as the page tells it: State is "none" (it has none),
+// RepairView is the repair data of a .p5z or an .exfat as the page tells it: State is "none" (it has none),
 // "match" (its own), "other" (a set of another file, named as its own: never used) or "unreadable";
-// "" for what is not a .p5z. For its own set: the percentage of the .p5z it is, how many blocks it
+// "" for what is neither. For its own set: the percentage of the .p5z it is, how many blocks it
 // can repair and of what size, what that is in all (Capacity) and what its files take (Bytes).
 type RepairView struct {
 	State     string `json:"state"`
@@ -59,9 +59,9 @@ type RepairView struct {
 	Bytes     uint64 `json:"bytes"`
 }
 
-// repairView is the repair data next to the .p5z at path.
+// repairView is the repair data next to the .p5z or the .exfat at path.
 func repairView(path string) RepairView {
-	if !strings.EqualFold(filepath.Ext(path), ".p5z") {
+	if !strings.EqualFold(filepath.Ext(path), ".p5z") && !jobs.IsExfatName(path) {
 		return RepairView{}
 	}
 	info := par2.Inspect(path)
@@ -72,7 +72,7 @@ func repairView(path string) RepairView {
 	return view
 }
 
-// RepairInfo gives the repair data next to a .p5z, for Verify and Details.
+// RepairInfo gives the repair data next to a .p5z or an .exfat, for Verify and Details.
 func (a *App) RepairInfo(path string) RepairView { return repairView(path) }
 
 // Choices are the options of a queue as the page sends them: the ones jobs plans with, the
@@ -107,17 +107,19 @@ type PlanView struct {
 	WatchRedo   bool
 }
 
-// takes are the games a section works on.
-type takes struct{ dumps, images, p5z bool }
+// takes are the games a section works on: an .exfat is taken by one that takes the images, or .exfat alone.
+type takes struct{ dumps, images, p5z, exfat bool }
 
 // The images are the ones ShadowMountPlus mounts, a package and a .zstd (jobs.TakenExts).
 var sectionTakes = map[string]takes{
 	"compress": {dumps: true, images: true},
 	// Rename names .p5z files, dump folders and images by what they are
-	"rename":     {dumps: true, images: true, p5z: true},
-	"decompress": {p5z: true},
-	// .p5z and compressed folders; the page tells a folder that is not compressed
-	"verify":  {dumps: true, p5z: true},
+	"rename": {dumps: true, images: true, p5z: true},
+	// a .p5z, and an .exfat to its original dump (the engine says whether MaxPack made it)
+	"decompress": {p5z: true, exfat: true},
+	// .p5z, compressed folders and .exfat; the page tells a folder that is not compressed, and an .exfat that
+	// MaxPack did not make
+	"verify":  {dumps: true, p5z: true, exfat: true},
 	"details": {dumps: true, images: true, p5z: true},
 }
 
@@ -133,8 +135,8 @@ var imagePatterns = func() string {
 // the files a section takes in the "Add files" dialog (its folders, with "Add folder")
 var sectionPatterns = map[string]string{
 	"compress":   imagePatterns,
-	"decompress": "*.p5z",
-	"verify":     "*.p5z",
+	"decompress": "*.p5z;*.exfat",
+	"verify":     "*.p5z;*.exfat",
 	"details":    imagePatterns + ";*.p5z",
 	"rename":     imagePatterns + ";*.p5z",
 }
@@ -145,6 +147,8 @@ var errNoWindow = errors.New("no window")
 // it reads it.
 func (k takes) file(path string) bool {
 	switch {
+	case jobs.IsExfatName(path):
+		return k.images || k.exfat
 	case jobs.IsImageName(path):
 		return k.images
 	case strings.EqualFold(filepath.Ext(path), ".p5z"):
@@ -263,7 +267,8 @@ func (a *App) Describe(path string) (Game, error) {
 }
 
 // Details gives all the engine says of a game: Describe, and its sizes installed and as a .p5z,
-// its files, its packs and its runtime of ampr-emu-ng; for an image, what its file takes.
+// its files, its packs and its runtime of ampr-emu-ng; for an image, what its file takes; and for a .p5z or an
+// .exfat, its repair data.
 func (a *App) Details(path string) (GameDetails, error) {
 	game, info, err := a.describe(path)
 	if err != nil {
@@ -274,7 +279,7 @@ func (a *App) Details(path string) (GameDetails, error) {
 	details := GameDetails{Game: game, InstallSize: number("install_size"), P5zSize: number("p5z_size"),
 		Files: int(number("files")), PackedFiles: number("packed_files"), Volumes: number("volumes"),
 		HasRuntime: carries}
-	if game.Kind == "p5z" {
+	if game.Kind == "p5z" || game.Kind == "exfat" {
 		details.Repair = repairView(path)
 	}
 	return details, nil

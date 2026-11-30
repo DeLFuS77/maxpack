@@ -42,7 +42,7 @@ func TestSpaceOf(t *testing.T) {
 		{"Odd.p5z", true, "", "compress"},
 		{"game.p5z", false, "verify", "verify"},
 		{"Game", true, "verify", "verify"},
-		{"image.exfat", false, "verify", "compress"},
+		{"image.exfat", false, "verify", "verify"},
 		{"game.p5z", false, "details", "details"},
 		{"Game", true, "details", "details"},
 		{"image.exfat", false, "details", "details"},
@@ -80,11 +80,13 @@ func TestRouteFiles(t *testing.T) {
 		t.Fatalf("%+v, want %+v", got, want)
 	}
 	got = routeFiles(launch{files: paths, section: "verify"})
-	if want := (FilesAdd{Compress: wantC[:1], Verify: []string{paths[0], wantC[1], wantD[1]}, Show: "verify"}); !reflect.DeepEqual(got, want) {
+	// Verify takes an .exfat too (the page tells one MaxPack did not make)
+	if want := (FilesAdd{Verify: []string{paths[0], wantC[0], wantC[1], wantD[1]}, Show: "verify"}); !reflect.DeepEqual(got, want) {
 		t.Fatalf("verify: %+v, want %+v", got, want)
 	}
 	// the space asked for shows only when it took something
-	if got := routeFiles(launch{files: []string{filepath.Join(dir, "b.exfat")}, section: "verify"}); got.Show != "" || len(got.Compress) != 1 {
+	os.WriteFile(filepath.Join(dir, "x.ffpkg"), []byte("x"), 0o644)
+	if got := routeFiles(launch{files: []string{filepath.Join(dir, "x.ffpkg")}, section: "verify"}); got.Show != "" || len(got.Compress) != 1 {
 		t.Fatalf("an image for Verify: %+v", got)
 	}
 	if got := routeFiles(launch{files: []string{filepath.Join(dir, "gone.p5z")}, section: "details"}); !got.empty() {
@@ -152,7 +154,21 @@ func TestRouteImages(t *testing.T) {
 	if got := routeFiles(launch{files: paths, section: "details"}); !reflect.DeepEqual(got, FilesAdd{Details: paths, Show: "details"}) {
 		t.Errorf("details: %+v", got)
 	}
-	if got := routeFiles(launch{files: paths, section: "verify"}); !reflect.DeepEqual(got, FilesAdd{Compress: paths}) {
+	// Verify takes the .exfat; the other images go to Compress
+	if got := routeFiles(launch{files: paths, section: "verify"}); !reflect.DeepEqual(got, FilesAdd{Compress: paths[:4], Verify: paths[4:], Show: "verify"}) {
 		t.Errorf("verify: %+v", got)
+	}
+}
+
+// An .exfat opened or dropped goes to Compress, as it did; Verify and Details take it when they are asked for, as
+// they take a .p5z. Any other image still goes to Compress when Verify is asked for.
+func TestSpaceOfExfat(t *testing.T) {
+	for asked, want := range map[string]string{"verify": "verify", "details": "details", "": "compress", "compress": "compress", "nowhere": "compress"} {
+		if got := spaceOf("x.EXFAT", false, asked); got != want {
+			t.Errorf("asked %q: %q, want %q", asked, got, want)
+		}
+	}
+	if got := spaceOf("x.ffpkg", false, "verify"); got != "compress" {
+		t.Errorf("an .ffpkg asked for Verify: %q", got)
 	}
 }

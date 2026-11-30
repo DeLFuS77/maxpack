@@ -148,9 +148,9 @@ func TestExpandSections(t *testing.T) {
 		{"compress", []string{pfsc, ufs2, p5z, pfs}, []string{pfsc, ufs2, pfs}},
 		{"compress", []string{root, dump, image, root}, append([]string{dump}, images...)},
 		{"compress", []string{other}, []string{deep, nested}},
-		{"decompress", []string{root}, []string{upper, p5z}},
-		{"decompress", []string{p5z, dump, image, pfsc}, []string{p5z}},
-		{"verify", []string{root}, []string{upper, dump, p5z}},
+		{"decompress", []string{root}, []string{upper, image, p5z}},
+		{"decompress", []string{p5z, dump, image, pfsc}, []string{p5z, image}},
+		{"verify", []string{root}, []string{upper, dump, image, p5z}},
 		{"verify", []string{pfsc, ufs2}, []string{}},
 		{"details", []string{root}, []string{upper, dump, image, p5z, ufs2, pfs, pfsc}},
 		{"rename", []string{root}, []string{upper, dump, image, p5z, ufs2, pfs, pfsc}},
@@ -162,6 +162,24 @@ func TestExpandSections(t *testing.T) {
 		got := a.Expand(c.paths, c.section)
 		if got == nil || !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s %v:\n  %v\n  expected %v", c.section, c.paths, got, c.want)
+		}
+	}
+}
+
+// Verify and Decompress take an .exfat (the engine then says whether MaxPack made it), in any case, and one level
+// below a folder; never another image.
+func TestExpandTakesExfat(t *testing.T) {
+	dir := t.TempDir()
+	image := touch(t, dir, "x.exfat", 1)
+	upper := touch(t, dir, "Y.EXFAT", 1)
+	other := touch(t, dir, "x.ffpkg", 1)
+	a := &App{}
+	for _, section := range []string{"verify", "decompress"} {
+		if got := a.Expand([]string{dir}, section); !reflect.DeepEqual(got, []string{upper, image}) {
+			t.Errorf("%s: %v", section, got)
+		}
+		if got := a.Expand([]string{other}, section); len(got) != 0 {
+			t.Errorf("%s, an .ffpkg: %v", section, got)
 		}
 	}
 }
@@ -538,7 +556,7 @@ func TestStartOneAtATime(t *testing.T) {
 // wherever a section takes them.
 func TestSectionPatterns(t *testing.T) {
 	images := "*.exfat;*.ffpkg;*.ffpfs;*.ffpfsc;*.pkg;*.zstd"
-	for section, want := range map[string]string{"compress": images, "details": images + ";*.p5z", "rename": images + ";*.p5z", "decompress": "*.p5z", "verify": "*.p5z"} {
+	for section, want := range map[string]string{"compress": images, "details": images + ";*.p5z", "rename": images + ";*.p5z", "decompress": "*.p5z;*.exfat", "verify": "*.p5z;*.exfat"} {
 		if got := sectionPatterns[section]; got != want {
 			t.Errorf("%s: %q, want %q", section, got, want)
 		}

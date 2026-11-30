@@ -39,7 +39,7 @@ func (f *FilesAdd) list(space string) *[]string {
 }
 
 // spaceOf tells the space a path goes to, by its name and whether it is a folder: the one asked
-// for when it takes it (Verify takes .p5z files and folders, compressed or not, as the page tells
+// for when it takes it (Verify takes .p5z files, .exfat and folders, compressed or not, as the page tells
 // them apart; Details takes them all; Compress folders and images); else Compress for a folder or
 // an image (.exfat, .ffpkg, .ffpfs, .ffpfsc, .pkg, .zstd), and Details for a .p5z (any case), whose card offers
 // Verify and Decompress. Anything else goes nowhere (""). The name is only the quick hint: the
@@ -51,15 +51,17 @@ func spaceOf(name string, folder bool, asked string) string {
 		kind = "folder"
 	case strings.HasSuffix(strings.ToLower(name), ".p5z"):
 		kind = "p5z"
+	case jobs.IsExfatName(name):
+		kind = "exfat"
 	case jobs.IsImageName(name):
 		kind = "image"
 	default:
 		return ""
 	}
 	takes := map[string]map[string]bool{
-		"compress": {"folder": true, "image": true},
-		"verify":   {"folder": true, "p5z": true},
-		"details":  {"folder": true, "image": true, "p5z": true},
+		"compress": {"folder": true, "image": true, "exfat": true},
+		"verify":   {"folder": true, "p5z": true, "exfat": true},
+		"details":  {"folder": true, "image": true, "exfat": true, "p5z": true},
 	}
 	if takes[asked][kind] {
 		return asked

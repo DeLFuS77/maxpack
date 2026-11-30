@@ -45,10 +45,13 @@ console.log(vm.runInContext(` + "`" + `(() => {
     const types = takes[section].map(([type]) => type).join(" ");
     if (!types.includes(".exfat .ffpkg .ffpfs .ffpfsc")) say(section + " takes " + types);
   }
+  // Decompress and Verify take an .exfat (one MaxPack made), and no other image
   for (const section of ["decompress", "verify"]) {
-    if (takes[section].some(([type]) => type.startsWith(".ff") || type === ".exfat")) say(section + " takes an image");
+    if (takes[section].some(([type]) => type.startsWith(".ff"))) say(section + " takes an image");
+    if (!takes[section].some(([type]) => type === ".exfat")) say(section + " does not take an .exfat");
   }
-  // an image goes to a queue of Compress; in Verify (an image named as a .p5z) it has nothing to verify
+  // an image goes to a queue of Compress; in Verify (an image named as a .p5z) it has nothing to verify, and an
+  // .exfat another tool made cannot be verified
   const row = (section, game) => ({ section, game: Object.assign({ Name: "A", TitleID: "PPSA00000", OriginalSize: 10 }, game), warnings: [], state: "", detail: "" });
   for (const kind of ["exfat", "ufs2", "pfs", "pfsc"]) {
     const image = { Kind: kind, Inner: kind === "pfsc" ? "pfs" : "", Compressed: kind === "pfsc" };
@@ -57,7 +60,8 @@ console.log(vm.runInContext(` + "`" + `(() => {
     if (rowWarnings(state.lists.compress[0]).length) say("an image (" + kind + ") is warned of in Compress: " + rowWarnings(state.lists.compress[0]).join(", "));
     state.lists.verify = [row("verify", image)];
     if (readyRows("verify").length !== 0) say("an image (" + kind + ") goes in a queue of Verify");
-    if (!rowWarnings(state.lists.verify[0]).includes(t("detail_not_packed"))) say("an image (" + kind + ") in Verify is not said to have nothing to verify");
+    const why = kind === "exfat" ? "detail_not_maxpack" : "detail_not_packed";
+    if (!rowWarnings(state.lists.verify[0]).includes(t(why))) say("an image (" + kind + ") in Verify is not said to have nothing to verify");
   }
   state.lists.verify = [row("verify", { Kind: "p5z", Packed: true }), row("verify", { Kind: "folder", Packed: true }), row("verify", { Kind: "folder" })];
   if (readyRows("verify").length !== 2) say("Verify takes " + readyRows("verify").length + " of a .p5z, a compressed folder and a dump");

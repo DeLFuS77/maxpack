@@ -2,7 +2,8 @@
 
 package jobs
 
-// The repair data of a .p5z: a PAR2 set next to it (see internal/par2), made by maxpack-par2 once
+// The repair data of a .p5z, and of an .exfat MaxPack made, which has it as a .p5z does (what is said here of a
+// .p5z holds for it too): a PAR2 set next to it (see internal/par2), made by maxpack-par2 once
 // the .p5z is made, verified and in its place (ModeP5z), or for a .p5z that is there already and
 // verifies (ModeProtect); and the repair of a damaged .p5z with it (ModeRepair).
 //
@@ -88,13 +89,19 @@ func isP5z(it Item) bool {
 	return it.Kind == "p5z" && strings.EqualFold(filepath.Ext(it.Path), ".p5z")
 }
 
-// PlanProtect plans adding repair data (o.Repair) to .p5z files that are there: each one is verified
-// first. Anything that is not a .p5z cannot go ("not_p5z").
+// isProtectable tells whether it can have repair data: a .p5z, or an .exfat MaxPack made (one of another tool
+// cannot be verified, so it never gets any).
+func isProtectable(it Item) bool {
+	return isP5z(it) || (it.Kind == "exfat" && IsExfatName(it.Path) && it.MaxpackImage)
+}
+
+// PlanProtect plans adding repair data (o.Repair) to .p5z files and .exfat MaxPack made that are there: each one is
+// verified first. Anything else cannot go ("not_p5z").
 func PlanProtect(items []Item, o Options, fs FS) []Plan {
 	plans := make([]Plan, len(items))
 	for i, it := range items {
 		plans[i] = Plan{Item: it, Args: []string{"verify", it.Path}}
-		if !isP5z(it) {
+		if !isProtectable(it) {
 			plans[i].Block = "not_p5z"
 			continue
 		}
@@ -103,15 +110,15 @@ func PlanProtect(items []Item, o Options, fs FS) []Plan {
 	return plans
 }
 
-// PlanRepair plans repairing .p5z files with their repair data: one with no set of its own next to
-// it cannot go ("no_repair_data"; "repair_data_other" with the set of another file,
-// "repair_data_unreadable" with one that cannot be read). Each needs room for a whole copy of it on
-// its drive.
+// PlanRepair plans repairing .p5z files and .exfat MaxPack made with their repair data: one with no set of its own
+// next to it cannot go ("no_repair_data"; "repair_data_other" with the set of another file,
+// "repair_data_unreadable" with one that cannot be read), nor anything else ("not_p5z"). Each needs room for a
+// whole copy of it on its drive.
 func PlanRepair(items []Item, o Options, fs FS) []Plan {
 	plans := make([]Plan, len(items))
 	for i, it := range items {
 		plans[i] = Plan{Item: it}
-		if !isP5z(it) {
+		if !isProtectable(it) {
 			plans[i].Block = "not_p5z"
 			continue
 		}
@@ -187,7 +194,7 @@ func (r *Runner) protect(ctx context.Context, i int, file string, o Options) (ui
 	}
 	size := fileSize(file)
 	if size == 0 {
-		return 0, "repair_data_failed: the .p5z is not there"
+		return 0, "repair_data_failed: the file is not there"
 	}
 	old := par2.Inspect(file)
 	switch old.State {

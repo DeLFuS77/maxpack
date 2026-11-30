@@ -49,6 +49,8 @@ type Levels struct {
 	SampleRate float64
 	Threads    int
 	args       []string
+	// priority is the one a stand-in engine says it ran at (the tests' fakecore; the real one does not say it)
+	priority string
 }
 
 // Trial is a count of threads tried by a measure, and how fast it packed, in bytes a second.
@@ -91,7 +93,12 @@ var measureSeconds = ""
 
 // tool runs the engine with args, telling its progress and its other events, and gives its result.
 func tool(ctx context.Context, engine string, args []string, onEvent func(core.Event), onProgress func(done, total uint64)) (map[string]any, error) {
-	result, code, err := core.Run(ctx, engine, args, func(e core.Event) {
+	return toolWith(ctx, engine, args, core.RunOptions{}, onEvent, onProgress)
+}
+
+// toolWith is tool with the options of the run (Low for background work).
+func toolWith(ctx context.Context, engine string, args []string, options core.RunOptions, onEvent func(core.Event), onProgress func(done, total uint64)) (map[string]any, error) {
+	result, code, err := core.RunWith(ctx, engine, args, options, func(e core.Event) {
 		if e.Kind == "progress" {
 			if onProgress != nil {
 				onProgress(e.Done, e.Total)
@@ -136,30 +143,47 @@ func levelOf(raw map[string]any) LevelRow {
 // to onRow once measured and the progress to onProgress (either may be nil). Cancelled through ctx,
 // it gives ErrCancelled.
 func CompareLevels(ctx context.Context, engine string, it Item, threads int, onRow func(LevelRow), onProgress func(done, total uint64)) (Levels, error) {
-	return compareAt(ctx, engine, it, threads, "", onRow, onProgress)
+	return compareAt(ctx, engine, it, threads, "", core.RunOptions{}, onRow, onProgress)
 }
 
 // Estimate is what Compress would make of a game at one level, before it starts: the engine packs the same sample
-// Compare levels packs, at that level only (19 for one out of range), and writes nothing. The page says from it
-// whether a file compressed already would come out no smaller. Cancelled through ctx, it gives ErrCancelled.
+// Compare levels packs, at that level only (19 for one out of range), with threads (see EstimateThreads) and below
+// the other programs, as background work, and writes nothing. The page says from it whether a file compressed
+// already would come out no smaller. Cancelled through ctx, it gives ErrCancelled.
 func Estimate(ctx context.Context, engine string, it Item, level, threads int) (LevelRow, error) {
+	row, _, err := estimate(ctx, engine, it, level, threads)
+	return row, err
+}
+
+// estimate is Estimate, with the run as it went (its arguments, and the priority a stand-in engine says).
+func estimate(ctx context.Context, engine string, it Item, level, threads int) (LevelRow, Levels, error) {
 	if level < 1 || level > 22 {
 		level = 19
 	}
-	got, err := compareAt(ctx, engine, it, threads, strconv.Itoa(level), nil, nil)
+	got, err := compareAt(ctx, engine, it, threads, strconv.Itoa(level), core.RunOptions{Low: true}, nil, nil)
 	if err != nil {
-		return LevelRow{}, err
+		return LevelRow{}, got, err
 	}
 	for _, row := range got.Rows {
 		if row.Level == level {
-			return row, nil
+			return row, got, nil
 		}
 	}
-	return LevelRow{}, errors.New("no_estimate")
+	return LevelRow{}, got, errors.New("no_estimate")
+}
+
+// EstimateThreads is how many threads an estimate takes on a CPU of cpus threads: half of them, at most 4, and no
+// more than the ones Settings gives Compress (chosen; 0 is all of them), so the PC stays usable while it runs.
+func EstimateThreads(cpus, chosen int) int {
+	n := min(max(cpus/2, 1), 4)
+	if chosen > 0 && chosen < n {
+		n = chosen
+	}
+	return n
 }
 
 // compareAt runs analyze --levels on a game, at the levels of list (digits and commas; "" for the engine's own).
-func compareAt(ctx context.Context, engine string, it Item, threads int, list string, onRow func(LevelRow), onProgress func(done, total uint64)) (Levels, error) {
+func compareAt(ctx context.Context, engine string, it Item, threads int, list string, options core.RunOptions, onRow func(LevelRow), onProgress func(done, total uint64)) (Levels, error) {
 	args := []string{"analyze", it.Path, "--levels"}
 	if list != "" {
 		args = append(args, list)
@@ -168,7 +192,7 @@ func compareAt(ctx context.Context, engine string, it Item, threads int, list st
 		args = append(args, "--threads", strconv.Itoa(threads))
 	}
 	args = append(args, core.PasscodeArgs()...)
-	raw, err := tool(ctx, engine, args, func(e core.Event) {
+	raw, err := toolWith(ctx, engine, args, options, func(e core.Event) {
 		if e.Kind == "level" && onRow != nil {
 			onRow(levelOf(e.Raw))
 		}
@@ -182,11 +206,12 @@ func compareAt(ctx context.Context, engine string, it Item, threads int, list st
 		SampleRate   float64          `json:"sample_rate"`
 		Threads      int              `json:"threads"`
 		Levels       []map[string]any `json:"levels"`
+		Priority     string           `json:"priority"`
 	}
 	if err := into(raw, &got); err != nil {
 		return Levels{}, err
 	}
-	levels := Levels{OriginalSize: got.OriginalSize, SampleBytes: got.SampleBytes, SampleRate: got.SampleRate, Threads: got.Threads, args: args}
+	levels := Levels{OriginalSize: got.OriginalSize, SampleBytes: got.SampleBytes, SampleRate: got.SampleRate, Threads: got.Threads, args: args, priority: got.Priority}
 	for _, row := range got.Levels {
 		levels.Rows = append(levels.Rows, levelOf(row))
 	}

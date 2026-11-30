@@ -5,6 +5,7 @@ package main
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -171,7 +172,7 @@ func TestEstimateBeforeStart(t *testing.T) {
 			}
 		},
 		"a comparison": func() { go a.CompareLevels(jobs.Item{Path: t.TempDir(), Kind: "folder"}) },
-		"Cancel":       a.CancelEstimate,
+		"Cancel":       func() { a.CancelEstimate(pkg) },
 	} {
 		ended := make(chan error, 1)
 		go func() { _, err := a.Estimate(jobs.Item{Path: pkg, Kind: "fpkg"}, 19); ended <- err }()
@@ -202,6 +203,50 @@ func TestEstimateBeforeStart(t *testing.T) {
 	a.queue = &queue{section: "compress"}
 	if _, err := a.Estimate(jobs.Item{Path: pkg, Kind: "fpkg"}, 19); err == nil {
 		t.Error("an estimate during a queue")
+	}
+	a.queue = nil
+	// a cancel for another row leaves it at work; one for its row (in any case on Windows) stops it
+	ended := make(chan error, 1)
+	go func() { _, err := a.Estimate(jobs.Item{Path: pkg, Kind: "fpkg"}, 19); ended <- err }()
+	for start := time.Now(); !a.estimating(); time.Sleep(10 * time.Millisecond) {
+		if time.Since(start) > 10*time.Second {
+			t.Fatal("the estimate did not start")
+		}
+	}
+	a.CancelEstimate(filepath.Join(folder, "Other.pkg"))
+	select {
+	case err := <-ended:
+		t.Fatalf("a cancel of another row stopped it: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	a.CancelEstimate(pkg)
+	if err := <-ended; !errors.Is(err, jobs.ErrCancelled) {
+		t.Errorf("cancelled for its row: %v", err)
+	}
+}
+
+// The updater (and Rename) wait for an estimate: engineIdle stops it and gives way once it ended; with a queue at
+// work it refuses. The close of the window and the leftovers' offer are not held by it (working counts queues).
+func TestUpdateStopsTheEstimate(t *testing.T) {
+	useSettings(t, t.TempDir())
+	t.Setenv(fakecore.Env, "waits")
+	a := &App{core: os.Args[0], emit: (&toolPage{}).emit, fs: realFS{}}
+	ended := make(chan error, 1)
+	go func() { _, err := a.Estimate(jobs.Item{Path: touchFile(t, "Copper Vale.pkg"), Kind: "fpkg"}, 19); ended <- err }()
+	for start := time.Now(); !a.estimating(); time.Sleep(10 * time.Millisecond) {
+		if time.Since(start) > 10*time.Second {
+			t.Fatal("the estimate did not start")
+		}
+	}
+	if err := a.engineIdle(); err != nil {
+		t.Errorf("the estimate did not give way: %v", err)
+	}
+	if err := <-ended; !errors.Is(err, jobs.ErrCancelled) || a.estimating() {
+		t.Errorf("stopped: %v", err)
+	}
+	a.queue = &queue{section: "compress"}
+	if err := a.engineIdle(); err == nil {
+		t.Error("idle with a queue at work")
 	}
 	a.queue = nil
 }

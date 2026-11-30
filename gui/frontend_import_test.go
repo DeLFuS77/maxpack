@@ -52,10 +52,16 @@ console.log(vm.runInContext(` + "`" + `(() => {
   if (packedNote(zstd) !== "already packed (zstd, level 5)") say("the note of a zstd game: " + packedNote(zstd));
   if (packedNote(lz4) !== "already packed (LZ4)") say("the note of an LZ4 game: " + packedNote(lz4));
   if (packedNote(dump) !== "") say("the note of a dump: " + packedNote(dump));
-  // a folder for the console loses the runtime the other tool gave it, even one that reads zstd
-  state.settings = Object.assign({}, defaults, { Mode: "folder", Runtime: "" });
-  const noRuntime = builtInRuntime() ? "" : t("warn_needs_runtime");
-  if (rowWarnings(state.lists.compress[2]).join() !== noRuntime) say("an LZ4 game for the console: " + rowWarnings(state.lists.compress[2]).join());
+  // a folder for the console, or an .exfat, loses the runtime the other tool gave it, even one that reads zstd: with
+  // no runtime at all (none chosen, no built-in one) it is warned of; with the built-in one, not
+  const setup = state.setup;
+  for (const mode of ["folder", "exfat"]) {
+    state.settings = Object.assign({}, defaults, { Mode: mode, Runtime: "" });
+    state.setup = null;
+    if (rowWarnings(state.lists.compress[2]).join() !== t("warn_needs_runtime")) say("an LZ4 game for " + mode + " with no runtime: " + rowWarnings(state.lists.compress[2]).join());
+    state.setup = setup;
+    if (rowWarnings(state.lists.compress[2]).length) say("an LZ4 game for " + mode + " with the built-in runtime: " + rowWarnings(state.lists.compress[2]).join());
+  }
   state.settings = Object.assign({}, defaults);
   // the card of Details says a game with LZ4 packs is compressed, with its packs, as one with zstd packs
   for (const game of [zstd, lz4]) {

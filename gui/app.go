@@ -40,6 +40,9 @@ type App struct {
 	toolCancel context.CancelCauseFunc
 	// stops the estimate of a row of Compress at work (see Estimate), nil when none is
 	estimateCancel context.CancelCauseFunc
+	// the game the estimate at work is of, and closed once it ended
+	estimatePath  string
+	estimateEnded chan struct{}
 
 	// closing while a queue runs (see closing.go): the words the page told for the question,
 	// and whether the user said to cancel and close

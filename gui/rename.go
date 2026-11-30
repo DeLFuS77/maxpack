@@ -54,6 +54,10 @@ func (a *App) Rename(items []jobs.Item) ([]jobs.RenameResult, error) {
 	if a.working() {
 		return nil, errors.New("a job is running")
 	}
+	// the estimate of a row may be reading one of them: it gives way
+	if err := a.engineIdle(); err != nil {
+		return nil, err
+	}
 	results := jobs.Rename(a.RenamePlan(items))
 	for _, r := range results {
 		if r.State == jobs.StateOK {

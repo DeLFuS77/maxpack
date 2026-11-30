@@ -9,6 +9,8 @@ package main
 import (
 	"context"
 	"errors"
+	"runtime"
+	"time"
 
 	"github.com/DeLFuS77/maxpack/gui/jobs"
 	"github.com/DeLFuS77/maxpack/gui/settings"
@@ -120,10 +122,10 @@ func (a *App) MeasurePC(folder string) (MeasureResult, error) {
 }
 
 // Estimate is what Compress would make of a game at level, before it starts (jobs.Estimate): the sample of
-// Compare levels at that level only, with the threads of Settings, and nothing written. The page asks it of a
-// row that is a single file, to say before Start when a file compressed already would come out no smaller. One at
-// a time, never while a queue, a comparison or a measure runs; any of them that starts stops it (ErrCancelled), as
-// CancelEstimate does.
+// Compare levels at that level only, below the other programs and with few threads (jobs.EstimateThreads), and
+// nothing written. The page asks it of a row that is a file compressed already, to say before Start when it would
+// come out no smaller. One at a time, never while a queue, a comparison or a measure runs; any of them that starts
+// stops it (ErrCancelled), as CancelEstimate of its path and the updater do.
 func (a *App) Estimate(it jobs.Item, level int) (jobs.LevelRow, error) {
 	engine, err := a.engine()
 	if err != nil {
@@ -135,20 +137,57 @@ func (a *App) Estimate(it jobs.Item, level int) (jobs.LevelRow, error) {
 		return jobs.LevelRow{}, errBusy
 	}
 	ctx, cancel := context.WithCancelCause(context.Background())
-	a.estimateCancel = cancel
+	a.estimateCancel, a.estimatePath = cancel, it.Path
+	ended := make(chan struct{})
+	a.estimateEnded = ended
 	a.mutex.Unlock()
 	defer func() {
 		a.mutex.Lock()
-		a.estimateCancel = nil
+		a.estimateCancel, a.estimatePath, a.estimateEnded = nil, "", nil
 		a.mutex.Unlock()
 		cancel(nil)
+		close(ended)
 	}()
 	saved, _ := settings.Load()
-	return jobs.Estimate(ctx, engine, it, level, saved.Threads)
+	return jobs.Estimate(ctx, engine, it, level, jobs.EstimateThreads(runtime.NumCPU(), saved.Threads))
 }
 
-// CancelEstimate stops the estimate at work, if any; it ends with the error "cancelled".
-func (a *App) CancelEstimate() { a.stopEstimate(nil) }
+// CancelEstimate stops the estimate of the game at path, if it is at work (another one goes on); it ends with
+// the error "cancelled".
+func (a *App) CancelEstimate(path string) {
+	a.mutex.Lock()
+	defer a.mutex.Unlock()
+	if a.estimateCancel != nil && pathKey(a.estimatePath) == pathKey(path) {
+		a.estimateCancel(nil)
+	}
+}
+
+// estimateWait is how long engineIdle waits for an estimate it stopped.
+const estimateWait = 10 * time.Second
+
+// engineIdle makes the engine free for the updater or Rename: errBusy while a queue runs; an estimate at work is
+// stopped, and waited for (estimateWait at most).
+func (a *App) engineIdle() error {
+	a.mutex.Lock()
+	if a.queue != nil {
+		a.mutex.Unlock()
+		return errBusy
+	}
+	ended := a.estimateEnded
+	if a.estimateCancel != nil {
+		a.estimateCancel(nil)
+	}
+	a.mutex.Unlock()
+	if ended == nil {
+		return nil
+	}
+	select {
+	case <-ended:
+		return nil
+	case <-time.After(estimateWait):
+		return errBusy
+	}
+}
 
 // stopEstimate cancels the estimate at work with why (core.ErrClosing as the window closes).
 func (a *App) stopEstimate(why error) {

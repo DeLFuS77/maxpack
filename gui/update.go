@@ -134,8 +134,9 @@ func (a *App) Update() error {
 		}
 		return nil
 	}
-	if a.working() {
-		return errBusy
+	// not while a queue runs; an estimate of a row is stopped first
+	if err := a.engineIdle(); err != nil {
+		return err
 	}
 	if err := update.VerifyFile(u.offer.File, u.offer.SHA256); err != nil {
 		return err

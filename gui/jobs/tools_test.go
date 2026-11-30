@@ -113,6 +113,25 @@ func TestEstimateFake(t *testing.T) {
 	}
 }
 
+// The estimate runs below the other programs, with the threads it is given, as background work does; Compare levels
+// keeps the priority of the window. EstimateThreads: half the CPU's, at most 4, fewer when Settings says fewer.
+func TestEstimateLowAndFewThreads(t *testing.T) {
+	t.Setenv(fakecore.Env, "levels")
+	it := Item{Path: filepath.Join(t.TempDir(), "Copper Vale.pkg"), Kind: "fpkg"}
+	_, got, err := estimate(context.Background(), os.Args[0], it, 19, 3)
+	if err != nil || got.priority != fakecore.LowPriority() || !strings.Contains(strings.Join(got.args, " "), "--threads 3") {
+		t.Errorf("estimate: %q %q %v", got.priority, got.args, err)
+	}
+	if levels, err := CompareLevels(context.Background(), os.Args[0], it, 0, nil, nil); err != nil || levels.priority != fakecore.NormalPriority() {
+		t.Errorf("compare levels: %q %v", levels.priority, err)
+	}
+	for _, c := range [][3]int{{32, 0, 4}, {6, 0, 3}, {2, 0, 1}, {1, 0, 1}, {0, 0, 1}, {32, 2, 2}, {32, 8, 4}, {6, 1, 1}} {
+		if got := EstimateThreads(c[0], c[1]); got != c[2] {
+			t.Errorf("EstimateThreads(%d, %d) = %d, not %d", c[0], c[1], got, c[2])
+		}
+	}
+}
+
 // With the real engine: the estimate of a compressed image at one level, and nothing written next to it.
 func TestEstimateWithTheEngine(t *testing.T) {
 	engine, fixtures := needCore(t)

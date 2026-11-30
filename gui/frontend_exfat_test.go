@@ -96,10 +96,11 @@ vm.runInContext(` + "`" + `(async () => {
 })()` + "`" + `, context).then(out => console.log(out), error => console.log("fails: " + error.stack));
 `
 
-// estimateChecks: the warning before Start of a file that is compressed already. It shows when the estimate says
-// what Made for makes would not be smaller than the file; it never shows for a folder, a dump folder, a smaller
-// estimate or a row that ran; it is asked once per row, of a single file only, and cancelled when the row goes or a
-// queue starts. argv: the folder.
+// estimateChecks: the warning before Start of a file that is compressed already. It shows when the estimate of the
+// level chosen says what Made for makes would not be smaller than the file; it never shows for a folder, a dump
+// folder, a smaller estimate or a row that ran, and never stops Start; it is asked once per row and level, only of a
+// file that can be compressed already, and that row's estimate is cancelled when the row goes, Made for becomes
+// Folder or a queue starts. argv: the folder.
 const estimateChecks = `
 "use strict";
 const fs = require("fs"), path = require("path"), vm = require("vm");
@@ -121,12 +122,17 @@ vm.runInContext(` + "`" + `(async () => {
   // the page is not drawn here: what it asks the window is what is checked
   render = () => {};
   toast = () => {};
-  // a PS5 package of 6.9 GB compressed already, and a dump folder
+  // a PS5 package of 6.9 GB compressed already, and a dump folder; an estimate given is the one of level 19
   const pkg = () => ({ Name: "Copper Vale", TitleID: "PPSA01234", Kind: "fpkg", OriginalSize: 9 * GB, ImageSize: 6.9 * GB, Compressed: true, Packed: false });
-  const row = (game, more) => Object.assign({ section: "compress", path: "D:/Copper Vale.pkg", game, warnings: [], state: "", detail: "", error: "", tr: document.createElement("tr") }, more || {});
+  const row = (game, more) => {
+    const r = Object.assign({ section: "compress", path: "D:/Copper Vale.pkg", game, warnings: [], state: "", detail: "", error: "", tr: document.createElement("tr"), estimates: {} }, more || {});
+    if (more && "estimate" in more) { r.estimates = more.estimate === undefined ? {} : { 19: more.estimate }; delete r.estimate; }
+    return r;
+  };
   const bigger = { Level: 19, P5zSize: 7.0 * GB, FolderSize: 6.95 * GB, P5zSeconds: 1, FolderSeconds: 1 };
   const smaller = { Level: 19, P5zSize: 3 * GB, FolderSize: 3.2 * GB, P5zSeconds: 1, FolderSeconds: 1 };
   const warned = r => rowWarnings(r).some(w => w.indexOf(t("notSmaller")(".p5z", "").slice(0, 12)) === 0);
+  state.settings = Object.assign({}, state.settings, { Level: 19 });
   // shown: a .p5z or an .exfat not smaller than the file, with the kind and the estimate in it
   state.settings = Object.assign({}, state.settings, { Mode: "p5z" });
   if (estimateWarning(row(pkg(), { estimate: bigger })) !== t("notSmaller")(".p5z", size(7.0 * GB))) say("a .p5z of 7.0 GB of a 6.9 GB package: " + estimateWarning(row(pkg(), { estimate: bigger })));
@@ -147,20 +153,30 @@ vm.runInContext(` + "`" + `(async () => {
   for (const st of ["ok", "error", "waiting", "packing"]) if (estimateWarning(row(pkg(), { estimate: bigger, state: st }))) say("warns in the state " + st);
   const dump = { Name: "Copper Vale", TitleID: "PPSA01234", Kind: "folder", OriginalSize: 9 * GB, ImageSize: 0 };
   if (estimateWarning(row(dump, { estimate: bigger }))) say("a dump folder warns");
-  // asked of a single file only, never of a dump folder, a DLC or a folder's Made for
-  if (!wantsEstimate(row(pkg()))) say("a package is not estimated");
+  // the estimate is of a level: another level chosen says nothing until it is asked of that one
+  state.settings.Level = 12;
+  if (estimateWarning(row(pkg(), { estimate: bigger }))) say("the estimate of level 19 is said at level 12");
+  if (!wantsEstimate(row(pkg(), { estimate: bigger }))) say("level 12 is not asked once 19 was");
+  state.settings.Level = 19;
+  // asked only of a file that can be compressed already: a PFS container, a package, a compressed image, a game
+  // packed already; never of an uncompressed image, a dump folder, a DLC or for a folder's Made for
+  const image1 = (game) => row(Object.assign({ Name: "Copper Vale", TitleID: "PPSA01234", OriginalSize: 9 * GB, ImageSize: 9 * GB, Packed: false }, game));
+  for (const game of [{ Kind: "fpkg" }, { Kind: "pfsc" }, { Kind: "pfs", Compressed: true }, { Kind: "exfat", Packs: "zstd", Packed: true }, { Kind: "exfat", Packs: "lz4" }])
+    if (!wantsEstimate(image1(game))) say("not estimated: " + JSON.stringify(game));
+  for (const game of [{ Kind: "exfat" }, { Kind: "ufs2" }, { Kind: "pfs" }, { Kind: "folder", ImageSize: 0, Compressed: true }])
+    if (wantsEstimate(image1(game))) say("estimated, though it can never be smaller: " + JSON.stringify(game));
   if (wantsEstimate(row(dump))) say("a dump folder is estimated");
   if (wantsEstimate(row(Object.assign(pkg(), { Content: "dlc" })))) say("a DLC is estimated");
-  if (wantsEstimate(row(pkg(), { estimate: bigger })) || wantsEstimate(row(pkg(), { estimate: "asking" }))) say("estimated twice");
+  if (wantsEstimate(row(pkg(), { estimate: bigger })) || wantsEstimate(row(pkg(), { estimate: "asking" })) || wantsEstimate(row(pkg(), { estimate: "failed" }))) say("estimated twice");
   state.settings = Object.assign({}, state.settings, { Mode: "folder" });
   if (wantsEstimate(row(pkg()))) say("estimated for a folder");
   state.settings = Object.assign({}, state.settings, { Mode: "exfat" });
-  // once per row, one at a time, and the window writes nothing for it (Estimate, not a queue)
+  // once per row and level, one at a time, and the window writes nothing for it (Estimate, not a queue)
   const calls = [];
   let answer = null;
   window.go = { main: { App: {
     Estimate: (item, level) => { calls.push("Estimate " + item.Path + " " + level); return new Promise(resolve => { answer = resolve; }); },
-    CancelEstimate: () => { calls.push("CancelEstimate"); return Promise.resolve(); },
+    CancelEstimate: path => { calls.push("CancelEstimate " + path); return Promise.resolve(); },
   } } };
   const a = row(pkg(), { path: "D:/a.pkg" }), b = row(pkg(), { path: "D:/b.pkg" }), c = row(dump, { path: "D:/c" });
   a.game.Path = "D:/a.pkg"; b.game.Path = "D:/b.pkg"; c.game.Path = "D:/c";
@@ -171,16 +187,16 @@ vm.runInContext(` + "`" + `(async () => {
   if (calls.join() !== "Estimate D:/a.pkg 19") say("asked: " + calls);
   answer(bigger);
   for (let n = 0; n < 5; n++) await Promise.resolve();
-  if (a.estimate !== bigger) say("the estimate is not kept: " + JSON.stringify(a.estimate));
+  if (a.estimates[19] !== bigger) say("the estimate is not kept: " + JSON.stringify(a.estimates));
   if (calls.join() !== "Estimate D:/a.pkg 19,Estimate D:/b.pkg 19") say("the next one: " + calls);
-  // the row at work removed: its estimate is cancelled
+  // the row at work removed: its estimate, and only that one, is cancelled
   calls.length = 0;
   removeRow(b);
-  if (!calls.includes("CancelEstimate")) say("removing the row does not cancel its estimate: " + calls);
+  if (calls.join() !== "CancelEstimate D:/b.pkg") say("removing the row does not cancel its estimate: " + calls);
   answer(Promise.reject(new Error("cancelled")));
   for (let n = 0; n < 5; n++) await Promise.resolve();
   if (state.lists.compress.includes(b)) say("the row was not removed");
-  // a queue that starts cancels the estimate at work
+  // Made for switched to Folder: the estimate at work stops, and none is asked
   const d = row(pkg(), { path: "D:/d.pkg" });
   d.game.Path = "D:/d.pkg";
   state.lists.compress = [a, d];
@@ -188,14 +204,39 @@ vm.runInContext(` + "`" + `(async () => {
   askEstimates();
   if (calls.join() !== "Estimate D:/d.pkg 19") say("asked of d: " + calls);
   calls.length = 0;
+  state.settings = Object.assign({}, state.settings, { Mode: "folder" });
+  askEstimates();
+  if (calls.join() !== "CancelEstimate D:/d.pkg") say("Folder does not stop the estimate: " + calls);
+  answer(Promise.reject(new Error("cancelled")));
+  for (let n = 0; n < 5; n++) await Promise.resolve();
+  if (calls.some(call => call.startsWith("Estimate"))) say("asked for a folder: " + calls);
+  state.settings = Object.assign({}, state.settings, { Mode: "exfat" });
+  // a queue that starts cancels the estimate at work
+  calls.length = 0;
+  askEstimates();
+  if (calls.join() !== "Estimate D:/d.pkg 19") say("asked of d again: " + calls);
+  calls.length = 0;
   state.settings.LastDest = "D:/out";
   window.go.main.App.Plan = async () => [];
   await startQueue("", [a]);
-  if (!calls.includes("CancelEstimate")) say("a queue that starts does not cancel the estimate: " + calls);
+  if (calls.join() !== "CancelEstimate D:/d.pkg") say("a queue that starts does not cancel the estimate: " + calls);
   // cancelled, it is asked again later, once nothing else runs
   answer(Promise.reject(new Error("cancelled")));
   for (let n = 0; n < 5; n++) await Promise.resolve();
-  if (d.estimate !== undefined && d.estimate !== "asking") say("a cancelled estimate is kept as " + JSON.stringify(d.estimate));
+  if (d.estimates[19] !== undefined && d.estimates[19] !== "asking") say("a cancelled estimate is kept as " + JSON.stringify(d.estimates));
+  // a warned row still goes: Start takes it as any other
+  answer(bigger);
+  for (let n = 0; n < 5; n++) await Promise.resolve();
+  if (!warned(a)) say("a is not warned: " + rowWarnings(a));
+  calls.length = 0;
+  Object.assign(window.go.main.App, {
+    Plan: async (section, items) => items.map(item => ({ Item: item, Block: "", Warnings: [], Replace: [], Out: "D:/out/a.exfat" })),
+    Space: async () => [],
+    Start: async (section, items) => { calls.push("Start " + items.map(item => item.Path).join()); },
+  });
+  state.deleteOriginals = false;
+  await startQueue("", [a]);
+  if (!calls.includes("Start D:/a.pkg")) say("a warned row does not start: " + calls);
   return problems.join("\\n");
 })()` + "`" + `, context).then(out => console.log(out), error => console.log("fails: " + error.stack));
 `

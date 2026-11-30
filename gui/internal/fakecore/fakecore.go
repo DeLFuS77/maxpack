@@ -43,7 +43,7 @@ import (
 //     path, and icon takes it before the path too. When CallsEnv names a file, each call of info or
 //     icon adds a line to it: its arguments, separated by tabs.
 //   - "levels": analyze --levels tells two levels (3 and 19) as it goes and in its result, with the
-//     threads it was given (8 without --threads); given a list after --levels, only the ones of them in it.
+//     threads it was given (8 without --threads); given a list after --levels, only the ones of them in it; and the priority it runs at.
 //   - "measure": measure tries 2, 4, 6 and 8 threads of 8, recommends 6 (8 is the fastest) at the
 //     level given, and says the disk of the folder given (none without one).
 //   - "waits": tells some progress and waits for cancel (the line "cancel", or its input closed),
@@ -220,7 +220,7 @@ func run(mode string, args []string) int {
 			told = append(told, "{"+level[1]+"}")
 		}
 		fmt.Printf("{\"event\":\"result\",\"ok\":true,\"threads\":%s,\"original_size\":1000,\"sample_bytes\":700,\"sample_rate\":1,"+
-			"\"levels\":[%s]}\n", threads, strings.Join(told, ","))
+			"\"priority\":%q,\"levels\":[%s]}\n", threads, priority(), strings.Join(told, ","))
 		return 0
 	case "measure":
 		level, disk := "19", "null"

@@ -250,3 +250,134 @@ func TestUpdateStopsTheEstimate(t *testing.T) {
 	}
 	a.queue = nil
 }
+
+// estimatePage keeps what the window tells of the Estimate button's run.
+func estimateRows(p *toolPage) []EstimateResult {
+	p.mutex.Lock()
+	defer p.mutex.Unlock()
+	var rows []EstimateResult
+	for _, e := range p.events["estimate:row"] {
+		rows = append(rows, e.(EstimateResult))
+	}
+	return rows
+}
+
+// The Estimate button: every game given, in order, at the level asked, each told as it ends ("estimate:row"), and
+// nothing written; a game the engine refuses says why and the others go on.
+func TestEstimateGamesInOrder(t *testing.T) {
+	useSettings(t, t.TempDir())
+	t.Setenv(fakecore.Env, "levels")
+	folder := t.TempDir()
+	items := []jobs.Item{{Path: touch(t, folder, "Copper Vale.pkg", 10), Kind: "fpkg"}, {Path: t.TempDir(), Kind: "folder"}, {Path: touch(t, folder, "Iron Harbor.exfat", 20), Kind: "exfat"}}
+	page := &toolPage{}
+	a := &App{core: os.Args[0], emit: page.emit, fs: realFS{}}
+	got, err := a.EstimateGames(items, 3)
+	if err != nil || len(got) != 3 {
+		t.Fatalf("%+v %v", got, err)
+	}
+	for n, r := range got {
+		if r.I != n || r.Path != items[n].Path || r.Level != 3 || r.Row.P5zSize != 520 || r.Error != "" {
+			t.Errorf("game %d: %+v", n, r)
+		}
+	}
+	if told := estimateRows(page); len(told) != 3 || told[0].Path != items[0].Path || told[2].Path != items[2].Path {
+		t.Errorf("told: %+v", told)
+	}
+	if entries, _ := os.ReadDir(folder); len(entries) != 2 {
+		t.Errorf("written: %v", entries)
+	}
+	// level 12, which the stand-in engine does not tell: each says why, none stops the others
+	got, err = a.EstimateGames(items[:2], 12)
+	if err != nil || len(got) != 2 || got[0].Error == "" || got[1].Error == "" {
+		t.Errorf("refused: %+v %v", got, err)
+	}
+}
+
+// Stop estimating ends the run at the game at work: the ones after it are not asked, and it ends as cancelled; a
+// queue that starts stops it too.
+func TestEstimateGamesStop(t *testing.T) {
+	useSettings(t, t.TempDir())
+	t.Setenv(fakecore.Env, "waits")
+	page := &toolPage{}
+	a := &App{core: os.Args[0], emit: page.emit, fs: realFS{}}
+	items := []jobs.Item{{Path: touchFile(t, "a.pkg"), Kind: "fpkg"}, {Path: touchFile(t, "b.pkg"), Kind: "fpkg"}}
+	for name, stop := range map[string]func(){
+		"Stop": a.StopEstimates,
+		"a queue": func() {
+			it := jobs.Item{Path: t.TempDir(), TitleID: "PPSA01234", Name: "Copper Vale", Kind: "folder", OriginalSize: 10, HasZstdRuntime: true}
+			if err := a.Start("compress", []jobs.Item{it}, Choices{Options: jobs.Options{Mode: jobs.ModeP5z, Dest: t.TempDir()}}); err != nil {
+				t.Errorf("a queue during the estimates: %v", err)
+			}
+		},
+	} {
+		ended := make(chan error, 1)
+		var got []EstimateResult
+		go func() { var err error; got, err = a.EstimateGames(items, 19); ended <- err }()
+		for start := time.Now(); !a.estimating(); time.Sleep(10 * time.Millisecond) {
+			if time.Since(start) > 10*time.Second {
+				t.Fatalf("%s: the estimates did not start", name)
+			}
+		}
+		// the automatic estimate of a row waits for the button's run
+		if _, err := a.Estimate(items[1], 19); err == nil {
+			t.Errorf("%s: an automatic estimate during the button's", name)
+		}
+		stop()
+		select {
+		case err := <-ended:
+			if !errors.Is(err, jobs.ErrCancelled) || len(got) > 1 {
+				t.Errorf("%s: %v %+v", name, err, got)
+			}
+		case <-time.After(30 * time.Second):
+			t.Fatalf("%s did not stop the estimates", name)
+		}
+		a.Cancel()
+		busy := func() bool { a.mutex.Lock(); defer a.mutex.Unlock(); return a.queue != nil }
+		for start := time.Now(); busy(); time.Sleep(10 * time.Millisecond) {
+			if time.Since(start) > 30*time.Second {
+				t.Fatalf("%s: still at work", name)
+			}
+		}
+	}
+	if len(estimateRows(page)) != 0 {
+		t.Errorf("told of a game it did not end: %+v", estimateRows(page))
+	}
+}
+
+// What an estimate found is kept per game and level while the file is as it was: the button asks the engine again
+// only for another level or a changed file, or when what was kept came from an automatic estimate (fewer threads,
+// so not its time); an automatic estimate takes any.
+func TestEstimateCache(t *testing.T) {
+	useSettings(t, t.TempDir())
+	folder := t.TempDir()
+	pkg := touch(t, folder, "Copper Vale.pkg", 10)
+	other := touch(t, folder, "Iron Harbor.pkg", 10)
+	a := &App{core: os.Args[0], emit: (&toolPage{}).emit, fs: realFS{}}
+	t.Setenv(fakecore.Env, "levels")
+	if got, _ := a.EstimateGames([]jobs.Item{{Path: pkg, Kind: "fpkg"}}, 19); len(got) != 1 || got[0].Error != "" {
+		t.Fatalf("%+v", got)
+	}
+	if _, err := a.Estimate(jobs.Item{Path: other, Kind: "fpkg"}, 19); err != nil {
+		t.Fatal(err)
+	}
+	// the engine now fails whatever it is asked
+	t.Setenv(fakecore.Env, "exists")
+	if got, _ := a.EstimateGames([]jobs.Item{{Path: pkg, Kind: "fpkg"}}, 19); got[0].Error != "" || got[0].Row.P5zSize != 400 {
+		t.Errorf("the same game and level asked again: %+v", got)
+	}
+	if row, err := a.Estimate(jobs.Item{Path: pkg, Kind: "fpkg"}, 19); err != nil || row.P5zSize != 400 {
+		t.Errorf("the automatic one of what the button found: %+v %v", row, err)
+	}
+	if got, _ := a.EstimateGames([]jobs.Item{{Path: pkg, Kind: "fpkg"}}, 3); got[0].Error == "" {
+		t.Errorf("another level was not asked: %+v", got)
+	}
+	if got, _ := a.EstimateGames([]jobs.Item{{Path: other, Kind: "fpkg"}}, 19); got[0].Error == "" {
+		t.Errorf("the button took an automatic estimate: %+v", got)
+	}
+	if err := os.WriteFile(pkg, []byte("changed, and longer"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := a.EstimateGames([]jobs.Item{{Path: pkg, Kind: "fpkg"}}, 19); got[0].Error == "" {
+		t.Errorf("a changed file was not asked again: %+v", got)
+	}
+}

@@ -151,16 +151,24 @@ func CompareLevels(ctx context.Context, engine string, it Item, threads int, onR
 // the other programs, as background work, and writes nothing. The page says from it whether a file compressed
 // already would come out no smaller. Cancelled through ctx, it gives ErrCancelled.
 func Estimate(ctx context.Context, engine string, it Item, level, threads int) (LevelRow, error) {
-	row, _, err := estimate(ctx, engine, it, level, threads)
+	row, _, err := estimate(ctx, engine, it, level, threads, true)
 	return row, err
 }
 
-// estimate is Estimate, with the run as it went (its arguments, and the priority a stand-in engine says).
-func estimate(ctx context.Context, engine string, it Item, level, threads int) (LevelRow, Levels, error) {
+// EstimateAsked is Estimate as the user asks it (the Estimate button of Compress): at the priority of the window
+// and with threads (0: all of them), as Compare levels, so the time it gives is the one Compress would take.
+func EstimateAsked(ctx context.Context, engine string, it Item, level, threads int) (LevelRow, error) {
+	row, _, err := estimate(ctx, engine, it, level, threads, false)
+	return row, err
+}
+
+// estimate is Estimate (low: below the other programs) or EstimateAsked, with the run as it went (its arguments,
+// and the priority a stand-in engine says).
+func estimate(ctx context.Context, engine string, it Item, level, threads int, low bool) (LevelRow, Levels, error) {
 	if level < 1 || level > 22 {
 		level = 19
 	}
-	got, err := compareAt(ctx, engine, it, threads, strconv.Itoa(level), core.RunOptions{Low: true}, nil, nil)
+	got, err := compareAt(ctx, engine, it, threads, strconv.Itoa(level), core.RunOptions{Low: low}, nil, nil)
 	if err != nil {
 		return LevelRow{}, got, err
 	}

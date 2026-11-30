@@ -126,7 +126,7 @@ vm.runInContext(` + "`" + `(async () => {
   const pkg = () => ({ Name: "Copper Vale", TitleID: "PPSA01234", Kind: "fpkg", OriginalSize: 9 * GB, ImageSize: 6.9 * GB, Compressed: true, Packed: false });
   const row = (game, more) => {
     const r = Object.assign({ section: "compress", path: "D:/Copper Vale.pkg", game, warnings: [], state: "", detail: "", error: "", tr: document.createElement("tr"), estimates: {} }, more || {});
-    if (more && "estimate" in more) { r.estimates = more.estimate === undefined ? {} : { 19: more.estimate }; delete r.estimate; }
+    if (more && "estimate" in more) { r.estimates = more.estimate === undefined ? {} : { ["19:" + modeOf("compress")]: more.estimate }; delete r.estimate; }
     return r;
   };
   const bigger = { Level: 19, P5zSize: 7.0 * GB, FolderSize: 6.95 * GB, P5zSeconds: 1, FolderSeconds: 1 };
@@ -187,7 +187,7 @@ vm.runInContext(` + "`" + `(async () => {
   if (calls.join() !== "Estimate D:/a.pkg 19") say("asked: " + calls);
   answer(bigger);
   for (let n = 0; n < 5; n++) await Promise.resolve();
-  if (a.estimates[19] !== bigger) say("the estimate is not kept: " + JSON.stringify(a.estimates));
+  if (!a.estimates["19:exfat"] || a.estimates["19:exfat"].P5zSize !== bigger.P5zSize) say("the estimate is not kept: " + JSON.stringify(a.estimates));
   if (calls.join() !== "Estimate D:/a.pkg 19,Estimate D:/b.pkg 19") say("the next one: " + calls);
   // the row at work removed: its estimate, and only that one, is cancelled
   calls.length = 0;
@@ -223,7 +223,7 @@ vm.runInContext(` + "`" + `(async () => {
   // cancelled, it is asked again later, once nothing else runs
   answer(Promise.reject(new Error("cancelled")));
   for (let n = 0; n < 5; n++) await Promise.resolve();
-  if (d.estimates[19] !== undefined && d.estimates[19] !== "asking") say("a cancelled estimate is kept as " + JSON.stringify(d.estimates));
+  if (d.estimates["19:exfat"] !== undefined && d.estimates["19:exfat"] !== "asking") say("a cancelled estimate is kept as " + JSON.stringify(d.estimates));
   // a warned row still goes: Start takes it as any other
   answer(bigger);
   for (let n = 0; n < 5; n++) await Promise.resolve();
@@ -237,6 +237,119 @@ vm.runInContext(` + "`" + `(async () => {
   state.deleteOriginals = false;
   await startQueue("", [a]);
   if (!calls.includes("Start D:/a.pkg")) say("a warned row does not start: " + calls);
+  return problems.join("\\n");
+})()` + "`" + `, context).then(out => console.log(out), error => console.log("fails: " + error.stack));
+`
+
+// buttonChecks: the Estimate button of Compress. It estimates every game of the list at the level and for the Made for
+// of now, says on each row what it would give (or that it would be no smaller, or why there is none), keeps that per
+// level and Made for, becomes Stop estimating while it runs, and never stops Start. argv: the folder.
+const buttonChecks = `
+"use strict";
+const fs = require("fs"), path = require("path"), vm = require("vm");
+const dir = process.argv[1];
+const element = () => ({ replaceChildren() {}, append() {}, classList: { toggle() {}, add() {}, remove() {}, contains: () => false }, style: {},
+  dataset: {}, setAttribute() {}, removeAttribute() {}, addEventListener() {}, content: { firstElementChild: { cloneNode: () => element() } }, querySelector: () => element() });
+const elements = {};
+const context = { navigator: {}, console, Promise, setTimeout: () => 0, clearTimeout() {} };
+context.window = context;
+context.document = { readyState: "loading", addEventListener() {}, getElementById: id => elements[id] || (elements[id] = element()), querySelectorAll: () => [],
+  querySelector: () => element(), createElement: () => element(), body: element(), documentElement: element() };
+vm.createContext(context);
+let source = "";
+for (const name of ["i18n/base.js", "i18n/en.js", "app.js"]) source += fs.readFileSync(path.join(dir, name), "utf8") + "\n;\n";
+vm.runInContext(source, context);
+vm.runInContext(` + "`" + `(async () => {
+  const problems = [];
+  const say = text => problems.push(text);
+  const GB = 1073741824;
+  render = () => {};
+  toast = () => {};
+  const settle = async () => { for (let n = 0; n < 8; n++) await Promise.resolve(); };
+  const row = (p, game) => ({ section: "compress", path: p, game: Object.assign({ Name: "Copper Vale", TitleID: "PPSA01234", Path: p, Packed: false }, game),
+    warnings: [], state: "", detail: "", error: "", tr: document.createElement("tr"), estimates: {}, names: [] });
+  const dump = row("D:/Copper Vale", { Kind: "folder", OriginalSize: 10 * GB });
+  const pkg = row("D:/Iron Harbor.pkg", { Kind: "fpkg", OriginalSize: 9 * GB, ImageSize: 6.9 * GB, Compressed: true });
+  const odd = row("D:/Quiet Tide", { Kind: "folder", OriginalSize: 2 * GB });
+  const dlc = row("D:/Copper Vale DLC", { Kind: "folder", Content: "dlc", OriginalSize: GB });
+  state.lists.compress = [dump, pkg, odd, dlc];
+  state.settings = Object.assign({}, state.settings, { Mode: "exfat", Level: 19 });
+  state.setup = { builtInRuntime: "B" };
+  state.section = "compress";
+  state.busy = false;
+  const calls = [];
+  let finish = null;
+  window.go = { main: { App: {
+    EstimateGames: (items, level) => { calls.push("EstimateGames " + items.map(item => item.Path).join() + " " + level); return new Promise((resolve, reject) => { finish = { resolve, reject }; }); },
+    StopEstimates: () => { calls.push("StopEstimates"); return Promise.resolve(); },
+    Estimate: () => new Promise(() => {}),
+    CancelEstimate: () => Promise.resolve(),
+  } } };
+  // the button: Estimate, beside Start, in Compress, with its hint
+  paintStart();
+  if ($("estimate").hidden || $("estimate").textContent !== t("estimateGo") || $("estimate").disabled) say("the button before: " + $("estimate").hidden + " " + $("estimate").textContent);
+  if (typeof t("estimateHint") !== "string" || !t("estimateHint")) say("no hint");
+  // every game but the DLC, in the order of the list, at the level chosen; the button stops it while it runs
+  const running = estimateAll();
+  await settle();
+  if (calls.join() !== "EstimateGames D:/Copper Vale,D:/Iron Harbor.pkg,D:/Quiet Tide 19") say("asked: " + calls);
+  if ($("estimate").textContent !== t("estimateStop") || $("estimate").disabled) say("the button while it runs: " + $("estimate").textContent);
+  // each row as the window tells it: smaller, no smaller, and one with nothing to pack
+  const folderRow = { Level: 19, P5zSize: 6 * GB, FolderSize: 7 * GB, P5zSeconds: 200, FolderSeconds: 240 };
+  const pkgRow = { Level: 19, P5zSize: 7 * GB, FolderSize: 6.95 * GB, P5zSeconds: 100, FolderSeconds: 100 };
+  onEstimateRow({ I: 0, Path: dump.path, Level: 19, Row: folderRow, Error: "" });
+  onEstimateRow({ I: 1, Path: pkg.path, Level: 19, Row: pkgRow, Error: "" });
+  onEstimateRow({ I: 2, Path: odd.path, Level: 19, Row: {}, Error: "bad_input" });
+  const made = folderRow.FolderSize + exfatRoom(folderRow.FolderSize);
+  const want = t("estimateRow")(size(10 * GB), size(made), Math.round((1 - made / (10 * GB)) * 100), time(240));
+  if (estimateLineText(dump) !== want) say("a game that gets smaller: " + estimateLineText(dump) + ", not " + want);
+  const pkgMade = pkgRow.FolderSize + exfatRoom(pkgRow.FolderSize);
+  if (estimateLineText(pkg) !== t("estimateNoSmaller")(size(6.9 * GB), size(pkgMade))) say("a package no smaller: " + estimateLineText(pkg));
+  if (estimateLineText(odd) !== t("estimateNone")(detailText("bad_input"))) say("one not estimated: " + estimateLineText(odd));
+  // the warning before Start reads the same figures
+  if (estimateWarning(pkg) !== t("notSmaller")(".exfat", size(pkgMade))) say("the warning of the package: " + estimateWarning(pkg));
+  if (estimateWarning(dump) || estimateWarning(odd)) say("a dump warns");
+  finish.resolve([]);
+  await running;
+  if ($("estimate").textContent !== t("estimateGo")) say("the button after: " + $("estimate").textContent);
+  // kept per level and Made for: another says nothing until estimated, and comes back
+  state.settings.Mode = "p5z";
+  if (estimateLineText(dump) || estimateWarning(pkg)) say("the .exfat figures said for a .p5z: " + estimateLineText(dump));
+  state.settings.Mode = "exfat";
+  state.settings.Level = 12;
+  if (estimateLineText(dump)) say("the level 19 figures said at 12: " + estimateLineText(dump));
+  state.settings.Level = 19;
+  if (estimateLineText(dump) !== want) say("back at 19: " + estimateLineText(dump));
+  // the same for a .p5z: its own figures and time
+  state.settings.Mode = "p5z";
+  calls.length = 0;
+  const again = estimateAll();
+  await settle();
+  onEstimateRow({ I: 0, Path: dump.path, Level: 19, Row: folderRow, Error: "" });
+  if (estimateLineText(dump) !== t("estimateRow")(size(10 * GB), size(6 * GB), 40, time(200))) say("a .p5z: " + estimateLineText(dump));
+  // pressed again while it runs: it stops, and what it did not reach says nothing
+  await estimateAll();
+  if (!calls.includes("StopEstimates")) say("Stop estimating: " + calls);
+  if ($("estimate").disabled !== true) say("the button is not waiting for the stop");
+  finish.reject(new Error("cancelled"));
+  await again;
+  if (pkg.estimates["19:p5z"] !== undefined || estimateLineText(pkg)) say("what it did not reach: " + JSON.stringify(pkg.estimates["19:p5z"]));
+  // Start is never stopped by it: a run at work is stopped and the queue goes, with the rows it has figures of
+  state.settings.Mode = "exfat";
+  calls.length = 0;
+  const third = estimateAll();
+  await settle();
+  state.settings.LastDest = "D:/out";
+  Object.assign(window.go.main.App, {
+    Plan: async (section, items) => items.map(item => ({ Item: item, Block: "", Warnings: [], Replace: [], Out: "D:/out/x.exfat" })),
+    Space: async () => [],
+    Start: async (section, items) => { calls.push("Start " + items.map(item => item.Path).join()); },
+  });
+  state.deleteOriginals = false;
+  await startQueue();
+  if (!calls.includes("StopEstimates") || !calls.includes("Start D:/Copper Vale,D:/Iron Harbor.pkg,D:/Quiet Tide")) say("Start during the estimates: " + calls);
+  finish.reject(new Error("cancelled"));
+  await third;
   return problems.join("\\n");
 })()` + "`" + `, context).then(out => console.log(out), error => console.log("fails: " + error.stack));
 `
@@ -265,3 +378,6 @@ func TestPageExfatCompress(t *testing.T) { runPageChecks(t, exfatChecks) }
 // TestPageEstimateWarning: a file compressed already is said before Start, when the estimate says what Made for
 // makes would not be smaller, and never blocks it.
 func TestPageEstimateWarning(t *testing.T) { runPageChecks(t, estimateChecks) }
+
+// TestPageEstimateButton: the Estimate button beside Start says what each game would give, per level and Made for.
+func TestPageEstimateButton(t *testing.T) { runPageChecks(t, buttonChecks) }

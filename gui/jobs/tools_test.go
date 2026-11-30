@@ -118,9 +118,16 @@ func TestEstimateFake(t *testing.T) {
 func TestEstimateLowAndFewThreads(t *testing.T) {
 	t.Setenv(fakecore.Env, "levels")
 	it := Item{Path: filepath.Join(t.TempDir(), "Copper Vale.pkg"), Kind: "fpkg"}
-	_, got, err := estimate(context.Background(), os.Args[0], it, 19, 3)
+	_, got, err := estimate(context.Background(), os.Args[0], it, 19, 3, true)
 	if err != nil || got.priority != fakecore.LowPriority() || !strings.Contains(strings.Join(got.args, " "), "--threads 3") {
 		t.Errorf("estimate: %q %q %v", got.priority, got.args, err)
+	}
+	// asked by the user (the Estimate button), at the priority of the window, as Compare levels
+	if _, got, err := estimate(context.Background(), os.Args[0], it, 19, 0, false); err != nil || got.priority != fakecore.NormalPriority() || strings.Contains(strings.Join(got.args, " "), "--threads") {
+		t.Errorf("estimate asked: %q %q %v", got.priority, got.args, err)
+	}
+	if row, err := EstimateAsked(context.Background(), os.Args[0], it, 3, 0); err != nil || row.Level != 3 {
+		t.Errorf("EstimateAsked: %+v %v", row, err)
 	}
 	if levels, err := CompareLevels(context.Background(), os.Args[0], it, 0, nil, nil); err != nil || levels.priority != fakecore.NormalPriority() {
 		t.Errorf("compare levels: %q %v", levels.priority, err)

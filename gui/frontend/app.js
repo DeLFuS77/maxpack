@@ -97,6 +97,8 @@ const state = {
   askedRuntime: false,
   // Compare the levels or Measure this PC, at work or the last one: see compareLevels and measurePC
   tool: null,
+  // the Estimate button's run at work: its rows, where it keeps what it finds (estimateKey) and whether it is stopping
+  estimateRun: null,
   // MaxPack in the Explorer of Windows, as ExplorerPlaces tells it: each place "" (not there),
   // "here" (for this copy) or "moved" (for another copy), and whether .p5z opens with another program
   explorer: { available: false, menu: "", sendTo: "", files: "", filesOther: false },
@@ -873,6 +875,10 @@ function paintRow(row) {
   // what it took before (an image's file) and takes now
   sizes.hidden = !(row.section === "compress" && game && row.outSize && row.state === "ok" && beforeOf(row));
   if (!sizes.hidden) sizes.textContent = size(beforeOf(row)) + " → " + size(row.outSize) + (row.repairSize ? " · " + t("withRepair")(size(row.repairSize)) : "");
+  // what the Estimate button found it would give, before Start
+  const estimateLine = tr.querySelector(".estimate-line"), estimated = estimateLineText(row);
+  estimateLine.hidden = !estimated;
+  estimateLine.textContent = estimated;
   const completeLine = tr.querySelector(".complete-line"), completeText = completeLineText(row);
   completeLine.hidden = !completeText;
   completeLine.textContent = completeText;
@@ -1377,6 +1383,11 @@ function paintStart() {
     || (section === "rename" && (running() || !list.some(row => row.renameTo && !row.renameBlock && row.state !== "ok")));
   $("cancel").hidden = !running();
   $("cancel").disabled = state.cancelling;
+  // Estimate, beside Start in Compress: what each game would give; Stop estimating while it runs
+  const estimate = $("estimate"), run = state.estimateRun;
+  estimate.hidden = section !== "compress" || running() || (!run && !list.some(estimable));
+  estimate.textContent = t(run ? "estimateStop" : "estimateGo");
+  estimate.disabled = run ? run.stopping : state.busy || !go.has() || !!(state.setup && state.setup.coreError) || readingRows("compress").length > 0;
   // Pause and Resume, for the queues that can
   $("pause").hidden = !running() || !queues.includes(state.job.section);
   $("pause").textContent = t(state.paused ? "resume" : "pause");
@@ -1670,6 +1681,7 @@ async function startQueue(kind, only, extra, auto) {
   // stays busy until job:done (which may even come before Start answers). The estimate of a row gives way
   state.busy = true;
   stopEstimate();
+  stopEstimates();
   render();
   let job = null, started = false, again = "";
   try {
@@ -2942,6 +2954,7 @@ async function compareLevels(row) {
   state.tool = { kind: "levels", row, rows: [], done: 0, total: 0, running: true, cancelling: false, result: null, error: "" };
   state.busy = true;
   stopEstimate();
+  stopEstimates();
   render();
   toolDialog($("levels-dialog"));
   paintTool();
@@ -2958,52 +2971,78 @@ async function compareLevels(row) {
   }
 }
 
-// ---- whether compressing a file makes it smaller: the estimate before Start ----------------------
+// ---- what compressing a game would give: the Estimate button, and the warning before Start ---------
 
-// A file compressed already (a PS5 package, a .ffpfsc...) may make an .exfat or a .p5z about as big as it, or bigger.
-// The row says so before Start, from the sample Compare levels packs, at the level of Settings (Estimate, which writes
-// nothing and runs below the other programs with few threads), and never stops it. Each row is asked once per level,
-// one at a time and only while nothing else runs (a queue, a comparison or a measure that starts cancels it, and it is
-// asked again later), and only of a file that can be compressed already: an uncompressed image or a dump folder always
-// comes out smaller.
+// The Estimate button of Compress packs a sample of each game of the list, one after another, at the level of
+// Settings, as Compare levels does (EstimateGames: the threads of Settings, nothing written), and each row says what
+// it would give for Made for: "about 6.9 GB → 5.1 GB (26% smaller), about 4 min". A file compressed already (a PS5
+// package, a .ffpfsc...) may make an .exfat or a .p5z about as big as it, or bigger: its row says so before Start,
+// from the same figures, which an automatic estimate (Estimate: below the other programs, with few threads) gets
+// when the button was not pressed. Neither ever stops Start. What was found is kept per level and Made for: another
+// one says nothing until it is estimated (the window keeps the figures per level, so that is quick).
 let estimating = null;
 // what the estimate takes as "about the same size": within 2 % of the file
 const sameSize = 0.98;
 // the level the estimates are of: the one of Settings
 const estimateLevel = () => Number(state.settings.Level) || 19;
+// where what an estimate found is kept on a row: by level and Made for
+const estimateKey = (level, mode) => (level || estimateLevel()) + ":" + (mode || modeOf("compress"));
+// what an estimate found of a row for the level and Made for chosen: a level of Compare levels; { Error } when the
+// button's could not; "asking" or "failed" (an automatic one); undefined when none was asked
+const estimateOf = row => (row.estimates || {})[estimateKey()];
 // a single file whose game is compressed in it already: a PFS container, a PS5 package, a PFS image with PFSC
 // blocks, or an image of a game packed already (zstd or LZ4 packs)
 const compressedFile = game => !!imageKinds[game.Kind] && Number(game.ImageSize) > 0
   && (game.Kind === "pfsc" || game.Kind === "fpkg" || !!game.Compressed || packedAlready(game));
-// whether a row of Compress is to be estimated now: such a file, read, not a DLC, not in a queue, not asked of this
-// level yet, for an .exfat or a .p5z
-const wantsEstimate = row => row.section === "compress" && readRow(row) && !isDlc(row.game) && !cannotCompress(row.game) && compressedFile(row.game)
-  && !row.state && !((row.estimates || {})[estimateLevel()]) && modeOf("compress") !== "folder";
+// a row the Estimate button estimates: a game of Compress read, not a DLC, one Compress takes, not in a queue
+const estimable = row => row.section === "compress" && readRow(row) && !isDlc(row.game) && !cannotCompress(row.game) && !row.state;
+// whether a row of Compress is to be estimated on its own now: such a file, not asked of this level and Made for
+// yet, for an .exfat or a .p5z
+const wantsEstimate = row => estimable(row) && compressedFile(row.game) && estimateOf(row) === undefined && modeOf("compress") !== "folder";
+// what Made for makes of a row and what its game takes now, by its estimate; null without one
+function estimateFigures(row) {
+  const estimate = estimateOf(row);
+  if (!estimate || typeof estimate !== "object" || estimate.Error || row.section !== "compress" || row.state || !row.game) return null;
+  const from = sizeBefore(row.game), { made, seconds } = levelMade(estimate, modeOf("compress"));
+  return from && made ? { from, made, seconds, auto: !!estimate.Auto } : null;
+}
 // what the row says of its estimate: "" unless what Made for makes would not be smaller than the file, before Start
 function estimateWarning(row) {
-  const estimate = (row.estimates || {})[estimateLevel()], mode = modeOf("compress");
-  if (!estimate || typeof estimate !== "object" || mode === "folder" || row.section !== "compress" || row.state || !row.game) return "";
-  const file = Number(row.game.ImageSize) || 0, made = levelMade(estimate, mode).made;
-  if (!file || !made || made < file * sameSize) return "";
-  return t("notSmaller")(isolate("." + mode), size(made));
+  const mode = modeOf("compress"), figures = estimateFigures(row);
+  if (!figures || mode === "folder" || !compressedFile(row.game)) return "";
+  const file = Number(row.game.ImageSize) || 0;
+  if (!file || figures.made < file * sameSize) return "";
+  return t("notSmaller")(isolate("." + mode), size(figures.made));
+}
+// the line of a row the Estimate button estimated: what it would give and how long it would take, that it would not
+// be smaller, or why there is no estimate; "" otherwise (an automatic estimate's time is not Compress's)
+function estimateLineText(row) {
+  const estimate = estimateOf(row);
+  if (row.section !== "compress" || row.state) return "";
+  if (estimate && typeof estimate === "object" && estimate.Error) return t("estimateNone")(detailText(estimate.Error));
+  const figures = estimateFigures(row);
+  if (!figures || figures.auto) return "";
+  if (figures.made >= figures.from) return t("estimateNoSmaller")(size(figures.from), size(figures.made));
+  return t("estimateRow")(size(figures.from), size(figures.made), Math.round((1 - figures.made / figures.from) * 100), time(figures.seconds));
 }
 // askEstimates asks the window the estimate of the next row that wants one, when none is at work; with Folder chosen,
 // the one at work stops
 function askEstimates() {
   if (estimating && modeOf("compress") === "folder") stopEstimate();
-  if (estimating || state.busy || !go.has()) return;
+  if (estimating || state.estimateRun || state.busy || !go.has()) return;
   const row = state.lists.compress.find(wantsEstimate);
   if (!row) return;
-  const level = estimateLevel(), item = itemOf(row);
+  const level = estimateLevel(), key = estimateKey(level), item = itemOf(row);
   estimating = { row, path: item.Path || row.path };
-  row.estimates = Object.assign({}, row.estimates, { [level]: "asking" });
+  row.estimates = Object.assign({}, row.estimates, { [key]: "asking" });
   go.call("Estimate", item, level).then(result => {
-    if (row.estimates[level] === "asking") row.estimates[level] = result;
+    if (row.estimates[key] === "asking") row.estimates[key] = Object.assign({}, result, { Auto: true });
   }, error => {
-    // stopped (a queue, a comparison, the row taken away, Folder): asked again later; failed: nothing is said of it
-    if (row.estimates[level] === "asking") {
-      if (/^(cancelled|busy)/.test(message(error))) delete row.estimates[level];
-      else row.estimates[level] = "failed";
+    // stopped (a queue, a comparison, the button, the row taken away, Folder): asked again later; failed: nothing is
+    // said of it
+    if (row.estimates[key] === "asking") {
+      if (/^(cancelled|busy)/.test(message(error))) delete row.estimates[key];
+      else row.estimates[key] = "failed";
     }
   }).finally(() => {
     if (estimating && estimating.row === row) estimating = null;
@@ -3011,11 +3050,52 @@ function askEstimates() {
     askEstimates();
   });
 }
-// stopEstimate cancels the estimate at work, if any (the one of its row only), once
+// stopEstimate cancels the automatic estimate at work, if any (the one of its row only), once
 function stopEstimate() {
   if (!estimating || estimating.stopping) return;
   estimating.stopping = true;
   go.call("CancelEstimate", estimating.path).catch(() => {});
+}
+
+// estimateAll is the Estimate button: every row of Compress it takes, at the level and for the Made for of now; while
+// it runs, the button stops it
+async function estimateAll() {
+  if (state.estimateRun) { stopEstimates(); return; }
+  const rows = state.lists.compress.filter(estimable);
+  if (state.busy) return;
+  if (!rows.length) { toast(t("nothingToDo")); return; }
+  const level = estimateLevel(), key = estimateKey(level), run = { rows, key, stopping: false };
+  state.estimateRun = run;
+  stopEstimate();
+  for (const row of rows) row.estimates = Object.assign({}, row.estimates, { [key]: "asking" });
+  paintStart();
+  try {
+    const results = await go.call("EstimateGames", rows.map(itemOf), level);
+    for (const result of results || []) onEstimateRow(result);
+  } catch (error) {
+    if (message(error) !== "cancelled") toast(message(error));
+  } finally {
+    // what was not estimated says nothing: it can be asked again
+    for (const row of rows) if (row.estimates[key] === "asking") delete row.estimates[key];
+    if (state.estimateRun === run) state.estimateRun = null;
+    paintStart();
+    render();
+  }
+}
+// a game of the button's run estimated ("estimate:row"): its row says what it would give, or why there is no estimate
+function onEstimateRow(event) {
+  const run = state.estimateRun, row = run && event && run.rows[event.I];
+  if (!row) return;
+  row.estimates = Object.assign({}, row.estimates, { [run.key]: event.Error ? { Error: event.Error } : event.Row });
+  if (state.lists.compress.includes(row)) paintRow(row);
+}
+// stopEstimates stops the button's run, once
+function stopEstimates() {
+  const run = state.estimateRun;
+  if (!run || run.stopping) return;
+  run.stopping = true;
+  paintStart();
+  go.call("StopEstimates").catch(() => {});
 }
 
 // the level chosen in the table: kept, as the slider keeps it
@@ -3035,6 +3115,7 @@ async function measurePC() {
   state.tool = { kind: "measure", dest, trials: [], done: 0, total: 0, running: true, cancelling: false, result: null, error: "" };
   state.busy = true;
   stopEstimate();
+  stopEstimates();
   render();
   toolDialog($("measure-dialog"));
   paintTool();
@@ -3404,6 +3485,7 @@ function wire() {
   $("empty-folder").addEventListener("click", chooseFolder);
   $("clear").addEventListener("click", clearList);
   $("start").addEventListener("click", () => (state.section === "rename" ? renameAll() : state.section === "console" ? sendMarked() : startQueue()));
+  $("estimate").addEventListener("click", estimateAll);
   // the Console section: the box that connects to the console, the library folder, and the drive to send to
   $("console-change").addEventListener("click", () => {
     Object.assign(state.connect, { open: true, filled: false, text: "", tone: "" });
@@ -3549,6 +3631,7 @@ async function main() {
   go.on("close:ask", askClose);
   go.on("tool:progress", onToolProgress);
   go.on("tool:level", onToolLevel);
+  go.on("estimate:row", onEstimateRow);
   go.on("tool:trial", onToolTrial);
   go.on("watch:found", onWatchFound);
   go.on("discard:waiting", onDiscardWaiting);

@@ -43,6 +43,9 @@ type App struct {
 	// the game the estimate at work is of, and closed once it ended
 	estimatePath  string
 	estimateEnded chan struct{}
+	// whether the estimate at work is the Estimate button's run (EstimateGames), and what estimates found
+	estimateList bool
+	estimates    map[string]estimateKept
 
 	// closing while a queue runs (see closing.go): the words the page told for the question,
 	// and whether the user said to cancel and close

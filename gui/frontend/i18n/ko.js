@@ -293,7 +293,7 @@ texts.ko = {
   namesBad: "이 템플릿으로는 파일 이름을 만들 수 없습니다. {title} 또는 {id}가 필요하며, 다른 자리 표시자나 파일 이름에 쓸 수 없는 문자는 안 됩니다.",
   prefInternet: "인터넷",
   internetText: "아래의 ‘새 버전 확인’을 켜지 않는 한 MaxPack은 인터넷에 접속하지 않습니다. 켜면 시작할 때마다 한 번 GitHub에 최신 릴리스를 묻고, 그것이 더 새로울 때만 서명된 파일 목록(Windows에서는 설치 프로그램도)을 내려받습니다. 사용자나 게임에 관한 정보는 아무것도 보내지 않습니다. 이 페이지의 링크는 클릭할 때만 브라우저에서 열립니다.",
-  menuCompress: "MaxPack으로 압축",
+  menuConvert: "MaxPack으로 변환",
   menuVerify: "MaxPack으로 검증",
   menuDetails: "세부 정보",
   prefExplorer: "Windows 파일 탐색기",

@@ -44,17 +44,17 @@ func TestQueueThreadsFromSettings(t *testing.T) {
 	it := jobs.Item{Path: t.TempDir(), TitleID: "PPSA10001", Name: "Starfall Odyssey", Kind: "folder", OriginalSize: 10, HasZstdRuntime: true}
 	a := &App{fs: realFS{}}
 	has := func(args []string) bool { return strings.Contains(strings.Join(args, " "), "--threads 24") }
-	plans, _, _ := a.plans("compress", []jobs.Item{it}, Choices{Options: jobs.Options{Mode: jobs.ModeP5z, Dest: t.TempDir(), Threads: 24}})
+	plans, _, _ := a.plans("convert", withTo("p5z", it), Choices{Options: jobs.Options{Dest: t.TempDir(), Threads: 24}})
 	if strings.Contains(strings.Join(plans[0].Args, " "), "--threads") {
 		t.Errorf("the page chose the threads: %q", plans[0].Args)
 	}
 	saveSettings(t, func(s *settings.Settings) { s.Threads = 24 })
-	plans, _, _ = a.plans("compress", []jobs.Item{it}, Choices{Options: jobs.Options{Mode: jobs.ModeP5z, Dest: t.TempDir()}})
+	plans, _, _ = a.plans("convert", withTo("p5z", it), Choices{Options: jobs.Options{Dest: t.TempDir()}})
 	if !has(plans[0].Args) {
 		t.Errorf("compress: %q", plans[0].Args)
 	}
 	p5z := jobs.Item{Path: touchFile(t, "Starfall.p5z"), TitleID: "PPSA10001", Name: "Starfall Odyssey", Kind: "p5z", OriginalSize: 10}
-	plans, _, _ = a.plans("decompress", []jobs.Item{p5z}, Choices{Options: jobs.Options{Dest: t.TempDir()}})
+	plans, _, _ = a.plans("convert", withTo("original", p5z), Choices{Options: jobs.Options{Dest: t.TempDir()}})
 	if strings.Contains(strings.Join(plans[0].Args, " "), "--threads") {
 		t.Errorf("decompress: %q", plans[0].Args)
 	}
@@ -125,7 +125,7 @@ func TestToolsOneAtATime(t *testing.T) {
 		t.Errorf("a measure meanwhile: %v", err)
 	}
 	it := jobs.Item{Path: t.TempDir(), TitleID: "PPSA10001", Name: "Starfall Odyssey", Kind: "folder", OriginalSize: 10, HasZstdRuntime: true}
-	if err := a.Start("compress", []jobs.Item{it}, Choices{Options: jobs.Options{Dest: t.TempDir()}}); err == nil {
+	if err := a.Start("convert", []jobs.Item{it}, Choices{Options: jobs.Options{Dest: t.TempDir()}}); err == nil {
 		t.Error("a queue started during a measure")
 	}
 	a.CancelTool()
@@ -141,7 +141,7 @@ func TestToolsOneAtATime(t *testing.T) {
 		t.Error("still running")
 	}
 	// with a queue at work, no measure
-	a.queue = &queue{section: "compress"}
+	a.queue = &queue{section: "convert"}
 	if _, err := a.CompareLevels(jobs.Item{Path: t.TempDir()}); err == nil {
 		t.Error("a comparison during a queue")
 	}
@@ -167,7 +167,7 @@ func TestEstimateBeforeStart(t *testing.T) {
 	for name, stop := range map[string]func(){
 		"a queue": func() {
 			it := jobs.Item{Path: t.TempDir(), TitleID: "PPSA01234", Name: "Copper Vale", Kind: "folder", OriginalSize: 10, HasZstdRuntime: true}
-			if err := a.Start("compress", []jobs.Item{it}, Choices{Options: jobs.Options{Mode: jobs.ModeP5z, Dest: t.TempDir()}}); err != nil {
+			if err := a.Start("convert", withTo("p5z", it), Choices{Options: jobs.Options{Dest: t.TempDir()}}); err != nil {
 				t.Errorf("a queue during an estimate: %v", err)
 			}
 		},
@@ -200,7 +200,7 @@ func TestEstimateBeforeStart(t *testing.T) {
 			}
 		}
 	}
-	a.queue = &queue{section: "compress"}
+	a.queue = &queue{section: "convert"}
 	if _, err := a.Estimate(jobs.Item{Path: pkg, Kind: "fpkg"}, 19); err == nil {
 		t.Error("an estimate during a queue")
 	}
@@ -244,7 +244,7 @@ func TestUpdateStopsTheEstimate(t *testing.T) {
 	if err := <-ended; !errors.Is(err, jobs.ErrCancelled) || a.estimating() {
 		t.Errorf("stopped: %v", err)
 	}
-	a.queue = &queue{section: "compress"}
+	a.queue = &queue{section: "convert"}
 	if err := a.engineIdle(); err == nil {
 		t.Error("idle with a queue at work")
 	}
@@ -305,7 +305,7 @@ func TestEstimateGamesStop(t *testing.T) {
 		"Stop": a.StopEstimates,
 		"a queue": func() {
 			it := jobs.Item{Path: t.TempDir(), TitleID: "PPSA01234", Name: "Copper Vale", Kind: "folder", OriginalSize: 10, HasZstdRuntime: true}
-			if err := a.Start("compress", []jobs.Item{it}, Choices{Options: jobs.Options{Mode: jobs.ModeP5z, Dest: t.TempDir()}}); err != nil {
+			if err := a.Start("convert", withTo("p5z", it), Choices{Options: jobs.Options{Dest: t.TempDir()}}); err != nil {
 				t.Errorf("a queue during the estimates: %v", err)
 			}
 		},
@@ -443,7 +443,7 @@ func TestStartWaitsForTheEstimate(t *testing.T) {
 		}
 	}
 	it := jobs.Item{Path: t.TempDir(), TitleID: "PPSA01234", Name: "Copper Vale", Kind: "folder", OriginalSize: 10, HasZstdRuntime: true}
-	if err := a.Start("compress", []jobs.Item{it}, Choices{Options: jobs.Options{Mode: jobs.ModeP5z, Dest: t.TempDir()}}); err != nil {
+	if err := a.Start("convert", withTo("p5z", it), Choices{Options: jobs.Options{Dest: t.TempDir()}}); err != nil {
 		t.Fatal(err)
 	}
 	if a.estimating() {

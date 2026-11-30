@@ -54,13 +54,13 @@ const (
 
 // MenuTexts are the entries of the menu, in the language of the window.
 type MenuTexts struct {
-	Compress string `json:"compress"` // folders and images
-	Verify   string `json:"verify"`   // .p5z
-	Details  string `json:"details"`  // .p5z
+	Convert string `json:"convert"` // folders, images and .p5z
+	Verify  string `json:"verify"`  // .p5z
+	Details string `json:"details"` // .p5z
 }
 
 func (m MenuTexts) valid() bool {
-	return strings.TrimSpace(m.Compress) != "" && strings.TrimSpace(m.Verify) != "" && strings.TrimSpace(m.Details) != ""
+	return strings.TrimSpace(m.Convert) != "" && strings.TrimSpace(m.Verify) != "" && strings.TrimSpace(m.Details) != ""
 }
 
 // What an operation does.
@@ -82,26 +82,28 @@ type Op struct {
 
 // a verb of the menu: the class of the files it shows on (under Classes), the name of its key,
 // the section of the window it opens in, its text, and whether a later MaxPack added it (1.0.5: the
-// images besides .exfat; 1.0.6: the packages), so a menu an earlier one wrote may lack it
+// images besides .exfat; 1.0.6: the packages; Convert on a .p5z), so a menu an earlier one wrote may lack it
 type verb struct {
 	class, name, section string
 	text                 func(MenuTexts) string
 	later                bool
 }
 
-func compressText(m MenuTexts) string { return m.Compress }
+func convertText(m MenuTexts) string { return m.Convert }
 
 // verbs are the entries of the menu. Classic verbs: Windows 11 shows them under Show more options
 // (its compact menu takes only the commands of a packaged app). Their keys are named so that
-// Verify comes before Details. The images are the ones the window takes (jobs.ImageExts), each
-// under SystemFileAssociations, which adds a verb without being the program of the type.
+// Convert comes before Verify, and Verify before Details. The images are the ones the window takes (jobs.ImageExts),
+// each under SystemFileAssociations, which adds a verb without being the program of the type. The verbs of folders
+// and images open Convert under the key they had as Compress, so a menu written before is written again in place.
 var verbs = []verb{
-	{`Directory`, "MaxPack.Compress", "compress", compressText, false},
-	{`SystemFileAssociations\.exfat`, "MaxPack.Compress", "compress", compressText, false},
-	{`SystemFileAssociations\.ffpkg`, "MaxPack.Compress", "compress", compressText, true},
-	{`SystemFileAssociations\.ffpfs`, "MaxPack.Compress", "compress", compressText, true},
-	{`SystemFileAssociations\.ffpfsc`, "MaxPack.Compress", "compress", compressText, true},
-	{`SystemFileAssociations\.pkg`, "MaxPack.Compress", "compress", compressText, true},
+	{`Directory`, "MaxPack.Compress", "convert", convertText, false},
+	{`SystemFileAssociations\.exfat`, "MaxPack.Compress", "convert", convertText, false},
+	{`SystemFileAssociations\.ffpkg`, "MaxPack.Compress", "convert", convertText, true},
+	{`SystemFileAssociations\.ffpfs`, "MaxPack.Compress", "convert", convertText, true},
+	{`SystemFileAssociations\.ffpfsc`, "MaxPack.Compress", "convert", convertText, true},
+	{`SystemFileAssociations\.pkg`, "MaxPack.Compress", "convert", convertText, true},
+	{`SystemFileAssociations\.p5z`, "MaxPack.0Convert", "convert", convertText, true},
 	{`SystemFileAssociations\.p5z`, "MaxPack.1Verify", "verify", func(m MenuTexts) string { return m.Verify }, false},
 	{`SystemFileAssociations\.p5z`, "MaxPack.2Details", "details", func(m MenuTexts) string { return m.Details }, false},
 }

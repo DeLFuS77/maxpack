@@ -35,7 +35,7 @@ func TestEndNotice(t *testing.T) {
 		a.front = func() bool { return c.front }
 		source := makeDump(t, t.TempDir(), "Starfall", "PPSA10001", "Starfall Odyssey")
 		it := jobs.Item{Path: source, TitleID: "PPSA10001", Name: "Starfall Odyssey", Kind: "folder", OriginalSize: 10, HasZstdRuntime: true}
-		if err := a.Start("compress", []jobs.Item{it}, Choices{Options: jobs.Options{Dest: t.TempDir()}}); err != nil {
+		if err := a.Start("convert", []jobs.Item{it}, Choices{Options: jobs.Options{Dest: t.TempDir()}}); err != nil {
 			t.Fatal(err)
 		}
 		if sum := events.wait(t); sum.Done != 1 {

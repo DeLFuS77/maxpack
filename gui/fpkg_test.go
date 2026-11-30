@@ -21,10 +21,10 @@ import (
 // testPasscode is the one make_fpkg.py made pass.pkg with.
 const testPasscode = "MaxPackTestPasscode-0123456789ab"
 
-// A PS5 package goes where an image goes: Compress, Details and Rename take a .pkg, the routing of the
-// Explorer and the command line sends it to Compress, a report says what it is (never its name).
+// A PS5 package goes where an image goes: Convert, Details and Rename take a .pkg, the routing of the
+// Explorer and the command line sends it to Convert, a report says what it is (never its name).
 func TestPackageIsTakenAsAnImage(t *testing.T) {
-	for _, section := range []string{"compress", "details", "rename"} {
+	for _, section := range []string{"convert", "details", "rename"} {
 		if !sectionTakes[section].file(`D:\pkgs\Copper Vale.PKG`) {
 			t.Errorf("%s does not take a .pkg", section)
 		}
@@ -32,15 +32,15 @@ func TestPackageIsTakenAsAnImage(t *testing.T) {
 			t.Errorf("the dialog of %s: %s", section, sectionPatterns[section])
 		}
 	}
-	for _, section := range []string{"decompress", "verify"} {
+	for _, section := range []string{"verify"} {
 		if sectionTakes[section].file("game.pkg") {
 			t.Errorf("%s takes a .pkg", section)
 		}
 	}
-	if got := spaceOf("Copper Vale.pkg", false, ""); got != "compress" {
+	if got := spaceOf("Copper Vale.pkg", false, ""); got != "convert" {
 		t.Errorf("a .pkg goes to %q", got)
 	}
-	if got := spaceOf("game.pkg", false, "verify"); got != "compress" {
+	if got := spaceOf("game.pkg", false, "verify"); got != "convert" {
 		t.Errorf("a .pkg asked for Verify goes to %q", got)
 	}
 	for _, c := range []struct {
@@ -132,7 +132,7 @@ func TestCompressAPackageThroughTheQueue(t *testing.T) {
 	events := newPageEvents()
 	a := pageApp(engine, events)
 	a.Setup()
-	if found := a.Expand([]string{dumps}, "compress"); len(found) != 1 || found[0] != pkg {
+	if found := a.Expand([]string{dumps}, "convert"); len(found) != 1 || found[0] != pkg {
 		t.Fatalf("Expand: %v", found)
 	}
 	game, err := a.Describe(pkg)
@@ -149,7 +149,7 @@ func TestCompressAPackageThroughTheQueue(t *testing.T) {
 	}
 	dest := t.TempDir()
 	choices := Choices{Options: jobs.Options{Mode: jobs.ModeP5z, Dest: dest, Level: 3}, DeleteOriginals: true}
-	views, err := a.Plan("compress", []jobs.Item{game.Item}, choices)
+	views, err := a.Plan("convert", withTo(string(choices.Mode), game.Item), choices)
 	if err != nil || len(views) != 1 || views[0].Block != "" {
 		t.Fatalf("%+v %v", views, err)
 	}
@@ -166,7 +166,7 @@ func TestCompressAPackageThroughTheQueue(t *testing.T) {
 	if result, code, err := core.Run(context.Background(), engine, args, nil); err != nil || code != 0 || result.Raw["ok"] != true {
 		t.Fatalf("%v: %d %+v %v", args, code, result.Raw, err)
 	}
-	if err := a.Start("compress", []jobs.Item{game.Item}, choices); err != nil {
+	if err := a.Start("convert", withTo(string(choices.Mode), game.Item), choices); err != nil {
 		t.Fatal(err)
 	}
 	sum := events.wait(t)
@@ -221,7 +221,7 @@ func TestPackageWithAnotherPasscode(t *testing.T) {
 		t.Fatalf("%+v %v", game.Item, err)
 	}
 	dest := t.TempDir()
-	if err := a.Start("compress", []jobs.Item{game.Item}, Choices{Options: jobs.Options{Mode: jobs.ModeFolder, Dest: dest, Level: 1}}); err != nil {
+	if err := a.Start("convert", withTo("folder", game.Item), Choices{Options: jobs.Options{Dest: dest, Level: 1}}); err != nil {
 		t.Fatal(err)
 	}
 	if sum := events.wait(t); sum.Done != 1 || sum.Failed != 0 {

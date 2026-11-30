@@ -18,16 +18,6 @@ import (
 	"github.com/DeLFuS77/maxpack/gui/settings"
 )
 
-// A queue of Compress makes a .p5z or a folder when the page says so, and an .exfat for any other mode it sends.
-func TestSectionCompressModes(t *testing.T) {
-	for sent, want := range map[jobs.Mode]jobs.Mode{jobs.ModeP5z: jobs.ModeP5z, jobs.ModeFolder: jobs.ModeFolder,
-		jobs.ModeExfat: jobs.ModeExfat, "": jobs.ModeExfat, jobs.ModeOriginal: jobs.ModeExfat} {
-		if o, err := sectionOptions("compress", jobs.Options{Mode: sent}); err != nil || o.Mode != want {
-			t.Errorf("%q: %q %v, expected %q", sent, o.Mode, err, want)
-		}
-	}
-}
-
 // An .exfat is packed, read back by the engine, then verified, and gets its repair data last; the bar of the queue
 // counts the read-back as a step of its own.
 func TestStepsOfExfat(t *testing.T) {
@@ -100,16 +90,16 @@ func TestTellerRepairExfat(t *testing.T) {
 	}
 }
 
-// Compress keeps the repair data asked for an .exfat, as for a .p5z; a folder never has any.
+// Convert keeps the repair data asked for an .exfat, as for a .p5z; a folder never has any.
 func TestPlansKeepRepairForExfat(t *testing.T) {
 	useSettings(t, t.TempDir())
 	a := &App{core: os.Args[0], fs: realFS{}}
 	it := jobs.Item{Path: filepath.Join(t.TempDir(), "Copper Vale"), Name: "Copper Vale", TitleID: "PPSA01234", Kind: "folder",
 		OriginalSize: 10, HasZstdRuntime: true}
 	for mode, want := range map[jobs.Mode]int{jobs.ModeExfat: 5, jobs.ModeP5z: 5, jobs.ModeFolder: 0} {
-		_, o, err := a.plans("compress", []jobs.Item{it}, Choices{Options: jobs.Options{Mode: mode, Dest: t.TempDir(), Repair: 5}})
-		if err != nil || o.Repair != want {
-			t.Errorf("%s: Repair %d, %v", mode, o.Repair, err)
+		plans, o, err := a.plans("convert", withTo(string(mode), it), Choices{Options: jobs.Options{Dest: t.TempDir(), Repair: 5}})
+		if repair := jobs.OptionsFor(o, plans[0].Mode).Repair; err != nil || repair != want {
+			t.Errorf("%s: Repair %d, %v", mode, repair, err)
 		}
 	}
 }
@@ -170,15 +160,17 @@ func TestPageDoneKeptNeutral(t *testing.T) {
 	}
 }
 
-// Details converts a .p5z to an .exfat, as it adds DLC to one, updates one and sends one.
+// Details adds DLC to a .p5z, updates one and sends one; it converts nothing (Convert does).
 func TestSectionDetailsConverts(t *testing.T) {
-	for _, mode := range []jobs.Mode{jobs.ModeConvert, jobs.ModeAddDLC, jobs.ModeUpdate, jobs.ModeSend} {
+	for _, mode := range []jobs.Mode{jobs.ModeAddDLC, jobs.ModeUpdate, jobs.ModeSend} {
 		if o, err := sectionOptions("details", jobs.Options{Mode: mode}); err != nil || o.Mode != mode {
 			t.Errorf("%q: %q %v", mode, o.Mode, err)
 		}
 	}
-	if _, err := sectionOptions("details", jobs.Options{Mode: jobs.ModeExfat}); err == nil {
-		t.Error("Details compresses")
+	for _, mode := range []jobs.Mode{jobs.ModeConvert, jobs.ModeExfat} {
+		if _, err := sectionOptions("details", jobs.Options{Mode: mode}); err == nil {
+			t.Errorf("Details does %s", mode)
+		}
 	}
 }
 
@@ -191,8 +183,8 @@ func TestStepsOfConvert(t *testing.T) {
 	}
 }
 
-// A conversion takes the threads of Settings and, for a .p5z without a runtime that reads zstd, the one of Settings or
-// else the built-in one, as Compress does; never repair data.
+// A .p5z converted to an .exfat in Convert takes the threads of Settings and, for a .p5z without a runtime that reads
+// zstd, the one of Settings or else the built-in one, as a game packed does; never repair data.
 func TestPlansConvert(t *testing.T) {
 	useSettings(t, t.TempDir())
 	saveSettings(t, func(s *settings.Settings) { s.Threads = 6 })
@@ -200,14 +192,14 @@ func TestPlansConvert(t *testing.T) {
 	a.runtimeOnce.Do(func() {})
 	a.runtimePath = "B"
 	p5z := jobs.Item{Path: touchFile(t, "Copper Vale [PPSA01234].p5z"), TitleID: "PPSA01234", Name: "Copper Vale", Kind: "p5z", OriginalSize: 10}
-	plans, o, err := a.plans("details", []jobs.Item{p5z}, Choices{Options: jobs.Options{Mode: jobs.ModeConvert, Repair: 5, Threads: 2}})
-	if err != nil || o.Repair != 0 || o.Threads != 6 || o.Runtime != "B" {
-		t.Fatalf("%v, %+v", err, o)
+	plans, o, err := a.plans("convert", withTo("exfat", p5z), Choices{Options: jobs.Options{Dest: t.TempDir(), Repair: 5, Threads: 2}})
+	if err != nil || plans[0].Mode != jobs.ModeConvert || jobs.OptionsFor(o, plans[0].Mode).Repair != 0 || o.Threads != 6 || o.Runtime != "B" {
+		t.Fatalf("%v, %+v %+v", err, o, plans)
 	}
 	if args := strings.Join(plans[0].Args, " "); !strings.Contains(args, "--exfat --threads 6 --runtime B") {
 		t.Errorf("%q", plans[0].Args)
 	}
-	if _, o, _ = a.plans("details", []jobs.Item{p5z}, Choices{Options: jobs.Options{Mode: jobs.ModeConvert, Runtime: "R"}}); o.Runtime != "R" {
+	if _, o, _ = a.plans("convert", withTo("exfat", p5z), Choices{Options: jobs.Options{Dest: t.TempDir(), Runtime: "R"}}); o.Runtime != "R" {
 		t.Errorf("the runtime of Settings: %q", o.Runtime)
 	}
 }

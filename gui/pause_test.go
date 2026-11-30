@@ -79,7 +79,7 @@ func TestPauseAndResumeAQueue(t *testing.T) {
 	}
 	source := makeDump(t, t.TempDir(), "Starfall", "PPSA10001", "Starfall Odyssey")
 	it := jobs.Item{Path: source, TitleID: "PPSA10001", Name: "Starfall Odyssey", Kind: "folder", OriginalSize: 10, HasZstdRuntime: true}
-	if err := a.Start("compress", []jobs.Item{it}, Choices{Options: jobs.Options{Dest: t.TempDir()}}); err != nil {
+	if err := a.Start("convert", []jobs.Item{it}, Choices{Options: jobs.Options{Dest: t.TempDir()}}); err != nil {
 		t.Fatal(err)
 	}
 	waitUntil(t, "no progress", func() bool {
@@ -131,7 +131,7 @@ func TestCancelAPausedQueue(t *testing.T) {
 	source := makeDump(t, t.TempDir(), "Starfall", "PPSA10001", "Starfall Odyssey")
 	it := jobs.Item{Path: source, TitleID: "PPSA10001", Name: "Starfall Odyssey", Kind: "folder", OriginalSize: 10, HasZstdRuntime: true}
 	dest := t.TempDir()
-	if err := a.Start("compress", []jobs.Item{it}, Choices{Options: jobs.Options{Dest: dest}}); err != nil {
+	if err := a.Start("convert", []jobs.Item{it}, Choices{Options: jobs.Options{Dest: dest}}); err != nil {
 		t.Fatal(err)
 	}
 	waitUntil(t, "no progress", func() bool {
@@ -161,7 +161,7 @@ func TestWatchWaitsWhilePaused(t *testing.T) {
 	a := watchApp(events)
 	defer a.stopWatchWait()
 	pause := core.NewPause()
-	a.queue = &queue{section: "compress", pause: pause, done: make(chan struct{})}
+	a.queue = &queue{section: "convert", pause: pause, done: make(chan struct{})}
 	a.queue.ctx, a.queue.cancel = contextForTest()
 	a.StartWatch()
 	// the first look takes what is there as not new; then the queue pauses, and a game arrives

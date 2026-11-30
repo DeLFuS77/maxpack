@@ -330,6 +330,11 @@ func (r *Runner) RunQueue(ctx context.Context, q *Queue, o Options) Summary {
 			sum.Skipped++
 			r.item(i, StateSkipped, p.Block)
 			continue
+		case o.Mode == ModePerRow && p.Mode == "":
+			// a game of a Convert queue with no pair of its own is never run (it would run as no section did)
+			sum.Skipped++
+			r.item(i, StateSkipped, "no_destination")
+			continue
 		case ctx.Err() != nil:
 			sum.Cancelled++
 			r.item(i, StateCancelled, "")

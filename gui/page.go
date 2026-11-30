@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -29,9 +30,11 @@ import (
 )
 
 // Game is a game of the list: what jobs plans with (whether it is compressed already too), and its
-// icon (a data URL, "" when it has none).
+// icon (a data URL, "" when it has none). Destinations are what it can become in Convert, in the order they are
+// offered (jobs.Destinations; none for a DLC or a game Convert does not take).
 type Game struct {
 	jobs.Item
+	Destinations []string `json:"Destinations"`
 }
 
 // GameDetails is all the engine says of a game, for Details: with its packs, the files stored
@@ -76,7 +79,7 @@ func repairView(path string) RepairView {
 func (a *App) RepairInfo(path string) RepairView { return repairView(path) }
 
 // Choices are the options of a queue as the page sends them: the ones jobs plans with, the
-// destinations the user said may be replaced, and, when compressing, whether the originals go
+// destinations the user said may be replaced, and, for the games packed, whether the originals go
 // once checked (to the recycle bin, or for good as Settings says) and whether the ones that cannot
 // go to the recycle bin are deleted for good. The names of the files and the priority of the
 // engine are the ones of Settings, whatever the page sends.
@@ -112,11 +115,10 @@ type takes struct{ dumps, images, p5z, exfat bool }
 
 // The images are the ones ShadowMountPlus mounts, a package and a .zstd (jobs.TakenExts).
 var sectionTakes = map[string]takes{
-	"compress": {dumps: true, images: true},
+	// Convert takes every game: each row says what it can become (jobs.Destinations)
+	"convert": {dumps: true, images: true, p5z: true, exfat: true},
 	// Rename names .p5z files, dump folders and images by what they are
 	"rename": {dumps: true, images: true, p5z: true},
-	// a .p5z, and an .exfat to its original dump (the engine says whether MaxPack made it)
-	"decompress": {p5z: true, exfat: true},
 	// .p5z, compressed folders and .exfat; the page tells a folder that is not compressed, and an .exfat that
 	// MaxPack did not make
 	"verify":  {dumps: true, p5z: true, exfat: true},
@@ -134,11 +136,10 @@ var imagePatterns = func() string {
 
 // the files a section takes in the "Add files" dialog (its folders, with "Add folder")
 var sectionPatterns = map[string]string{
-	"compress":   imagePatterns,
-	"decompress": "*.p5z;*.exfat",
-	"verify":     "*.p5z;*.exfat",
-	"details":    imagePatterns + ";*.p5z",
-	"rename":     imagePatterns + ";*.p5z",
+	"convert": imagePatterns + ";*.p5z",
+	"verify":  "*.p5z;*.exfat",
+	"details": imagePatterns + ";*.p5z",
+	"rename":  imagePatterns + ";*.p5z",
 }
 
 var errNoWindow = errors.New("no window")
@@ -256,6 +257,7 @@ func (a *App) describe(path string) (Game, map[string]any, error) {
 		return Game{}, nil, err
 	}
 	game := Game{Item: jobs.FromInfo(path, info)}
+	game.Destinations = append([]string{}, jobs.Destinations(game.Item)...)
 	game.Icon = iconURL(engine, path)
 	return game, info, nil
 }
@@ -288,25 +290,19 @@ func (a *App) Details(path string) (GameDetails, error) {
 // sectionOptions are the options of a queue of a section: its mode, whatever the page sent.
 func sectionOptions(section string, o jobs.Options) (jobs.Options, error) {
 	switch section {
-	case "compress":
-		// a .p5z or a folder when the page says so; else an .exfat, what Made for gives by default
-		if o.Mode != jobs.ModeP5z && o.Mode != jobs.ModeFolder {
-			o.Mode = jobs.ModeExfat
-		}
-	case "decompress":
-		if o.Mode != jobs.ModeConsole {
-			o.Mode = jobs.ModeOriginal
-		}
+	case "convert":
+		// each game goes by its own pair (Item.To): the queue's mode is per_row, never saved
+		o.Mode = jobs.ModePerRow
 	case "verify":
 		// Verify also repairs a .p5z with its repair data, and adds repair data to one
 		if o.Mode != jobs.ModeRepair && o.Mode != jobs.ModeProtect {
 			o.Mode = jobs.ModeVerify
 		}
 	case "details":
-		// the card of a .p5z adds DLC to it, makes it a new dump of its game, converts it to an .exfat next to it,
-		// or sends it to the console: nothing else
-		if o.Mode != jobs.ModeAddDLC && o.Mode != jobs.ModeUpdate && o.Mode != jobs.ModeConvert && o.Mode != jobs.ModeSend {
-			return o, fmt.Errorf("the section %q only adds DLC to a .p5z, updates one, converts one and sends one", section)
+		// the card of a .p5z adds DLC to it, makes it a new dump of its game, or sends it to the console: nothing
+		// else (it takes a game to Convert for the rest)
+		if o.Mode != jobs.ModeAddDLC && o.Mode != jobs.ModeUpdate && o.Mode != jobs.ModeSend {
+			return o, fmt.Errorf("the section %q only adds DLC to a .p5z, updates one and sends one", section)
 		}
 	case "console":
 		// the Console section sends .p5z to the console: nothing else
@@ -335,20 +331,26 @@ func inHomebrew(out string, drives jobs.FS) bool {
 	return strings.EqualFold(filepath.Base(parent), "homebrew") && pathKey(filepath.Dir(parent)) == pathKey(drives.Root(out))
 }
 
-// plans are the plans of a queue of a section. To compress, or to convert a .p5z to an .exfat, a game that
-// does not carry a runtime that reads zstd is given the one chosen in Settings (o.Runtime) or, when none was
-// chosen, the ampr-emu-ng that comes with MaxPack. The names of the files, the priority of the engine and the
-// threads it compresses (or converts) with are the ones of Settings; the originals go only when compressing and
-// when the page asked: to the recycle bin, or for good when Settings says so.
+// plans are the plans of a queue of a section. In Convert each game goes by its own pair (its To; an empty one is
+// Settings' Mode, or what the game can become first: jobs.DefaultTo), each with the options its pair runs with
+// (jobs.OptionsFor). To pack, or to convert a .p5z to an .exfat, a game that does not carry a runtime that reads
+// zstd is given the one chosen in Settings (o.Runtime) or, when none was chosen, the ampr-emu-ng that comes with
+// MaxPack. The names of the files, the priority of the engine and the threads it packs (or converts) with are the
+// ones of Settings; the originals go only for a game packed and when the page asked: to the recycle bin, or for
+// good when Settings says so.
 func (a *App) plans(section string, items []jobs.Item, choices Choices) ([]jobs.Plan, jobs.Options, error) {
 	o, err := sectionOptions(section, choices.Options)
 	if err != nil {
 		return nil, o, err
 	}
-	if (section == "compress" || o.Mode == jobs.ModeConvert) && o.Runtime == "" {
+	convert := section == "convert"
+	if convert && o.Runtime == "" {
 		o.Runtime = a.builtInRuntime()
 	}
 	saved, _ := settings.Load()
+	if convert {
+		items = fillTo(items, saved.Mode)
+	}
 	o.NameTemplate, o.LowPriority, o.KeepLeftovers, o.KeepPacks = saved.NameTemplate, saved.LowPriority, saved.KeepLeftovers, saved.KeepPacks
 	// the console is the one of Settings, whatever the page sent; its drive is the page's choice
 	o.Console, o.ConsoleCode = "", ""
@@ -358,11 +360,12 @@ func (a *App) plans(section string, items []jobs.Item, choices Choices) ([]jobs.
 	// the threads a measure of this PC found, to compress and for par2 (0: all the CPU's)
 	o.Threads = 0
 	grows := o.Mode == jobs.ModeAddDLC || o.Mode == jobs.ModeUpdate
-	if section == "compress" || o.Mode == jobs.ModeRepair || o.Mode == jobs.ModeProtect || o.Mode == jobs.ModeConvert || grows {
+	if convert || o.Mode == jobs.ModeRepair || o.Mode == jobs.ModeProtect || grows {
 		o.Threads = saved.Threads
 	}
-	// repair data only for a .p5z and an .exfat, of a percentage the window offers
-	if (o.Mode != jobs.ModeP5z && o.Mode != jobs.ModeExfat && o.Mode != jobs.ModeProtect) || !par2.ValidPercent(o.Repair) {
+	// repair data only for a .p5z and an .exfat, of a percentage the window offers; in Convert, the share of the
+	// games packed to one (jobs.OptionsFor gives the others none)
+	if (!convert && o.Mode != jobs.ModeProtect) || !par2.ValidPercent(o.Repair) {
 		o.Repair = 0
 	}
 	// a .p5z that grows gets its repair data made again when it had some of its own (see jobs/grow.go):
@@ -376,22 +379,37 @@ func (a *App) plans(section string, items []jobs.Item, choices Choices) ([]jobs.
 		o.Repair = saved.RepairPercent
 	}
 	o.Originals, o.OriginalsNoBin = jobs.OriginalsKeep, false
-	if section == "compress" && choices.DeleteOriginals {
+	if convert && choices.DeleteOriginals {
 		o.Originals, o.OriginalsNoBin = jobs.OriginalsTrash, choices.DeleteNoBin
 		if saved.DeletePermanently {
 			o.Originals, o.OriginalsNoBin = jobs.OriginalsDelete, false
 		}
 	}
 	plans := planWith(items, o, a.drives())
-	if section == "compress" {
+	if convert {
 		a.watchRedo(plans)
 	}
 	return plans, o, nil
 }
 
-// planWith plans games with the options of a queue.
+// fillTo gives the games with an empty To what they become by default (Ruling 8): mode, the Convert all to of
+// Settings, when they can; else the first of what they can become. The games given are left as they are.
+func fillTo(items []jobs.Item, mode jobs.Mode) []jobs.Item {
+	filled := make([]jobs.Item, len(items))
+	for i, it := range items {
+		if it.To == "" {
+			it.To = jobs.DefaultTo(it, string(mode))
+		}
+		filled[i] = it
+	}
+	return filled
+}
+
+// planWith plans games with the options of a queue: a queue of Convert by each game's pair (jobs.PlanTo).
 func planWith(items []jobs.Item, o jobs.Options, drives jobs.FS) []jobs.Plan {
 	switch o.Mode {
+	case jobs.ModePerRow:
+		return jobs.PlanTo(items, o, drives)
 	case jobs.ModeVerify:
 		return jobs.PlanVerify(items)
 	case jobs.ModeRepair:
@@ -418,7 +436,7 @@ func (a *App) Plan(section string, items []jobs.Item, opts Choices) ([]PlanView,
 	if err != nil {
 		return nil, err
 	}
-	if section == "compress" {
+	if section == "convert" {
 		a.watchVersions(plans)
 	}
 	views := make([]PlanView, len(plans))
@@ -427,7 +445,8 @@ func (a *App) Plan(section string, items []jobs.Item, opts Choices) ([]PlanView,
 		for _, path := range p.Replace {
 			views[i].ReplaceSize += jobs.SizeOf(path)
 		}
-		if o.Originals != jobs.OriginalsKeep && p.Block == "" {
+		// only a game packed loses its original (jobs.OptionsFor)
+		if o.Originals != jobs.OriginalsKeep && p.Block == "" && jobs.Compresses(planMode(p, o.Mode)) {
 			views[i].SourceSize = jobs.SizeOf(p.Item.Path)
 			if o.Originals == jobs.OriginalsTrash {
 				views[i].NoBin = a.binOf(p.Item.Path)
@@ -553,7 +572,9 @@ func consent(plans []jobs.Plan, replace, redo []string) {
 // to the page as queued (job:item) and done after the ones there. A game whose destination has
 // something in it is skipped when its turn comes, unless replace says it may be replaced (or redo, for the
 // .p5z the watched folder made, as in Start); with keepOriginals the originals of these games stay, whatever
-// the queue does with the others.
+// the queue does with the others. In Convert each goes by its own pair (an empty To as in plans), whatever the
+// games there are; one whose output is the source of a game there, or whose source a game there makes, is skipped
+// (duplicate_target), and one with no pair never runs.
 // It gives the index in the queue of the first one; an error when no queue of that section runs
 // or it is cancelled (the page then leaves them as they are).
 func (a *App) Append(section string, items []jobs.Item, replace, redo []string, keepOriginals bool) (int, error) {
@@ -563,23 +584,46 @@ func (a *App) Append(section string, items []jobs.Item, replace, redo []string, 
 	if q == nil || q.section != section || q.ctx.Err() != nil {
 		return 0, errors.New("no queue of this section is running")
 	}
+	convert := section == "convert"
+	if convert {
+		saved, _ := settings.Load()
+		items = fillTo(items, saved.Mode)
+	}
 	plans := planWith(items, q.o, a.drives())
-	if section == "compress" {
+	if convert {
 		a.watchRedo(plans)
 	}
-	consent(plans, replace, redo)
 	q.mutex.Lock()
 	defer q.mutex.Unlock()
+	there := q.jobs.All()
+	sources := make([]jobs.Item, len(there))
+	for n, other := range there {
+		sources[n] = other.Item
+	}
 	for i := range plans {
 		plans[i].KeepOriginal = keepOriginals
 		// the same place as a game of the queue: the second meets the first
-		for n := 0; n < q.jobs.Len(); n++ {
-			if other, _ := q.jobs.Plan(n); other.Out != "" && pathKey(other.Out) == pathKey(plans[i].Out) {
+		for _, other := range there {
+			if other.Out != "" && pathKey(other.Out) == pathKey(plans[i].Out) {
 				plans[i].Warnings = append(plans[i].Warnings, "duplicate_target")
 				break
 			}
 		}
+		if !convert || plans[i].Block != "" {
+			continue
+		}
+		// one would replace what the other reads
+		mine := []jobs.Item{plans[i].Item}
+		if jobs.MakesSourceOf(plans[i], sources) || slices.ContainsFunc(there, func(other jobs.Plan) bool { return jobs.MakesSourceOf(other, mine) }) {
+			plans[i].Block = "duplicate_target"
+		}
+		// a game of Convert runs by its pair only
+		if plans[i].Mode == "" && plans[i].Block == "" {
+			plans[i].Block = "no_destination"
+		}
 	}
+	// what is in the way, once a game blocked here is (it is not asked about)
+	consent(plans, replace, redo)
 	first, ok := q.jobs.Add(plans...)
 	if !ok {
 		return 0, errors.New("the queue has ended")
@@ -629,10 +673,9 @@ type queue struct {
 	pause   *core.Pause
 }
 
-// pausable are the sections whose queue can pause: Compress, Decompress and Verify (with its repairs and
-// repair data). What Details does (DLC added, an update, a send) cannot: a send would make the console stop
-// the receive.
-var pausable = map[string]bool{"compress": true, "decompress": true, "verify": true}
+// pausable are the sections whose queue can pause: Convert and Verify (with its repairs and repair data). What
+// Details does (DLC added, an update, a send) cannot: a send would make the console stop the receive.
+var pausable = map[string]bool{"convert": true, "verify": true}
 
 // pausedEvent is "job:paused": the queue running is paused, or goes on.
 type pausedEvent struct {
@@ -706,8 +749,8 @@ func (a *App) ChooseFiles(section string) ([]string, error) {
 	return a.Expand(paths, section), nil
 }
 
-// ChooseDLC asks for DLC packages (.pkg), for the button of a game of Compress, and gives the ones of
-// Compress among them: the page tells a DLC from a game once the engine reads it, and puts it with
+// ChooseDLC asks for DLC packages (.pkg), for the button of a game of Convert, and gives the ones of
+// Convert among them: the page tells a DLC from a game once the engine reads it, and puts it with
 // the game of its title ID. A dumped DLC folder is added as any folder is.
 func (a *App) ChooseDLC() ([]string, error) {
 	if a.ctx == nil {
@@ -719,7 +762,7 @@ func (a *App) ChooseDLC() ([]string, error) {
 	if err != nil {
 		return []string{}, err
 	}
-	return a.Expand(paths, "compress"), nil
+	return a.Expand(paths, "convert"), nil
 }
 
 // ChooseFolder asks for folders, several at once where the dialog of the system takes them (on

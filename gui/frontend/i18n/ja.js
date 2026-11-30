@@ -293,7 +293,7 @@ texts.ja = {
   namesBad: "このテンプレートではファイル名を付けられません。{title} か {id} が必要で、ほかのプレースホルダーやファイル名に使えない文字は使えません。",
   prefInternet: "インターネット",
   internetText: "下の「新しいバージョンを確認」をオンにしない限り、MaxPack はインターネットに接続しません。オンにすると、起動するたびに一度だけ GitHub に最新のリリースを問い合わせ、それが新しい場合に限り、署名付きのファイル一覧（Windows ではインストーラーも）をダウンロードします。あなたやゲームについての情報は何も送りません。このページのリンクは、クリックしたときだけブラウザーで開きます。",
-  menuCompress: "MaxPack で圧縮",
+  menuConvert: "MaxPack で変換",
   menuVerify: "MaxPack で検証",
   menuDetails: "詳細",
   prefExplorer: "Windows エクスプローラー",

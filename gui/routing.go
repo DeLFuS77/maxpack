@@ -15,21 +15,21 @@ import (
 // space, and the space to show, the one the Explorer asked for ("" when none was: the page shows
 // the one that took them).
 type FilesAdd struct {
-	Compress []string `json:"compress"`
-	Verify   []string `json:"verify"`
-	Details  []string `json:"details"`
-	Show     string   `json:"show"`
+	Convert []string `json:"convert"`
+	Verify  []string `json:"verify"`
+	Details []string `json:"details"`
+	Show    string   `json:"show"`
 }
 
 func (f FilesAdd) empty() bool {
-	return len(f.Compress) == 0 && len(f.Verify) == 0 && len(f.Details) == 0
+	return len(f.Convert) == 0 && len(f.Verify) == 0 && len(f.Details) == 0
 }
 
 // list is the list of a space.
 func (f *FilesAdd) list(space string) *[]string {
 	switch space {
-	case "compress":
-		return &f.Compress
+	case "convert":
+		return &f.Convert
 	case "verify":
 		return &f.Verify
 	case "details":
@@ -38,12 +38,20 @@ func (f *FilesAdd) list(space string) *[]string {
 	return nil
 }
 
+// menuSection is the space a menu of the Explorer asks for: Compress, which a menu an older MaxPack wrote asks
+// for, is Convert.
+func menuSection(section string) string {
+	if section == "compress" {
+		return "convert"
+	}
+	return section
+}
+
 // spaceOf tells the space a path goes to, by its name and whether it is a folder: the one asked
 // for when it takes it (Verify takes .p5z files, .exfat and folders, compressed or not, as the page tells
-// them apart; Details takes them all; Compress folders and images); else Compress for a folder or
-// an image (.exfat, .ffpkg, .ffpfs, .ffpfsc, .pkg, .zstd), and Details for a .p5z (any case), whose card offers
-// Verify and Decompress. Anything else goes nowhere (""). The name is only the quick hint: the
-// list the path goes to asks the engine what it is.
+// them apart; Details takes them all; Convert takes them all too); else Convert, for a folder, an image (.exfat,
+// .ffpkg, .ffpfs, .ffpfsc, .pkg, .zstd) or a .p5z (any case). Anything else goes nowhere (""). The name is only the
+// quick hint: the list the path goes to asks the engine what it is.
 func spaceOf(name string, folder bool, asked string) string {
 	kind := ""
 	switch {
@@ -59,23 +67,21 @@ func spaceOf(name string, folder bool, asked string) string {
 		return ""
 	}
 	takes := map[string]map[string]bool{
-		"compress": {"folder": true, "image": true, "exfat": true},
-		"verify":   {"folder": true, "p5z": true, "exfat": true},
-		"details":  {"folder": true, "image": true, "exfat": true, "p5z": true},
+		"convert": {"folder": true, "image": true, "exfat": true, "p5z": true},
+		"verify":  {"folder": true, "p5z": true, "exfat": true},
+		"details": {"folder": true, "image": true, "exfat": true, "p5z": true},
 	}
-	if takes[asked][kind] {
+	if asked = menuSection(asked); takes[asked][kind] {
 		return asked
 	}
-	if kind == "p5z" {
-		return "details"
-	}
-	return "compress"
+	return "convert"
 }
 
 // routeFiles tells where each path of a launch goes (see spaceOf); a path not there is left out.
 // The order is kept. The space asked for shows when it took something.
 func routeFiles(start launch) FilesAdd {
 	var add FilesAdd
+	start.section = menuSection(start.section)
 	for _, path := range start.files {
 		info, err := os.Stat(path)
 		if err != nil {
@@ -101,7 +107,7 @@ func (a *App) receive(start launch) {
 	}
 	a.mutex.Lock()
 	if !a.pageReady {
-		a.pending.Compress = append(a.pending.Compress, add.Compress...)
+		a.pending.Convert = append(a.pending.Convert, add.Convert...)
 		a.pending.Verify = append(a.pending.Verify, add.Verify...)
 		a.pending.Details = append(a.pending.Details, add.Details...)
 		if add.Show != "" {
@@ -122,7 +128,7 @@ func (a *App) PendingFiles() FilesAdd {
 	pending := a.pending
 	a.pending = FilesAdd{}
 	a.pageReady = true
-	for _, list := range []*[]string{&pending.Compress, &pending.Verify, &pending.Details} {
+	for _, list := range []*[]string{&pending.Convert, &pending.Verify, &pending.Details} {
 		if *list == nil {
 			*list = []string{}
 		}

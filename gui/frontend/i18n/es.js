@@ -293,7 +293,7 @@ texts.es = {
   namesBad: "Esta plantilla no puede dar nombre a un archivo: necesita {title} o {id}, ningún otro marcador y ningún carácter que un nombre de archivo no admita.",
   prefInternet: "Internet",
   internetText: "MaxPack no sale a internet salvo que actives abajo «Buscar versiones nuevas». Entonces, una vez cada vez que arranca, pregunta a GitHub por su última versión publicada y, solo si es más nueva, descarga su lista de archivos firmada (y, en Windows, su instalador). No envía nada sobre ti ni sobre tus juegos. Los enlaces de esta página se abren en tu navegador, solo cuando haces clic en ellos.",
-  menuCompress: "Comprimir con MaxPack",
+  menuConvert: "Convertir con MaxPack",
   menuVerify: "Verificar con MaxPack",
   menuDetails: "Detalles",
   prefExplorer: "Explorador de Windows",

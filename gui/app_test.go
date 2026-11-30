@@ -137,7 +137,7 @@ func TestChooseRuntimeChecksZstd(t *testing.T) {
 // argsOf is the arguments of the engine of the first plan, one after the other with a NUL.
 func argsOf(t *testing.T, a *App, mode jobs.Mode, item jobs.Item, runtime string) ([]string, string) {
 	t.Helper()
-	plans, err := a.Plan("compress", []jobs.Item{item}, Choices{Options: jobs.Options{Mode: mode, Dest: t.TempDir(), Runtime: runtime}})
+	plans, err := a.Plan("convert", withTo(string(mode), item), Choices{Options: jobs.Options{Dest: t.TempDir(), Runtime: runtime}})
 	if err != nil || len(plans) != 1 {
 		t.Fatalf("%s: %v %v", mode, plans, err)
 	}

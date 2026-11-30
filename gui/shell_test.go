@@ -33,7 +33,7 @@ func useShell(t *testing.T, portableCopy bool) *fakeShell {
 		executable: func() (string, error) { return `C:\Programs\MaxPack\MaxPack.exe`, nil },
 		read:       func(exe string) explorer.State { return fake.state },
 		add: func(place, exe string, texts explorer.MenuTexts) error {
-			fake.calls = append(fake.calls, "add "+place+" "+exe+" "+texts.Compress+"|"+texts.Verify+"|"+texts.Details)
+			fake.calls = append(fake.calls, "add "+place+" "+exe+" "+texts.Convert+"|"+texts.Verify+"|"+texts.Details)
 			return fake.fail
 		},
 		remove: func(place string) error {
@@ -50,7 +50,7 @@ func useShell(t *testing.T, portableCopy bool) *fakeShell {
 	return fake
 }
 
-var english = explorer.MenuTexts{Compress: "Compress with MaxPack", Verify: "Verify with MaxPack", Details: "Details"}
+var english = explorer.MenuTexts{Convert: "Convert with MaxPack", Verify: "Verify with MaxPack", Details: "Details"}
 
 // Settings › Windows Explorer adds and removes each place for this copy of MaxPack, with the texts
 // of the page, and tells what is there after.
@@ -65,8 +65,8 @@ func TestSetExplorerPlace(t *testing.T) {
 	if _, err := a.SetExplorerPlace("files", false, explorer.MenuTexts{}); err != nil {
 		t.Fatal(err)
 	}
-	a.RelabelExplorerMenu(explorer.MenuTexts{Compress: "a", Verify: "b", Details: "Detalles"})
-	want := []string{`add menu C:\Programs\MaxPack\MaxPack.exe Compress with MaxPack|Verify with MaxPack|Details`, "remove files", "relabel Detalles"}
+	a.RelabelExplorerMenu(explorer.MenuTexts{Convert: "a", Verify: "b", Details: "Detalles"})
+	want := []string{`add menu C:\Programs\MaxPack\MaxPack.exe Convert with MaxPack|Verify with MaxPack|Details`, "remove files", "relabel Detalles"}
 	if !reflect.DeepEqual(fake.calls, want) {
 		t.Fatalf("%q", fake.calls)
 	}
@@ -117,9 +117,9 @@ func TestInstaller(t *testing.T) {
 	}
 	es := menuTexts("es")
 	want := []string{
-		`add files C:\Programs\MaxPack\MaxPack.exe ` + es.Compress + "|" + es.Verify + "|" + es.Details,
-		`add menu C:\Programs\MaxPack\MaxPack.exe ` + es.Compress + "|" + es.Verify + "|" + es.Details,
-		`add sendto C:\Programs\MaxPack\MaxPack.exe ` + es.Compress + "|" + es.Verify + "|" + es.Details,
+		`add files C:\Programs\MaxPack\MaxPack.exe ` + es.Convert + "|" + es.Verify + "|" + es.Details,
+		`add menu C:\Programs\MaxPack\MaxPack.exe ` + es.Convert + "|" + es.Verify + "|" + es.Details,
+		`add sendto C:\Programs\MaxPack\MaxPack.exe ` + es.Convert + "|" + es.Verify + "|" + es.Details,
 	}
 	if !reflect.DeepEqual(fake.calls, want) || strings.TrimSpace(out.String()) != "done" {
 		t.Fatalf("%q, %q", fake.calls, out.String())
@@ -142,7 +142,7 @@ func TestInstaller(t *testing.T) {
 	if code := runInstaller([]string{"add", "--language", "xx"}, &out, &errs); code != 0 || len(fake.calls) != 0 {
 		t.Fatalf("%d %q", code, fake.calls)
 	}
-	if code := runInstaller([]string{"add", "menu", "--language", "xx"}, &out, &errs); code != 0 || !strings.HasSuffix(fake.calls[0], english.Compress+"|"+english.Verify+"|"+english.Details) {
+	if code := runInstaller([]string{"add", "menu", "--language", "xx"}, &out, &errs); code != 0 || !strings.HasSuffix(fake.calls[0], english.Convert+"|"+english.Verify+"|"+english.Details) {
 		t.Fatalf("%d %q", code, fake.calls)
 	}
 	fake.calls, fake.fail = nil, errors.New("denied")
@@ -166,10 +166,10 @@ func TestMenuTexts(t *testing.T) {
 	}
 	for _, lang := range settings.Languages {
 		got := menuTexts(lang)
-		if got.Compress != line(lang, "menuCompress") || got.Verify != line(lang, "menuVerify") || got.Details != line(lang, "menuDetails") {
+		if got.Convert != line(lang, "menuConvert") || got.Verify != line(lang, "menuVerify") || got.Details != line(lang, "menuDetails") {
 			t.Errorf("%s: %+v", lang, got)
 		}
-		if !strings.Contains(got.Compress, "MaxPack") || !strings.Contains(got.Verify, "MaxPack") {
+		if !strings.Contains(got.Convert, "MaxPack") || !strings.Contains(got.Verify, "MaxPack") {
 			t.Errorf("%s: the menu does not say MaxPack: %+v", lang, got)
 		}
 	}

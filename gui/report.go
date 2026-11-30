@@ -38,7 +38,8 @@ var links = map[string]string{
 // nil when the engine did not say). Out is what the queue made, read for its volumes; it is never
 // written in the report. DLC is how many DLC it carries, or is compressed with, and DLCData how many of
 // them have files of their own (the rest are licenses): counts only, never which. Packs and PackedLevel
-// are what a game packed already is packed with (jobs.Item).
+// are what a game packed already is packed with (jobs.Item). To is what a game of Convert becomes (its row's
+// To), "" for a game of another section: its row for the compatibility list goes by it.
 type ReportGame struct {
 	Kind, Inner               string
 	Compressed                bool
@@ -54,6 +55,7 @@ type ReportGame struct {
 	State, Detail, Out        string
 	Completeness              *jobs.Completeness
 	DLC, DLCData              int
+	To                        string
 }
 
 // dlcLine is what a report says of a game's DLC: "DLC: 3 (1 with data, 2 licenses only)"; "" for none.
@@ -328,8 +330,13 @@ func (a *App) reportText(r ReportRequest) string {
 	}
 	var rows []string
 	for n, g := range r.Games {
+		// a game of Convert goes by its own To, whatever Convert all to (the report's Mode) says
+		made := mode
+		if g.To != "" {
+			made = g.To
+		}
 		// what a queue made says its volumes
-		if g.Volumes == 0 && g.Out != "" && g.State == "ok" && mode == "p5z" {
+		if g.Volumes == 0 && g.Out != "" && g.State == "ok" && made == "p5z" {
 			if path, err := a.engine(); err == nil {
 				if info, err := core.Info(path, g.Out); err == nil {
 					if volumes, ok := info["volumes"].(float64); ok {
@@ -341,6 +348,9 @@ func (a *App) reportText(r ReportRequest) string {
 		line("")
 		line("Game %d", n+1)
 		line("Kind: %s", kindWords(g))
+		if g.To != "" {
+			line("To: %s", g.To)
+		}
 		switch g.Packs {
 		case "zstd":
 			line("Packed already: zstd packs, level %d", g.PackedLevel)
@@ -388,7 +398,7 @@ func (a *App) reportText(r ReportRequest) string {
 			}
 			line("Result: %s", result)
 		}
-		if r := row(g, mode); r != "" {
+		if r := row(g, made); r != "" {
 			rows = append(rows, r)
 		}
 	}

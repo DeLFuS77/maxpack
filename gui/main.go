@@ -39,8 +39,9 @@ type launch struct {
 	section string
 }
 
-// menuSections are the spaces the menu of the Explorer asks for (see internal/explorer).
-var menuSections = []string{"compress", "verify", "details"}
+// menuSections are the spaces the menu of the Explorer asks for (see internal/explorer); "compress", which a menu an
+// older MaxPack wrote asks for, is read as "convert" (menuSection).
+var menuSections = []string{"convert", "verify", "details", "compress"}
 
 // windowLaunch tells whether the arguments open the window, and with what: nothing; only files or
 // folders there, dropped on MaxPack or sent to it with Send to; --open and files, a .p5z opened
@@ -56,7 +57,7 @@ func windowLaunch(args []string) (launch, bool) {
 	case args[0] == "--open" && len(args) > 1:
 		return launch{files: existing(args[1:]), section: "details"}, true
 	case args[0] == "--section" && len(args) > 2 && slices.Contains(menuSections, args[1]):
-		return launch{files: existing(args[2:]), section: args[1]}, true
+		return launch{files: existing(args[2:]), section: menuSection(args[1])}, true
 	}
 	return launch{}, false
 }

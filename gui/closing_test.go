@@ -47,7 +47,7 @@ func TestCloseAskedWhileWorking(t *testing.T) {
 	awake := make(chan struct{})
 	a.extras.Awake = func() func() { <-awake; return func() {} }
 	item := jobs.Item{Path: t.TempDir(), TitleID: "PPSA00001", Name: "x", Kind: "folder", OriginalSize: 1, HasZstdRuntime: true}
-	if err := a.Start("compress", []jobs.Item{item}, Choices{Options: jobs.Options{Mode: jobs.ModeP5z, Dest: t.TempDir()}}); err != nil {
+	if err := a.Start("convert", withTo("p5z", item), Choices{Options: jobs.Options{Dest: t.TempDir()}}); err != nil {
 		t.Fatal(err)
 	}
 	if !a.pageAsksClose() {
@@ -128,7 +128,7 @@ func TestClosingDiscardsUnverified(t *testing.T) {
 		<-ctx.Done()
 		time.Sleep(300 * time.Millisecond)
 	}
-	if err := a.Start("compress", []jobs.Item{image.Item}, Choices{Options: jobs.Options{Mode: jobs.ModeP5z, Dest: dest, Level: 1}}); err != nil {
+	if err := a.Start("convert", withTo("p5z", image.Item), Choices{Options: jobs.Options{Dest: dest, Level: 1}}); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -169,7 +169,7 @@ func TestClosingWaitsAWhileAtMost(t *testing.T) {
 		}
 	}
 	item := jobs.Item{Path: t.TempDir(), TitleID: "PPSA00001", Name: "x", Kind: "folder", OriginalSize: 1, HasZstdRuntime: true}
-	if err := a.Start("compress", []jobs.Item{item}, Choices{Options: jobs.Options{Mode: jobs.ModeP5z, Dest: t.TempDir()}}); err != nil {
+	if err := a.Start("convert", withTo("p5z", item), Choices{Options: jobs.Options{Dest: t.TempDir()}}); err != nil {
 		t.Fatal(err)
 	}
 	<-atWork
@@ -201,7 +201,7 @@ func TestClosingLeavesTheEngineToCleanUp(t *testing.T) {
 	var once sync.Once
 	a.onEvent = func(int, core.Event) { once.Do(func() { close(atWork) }) }
 	item := jobs.Item{Path: t.TempDir(), TitleID: "PPSA00001", Name: "x", Kind: "folder", OriginalSize: 1, HasZstdRuntime: true}
-	if err := a.Start("compress", []jobs.Item{item}, Choices{Options: jobs.Options{Mode: jobs.ModeP5z, Dest: dest}}); err != nil {
+	if err := a.Start("convert", withTo("p5z", item), Choices{Options: jobs.Options{Dest: dest}}); err != nil {
 		t.Fatal(err)
 	}
 	select {

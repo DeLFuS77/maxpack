@@ -293,7 +293,7 @@ texts.pt = {
   namesBad: "Este modelo não consegue nomear um arquivo: precisa de {title} ou {id}, nenhum outro marcador e nenhum caractere que um nome de arquivo não aceite.",
   prefInternet: "Internet",
   internetText: "O MaxPack não acessa a internet a menos que você ligue Procurar versões novas, abaixo. Aí, uma vez a cada vez que ele abre, pergunta ao GitHub pela última versão publicada e, só se ela for mais nova, baixa a lista de arquivos assinada (e, no Windows, o instalador). Ele não envia nada sobre você nem sobre seus jogos. Os links desta página abrem no seu navegador, só quando você clica neles.",
-  menuCompress: "Comprimir com o MaxPack",
+  menuConvert: "Converter com o MaxPack",
   menuVerify: "Verificar com o MaxPack",
   menuDetails: "Detalhes",
   prefExplorer: "Explorador de Arquivos do Windows",

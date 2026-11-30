@@ -17,7 +17,7 @@ import (
 // A .zstd (an exFAT image with a game packed already in it, as ModGames44 names it) is taken where an image is:
 // dropped, from Add files and from a folder; the engine reads what it is by its contents.
 func TestZstdImageIsTaken(t *testing.T) {
-	for _, section := range []string{"compress", "details", "rename"} {
+	for _, section := range []string{"convert", "details", "rename"} {
 		if !sectionTakes[section].file("Starfall Odyssey.zstd") || !sectionTakes[section].file("x.ZSTD") {
 			t.Errorf("%s does not take a .zstd", section)
 		}
@@ -25,19 +25,19 @@ func TestZstdImageIsTaken(t *testing.T) {
 			t.Errorf("the dialog of %s: %s", section, sectionPatterns[section])
 		}
 	}
-	for _, section := range []string{"decompress", "verify"} {
+	for _, section := range []string{"verify"} {
 		if sectionTakes[section].file("x.zstd") {
 			t.Errorf("%s takes a .zstd", section)
 		}
 	}
-	if got := spaceOf("Starfall Odyssey.zstd", false, ""); got != "compress" {
+	if got := spaceOf("Starfall Odyssey.zstd", false, ""); got != "convert" {
 		t.Errorf("a .zstd goes to %q", got)
 	}
 	dir := t.TempDir()
 	image := filepath.Join(dir, "Starfall Odyssey.zstd")
 	os.WriteFile(image, []byte("x"), 0o644)
 	a := &App{}
-	if found := a.Expand([]string{dir}, "compress"); len(found) != 1 || found[0] != image {
+	if found := a.Expand([]string{dir}, "convert"); len(found) != 1 || found[0] != image {
 		t.Errorf("Expand: %v", found)
 	}
 }
@@ -54,7 +54,7 @@ func TestQueueTakesKeepPacks(t *testing.T) {
 			t.Fatal(err)
 		}
 		a := &App{}
-		plans, err := a.Plan("compress", []jobs.Item{packed}, Choices{Options: jobs.Options{Mode: jobs.ModeP5z, Dest: t.TempDir(), KeepPacks: !keep}})
+		plans, err := a.Plan("convert", withTo("p5z", packed), Choices{Options: jobs.Options{Dest: t.TempDir(), KeepPacks: !keep}})
 		if err != nil || len(plans) != 1 {
 			t.Fatalf("%v %v", plans, err)
 		}
@@ -92,7 +92,7 @@ func TestKeepPacksFromSettings(t *testing.T) {
 // A report says what a game packed already is packed with and at what level, and what was made of it.
 func TestReportSaysPacks(t *testing.T) {
 	a := &App{}
-	text := a.reportText(ReportRequest{Section: "compress", Mode: "p5z", Games: []ReportGame{
+	text := a.reportText(ReportRequest{Section: "convert", Mode: "p5z", Games: []ReportGame{
 		{Kind: "folder", Packed: true, Packs: "zstd", PackedLevel: 5, OriginalSize: 20, State: "ok", Detail: "from_packed_kept:5"},
 		{Kind: "exfat", Packed: true, Packs: "zstd", PackedLevel: 19, OriginalSize: 20, ImageSize: 22, State: "ok", Detail: "from_packed"},
 		{Kind: "folder", Packs: "lz4", OriginalSize: 20, State: "ok", Detail: "from_packed"},

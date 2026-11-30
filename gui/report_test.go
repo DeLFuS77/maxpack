@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/DeLFuS77/maxpack/gui/internal/fakecore"
+)
+
+// A game of Convert says in a report what it became (its To); a game of another section says nothing of it. Its row
+// for the compatibility list follows its own To, whatever the Convert all to value the report has as its Mode.
+func TestReportTo(t *testing.T) {
+	useSettings(t, t.TempDir())
+	t.Setenv(fakecore.Env, "info")
+	t.Setenv(fakecore.InfoEnv, filepath.Join(t.TempDir(), "none.json"))
+	a := &App{core: os.Args[0]}
+	text := a.reportText(ReportRequest{Section: "convert", Mode: "exfat", Games: []ReportGame{
+		{Kind: "folder", OriginalSize: 8 << 30, OutSize: 2 << 30, Volumes: 1, State: "ok", To: "p5z"},
+		{Kind: "folder", OriginalSize: 8 << 30},
+	}})
+	first, second := strings.Index(text, "\nGame 1\n"), strings.Index(text, "\nGame 2\n")
+	rows := strings.Index(text, "\nRows for the compatibility list")
+	if first < 0 || second < first || rows < second {
+		t.Fatalf("%s", text)
+	}
+	games := []string{"", text[first:second], text[second:rows]}
+	if !strings.Contains(games[1], "\nTo: p5z\n") {
+		t.Errorf("the first game does not say its To:\n%s", games[1])
+	}
+	if strings.Contains(games[2], "To:") {
+		t.Errorf("the second game says a To:\n%s", games[2])
+	}
+	if !strings.Contains(text, "| 8.0 → 2.0 GiB (−75 %) | p5z | 1 |") {
+		t.Errorf("no row for the .p5z made:\n%s", text)
+	}
+}

@@ -48,9 +48,9 @@ func TestPlansOfTheRepairData(t *testing.T) {
 		sent int
 		want int
 	}{{jobs.ModeP5z, 5, 5}, {jobs.ModeP5z, 3, 0}, {jobs.ModeFolder, 5, 0}} {
-		_, o, err := a.plans("compress", []jobs.Item{it}, Choices{Options: jobs.Options{Mode: c.mode, Dest: dir, Repair: c.sent}})
-		if err != nil || o.Repair != c.want {
-			t.Errorf("%s %d: %d %v", c.mode, c.sent, o.Repair, err)
+		plans, o, err := a.plans("convert", withTo(string(c.mode), it), Choices{Options: jobs.Options{Dest: dir, Repair: c.sent}})
+		if repair := jobs.OptionsFor(o, plans[0].Mode).Repair; err != nil || repair != c.want {
+			t.Errorf("%s %d: %d %v", c.mode, c.sent, repair, err)
 		}
 	}
 	p5z := touch(t, dir, "Starfall Odyssey [PPSA10001].p5z", 1000)
@@ -124,7 +124,7 @@ func TestStartWithRepairData(t *testing.T) {
 	a.par2 = os.Args[0]
 	dest := t.TempDir()
 	it := jobs.Item{Path: t.TempDir(), TitleID: "PPSA10001", Name: "Starfall Odyssey", Kind: "folder", OriginalSize: 10, HasZstdRuntime: true}
-	if err := a.Start("compress", []jobs.Item{it}, Choices{Options: jobs.Options{Mode: jobs.ModeP5z, Dest: dest, Repair: 5}}); err != nil {
+	if err := a.Start("convert", withTo("p5z", it), Choices{Options: jobs.Options{Dest: dest, Repair: 5}}); err != nil {
 		t.Fatal(err)
 	}
 	sum := events.wait(t)

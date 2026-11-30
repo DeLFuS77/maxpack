@@ -293,7 +293,7 @@ texts.it = {
   namesBad: "Questo modello non può dare un nome a un file: serve {title} o {id}, nessun altro segnaposto e nessun carattere che un nome di file non ammette.",
   prefInternet: "Internet",
   internetText: "MaxPack non va su internet a meno che tu non attivi Cerca nuove versioni, qui sotto. Allora, una volta a ogni avvio, chiede a GitHub la sua ultima versione pubblicata e, solo se è più recente, scarica il suo elenco di file firmato (e, su Windows, il programma di installazione). Non invia nulla su di te o sui tuoi giochi. I link di questa pagina si aprono nel tuo browser, solo quando li clicchi.",
-  menuCompress: "Comprimi con MaxPack",
+  menuConvert: "Converti con MaxPack",
   menuVerify: "Verifica con MaxPack",
   menuDetails: "Dettagli",
   prefExplorer: "Esplora file di Windows",

@@ -74,12 +74,12 @@ func TestWatchRedoPlan(t *testing.T) {
 	it, out, w := watchedGame(t, a, "01.000.000")
 	madeThenChanged(t, w, it, out, "01.000.000", more(t, it, "late.bin"))
 	choices := Choices{Options: jobs.Options{Mode: jobs.ModeP5z, Dest: filepath.Dir(out)}}
-	views, err := a.Plan("compress", []jobs.Item{it}, choices)
+	views, err := a.Plan("convert", withTo(string(choices.Mode), it), choices)
 	if err != nil || !views[0].WatchRedo || views[0].ReplaceIf == nil || len(views[0].Replace) != 1 || views[0].WatchSkip != "" {
 		t.Fatalf("%+v %v", views, err)
 	}
 	// Start plans it again: the Runner gets what the file must still be, and the window's record agrees
-	plans, _, _ := a.plans("compress", []jobs.Item{it}, choices)
+	plans, _, _ := a.plans("convert", withTo(string(choices.Mode), it), choices)
 	if plans[0].ReplaceIf == nil || !plans[0].ReplaceIf.Matches(out) || a.redoStill(plans[0]) != "" {
 		t.Errorf("start: %+v %q", plans[0], a.redoStill(plans[0]))
 	}
@@ -89,12 +89,12 @@ func TestWatchRedoPlan(t *testing.T) {
 	}
 	dropped := it
 	dropped.Watched = false
-	if views, _ := a.Plan("compress", []jobs.Item{dropped}, choices); views[0].WatchRedo || views[0].ReplaceIf != nil {
+	if views, _ := a.Plan("convert", withTo(string(choices.Mode), dropped), choices); views[0].WatchRedo || views[0].ReplaceIf != nil {
 		t.Errorf("dropped: %+v", views[0])
 	}
 	time.Sleep(20 * time.Millisecond)
 	os.WriteFile(out, []byte("the user's own .p5z"), 0o644)
-	if views, _ := a.Plan("compress", []jobs.Item{it}, choices); views[0].WatchRedo || views[0].ReplaceIf != nil || views[0].WatchSkip != "watch_exists" {
+	if views, _ := a.Plan("convert", withTo(string(choices.Mode), it), choices); views[0].WatchRedo || views[0].ReplaceIf != nil || views[0].WatchSkip != "watch_exists" {
 		t.Errorf("another file: %+v", views[0])
 	}
 }
@@ -121,11 +121,11 @@ func TestWatchRedoNeverExfat(t *testing.T) {
 	if found, err := w.Poll(); err != nil || len(found) != 1 {
 		t.Fatalf("not handed over again: %v %v", found, err)
 	}
-	views, err := a.Plan("compress", []jobs.Item{it}, choices)
+	views, err := a.Plan("convert", withTo(string(choices.Mode), it), choices)
 	if err != nil || len(views) != 1 || len(views[0].Replace) != 1 || views[0].WatchSkip != "watch_exists" || views[0].ReplaceIf != nil || views[0].WatchRedo {
 		t.Fatalf("%+v %v", views, err)
 	}
-	if plans, _, _ := a.plans("compress", []jobs.Item{it}, choices); plans[0].ReplaceIf != nil || plans[0].WatchSkip != "watch_exists" {
+	if plans, _, _ := a.plans("convert", withTo(string(choices.Mode), it), choices); plans[0].ReplaceIf != nil || plans[0].WatchSkip != "watch_exists" {
 		t.Errorf("start: %+v", plans[0])
 	}
 }
@@ -143,7 +143,7 @@ func TestWatchRedoOnlyTheSameVersion(t *testing.T) {
 		a := &App{core: os.Args[0], fs: realFS{}}
 		it, out, w := watchedGame(t, a, c.now)
 		madeThenChanged(t, w, it, out, c.made, more(t, it, "update.bin"))
-		views, err := a.Plan("compress", []jobs.Item{it}, Choices{Options: jobs.Options{Mode: jobs.ModeP5z, Dest: filepath.Dir(out)}})
+		views, err := a.Plan("convert", withTo("p5z", it), Choices{Options: jobs.Options{Dest: filepath.Dir(out)}})
 		if err != nil || views[0].WatchRedo || views[0].ReplaceIf != nil || views[0].WatchSkip != c.skip {
 			t.Errorf("%s over %s: %+v %v", c.now, c.made, views[0], err)
 		}
@@ -162,7 +162,7 @@ func TestWatchRedoLimits(t *testing.T) {
 		os.Chtimes(filepath.Join(it.Path, "sce_sys", "param.json"), later, later)
 	})
 	choices := Choices{Options: jobs.Options{Mode: jobs.ModeP5z, Dest: filepath.Dir(out)}}
-	if views, _ := a.Plan("compress", []jobs.Item{it}, choices); views[0].WatchRedo || views[0].WatchSkip != "watch_dates_only" {
+	if views, _ := a.Plan("convert", withTo(string(choices.Mode), it), choices); views[0].WatchRedo || views[0].WatchSkip != "watch_dates_only" {
 		t.Errorf("dates only: %+v", views[0])
 	}
 	for n := 1; n <= 3; n++ {
@@ -171,7 +171,7 @@ func TestWatchRedoLimits(t *testing.T) {
 		if found, _ := w.Poll(); len(found) != 1 {
 			t.Fatalf("not handed over: %v", found)
 		}
-		views, _ := a.Plan("compress", []jobs.Item{it}, choices)
+		views, _ := a.Plan("convert", withTo(string(choices.Mode), it), choices)
 		if want := n <= 2; views[0].WatchRedo != want || (!want && views[0].WatchSkip != "watch_redo_limit") {
 			t.Errorf("after %d redos: %+v", n-1, views[0])
 		}
@@ -188,13 +188,13 @@ func TestWatchRedoConsent(t *testing.T) {
 	a := pageApp(os.Args[0], events)
 	it, out, w := watchedGame(t, a, "01.000.000")
 	madeThenChanged(t, w, it, out, "01.000.000", more(t, it, "late.bin"))
-	views, _ := a.Plan("compress", []jobs.Item{it}, Choices{Options: jobs.Options{Mode: jobs.ModeP5z, Dest: filepath.Dir(out)}})
+	views, _ := a.Plan("convert", withTo("p5z", it), Choices{Options: jobs.Options{Dest: filepath.Dir(out)}})
 	if !views[0].WatchRedo {
 		t.Fatalf("%+v", views[0])
 	}
 	time.Sleep(20 * time.Millisecond)
 	os.WriteFile(out, []byte("the user's own .p5z"), 0o644)
-	if err := a.Start("compress", []jobs.Item{it}, Choices{Options: jobs.Options{Mode: jobs.ModeP5z, Dest: filepath.Dir(out)}, Redo: []string{out}}); err != nil {
+	if err := a.Start("convert", withTo("p5z", it), Choices{Options: jobs.Options{Dest: filepath.Dir(out)}, Redo: []string{out}}); err != nil {
 		t.Fatal(err)
 	}
 	events.wait(t)
@@ -243,7 +243,7 @@ func TestWatchRedoNeedsAKnownVersionAndAChange(t *testing.T) {
 	it, out, w := watchedGame(t, a, "")
 	madeThenChanged(t, w, it, out, "", more(t, it, "late.bin"))
 	choices := Choices{Options: jobs.Options{Mode: jobs.ModeP5z, Dest: filepath.Dir(out)}}
-	if views, _ := a.Plan("compress", []jobs.Item{it}, choices); views[0].WatchRedo || views[0].WatchSkip != "watch_exists" {
+	if views, _ := a.Plan("convert", withTo(string(choices.Mode), it), choices); views[0].WatchRedo || views[0].WatchSkip != "watch_exists" {
 		t.Errorf("no version: %+v", views[0])
 	}
 	// an image: one file
@@ -262,7 +262,7 @@ func TestWatchRedoNeedsAKnownVersionAndAChange(t *testing.T) {
 		later := time.Now().Add(time.Hour)
 		os.Chtimes(image, later, later)
 	})
-	if views, _ := b.Plan("compress", []jobs.Item{img}, Choices{Options: jobs.Options{Mode: jobs.ModeP5z, Dest: dest}}); views[0].WatchRedo || views[0].WatchSkip != "watch_dates_only" {
+	if views, _ := b.Plan("convert", withTo("p5z", img), Choices{Options: jobs.Options{Dest: dest}}); views[0].WatchRedo || views[0].WatchSkip != "watch_dates_only" {
 		t.Errorf("an image whose date changed: %+v", views[0])
 	}
 }
@@ -385,7 +385,7 @@ func TestWatchOtherVersionNotMade(t *testing.T) {
 		a := &App{core: os.Args[0], fs: realFS{}}
 		it, out, _ := watchedGame(t, a, version)
 		os.WriteFile(out, []byte("a .p5z of the game"), 0o644)
-		views, err := a.Plan("compress", []jobs.Item{it}, Choices{Options: jobs.Options{Mode: jobs.ModeP5z, Dest: filepath.Dir(out)}})
+		views, err := a.Plan("convert", withTo("p5z", it), Choices{Options: jobs.Options{Dest: filepath.Dir(out)}})
 		if err != nil || views[0].WatchSkip != skip || views[0].WatchRedo {
 			t.Errorf("%s: %+v %v", version, views[0], err)
 		}

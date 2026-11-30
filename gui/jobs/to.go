@@ -126,7 +126,8 @@ func planWithMode(items []Item, o Options, fs FS) []Plan {
 //   - a pair that is not one of its Destinations is blocked (PairMode), with no arguments, and takes no room;
 //   - the others are planned by mode, each group with its planner and OptionsFor(o, mode), and each Plan.Mode set;
 //   - a plan's may_not_fit counts the room of its group only: Space, over the whole queue, stays the authority;
-//   - duplicate_target is checked again across all the plans, whatever their pair.
+//   - duplicate_target is checked again across all the plans, whatever their pair, and blocks a plan whose output
+//     is another game's source (MakesSourceOf).
 func PlanTo(items []Item, o Options, fs FS) []Plan {
 	plans := make([]Plan, len(items))
 	var modes []Mode
@@ -161,5 +162,26 @@ func PlanTo(items []Item, o Options, fs FS) []Plan {
 			}
 		}
 	}
+	// a game whose output is the source of another would replace what that one reads (and, with the originals to
+	// go, that one's original could be what it made): it is blocked, whichever comes first
+	for i := range plans {
+		if plans[i].Block == "" && MakesSourceOf(plans[i], items) {
+			plans[i].Block = "duplicate_target"
+		}
+	}
 	return plans
+}
+
+// MakesSourceOf tells whether p would make, or replace, the source of another of the games (a game is never its
+// own: one game planned twice reads one source).
+func MakesSourceOf(p Plan, items []Item) bool {
+	if p.Out == "" {
+		return false
+	}
+	for _, it := range items {
+		if same(p.Out, it.Path) && !same(p.Item.Path, it.Path) {
+			return true
+		}
+	}
+	return false
 }

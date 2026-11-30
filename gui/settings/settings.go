@@ -59,7 +59,9 @@ type Settings struct {
 	Theme    string // "system", "light" or "dark"
 	Runtime  string
 	LastDest string
-	Mode     jobs.Mode
+	// Mode is what Convert all to starts with and what the watched folder packs to: an .exfat, a .p5z or a folder
+	// (validMode); Convert all to an original dump is never saved
+	Mode jobs.Mode
 	// ExfatMigrated marks a file of MaxPack 1.3.0 on: a Mode of "p5z" from before was moved to
 	// "exfat" once (Load, in memory only); Save always writes true
 	ExfatMigrated bool
@@ -131,9 +133,12 @@ func (s Settings) EffectiveLang() string {
 	return SystemLang()
 }
 
+// validMode tells whether a saved Mode is one Settings keeps: only what packs a game (exfat, p5z, folder). Any other
+// (original, console or verify, which windows before Convert saved) reads as the default, exfat, in memory: the file
+// is not written for it.
 func validMode(m jobs.Mode) bool {
 	switch m {
-	case jobs.ModeExfat, jobs.ModeP5z, jobs.ModeFolder, jobs.ModeOriginal, jobs.ModeConsole, jobs.ModeVerify:
+	case jobs.ModeExfat, jobs.ModeP5z, jobs.ModeFolder:
 		return true
 	}
 	return false

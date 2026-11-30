@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-func routed(t *testing.T) (dir string, compress, details []string) {
+func routed(t *testing.T) (dir string, games, p5z []string) {
 	t.Helper()
 	dir = t.TempDir()
 	folder := filepath.Join(dir, "Juego")
@@ -21,9 +21,8 @@ func routed(t *testing.T) (dir string, compress, details []string) {
 }
 
 // The space a path goes to: the one asked for (by the menu of the Explorer, or Details for a double
-// click) when it takes the path; else Compress for a folder or an image (.exfat, .ffpkg, .ffpfs,
-// .ffpfsc) and Details for a .p5z, whose card offers Verify and Decompress; nothing for any other
-// file.
+// click) when it takes the path; else Convert, which takes a folder, an image (.exfat, .ffpkg, .ffpfs,
+// .ffpfsc) and a .p5z; nothing for any other file. Compress, asked by a menu an older MaxPack wrote, is Convert.
 func TestSpaceOf(t *testing.T) {
 	for _, c := range []struct {
 		name   string
@@ -31,35 +30,38 @@ func TestSpaceOf(t *testing.T) {
 		asked  string
 		want   string
 	}{
-		{"Game", true, "", "compress"},
-		{"image.exfat", false, "", "compress"},
-		{"IMAGE.EXFAT", false, "", "compress"},
-		{"game.p5z", false, "", "details"},
-		{"GAME.P5Z", false, "", "details"},
+		{"Game", true, "", "convert"},
+		{"image.exfat", false, "", "convert"},
+		{"IMAGE.EXFAT", false, "", "convert"},
+		{"game.p5z", false, "", "convert"},
+		{"GAME.P5Z", false, "", "convert"},
 		{"notes.txt", false, "", ""},
 		{"game.p5z.maxpack-tmp", false, "", ""},
 		// a folder named like a file is a folder
-		{"Odd.p5z", true, "", "compress"},
+		{"Odd.p5z", true, "", "convert"},
 		{"game.p5z", false, "verify", "verify"},
 		{"Game", true, "verify", "verify"},
 		{"image.exfat", false, "verify", "verify"},
 		{"game.p5z", false, "details", "details"},
 		{"Game", true, "details", "details"},
 		{"image.exfat", false, "details", "details"},
-		{"Game", true, "compress", "compress"},
-		{"image.exfat", false, "compress", "compress"},
-		{"game.p5z", false, "compress", "details"},
+		{"Game", true, "convert", "convert"},
+		{"image.exfat", false, "convert", "convert"},
+		{"game.p5z", false, "convert", "convert"},
+		{"Game", true, "compress", "convert"},
+		{"image.exfat", false, "compress", "convert"},
+		{"game.p5z", false, "compress", "convert"},
 		{"notes.txt", false, "details", ""},
-		{"game.p5z", false, "nowhere", "details"},
+		{"game.p5z", false, "nowhere", "convert"},
 		// the images of ShadowMountPlus go as an .exfat does
-		{"image.ffpkg", false, "", "compress"},
-		{"image.ffpfs", false, "", "compress"},
-		{"image.ffpfsc", false, "", "compress"},
-		{"IMAGE.FFPFSC", false, "", "compress"},
-		{"image.ffpfsc", false, "compress", "compress"},
+		{"image.ffpkg", false, "", "convert"},
+		{"image.ffpfs", false, "", "convert"},
+		{"image.ffpfsc", false, "", "convert"},
+		{"IMAGE.FFPFSC", false, "", "convert"},
+		{"image.ffpfsc", false, "compress", "convert"},
 		{"image.ffpkg", false, "details", "details"},
 		{"image.ffpfs", false, "details", "details"},
-		{"image.ffpfsc", false, "verify", "compress"},
+		{"image.ffpfsc", false, "verify", "convert"},
 		{"image.ffpfsc.maxpack-tmp", false, "", ""},
 		{"image.ffp", false, "", ""},
 	} {
@@ -76,7 +78,7 @@ func TestRouteFiles(t *testing.T) {
 		filepath.Join(dir, "notas.txt"), filepath.Join(dir, "no-existe.exfat"), filepath.Join(dir, "C.P5Z"),
 	}
 	got := routeFiles(launch{files: paths})
-	if want := (FilesAdd{Compress: wantC, Details: wantD}); !reflect.DeepEqual(got, want) {
+	if want := (FilesAdd{Convert: []string{wantD[0], wantC[0], wantC[1], wantD[1]}}); !reflect.DeepEqual(got, want) {
 		t.Fatalf("%+v, want %+v", got, want)
 	}
 	got = routeFiles(launch{files: paths, section: "verify"})
@@ -86,7 +88,7 @@ func TestRouteFiles(t *testing.T) {
 	}
 	// the space asked for shows only when it took something
 	os.WriteFile(filepath.Join(dir, "x.ffpkg"), []byte("x"), 0o644)
-	if got := routeFiles(launch{files: []string{filepath.Join(dir, "x.ffpkg")}, section: "verify"}); got.Show != "" || len(got.Compress) != 1 {
+	if got := routeFiles(launch{files: []string{filepath.Join(dir, "x.ffpkg")}, section: "verify"}); got.Show != "" || len(got.Convert) != 1 {
 		t.Fatalf("an image for Verify: %+v", got)
 	}
 	if got := routeFiles(launch{files: []string{filepath.Join(dir, "gone.p5z")}, section: "details"}); !got.empty() {
@@ -106,11 +108,11 @@ func TestFilesNotLostWithoutPage(t *testing.T) {
 	}
 	// the page asks on load: gets them once
 	got := a.PendingFiles()
-	want := FilesAdd{Compress: wantC[1:], Verify: wantD[1:], Details: wantD[:1], Show: "verify"}
+	want := FilesAdd{Convert: []string{wantD[0], wantC[1]}, Verify: wantD[1:], Details: []string{}, Show: "verify"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("pendientes: %+v, want %+v", got, want)
 	}
-	if again := a.PendingFiles(); !again.empty() || again.Show != "" || again.Compress == nil || again.Verify == nil || again.Details == nil {
+	if again := a.PendingFiles(); !again.empty() || again.Show != "" || again.Convert == nil || again.Verify == nil || again.Details == nil {
 		t.Fatalf("they were not emptied, or are null for the page: %+v", again)
 	}
 	// with the page ready, they are emitted and not kept
@@ -118,7 +120,7 @@ func TestFilesNotLostWithoutPage(t *testing.T) {
 	if len(sent) != 1 {
 		t.Fatalf("eventos: %v", sent)
 	}
-	if p := sent[0].(FilesAdd); !reflect.DeepEqual(p.Compress, wantC[:1]) {
+	if p := sent[0].(FilesAdd); !reflect.DeepEqual(p.Convert, wantC[:1]) {
 		t.Fatalf("evento: %+v", p)
 	}
 	if left := a.PendingFiles(); !left.empty() {
@@ -136,7 +138,7 @@ func TestStartupFilesPending(t *testing.T) {
 }
 
 // The images of ShadowMountPlus given to MaxPack (its menu in the Explorer, Send to, files dropped
-// on its icon) go to Compress, as an .exfat does, and to Details when the Explorer asks for it.
+// on its icon) go to Convert, as an .exfat does, and to Details when the Explorer asks for it.
 func TestRouteImages(t *testing.T) {
 	dir := t.TempDir()
 	var paths []string
@@ -145,30 +147,57 @@ func TestRouteImages(t *testing.T) {
 		os.WriteFile(path, []byte("x"), 0o644)
 		paths = append(paths, path)
 	}
-	if got := routeFiles(launch{files: paths}); !reflect.DeepEqual(got, FilesAdd{Compress: paths}) {
+	if got := routeFiles(launch{files: paths}); !reflect.DeepEqual(got, FilesAdd{Convert: paths}) {
 		t.Errorf("%+v", got)
 	}
-	if got := routeFiles(launch{files: paths, section: "compress"}); !reflect.DeepEqual(got, FilesAdd{Compress: paths, Show: "compress"}) {
-		t.Errorf("compress: %+v", got)
+	if got := routeFiles(launch{files: paths, section: "convert"}); !reflect.DeepEqual(got, FilesAdd{Convert: paths, Show: "convert"}) {
+		t.Errorf("convert: %+v", got)
 	}
 	if got := routeFiles(launch{files: paths, section: "details"}); !reflect.DeepEqual(got, FilesAdd{Details: paths, Show: "details"}) {
 		t.Errorf("details: %+v", got)
 	}
-	// Verify takes the .exfat; the other images go to Compress
-	if got := routeFiles(launch{files: paths, section: "verify"}); !reflect.DeepEqual(got, FilesAdd{Compress: paths[:4], Verify: paths[4:], Show: "verify"}) {
+	// Verify takes the .exfat; the other images go to Convert
+	if got := routeFiles(launch{files: paths, section: "verify"}); !reflect.DeepEqual(got, FilesAdd{Convert: paths[:4], Verify: paths[4:], Show: "verify"}) {
 		t.Errorf("verify: %+v", got)
 	}
 }
 
-// An .exfat opened or dropped goes to Compress, as it did; Verify and Details take it when they are asked for, as
-// they take a .p5z. Any other image still goes to Compress when Verify is asked for.
+// An .exfat opened or dropped goes to Convert; Verify and Details take it when they are asked for, as
+// they take a .p5z. Any other image goes to Convert when Verify is asked for.
 func TestSpaceOfExfat(t *testing.T) {
-	for asked, want := range map[string]string{"verify": "verify", "details": "details", "": "compress", "compress": "compress", "nowhere": "compress"} {
+	for asked, want := range map[string]string{"verify": "verify", "details": "details", "": "convert", "compress": "convert", "nowhere": "convert"} {
 		if got := spaceOf("x.EXFAT", false, asked); got != want {
 			t.Errorf("asked %q: %q, want %q", asked, got, want)
 		}
 	}
-	if got := spaceOf("x.ffpkg", false, "verify"); got != "compress" {
+	if got := spaceOf("x.ffpkg", false, "verify"); got != "convert" {
 		t.Errorf("an .ffpkg asked for Verify: %q", got)
+	}
+}
+
+// Files given with no section go to Convert, a .p5z too; Verify keeps a .p5z and an .exfat it is asked for, and
+// Details (a double click) a .p5z. A menu an older MaxPack wrote (Compress) opens Convert with them.
+func TestRouteFilesConvert(t *testing.T) {
+	dir := t.TempDir()
+	folder := filepath.Join(dir, "Copper Vale")
+	os.Mkdir(folder, 0o755)
+	var paths []string
+	for _, name := range []string{"a.ffpkg", "b.exfat", "c.p5z"} {
+		path := filepath.Join(dir, name)
+		os.WriteFile(path, []byte("x"), 0o644)
+		paths = append(paths, path)
+	}
+	all := append([]string{folder}, paths...)
+	if got := routeFiles(launch{files: all}); !reflect.DeepEqual(got, FilesAdd{Convert: all}) {
+		t.Errorf("none asked: %+v", got)
+	}
+	if got := routeFiles(launch{files: paths[1:], section: "verify"}); !reflect.DeepEqual(got, FilesAdd{Verify: paths[1:], Show: "verify"}) {
+		t.Errorf("verify: %+v", got)
+	}
+	if got := routeFiles(launch{files: paths[2:], section: "details"}); !reflect.DeepEqual(got, FilesAdd{Details: paths[2:], Show: "details"}) {
+		t.Errorf("a double click: %+v", got)
+	}
+	if got := routeFiles(launch{files: all, section: "compress"}); !reflect.DeepEqual(got, FilesAdd{Convert: all, Show: "convert"}) {
+		t.Errorf("an old menu: %+v", got)
 	}
 }

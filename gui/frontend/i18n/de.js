@@ -293,7 +293,7 @@ texts.de = {
   namesBad: "Diese Vorlage kann keine Datei benennen: Sie braucht {title} oder {id}, keinen anderen Platzhalter und kein Zeichen, das ein Dateiname nicht haben darf.",
   prefInternet: "Internet",
   internetText: "MaxPack geht nicht ins Internet, außer Sie schalten unten „Nach neuen Versionen suchen“ ein. Dann fragt es bei jedem Start einmal GitHub nach der neuesten Veröffentlichung und lädt nur, wenn diese neuer ist, ihre signierte Dateiliste herunter (unter Windows auch das Installationsprogramm). Es sendet nichts über Sie oder Ihre Spiele. Die Links dieser Seite öffnen sich in Ihrem Browser, nur wenn Sie sie anklicken.",
-  menuCompress: "Mit MaxPack komprimieren",
+  menuConvert: "Mit MaxPack konvertieren",
   menuVerify: "Mit MaxPack überprüfen",
   menuDetails: "Details",
   prefExplorer: "Windows-Explorer",

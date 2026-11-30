@@ -33,7 +33,9 @@ func TestWindowLaunch(t *testing.T) {
 		{[]string{"--open", gone}, true, launch{files: []string{}, section: "details"}},
 		{[]string{"--section", "verify", p5z, gone}, true, launch{files: []string{p5z}, section: "verify"}},
 		{[]string{"--section", "details", p5z}, true, launch{files: []string{p5z}, section: "details"}},
-		{[]string{"--section", "compress", folder}, true, launch{files: []string{folder}, section: "compress"}},
+		{[]string{"--section", "convert", folder}, true, launch{files: []string{folder}, section: "convert"}},
+		// a menu an older MaxPack wrote
+		{[]string{"--section", "compress", folder}, true, launch{files: []string{folder}, section: "convert"}},
 		// the menu has no other sections, and needs files
 		{[]string{"--section", "rename", p5z}, false, launch{}},
 		{[]string{"--section", "verify"}, false, launch{}},
@@ -102,8 +104,8 @@ func TestSecondInstanceHandOff(t *testing.T) {
 	}{
 		{[]string{"--section", "verify", "a.p5z"}, &FilesAdd{Verify: []string{filepath.Join(dir, "a.p5z")}, Show: "verify"}},
 		{[]string{"--open", "a.p5z"}, &FilesAdd{Details: []string{filepath.Join(dir, "a.p5z")}, Show: "details"}},
-		{[]string{"--section", "compress", "Game"}, &FilesAdd{Compress: []string{filepath.Join(dir, "Game")}, Show: "compress"}},
-		{[]string{"a.p5z", "b.exfat", "Game"}, &FilesAdd{Compress: []string{filepath.Join(dir, "b.exfat"), filepath.Join(dir, "Game")}, Details: []string{filepath.Join(dir, "a.p5z")}}},
+		{[]string{"--section", "compress", "Game"}, &FilesAdd{Convert: []string{filepath.Join(dir, "Game")}, Show: "convert"}},
+		{[]string{"a.p5z", "b.exfat", "Game"}, &FilesAdd{Convert: []string{filepath.Join(dir, "a.p5z"), filepath.Join(dir, "b.exfat"), filepath.Join(dir, "Game")}}},
 		{[]string{"info", "a.p5z"}, nil},
 		{[]string{"--section", "verify", "gone.p5z"}, nil},
 	} {
@@ -121,5 +123,20 @@ func TestSecondInstanceHandOff(t *testing.T) {
 	}
 	if got := fronted.Load(); got != 6 {
 		t.Errorf("brought to the front %d times", got)
+	}
+}
+
+// The menu of a 1.2.0 window opens Compress: it is Convert now. A double click on a .p5z still opens Details.
+func TestLaunchCompressIsConvert(t *testing.T) {
+	dir := t.TempDir()
+	p5z := filepath.Join(dir, "Copper Vale.p5z")
+	os.WriteFile(p5z, []byte("x"), 0o644)
+	for _, section := range []string{"compress", "convert"} {
+		if got, ok := windowLaunch([]string{"--section", section, p5z}); !ok || !reflect.DeepEqual(got, launch{files: []string{p5z}, section: "convert"}) {
+			t.Errorf("%s: %+v %v", section, got, ok)
+		}
+	}
+	if got, ok := windowLaunch([]string{"--open", p5z}); !ok || got.section != "details" {
+		t.Errorf("--open: %+v %v", got, ok)
 	}
 }

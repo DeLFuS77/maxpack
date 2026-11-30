@@ -89,6 +89,15 @@ type teller struct {
 	refused map[int][]jobs.BadName
 }
 
+// planMode is the mode a plan runs with in a queue of mode: its own (a game of Convert, see jobs.PlanTo), else the
+// queue's.
+func planMode(p jobs.Plan, mode jobs.Mode) jobs.Mode {
+	if p.Mode != "" {
+		return p.Mode
+	}
+	return mode
+}
+
 // writesOut tells whether a queue of a mode makes something of its own (not only checks, repairs or
 // adds repair data to what is there).
 func writesOut(mode jobs.Mode) bool {
@@ -125,19 +134,20 @@ func (t *teller) item(i int, state, detail string) {
 	delete(t.refused, i)
 	t.mutex.Unlock()
 	if p, ok := t.plans.Plan(i); ok && state == jobs.StateOK {
-		if writesOut(t.mode) {
+		mode := planMode(p, t.mode)
+		if writesOut(mode) {
 			e.Out = p.Out
 			e.Size = jobs.SizeOf(e.Out)
-			// put in the watched folder by the window itself (Decompress there...): not new to it
+			// put in the watched folder by the window itself (an original dump made there...): not new to it
 			t.app.watchOwn(e.Out)
-			if t.mode == jobs.ModeFolder || t.mode == jobs.ModeConsole {
+			if mode == jobs.ModeFolder || mode == jobs.ModeConsole {
 				e.Homebrew = inHomebrew(e.Out, t.drives)
 			}
 		}
 		switch {
-		case (t.mode == jobs.ModeP5z || t.mode == jobs.ModeExfat) && t.repair > 0:
+		case (mode == jobs.ModeP5z || mode == jobs.ModeExfat) && t.repair > 0:
 			e.Repair = setSize(p.Out)
-		case t.mode == jobs.ModeProtect:
+		case mode == jobs.ModeProtect:
 			e.Repair = setSize(p.Item.Path)
 		}
 	}
@@ -174,10 +184,10 @@ type share struct {
 	shown float64
 }
 
-// add counts games added to the queue (Append), at its end.
+// add counts games added to the queue (Append), at its end, each with the steps of its own mode (planMode).
 func (s *share) add(plans []jobs.Plan, mode jobs.Mode, repair int) {
 	for _, p := range plans {
-		s.rows = append(s.rows, shareRow{size: p.Item.OriginalSize, steps: stepsOf(mode, repair)})
+		s.rows = append(s.rows, shareRow{size: p.Item.OriginalSize, steps: stepsOf(planMode(p, mode), repair)})
 	}
 }
 
@@ -239,10 +249,12 @@ func stepsOf(mode jobs.Mode, repair int) []string {
 	return []string{jobs.StateUnpacking}
 }
 
+// newShare counts the games of a queue of mode, each with the steps of its own mode (planMode: a game of Convert
+// has its pair's); the repair data count only for a game packed to a .p5z or an .exfat (stepsOf).
 func newShare(plans []jobs.Plan, mode jobs.Mode, repair int) *share {
 	s := &share{rows: make([]shareRow, len(plans))}
 	for i, p := range plans {
-		s.rows[i] = shareRow{size: p.Item.OriginalSize, steps: stepsOf(mode, repair)}
+		s.rows[i] = shareRow{size: p.Item.OriginalSize, steps: stepsOf(planMode(p, mode), repair)}
 	}
 	return s
 }

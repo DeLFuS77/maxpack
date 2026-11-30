@@ -159,7 +159,7 @@ func installerParts(args []string) (parts []string, language string, err error) 
 }
 
 // menuEntry finds a text of the menu in a file of frontend/i18n: each is on a line of its own
-var menuEntry = regexp.MustCompile(`(?m)^  (menuCompress|menuVerify|menuDetails): ("(?:[^"\\]|\\.)*"),`)
+var menuEntry = regexp.MustCompile(`(?m)^  (menuConvert|menuVerify|menuDetails): ("(?:[^"\\]|\\.)*"),`)
 
 // menuTexts are the entries of the menu of the Explorer in a language, as the page words them
 // (the page writes them again in its own language, see RelabelExplorerMenu). A text the language
@@ -177,5 +177,5 @@ func menuTexts(language string) explorer.MenuTexts {
 			}
 		}
 	}
-	return explorer.MenuTexts{Compress: names["menuCompress"], Verify: names["menuVerify"], Details: names["menuDetails"]}
+	return explorer.MenuTexts{Convert: names["menuConvert"], Verify: names["menuVerify"], Details: names["menuDetails"]}
 }

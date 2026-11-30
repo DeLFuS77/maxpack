@@ -293,7 +293,7 @@ texts.zh = {
   namesBad: "此模板无法为文件命名：需要 {title} 或 {id}，不能有其他占位符，也不能有文件名不允许的字符。",
   prefInternet: "网络",
   internetText: "除非你在下方打开“检查新版本”，否则 MaxPack 不会访问互联网。打开后，它每次启动时向 GitHub 查询一次最新发布，只有当它更新时才下载其签名的文件列表（在 Windows 上还会下载安装程序）。它不会发送任何关于你或你的游戏的信息。本页的链接只有在你点击时才会在浏览器中打开。",
-  menuCompress: "使用 MaxPack 压缩",
+  menuConvert: "使用 MaxPack 转换",
   menuVerify: "使用 MaxPack 校验",
   menuDetails: "详情",
   prefExplorer: "Windows 资源管理器",

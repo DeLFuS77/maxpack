@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -45,7 +46,7 @@ func TestQueueOptionsFromSettings(t *testing.T) {
 	a := &App{fs: realFS{}}
 	it := jobs.Item{Path: t.TempDir(), TitleID: "PPSA10001", Name: "Starfall Odyssey", Version: "01.000.021", Kind: "folder", OriginalSize: 10, HasZstdRuntime: true}
 	dest := t.TempDir()
-	plans, o, err := a.plans("compress", []jobs.Item{it}, Choices{Options: jobs.Options{Mode: jobs.ModeP5z, Dest: dest}, DeleteOriginals: true, DeleteNoBin: true})
+	plans, o, err := a.plans("convert", withTo("p5z", it), Choices{Options: jobs.Options{Dest: dest}, DeleteOriginals: true, DeleteNoBin: true})
 	if err != nil || !o.LowPriority || o.Originals != jobs.OriginalsDelete || o.OriginalsNoBin {
 		t.Fatalf("%+v %v", o, err)
 	}
@@ -53,16 +54,14 @@ func TestQueueOptionsFromSettings(t *testing.T) {
 		t.Errorf("the template of Settings: %q", plans[0].Out)
 	}
 	saveSettings(t, func(s *settings.Settings) { s.DeletePermanently = false })
-	if _, o, _ := a.plans("compress", []jobs.Item{it}, Choices{Options: jobs.Options{Dest: dest}, DeleteOriginals: true, DeleteNoBin: true}); o.Originals != jobs.OriginalsTrash || !o.OriginalsNoBin {
+	if _, o, _ := a.plans("convert", []jobs.Item{it}, Choices{Options: jobs.Options{Dest: dest}, DeleteOriginals: true, DeleteNoBin: true}); o.Originals != jobs.OriginalsTrash || !o.OriginalsNoBin {
 		t.Errorf("to the recycle bin: %+v", o)
 	}
-	if _, o, _ := a.plans("compress", []jobs.Item{it}, Choices{Options: jobs.Options{Dest: dest, Originals: jobs.OriginalsDelete}}); o.Originals != jobs.OriginalsKeep {
+	if _, o, _ := a.plans("convert", []jobs.Item{it}, Choices{Options: jobs.Options{Dest: dest, Originals: jobs.OriginalsDelete}}); o.Originals != jobs.OriginalsKeep {
 		t.Errorf("not asked by the page: %+v", o)
 	}
-	for _, section := range []string{"decompress", "verify"} {
-		if _, o, _ := a.plans(section, []jobs.Item{it}, Choices{Options: jobs.Options{Dest: dest}, DeleteOriginals: true}); o.Originals != jobs.OriginalsKeep {
-			t.Errorf("%s takes originals away: %+v", section, o)
-		}
+	if _, o, _ := a.plans("verify", []jobs.Item{it}, Choices{Options: jobs.Options{Dest: dest}, DeleteOriginals: true}); o.Originals != jobs.OriginalsKeep {
+		t.Errorf("verify takes originals away: %+v", o)
 	}
 }
 
@@ -75,16 +74,16 @@ func TestPlanTellsTheOriginals(t *testing.T) {
 	it := jobs.Item{Path: source, TitleID: "PPSA10001", Name: "Starfall Odyssey", Kind: "folder", OriginalSize: 1000, HasZstdRuntime: true}
 	a := &App{fs: realFS{}, trashCheck: func(string) string { return "too_big" }}
 	opts := Choices{Options: jobs.Options{Mode: jobs.ModeP5z, Dest: t.TempDir()}, DeleteOriginals: true}
-	views, err := a.Plan("compress", []jobs.Item{it}, opts)
+	views, err := a.Plan("convert", withTo(string(opts.Mode), it), opts)
 	if err != nil || views[0].SourceSize != jobs.SizeOf(source) || views[0].SourceSize < 1000 || views[0].NoBin != "too_big" {
 		t.Fatalf("%+v %v", views, err)
 	}
 	saveSettings(t, func(s *settings.Settings) { s.DeletePermanently = true })
-	if views, _ := a.Plan("compress", []jobs.Item{it}, opts); views[0].NoBin != "" || views[0].SourceSize == 0 {
+	if views, _ := a.Plan("convert", withTo(string(opts.Mode), it), opts); views[0].NoBin != "" || views[0].SourceSize == 0 {
 		t.Errorf("deleted for good, the bin is not asked: %+v", views[0])
 	}
 	opts.DeleteOriginals = false
-	if views, _ := a.Plan("compress", []jobs.Item{it}, opts); views[0].NoBin != "" || views[0].SourceSize != 0 {
+	if views, _ := a.Plan("convert", withTo(string(opts.Mode), it), opts); views[0].NoBin != "" || views[0].SourceSize != 0 {
 		t.Errorf("originals kept: %+v", views[0])
 	}
 }
@@ -98,11 +97,11 @@ func TestSpaceOfAQueue(t *testing.T) {
 		{Path: t.TempDir(), TitleID: "PPSA10001", Name: "Starfall Odyssey", Kind: "folder", OriginalSize: 60, HasZstdRuntime: true},
 		{Path: t.TempDir(), TitleID: "PPSA10002", Name: "Iron Harbor", Kind: "folder", OriginalSize: 50, HasZstdRuntime: true},
 	}
-	short, err := a.Space("compress", items, Choices{Options: jobs.Options{Mode: jobs.ModeP5z, Dest: dest}})
+	short, err := a.Space("convert", withTo("p5z", items...), Choices{Options: jobs.Options{Dest: dest}})
 	if err != nil || len(short) != 1 || short[0].Need != 110 || short[0].Free != 100 || short[0].Root != dest {
 		t.Fatalf("%+v %v", short, err)
 	}
-	if short, _ := a.Space("compress", items[:1], Choices{Options: jobs.Options{Mode: jobs.ModeP5z, Dest: dest}}); len(short) != 0 {
+	if short, _ := a.Space("convert", withTo("p5z", items[:1]...), Choices{Options: jobs.Options{Dest: dest}}); len(short) != 0 {
 		t.Errorf("one fits: %+v", short)
 	}
 	if short, _ := a.Space("verify", items, Choices{}); len(short) != 0 {
@@ -111,7 +110,7 @@ func TestSpaceOfAQueue(t *testing.T) {
 }
 
 // A queue with the originals to delete for good: each goes once its new one is in its place, and
-// the log in the folder of the settings says what was removed. Without it, or when decompressing,
+// the log in the folder of the settings says what was removed. Without it, or for a .p5z unpacked,
 // nothing goes.
 func TestStartRemovesOriginals(t *testing.T) {
 	t.Setenv(fakecore.Env, "writes")
@@ -119,26 +118,26 @@ func TestStartRemovesOriginals(t *testing.T) {
 	useSettings(t, folder)
 	saveSettings(t, func(s *settings.Settings) { s.DeletePermanently = true })
 	for _, c := range []struct {
-		section string
-		ask     bool
-		gone    bool
-	}{{"compress", false, false}, {"decompress", true, false}, {"compress", true, true}} {
+		to   string
+		ask  bool
+		gone bool
+	}{{"p5z", false, false}, {"original", true, false}, {"p5z", true, true}} {
 		source := makeDump(t, t.TempDir(), "Starfall", "PPSA10001", "Starfall Odyssey")
 		kind := "folder"
-		if c.section == "decompress" {
+		if c.to == "original" {
 			source = touch(t, t.TempDir(), "Starfall.p5z", 10)
 			kind = "p5z"
 		}
 		it := jobs.Item{Path: source, TitleID: "PPSA10001", Name: "Starfall Odyssey", Kind: kind, OriginalSize: 10, HasZstdRuntime: true}
 		events := newPageEvents()
 		a := pageApp(os.Args[0], events)
-		if err := a.Start(c.section, []jobs.Item{it}, Choices{Options: jobs.Options{Mode: jobs.ModeP5z, Dest: t.TempDir()}, DeleteOriginals: c.ask}); err != nil {
+		if err := a.Start("convert", withTo(c.to, it), Choices{Options: jobs.Options{Dest: t.TempDir()}, DeleteOriginals: c.ask}); err != nil {
 			t.Fatal(err)
 		}
 		sum := events.wait(t)
 		_, err := os.Stat(source)
 		if gone := errors.Is(err, fs.ErrNotExist); sum.Done != 1 || gone != c.gone || (sum.Deleted == 1) != c.gone {
-			t.Errorf("%s ask=%v: %+v, gone %v", c.section, c.ask, sum, gone)
+			t.Errorf("%s ask=%v: %+v, gone %v", c.to, c.ask, sum, gone)
 		}
 		if c.gone && !strings.Contains(events.last(0).Detail, "original_deleted") {
 			t.Errorf("the detail: %+v", events.last(0))
@@ -183,7 +182,7 @@ func TestReportHasNoNames(t *testing.T) {
 	t.Setenv(fakecore.Env, "info")
 	t.Setenv(fakecore.InfoEnv, filepath.Join(t.TempDir(), "none.json"))
 	out := filepath.Join(t.TempDir(), "Starfall Odyssey [PPSA10001].p5z")
-	request := ReportRequest{Section: "compress", Mode: "p5z", Games: []ReportGame{{
+	request := ReportRequest{Section: "convert", Mode: "p5z", Games: []ReportGame{{
 		Kind: "folder", OriginalSize: 8 << 30, OutSize: 2400 << 20, Volumes: 1, State: "ok",
 		Detail: "old_not_deleted: " + out + ".maxpack-old; original_trashed", Out: out,
 	}, {
@@ -351,12 +350,12 @@ func TestAppendJoinsTheQueue(t *testing.T) {
 			return
 		}
 		done = true
-		appended, appendErr = a.Append("compress", []jobs.Item{it("PPSA10002", "Iron Harbor"), it("PPSA10003", "Neon Meridian")}, nil, nil, false)
-		_, otherErr = a.Append("decompress", []jobs.Item{it("PPSA10004", "Lost Signal")}, nil, nil, false)
-		removed = a.Unqueue("compress", appended+1)
-		removedAgain = a.Unqueue("compress", 0)
+		appended, appendErr = a.Append("convert", withTo("p5z", it("PPSA10002", "Iron Harbor"), it("PPSA10003", "Neon Meridian")), nil, nil, false)
+		_, otherErr = a.Append("verify", []jobs.Item{it("PPSA10004", "Lost Signal")}, nil, nil, false)
+		removed = a.Unqueue("convert", appended+1)
+		removedAgain = a.Unqueue("convert", 0)
 	}
-	if err := a.Start("compress", []jobs.Item{it("PPSA10001", "Starfall Odyssey")}, Choices{Options: jobs.Options{Mode: jobs.ModeP5z, Dest: dest}}); err != nil {
+	if err := a.Start("convert", withTo("p5z", it("PPSA10001", "Starfall Odyssey")), Choices{Options: jobs.Options{Dest: dest}}); err != nil {
 		t.Fatal(err)
 	}
 	sum := events.wait(t)
@@ -375,7 +374,7 @@ func TestAppendJoinsTheQueue(t *testing.T) {
 	if last := events.last(1); filepath.Base(last.Out) != "Iron Harbor [PPSA10002].p5z" {
 		t.Errorf("not made with the options of the queue: %+v", last)
 	}
-	if _, err := a.Append("compress", []jobs.Item{it("PPSA10005", "Quiet Tide")}, nil, nil, false); err == nil {
+	if _, err := a.Append("convert", []jobs.Item{it("PPSA10005", "Quiet Tide")}, nil, nil, false); err == nil {
 		t.Error("added to a queue that ended")
 	}
 }
@@ -390,19 +389,19 @@ func TestSeveralFoldersAtOnce(t *testing.T) {
 	single := makeDump(t, t.TempDir(), "Signal", "PPSA10004", "Lost Signal")
 	image := touch(t, t.TempDir(), "tide.exfat", 1)
 	a := &App{}
-	got := a.Expand([]string{first, second, single, image}, "compress")
+	got := a.Expand([]string{first, second, single, image}, "convert")
 	want := []string{a2, a1, b1, single, image}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Errorf("%v\nexpected %v", got, want)
 	}
 	given := routeFiles(launch{files: []string{first, second, image, touch(t, t.TempDir(), "x.p5z", 1)}})
-	if len(given.Compress) != 3 || len(given.Details) != 1 {
+	if len(given.Convert) != 4 || len(given.Details) != 0 {
 		t.Errorf("given to MaxPack: %+v", given)
 	}
 	// the dialog of several folders gives each to Expand
 	a.ctx = context.Background()
 	a.chooseFolders = func() ([]string, error) { return []string{first, single}, nil }
-	if got, err := a.ChooseFolder("compress"); err != nil || strings.Join(got, "|") != strings.Join([]string{a2, a1, single}, "|") {
+	if got, err := a.ChooseFolder("convert"); err != nil || strings.Join(got, "|") != strings.Join([]string{a2, a1, single}, "|") {
 		t.Errorf("%v %v", got, err)
 	}
 }
@@ -428,7 +427,7 @@ func TestReportSaysTheImage(t *testing.T) {
 		{Kind: "ufs2", OriginalSize: 12 << 30, OutSize: 3 << 30, State: "ok"},
 		{Kind: "folder", OriginalSize: 8 << 30, OutSize: 2 << 30, State: "ok"},
 	}
-	text := a.reportText(ReportRequest{Section: "compress", Mode: "p5z", Games: games})
+	text := a.reportText(ReportRequest{Section: "convert", Mode: "p5z", Games: games})
 	for _, want := range []string{
 		"Kind: exFAT image (.exfat)\n", "Kind: UFS2 image (.ffpkg)\n", "Kind: PFS image (.ffpfs), compressed\n",
 		"Kind: PFS container (.ffpfsc) with an exFAT image inside, compressed\n",
@@ -452,5 +451,106 @@ func TestReportSaysTheImage(t *testing.T) {
 	// only the folder is a dump folder
 	if strings.Count(text, "dump folder") != 1 {
 		t.Errorf("the report calls an image a dump folder:\n%s", text)
+	}
+}
+
+// A game added to a queue of Convert that runs is planned by its own pair, whatever the rows there are: a .p5z To a
+// folder is unpacked and verified while a dump is packed to an .exfat, and with Delete originals on only the dump goes.
+// One with no To gets Settings' Mode; a pair it cannot be is skipped, never run.
+func TestAppendPerRow(t *testing.T) {
+	t.Setenv(fakecore.Env, "exfat")
+	useSettings(t, t.TempDir())
+	saveSettings(t, func(s *settings.Settings) { s.DeletePermanently = true })
+	dest := t.TempDir()
+	events := newPageEvents()
+	a := pageApp(os.Args[0], events)
+	dump := jobs.Item{Path: makeDump(t, t.TempDir(), "Copper Vale", "PPSA01234", "Copper Vale"), TitleID: "PPSA01234", Name: "Copper Vale",
+		Kind: "folder", OriginalSize: 10, HasZstdRuntime: true, To: jobs.ToExfat}
+	p5z := jobs.Item{Path: touchFile(t, "Copper Vale.p5z"), TitleID: "PPSA01235", Name: "Copper Vale", Kind: "p5z", OriginalSize: 10,
+		Packed: true, HasZstdRuntime: true, To: jobs.ToFolder}
+	other := jobs.Item{Path: touchFile(t, "Other.exfat"), TitleID: "PPSA01236", Name: "Copper Vale", Kind: "exfat", OriginalSize: 10,
+		To: jobs.ToOriginal}
+	var modes []jobs.Mode
+	var appendErr error
+	done := false
+	a.onItem = func(i int, state, detail string) {
+		if i != 0 || state != jobs.StatePacking || done {
+			return
+		}
+		done = true
+		var first int
+		first, appendErr = a.Append("convert", []jobs.Item{p5z, other}, nil, nil, false)
+		a.mutex.Lock()
+		q := a.queue
+		a.mutex.Unlock()
+		for n := first; n < q.jobs.Len(); n++ {
+			p, _ := q.jobs.Plan(n)
+			modes = append(modes, p.Mode)
+		}
+	}
+	if err := a.Start("convert", []jobs.Item{dump}, Choices{Options: jobs.Options{Dest: dest}, DeleteOriginals: true}); err != nil {
+		t.Fatal(err)
+	}
+	sum := events.wait(t)
+	if appendErr != nil || !reflect.DeepEqual(modes, []jobs.Mode{jobs.ModeConsole, ""}) {
+		t.Fatalf("%v %v", modes, appendErr)
+	}
+	if sum.Done != 2 || sum.Skipped != 1 || sum.Failed != 0 {
+		t.Fatalf("%+v %+v", sum, events.items)
+	}
+	if got := strings.Join(events.states(1), " "); got != "queued unpacking verifying ok" {
+		t.Errorf("the .p5z added: %s", got)
+	}
+	if last := events.last(2); last.State != jobs.StateSkipped || last.Detail != "not_maxpack" {
+		t.Errorf("an .exfat of another tool to its original: %+v", last)
+	}
+	if _, err := os.Stat(dump.Path); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the dump packed is still there: %v", err)
+	}
+	if _, err := os.Stat(p5z.Path); err != nil {
+		t.Errorf("the .p5z unpacked went: %v", err)
+	}
+}
+
+// A game added to a queue of Convert whose output would be the source of a game there, or whose source a game there
+// would make, is skipped as duplicate_target: one would replace what the other reads.
+func TestAppendOutIsASource(t *testing.T) {
+	t.Setenv(fakecore.Env, "exfat")
+	useSettings(t, t.TempDir())
+	dest := t.TempDir()
+	events := newPageEvents()
+	a := pageApp(os.Args[0], events)
+	mine := jobs.Item{Path: touch(t, dest, "Copper Vale [PPSA01234].exfat", 10), TitleID: "PPSA01234", Name: "Copper Vale", Kind: "exfat",
+		MaxpackImage: true, OriginalSize: 10, HasZstdRuntime: true, To: jobs.ToP5z}
+	dump := jobs.Item{Path: makeDump(t, t.TempDir(), "Copper Vale", "PPSA01235", "Copper Vale"), TitleID: "PPSA01235", Name: "Copper Vale",
+		Kind: "folder", OriginalSize: 10, HasZstdRuntime: true, To: jobs.ToExfat}
+	var appendErr error
+	done := false
+	a.onItem = func(i int, state, detail string) {
+		if i != 0 || state != jobs.StatePacking || done {
+			return
+		}
+		done = true
+		a.mutex.Lock()
+		q := a.queue
+		a.mutex.Unlock()
+		made, _ := q.jobs.Plan(1)
+		p5z := jobs.Item{Path: touchFile(t, "Copper Vale [PPSA01234].p5z"), TitleID: "PPSA01234", Name: "Copper Vale", Kind: "p5z",
+			OriginalSize: 10, Packed: true, HasZstdRuntime: true, To: jobs.ToExfat}
+		next := jobs.Item{Path: made.Out, TitleID: "PPSA01235", Name: "Copper Vale", Kind: "exfat", MaxpackImage: true, OriginalSize: 10,
+			HasZstdRuntime: true, To: jobs.ToFolder}
+		_, appendErr = a.Append("convert", []jobs.Item{p5z, next}, nil, nil, false)
+	}
+	if err := a.Start("convert", []jobs.Item{mine, dump}, Choices{Options: jobs.Options{Dest: dest}}); err != nil {
+		t.Fatal(err)
+	}
+	sum := events.wait(t)
+	if appendErr != nil || sum.Done != 2 || sum.Skipped != 2 {
+		t.Fatalf("%v %+v %+v", appendErr, sum, events.items)
+	}
+	for _, i := range []int{2, 3} {
+		if last := events.last(i); last.State != jobs.StateSkipped || last.Detail != "duplicate_target" {
+			t.Errorf("%d: %+v", i, last)
+		}
 	}
 }

@@ -368,7 +368,7 @@ func TestSettingsMigratesP5zOnce(t *testing.T) {
 func TestSettingsMigrationKeepsTheRest(t *testing.T) {
 	for text, want := range map[string]string{
 		`{"Mode":"folder"}`:                   "folder",
-		`{"Mode":"original"}`:                 "original",
+		`{"Mode":"original"}`:                 "exfat",
 		`{"Mode":"p5z","ExfatMigrated":true}`: "p5z",
 	} {
 		folder := useFolder(t)
@@ -386,5 +386,29 @@ func TestSettingsSaveMarks(t *testing.T) {
 	}
 	if got, err := Load(); err != nil || got.Mode != "p5z" || !got.ExfatMigrated {
 		t.Fatalf("%+v, %v", got, err)
+	}
+}
+
+// Made for (Convert all to, saved) keeps only what packs a game: .exfat, .p5z or a folder. A file of a window that
+// saved its original dump, a folder unpacked for the console or Verify reads .exfat, and is not written.
+func TestSettingsModeIsAPackDestination(t *testing.T) {
+	for mode, want := range map[string]string{"original": "exfat", "console": "exfat", "verify": "exfat", "zzz": "exfat",
+		"p5z": "p5z", "folder": "folder", "exfat": "exfat"} {
+		folder := useFolder(t)
+		text := `{"Mode":"` + mode + `","ExfatMigrated":true,"Level":7}`
+		file := writeSettings(t, folder, text)
+		before, err := os.Stat(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := Load()
+		if err != nil || string(got.Mode) != want || got.Level != 7 {
+			t.Errorf("%s: %+v, %v", mode, got, err)
+		}
+		data, _ := os.ReadFile(file)
+		after, _ := os.Stat(file)
+		if string(data) != text || !after.ModTime().Equal(before.ModTime()) {
+			t.Errorf("%s: the file was written: %q", mode, data)
+		}
 	}
 }

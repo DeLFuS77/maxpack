@@ -293,7 +293,7 @@ texts.en = {
   namesBad: "This template cannot name a file: it needs {title} or {id}, no other placeholder, and no character a file name cannot have.",
   prefInternet: "Internet",
   internetText: "MaxPack does not go on the internet unless you turn on Look for new versions, below. Then, once each time it starts, it asks GitHub for its latest release and, only when that is newer, downloads its signed list of files (and, on Windows, its installer). It sends nothing about you or your games. The links of this page open in your browser, only when you click them.",
-  menuCompress: "Compress with MaxPack",
+  menuConvert: "Convert with MaxPack",
   menuVerify: "Verify with MaxPack",
   menuDetails: "Details",
   prefExplorer: "Windows Explorer",

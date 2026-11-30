@@ -17,7 +17,9 @@ import (
 	"time"
 
 	"github.com/DeLFuS77/maxpack/gui/core"
+	"github.com/DeLFuS77/maxpack/gui/internal/fakecore"
 	"github.com/DeLFuS77/maxpack/gui/jobs"
+	"github.com/DeLFuS77/maxpack/gui/settings"
 )
 
 // pageEvents keeps what the App tells the page, and waits for the end of a queue.
@@ -133,7 +135,6 @@ func TestExpandSections(t *testing.T) {
 	pfsc := touch(t, root, "g.ffpfsc", 1)
 	touch(t, root, "g.ffpfsc.maxpack-tmp", 1)
 	nested := touch(t, other, "h.ffpfsc", 1)
-	images := []string{image, ufs2, pfs, pfsc}
 
 	a := &App{}
 	cases := []struct {
@@ -142,21 +143,23 @@ func TestExpandSections(t *testing.T) {
 		want    []string
 	}{
 		// a folder that is not a game: the dumps and images one level below, by name
-		{"compress", []string{root}, append([]string{dump}, images...)},
-		{"compress", []string{dump}, []string{dump}},
-		{"compress", []string{image, p5z, gone}, []string{image}},
-		{"compress", []string{pfsc, ufs2, p5z, pfs}, []string{pfsc, ufs2, pfs}},
-		{"compress", []string{root, dump, image, root}, append([]string{dump}, images...)},
-		{"compress", []string{other}, []string{deep, nested}},
-		{"decompress", []string{root}, []string{upper, image, p5z}},
-		{"decompress", []string{p5z, dump, image, pfsc}, []string{p5z, image}},
+		// Convert takes every game: dumps, images, .exfat and .p5z
+		{"convert", []string{root}, []string{upper, dump, image, p5z, ufs2, pfs, pfsc}},
+		{"convert", []string{dump}, []string{dump}},
+		{"convert", []string{image, p5z, gone}, []string{image, p5z}},
+		{"convert", []string{pfsc, ufs2, p5z, pfs}, []string{pfsc, ufs2, p5z, pfs}},
+		{"convert", []string{root, dump, image, root}, []string{upper, dump, image, p5z, ufs2, pfs, pfsc}},
+		{"convert", []string{other}, []string{deep, nested}},
+		// Compress and Decompress are gone
+		{"compress", []string{root}, []string{}},
+		{"decompress", []string{root}, []string{}},
 		{"verify", []string{root}, []string{upper, dump, image, p5z}},
 		{"verify", []string{pfsc, ufs2}, []string{}},
 		{"details", []string{root}, []string{upper, dump, image, p5z, ufs2, pfs, pfsc}},
 		{"rename", []string{root}, []string{upper, dump, image, p5z, ufs2, pfs, pfsc}},
 		{"details", []string{dump + string(filepath.Separator)}, []string{dump}},
 		{"settings", []string{root}, []string{}},
-		{"compress", nil, []string{}},
+		{"convert", nil, []string{}},
 	}
 	for _, c := range cases {
 		got := a.Expand(c.paths, c.section)
@@ -166,15 +169,15 @@ func TestExpandSections(t *testing.T) {
 	}
 }
 
-// Verify and Decompress take an .exfat (the engine then says whether MaxPack made it), in any case, and one level
-// below a folder; never another image.
+// Verify takes an .exfat (the engine then says whether MaxPack made it), in any case, and one level below a folder;
+// never another image.
 func TestExpandTakesExfat(t *testing.T) {
 	dir := t.TempDir()
 	image := touch(t, dir, "x.exfat", 1)
 	upper := touch(t, dir, "Y.EXFAT", 1)
 	other := touch(t, dir, "x.ffpkg", 1)
 	a := &App{}
-	for _, section := range []string{"verify", "decompress"} {
+	for _, section := range []string{"verify"} {
 		if got := a.Expand([]string{dir}, section); !reflect.DeepEqual(got, []string{upper, image}) {
 			t.Errorf("%s: %v", section, got)
 		}
@@ -306,7 +309,7 @@ func TestFolderTellsHomebrew(t *testing.T) {
 			a.fs = rootFS{root: dest}
 			want = filepath.Join(dest, "homebrew", "TEST00001")
 		}
-		if err := a.Start("compress", []jobs.Item{image.Item}, Choices{Options: jobs.Options{Mode: jobs.ModeFolder, Dest: dest, Level: 1}}); err != nil {
+		if err := a.Start("convert", withTo("folder", image.Item), Choices{Options: jobs.Options{Dest: dest, Level: 1}}); err != nil {
 			t.Fatal(err)
 		}
 		if sum := events.wait(t); sum.Done != 1 {
@@ -321,7 +324,7 @@ func TestFolderTellsHomebrew(t *testing.T) {
 	events := newPageEvents()
 	a := pageApp(engine, events)
 	a.fs = rootFS{root: dest}
-	if err := a.Start("compress", []jobs.Item{image.Item}, Choices{Options: jobs.Options{Mode: jobs.ModeP5z, Dest: dest, Level: 1}}); err != nil {
+	if err := a.Start("convert", withTo("p5z", image.Item), Choices{Options: jobs.Options{Dest: dest, Level: 1}}); err != nil {
 		t.Fatal(err)
 	}
 	events.wait(t)
@@ -369,7 +372,7 @@ func TestPlanTellsReplaceSize(t *testing.T) {
 	old := touch(t, dest, jobs.P5zName(item), 1234)
 	a := &App{fs: realFS{}}
 
-	plans, err := a.Plan("compress", []jobs.Item{item}, Choices{Options: jobs.Options{Mode: jobs.ModeP5z, Dest: dest, Level: 3}})
+	plans, err := a.Plan("convert", withTo("p5z", item), Choices{Options: jobs.Options{Dest: dest, Level: 3}})
 	if err != nil || len(plans) != 1 {
 		t.Fatalf("%v %v", plans, err)
 	}
@@ -382,17 +385,17 @@ func TestPlanTellsReplaceSize(t *testing.T) {
 	os.MkdirAll(filepath.Join(folder, "sub"), 0o755)
 	touch(t, folder, "a", 100)
 	touch(t, filepath.Join(folder, "sub"), "b", 50)
-	plans, err = a.Plan("compress", []jobs.Item{item}, Choices{Options: jobs.Options{Mode: jobs.ModeFolder, Dest: dest}})
+	plans, err = a.Plan("convert", withTo("folder", item), Choices{Options: jobs.Options{Dest: dest}})
 	if err != nil || plans[0].Out != folder || plans[0].ReplaceSize != 150 {
 		t.Fatalf("%+v %v", plans, err)
 	}
-	// a mode that is not of the section is its default: an .exfat, the original dump
-	plans, _ = a.Plan("compress", []jobs.Item{item}, Choices{Options: jobs.Options{Mode: jobs.ModeConsole, Dest: dest}})
+	// the mode the page sends is not Convert's: each game goes by its To (none: Settings' Mode, an .exfat)
+	plans, _ = a.Plan("convert", []jobs.Item{item}, Choices{Options: jobs.Options{Mode: jobs.ModeConsole, Dest: dest}})
 	if !strings.Contains(strings.Join(plans[0].Args, " "), "--exfat") {
 		t.Fatalf("%v", plans[0].Args)
 	}
 	packed := jobs.Item{Path: old, TitleID: "PPSA00001", Name: "Juego", Kind: "p5z", OriginalSize: 1000}
-	plans, _ = a.Plan("decompress", []jobs.Item{packed}, Choices{Options: jobs.Options{Mode: jobs.ModeVerify, Dest: t.TempDir()}})
+	plans, _ = a.Plan("convert", withTo("original", packed), Choices{Options: jobs.Options{Mode: jobs.ModeVerify, Dest: t.TempDir()}})
 	if !strings.Contains(strings.Join(plans[0].Args, " "), "--original") {
 		t.Fatalf("%v", plans[0].Args)
 	}
@@ -414,7 +417,7 @@ func TestStartNeedsConsentToReplace(t *testing.T) {
 	a := pageApp(filepath.Join(t.TempDir(), "no-existe.exe"), events)
 	// what is in the way and was not accepted is not touched: something new may have come there
 	// since the user was asked
-	if err := a.Start("compress", []jobs.Item{item}, Choices{Options: jobs.Options{Mode: jobs.ModeP5z, Dest: dest}}); err != nil {
+	if err := a.Start("convert", withTo("p5z", item), Choices{Options: jobs.Options{Dest: dest}}); err != nil {
 		t.Fatal(err)
 	}
 	sum := events.wait(t)
@@ -436,7 +439,7 @@ func TestStartNeedsConsentToReplace(t *testing.T) {
 	out := touch(t, dest, jobs.P5zName(image.Item), 5)
 	events = newPageEvents()
 	a = pageApp(engine, events)
-	if err := a.Start("compress", []jobs.Item{image.Item}, Choices{Options: jobs.Options{Mode: jobs.ModeP5z, Dest: dest, Level: 1}, Replace: []string{out}}); err != nil {
+	if err := a.Start("convert", withTo("p5z", image.Item), Choices{Options: jobs.Options{Dest: dest, Level: 1}, Replace: []string{out}}); err != nil {
 		t.Fatal(err)
 	}
 	if sum := events.wait(t); sum.Done != 1 {
@@ -460,7 +463,7 @@ func TestStartTellsThePage(t *testing.T) {
 	dest := t.TempDir()
 	events := newPageEvents()
 	a := pageApp(engine, events)
-	if err := a.Start("compress", []jobs.Item{image.Item}, Choices{Options: jobs.Options{Mode: jobs.ModeP5z, Dest: dest, Level: 3}}); err != nil {
+	if err := a.Start("convert", withTo("p5z", image.Item), Choices{Options: jobs.Options{Dest: dest, Level: 3}}); err != nil {
 		t.Fatal(err)
 	}
 	sum := events.wait(t)
@@ -512,7 +515,7 @@ func TestStartTellsThePage(t *testing.T) {
 	unpacked := t.TempDir()
 	events = newPageEvents()
 	a = pageApp(engine, events)
-	if err := a.Start("decompress", []jobs.Item{packed.Item}, Choices{Options: jobs.Options{Mode: jobs.ModeOriginal, Dest: unpacked}}); err != nil {
+	if err := a.Start("convert", withTo("original", packed.Item), Choices{Options: jobs.Options{Dest: unpacked}}); err != nil {
 		t.Fatal(err)
 	}
 	if sum := events.wait(t); sum.Done != 1 || strings.Join(events.states(0), " ") != "waiting unpacking ok" {
@@ -530,10 +533,10 @@ func TestStartOneAtATime(t *testing.T) {
 	a.extras.Awake = func() func() { <-awake; return func() {} }
 	item := jobs.Item{Path: t.TempDir(), TitleID: "PPSA00001", Name: "x", Kind: "folder", OriginalSize: 1, HasZstdRuntime: true}
 	o := Choices{Options: jobs.Options{Mode: jobs.ModeP5z, Dest: t.TempDir()}}
-	if err := a.Start("compress", []jobs.Item{item}, o); err != nil {
+	if err := a.Start("convert", withTo(string(o.Mode), item), o); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.Start("compress", []jobs.Item{item}, o); err == nil {
+	if err := a.Start("convert", withTo(string(o.Mode), item), o); err == nil {
 		t.Fatal("two queues at once")
 	}
 	a.Cancel()
@@ -542,7 +545,7 @@ func TestStartOneAtATime(t *testing.T) {
 		t.Fatalf("%+v", sum)
 	}
 	// once told the end, the next one starts
-	if err := a.Start("compress", []jobs.Item{item}, o); err != nil {
+	if err := a.Start("convert", withTo(string(o.Mode), item), o); err != nil {
 		t.Fatal(err)
 	}
 	events.wait(t)
@@ -556,7 +559,8 @@ func TestStartOneAtATime(t *testing.T) {
 // wherever a section takes them.
 func TestSectionPatterns(t *testing.T) {
 	images := "*.exfat;*.ffpkg;*.ffpfs;*.ffpfsc;*.pkg;*.zstd"
-	for section, want := range map[string]string{"compress": images, "details": images + ";*.p5z", "rename": images + ";*.p5z", "decompress": "*.p5z;*.exfat", "verify": "*.p5z;*.exfat"} {
+	for section, want := range map[string]string{"convert": images + ";*.p5z", "details": images + ";*.p5z", "rename": images + ";*.p5z", "verify": "*.p5z;*.exfat",
+		"compress": "", "decompress": ""} {
 		if got := sectionPatterns[section]; got != want {
 			t.Errorf("%s: %q, want %q", section, got, want)
 		}
@@ -664,5 +668,125 @@ func TestDetailsGrowsAP5z(t *testing.T) {
 	}
 	if game, err = (&App{core: engine}).Details(out); err != nil || game.Grown != 1 || len(game.DLC) != 1 {
 		t.Fatalf("%+v %v", game, err)
+	}
+}
+
+// withTo gives the items, each with To to: a game of Convert as the page sends it.
+func withTo(to string, items ...jobs.Item) []jobs.Item {
+	out := make([]jobs.Item, len(items))
+	for i, it := range items {
+		it.To = to
+		out[i] = it
+	}
+	return out
+}
+
+// Convert is the section of every pair: its queue's mode is per_row, whatever the page sends. Compress and
+// Decompress are gone, and Details no longer converts.
+func TestSectionOptionsConvert(t *testing.T) {
+	for _, sent := range []jobs.Mode{jobs.ModeP5z, jobs.ModeOriginal, ""} {
+		if o, err := sectionOptions("convert", jobs.Options{Mode: sent}); err != nil || o.Mode != jobs.ModePerRow {
+			t.Errorf("%q: %q %v", sent, o.Mode, err)
+		}
+	}
+	for _, section := range []string{"compress", "decompress"} {
+		if _, err := sectionOptions(section, jobs.Options{Mode: jobs.ModeP5z}); err == nil {
+			t.Errorf("%s still does jobs", section)
+		}
+	}
+	if _, err := sectionOptions("details", jobs.Options{Mode: jobs.ModeConvert}); err == nil {
+		t.Error("Details converts")
+	}
+}
+
+// A game of Convert with no To is planned as Settings' Mode gives it (Ruling 8); the queue gets the built-in
+// runtime, the threads of Settings (none for a plan that unpacks) and its repair share (used by .p5z and .exfat plans
+// only). The page's items are left as they were.
+func TestPlansFillTo(t *testing.T) {
+	useSettings(t, t.TempDir())
+	saveSettings(t, func(s *settings.Settings) { s.Mode, s.Threads = jobs.ModeP5z, 6 })
+	a := &App{fs: realFS{}}
+	dump := jobs.Item{Path: makeDump(t, t.TempDir(), "Copper Vale", "PPSA01234", "Copper Vale"), TitleID: "PPSA01234", Name: "Copper Vale",
+		Kind: "folder", OriginalSize: 10}
+	p5z := jobs.Item{Path: touchFile(t, "Copper Vale.p5z"), TitleID: "PPSA01235", Name: "Copper Vale", Kind: "p5z", OriginalSize: 10, Packed: true,
+		HasZstdRuntime: true}
+	mine := jobs.Item{Path: touchFile(t, "Copper Vale.exfat"), TitleID: "PPSA01236", Name: "Copper Vale", Kind: "exfat", MaxpackImage: true,
+		OriginalSize: 10, HasZstdRuntime: true}
+	unpack := jobs.Item{Path: touchFile(t, "Copper Vale 2.p5z"), TitleID: "PPSA01237", Name: "Copper Vale", Kind: "p5z", OriginalSize: 10,
+		Packed: true, To: jobs.ToOriginal}
+	items := []jobs.Item{dump, p5z, mine, unpack}
+	plans, o, err := a.plans("convert", items, Choices{Options: jobs.Options{Mode: jobs.ModeExfat, Dest: t.TempDir(), Repair: 5}})
+	if err != nil || len(plans) != 4 {
+		t.Fatalf("%+v %v", plans, err)
+	}
+	if o.Mode != jobs.ModePerRow || o.Runtime == "" || o.Runtime != a.builtInRuntime() || o.Threads != 6 || o.Repair != 5 {
+		t.Fatalf("%+v", o)
+	}
+	for i, want := range []struct {
+		to   string
+		mode jobs.Mode
+	}{{"p5z", jobs.ModeP5z}, {"exfat", jobs.ModeConvert}, {"p5z", jobs.ModeP5z}, {"original", jobs.ModeOriginal}} {
+		p := plans[i]
+		if p.Item.To != want.to || p.Mode != want.mode || p.Block != "" {
+			t.Errorf("%d: To %q, Mode %q, Block %q", i, p.Item.To, p.Mode, p.Block)
+		}
+		args := strings.Join(p.Args, " ")
+		if threads := strings.Contains(args, "--threads 6"); threads == (p.Mode == jobs.ModeOriginal) {
+			t.Errorf("%d (%s): threads %q", i, p.Mode, args)
+		}
+		if repair := jobs.OptionsFor(o, p.Mode).Repair; (repair == 5) != (p.Mode == jobs.ModeP5z || p.Mode == jobs.ModeExfat) {
+			t.Errorf("%d (%s): repair %d", i, p.Mode, repair)
+		}
+	}
+	if !strings.Contains(strings.Join(plans[0].Args, " "), "--runtime "+a.builtInRuntime()) {
+		t.Errorf("a dump with no runtime: %q", plans[0].Args)
+	}
+	if items[0].To != "" || items[1].To != "" {
+		t.Errorf("the page's items changed: %+v", items)
+	}
+}
+
+// With Delete originals, a queue of Convert tells what each original takes only for the games it packs: a .p5z made
+// an .exfat and an .exfat made an original dump keep theirs.
+func TestPlanViewsOriginalsPerRow(t *testing.T) {
+	useSettings(t, t.TempDir())
+	a := &App{fs: realFS{}, trashCheck: func(string) string { return "too_big" }}
+	dump := makeDump(t, t.TempDir(), "Copper Vale", "PPSA01234", "Copper Vale")
+	touch(t, dump, "eboot.bin", 1000)
+	items := []jobs.Item{
+		{Path: dump, TitleID: "PPSA01234", Name: "Copper Vale", Kind: "folder", OriginalSize: 1000, HasZstdRuntime: true, To: jobs.ToExfat},
+		{Path: touchFile(t, "Copper Vale.p5z"), TitleID: "PPSA01235", Name: "Copper Vale", Kind: "p5z", OriginalSize: 10, Packed: true,
+			HasZstdRuntime: true, To: jobs.ToExfat},
+		{Path: touchFile(t, "Copper Vale.exfat"), TitleID: "PPSA01236", Name: "Copper Vale", Kind: "exfat", MaxpackImage: true, OriginalSize: 10,
+			To: jobs.ToOriginal},
+	}
+	views, err := a.Plan("convert", items, Choices{Options: jobs.Options{Dest: t.TempDir()}, DeleteOriginals: true})
+	if err != nil || len(views) != 3 {
+		t.Fatalf("%+v %v", views, err)
+	}
+	if v := views[0]; v.Mode != jobs.ModeExfat || v.SourceSize < 1000 || v.NoBin != "too_big" {
+		t.Errorf("the dump: %+v", v)
+	}
+	for _, v := range views[1:] {
+		if v.Block != "" || v.SourceSize != 0 || v.NoBin != "" {
+			t.Errorf("%s (%s): %+v", filepath.Base(v.Item.Path), v.Mode, v)
+		}
+	}
+}
+
+// What a game can become is told with it, for the To of its row.
+func TestDescribeDestinations(t *testing.T) {
+	dir := t.TempDir()
+	infos := filepath.Join(dir, "info.json")
+	os.WriteFile(infos, []byte(`{"Copper Vale.p5z": {"kind": "p5z", "title_id": "PPSA01234", "packed": true, "original_size": 100},
+		"Copper Vale": {"kind": "folder", "title_id": "PPSA01234", "original_size": 100}}`), 0o644)
+	t.Setenv(fakecore.Env, "info")
+	t.Setenv(fakecore.InfoEnv, infos)
+	a := &App{core: os.Args[0]}
+	for name, want := range map[string][]string{"Copper Vale.p5z": {"exfat", "folder", "original"}, "Copper Vale": {"exfat", "p5z", "folder"}} {
+		game, err := a.Describe(filepath.Join(dir, name))
+		if err != nil || !reflect.DeepEqual(game.Destinations, want) {
+			t.Errorf("%s: %v %v", name, game.Destinations, err)
+		}
 	}
 }

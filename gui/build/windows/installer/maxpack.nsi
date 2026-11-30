@@ -309,6 +309,7 @@ Function un.RemoveExplorer
   DeleteRegKey HKCU "${CLASSES}\SystemFileAssociations\.ffpfs\shell\MaxPack.Compress"
   DeleteRegKey HKCU "${CLASSES}\SystemFileAssociations\.ffpfsc\shell\MaxPack.Compress"
   DeleteRegKey HKCU "${CLASSES}\SystemFileAssociations\.pkg\shell\MaxPack.Compress"
+  DeleteRegKey HKCU "${CLASSES}\SystemFileAssociations\.p5z\shell\MaxPack.0Convert"
   DeleteRegKey HKCU "${CLASSES}\SystemFileAssociations\.p5z\shell\MaxPack.1Verify"
   DeleteRegKey HKCU "${CLASSES}\SystemFileAssociations\.p5z\shell\MaxPack.2Details"
   DeleteRegValue HKCU "${CLASSES}\.p5z\OpenWithProgids" "MaxPack.p5z"

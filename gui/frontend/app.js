@@ -1383,7 +1383,7 @@ function paintExplorer() {
   }
 }
 // the entries of the menu of the Explorer, in the language of the page
-const menuTexts = () => ({ compress: t("menuCompress"), verify: t("menuVerify"), details: t("menuDetails") });
+const menuTexts = () => ({ convert: t("menuConvert"), verify: t("menuVerify"), details: t("menuDetails") });
 async function setExplorer(place, on) {
   state.explorerBusy = true;
   paintExplorer();

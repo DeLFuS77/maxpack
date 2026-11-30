@@ -99,13 +99,13 @@ func TestMenuAddedAndRemoved(t *testing.T) {
 	if got := Read(exe).Menu; got != Missing {
 		t.Fatalf("before: %q", got)
 	}
-	if err := Add(Menu, exe, MenuTexts{Compress: "Compress with MaxPack", Verify: "Verify with MaxPack"}); err == nil {
+	if err := Add(Menu, exe, MenuTexts{Convert: "Convert with MaxPack", Verify: "Verify with MaxPack"}); err == nil {
 		t.Fatal("a menu with a text missing")
 	}
 	if exists(t, classes+`\SystemFileAssociations`) {
 		t.Fatal("a menu with a text missing was written")
 	}
-	texts := MenuTexts{Compress: "Compress with MaxPack", Verify: "Verify with MaxPack", Details: "Details"}
+	texts := MenuTexts{Convert: "Convert with MaxPack", Verify: "Verify with MaxPack", Details: "Details"}
 	if err := Add(Menu, exe, texts); err != nil {
 		t.Fatal(err)
 	}
@@ -116,12 +116,13 @@ func TestMenuAddedAndRemoved(t *testing.T) {
 		t.Fatalf("for another copy: %q", got)
 	}
 	for path, want := range map[string]string{
-		`\Directory\shell\MaxPack.Compress`:                      "Compress with MaxPack",
-		`\SystemFileAssociations\.exfat\shell\MaxPack.Compress`:  "Compress with MaxPack",
-		`\SystemFileAssociations\.ffpkg\shell\MaxPack.Compress`:  "Compress with MaxPack",
-		`\SystemFileAssociations\.ffpfs\shell\MaxPack.Compress`:  "Compress with MaxPack",
-		`\SystemFileAssociations\.ffpfsc\shell\MaxPack.Compress`: "Compress with MaxPack",
-		`\SystemFileAssociations\.pkg\shell\MaxPack.Compress`:    "Compress with MaxPack",
+		`\Directory\shell\MaxPack.Compress`:                      "Convert with MaxPack",
+		`\SystemFileAssociations\.exfat\shell\MaxPack.Compress`:  "Convert with MaxPack",
+		`\SystemFileAssociations\.ffpkg\shell\MaxPack.Compress`:  "Convert with MaxPack",
+		`\SystemFileAssociations\.ffpfs\shell\MaxPack.Compress`:  "Convert with MaxPack",
+		`\SystemFileAssociations\.ffpfsc\shell\MaxPack.Compress`: "Convert with MaxPack",
+		`\SystemFileAssociations\.pkg\shell\MaxPack.Compress`:    "Convert with MaxPack",
+		`\SystemFileAssociations\.p5z\shell\MaxPack.0Convert`:    "Convert with MaxPack",
 		`\SystemFileAssociations\.p5z\shell\MaxPack.1Verify`:     "Verify with MaxPack",
 		`\SystemFileAssociations\.p5z\shell\MaxPack.2Details`:    "Details",
 	} {
@@ -135,7 +136,7 @@ func TestMenuAddedAndRemoved(t *testing.T) {
 	if got := value(classes+`\SystemFileAssociations\.p5z\shell\MaxPack.1Verify\command`, ""); got != `"C:\Tools\MaxPack\MaxPack.exe" --section verify "%1"` {
 		t.Errorf("command: %s", got)
 	}
-	if got := value(classes+`\SystemFileAssociations\.ffpfsc\shell\MaxPack.Compress\command`, ""); got != `"C:\Tools\MaxPack\MaxPack.exe" --section compress "%1"` {
+	if got := value(classes+`\SystemFileAssociations\.ffpfsc\shell\MaxPack.Compress\command`, ""); got != `"C:\Tools\MaxPack\MaxPack.exe" --section convert "%1"` {
 		t.Errorf("command on .ffpfsc: %s", got)
 	}
 	// the program that opens an image or a package and its icon are not MaxPack's to write
@@ -155,7 +156,7 @@ func TestMenuAddedAndRemoved(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	other := MenuTexts{Compress: "Comprimir con MaxPack", Verify: "Verificar con MaxPack", Details: "Detalles"}
+	other := MenuTexts{Convert: "Convertir con MaxPack", Verify: "Verificar con MaxPack", Details: "Detalles"}
 	if err := Relabel(`D:\Elsewhere\MaxPack.exe`, other); err != nil {
 		t.Fatal(err)
 	}
@@ -200,10 +201,11 @@ func TestMenuOfAnEarlierMaxPack(t *testing.T) {
 	software, _ := testKeys(t)
 	classes := software + `\Classes`
 	exe := `C:\Tools\MaxPack\MaxPack.exe`
-	texts := MenuTexts{Compress: "Compress with MaxPack", Verify: "Verify with MaxPack", Details: "Details"}
+	texts := MenuTexts{Convert: "Convert with MaxPack", Verify: "Verify with MaxPack", Details: "Details"}
 	var earlier []Op
 	for _, op := range AddMenuOps(software, exe, texts) {
-		if !strings.Contains(op.Key, `.ffpf`) && !strings.Contains(op.Key, `.ffpkg`) && !strings.Contains(op.Key, `\.pkg\`) {
+		if !strings.Contains(op.Key, `.ffpf`) && !strings.Contains(op.Key, `.ffpkg`) && !strings.Contains(op.Key, `\.pkg\`) &&
+			!strings.Contains(op.Key, `MaxPack.0Convert`) {
 			earlier = append(earlier, op)
 		}
 	}
@@ -221,10 +223,10 @@ func TestMenuOfAnEarlierMaxPack(t *testing.T) {
 	}
 	for _, ext := range []string{".ffpkg", ".ffpfs", ".ffpfsc", ".pkg"} {
 		key := classes + `\SystemFileAssociations\` + ext + `\shell\MaxPack.Compress`
-		if got := value(key, "MUIVerb"); got != "Compress with MaxPack" {
+		if got := value(key, "MUIVerb"); got != "Convert with MaxPack" {
 			t.Errorf("%s: %q", ext, got)
 		}
-		if got := value(key+`\command`, ""); got != Command(exe, "--section", "compress") {
+		if got := value(key+`\command`, ""); got != Command(exe, "--section", "convert") {
 			t.Errorf("%s: %q", ext, got)
 		}
 	}
@@ -238,7 +240,7 @@ func TestMenuOfAnEarlierMaxPack(t *testing.T) {
 	if got := Read(exe).Menu; got != Here {
 		t.Fatalf("the menu of 1.0.5: %q", got)
 	}
-	if err := Relabel(exe, texts); err != nil || value(classes+`\SystemFileAssociations\.pkg\shell\MaxPack.Compress`, "MUIVerb") != "Compress with MaxPack" {
+	if err := Relabel(exe, texts); err != nil || value(classes+`\SystemFileAssociations\.pkg\shell\MaxPack.Compress`, "MUIVerb") != "Convert with MaxPack" {
 		t.Fatalf("the menu of 1.0.5 is not completed: %v", err)
 	}
 	// one of the new entries for another copy
@@ -625,7 +627,7 @@ func TestRealPlaces(t *testing.T) {
 			}
 		}
 	})
-	texts := MenuTexts{Compress: "Compress with MaxPack", Verify: "Verify with MaxPack", Details: "Details"}
+	texts := MenuTexts{Convert: "Convert with MaxPack", Verify: "Verify with MaxPack", Details: "Details"}
 	for _, place := range Places {
 		if err := Add(place, exe, texts); err != nil {
 			t.Fatalf("%s: %v", place, err)

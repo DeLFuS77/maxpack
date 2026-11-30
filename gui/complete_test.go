@@ -24,12 +24,12 @@ func TestLeftoversFromSettings(t *testing.T) {
 	a := &App{fs: realFS{}}
 	it := jobs.Item{Path: t.TempDir(), TitleID: "PPSA10001", Name: "Starfall Odyssey", Kind: "folder", OriginalSize: 10, HasZstdRuntime: true}
 	choices := Choices{Options: jobs.Options{Mode: jobs.ModeP5z, Dest: t.TempDir(), KeepLeftovers: true}}
-	plans, o, err := a.plans("compress", []jobs.Item{it}, choices)
+	plans, o, err := a.plans("convert", withTo(string(choices.Mode), it), choices)
 	if err != nil || o.KeepLeftovers || !hasArg(plans[0].Args, "--leave-out-leftovers") {
 		t.Fatalf("%v %+v %v", plans[0].Args, o, err)
 	}
 	saveSettings(t, func(s *settings.Settings) { s.KeepLeftovers = true })
-	if plans, _, _ := a.plans("compress", []jobs.Item{it}, Choices{Options: jobs.Options{Mode: jobs.ModeFolder, Dest: t.TempDir()}}); hasArg(plans[0].Args, "--leave-out-leftovers") {
+	if plans, _, _ := a.plans("convert", withTo("folder", it), Choices{Options: jobs.Options{Dest: t.TempDir()}}); hasArg(plans[0].Args, "--leave-out-leftovers") {
 		t.Errorf("kept: %v", plans[0].Args)
 	}
 	saved, _ := settings.Load()

@@ -251,6 +251,37 @@ func TestPlanToDuplicateAcrossPairs(t *testing.T) {
 	}
 }
 
+// A game whose output would be another game's source is blocked as duplicate_target, whichever comes first: it
+// would replace what the other reads (and, with Delete originals, the other's original could be what it made).
+func TestPlanToOutIsASource(t *testing.T) {
+	s := newSources(t)
+	o := Options{Mode: ModePerRow, Dest: filepath.Dir(s.mine.Path)}
+	plans := PlanTo([]Item{withTo(s.p5z, ToExfat), withTo(s.mine, ToP5z)}, o, newFS())
+	if !same(plans[0].Out, s.mine.Path) || plans[0].Block != "duplicate_target" || plans[1].Block != "" {
+		t.Errorf("a .p5z to the .exfat of the list: %+v", plans)
+	}
+	plans = PlanTo([]Item{withTo(s.mine, ToP5z), withTo(s.p5z, ToExfat)}, o, newFS())
+	if plans[0].Block != "" || plans[1].Block != "duplicate_target" {
+		t.Errorf("the other way round: %+v", plans)
+	}
+	// the same game twice reads one source: neither replaces it
+	plans = PlanTo([]Item{withTo(s.mine, ToP5z), withTo(s.mine, ToFolder)}, o, newFS())
+	if plans[0].Block != "" || plans[1].Block != "" {
+		t.Errorf("one game to two places: %+v", plans)
+	}
+}
+
+// A plan with no Mode of its own in a queue of Convert is skipped, never run: it has no pair.
+func TestRunPerRowWithoutMode(t *testing.T) {
+	s := newSources(t)
+	plans := []Plan{{Item: withTo(s.p5z, ToExfat), Args: []string{"pack", s.p5z.Path}, Out: filepath.Join(t.TempDir(), "x.exfat")}}
+	rec := newRecorder()
+	sum := (&Runner{Core: filepath.Join(t.TempDir(), "none.exe"), OnItem: rec.item}).Run(context.Background(), plans, Options{Mode: ModePerRow})
+	if state, detail := rec.last(0); sum.Skipped != 1 || state != StateSkipped || detail != "no_destination" {
+		t.Errorf("%+v %s %s", sum, state, detail)
+	}
+}
+
 // The plans come back in the order of the games, whatever their pairs.
 func TestPlanToOrder(t *testing.T) {
 	s := newSources(t)

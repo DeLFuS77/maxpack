@@ -52,7 +52,7 @@ func TestCompressAnImageThroughTheQueue(t *testing.T) {
 
 	events := newPageEvents()
 	a := pageApp(engine, events)
-	found := a.Expand([]string{dumps}, "compress")
+	found := a.Expand([]string{dumps}, "convert")
 	if len(found) != 1 || found[0] != image {
 		t.Fatalf("Expand: %v", found)
 	}
@@ -65,7 +65,7 @@ func TestCompressAnImageThroughTheQueue(t *testing.T) {
 	}
 	dest := t.TempDir()
 	choices := Choices{Options: jobs.Options{Mode: jobs.ModeP5z, Dest: dest, Level: 3}, DeleteOriginals: true}
-	views, err := a.Plan("compress", []jobs.Item{game.Item}, choices)
+	views, err := a.Plan("convert", withTo(string(choices.Mode), game.Item), choices)
 	if err != nil || len(views) != 1 || views[0].Block != "" {
 		t.Fatalf("%+v %v", views, err)
 	}
@@ -85,7 +85,7 @@ func TestCompressAnImageThroughTheQueue(t *testing.T) {
 		t.Fatalf("%v: %d %+v %v", args, code, result.Raw, err)
 	}
 
-	if err := a.Start("compress", []jobs.Item{game.Item}, choices); err != nil {
+	if err := a.Start("convert", withTo(string(choices.Mode), game.Item), choices); err != nil {
 		t.Fatal(err)
 	}
 	sum := events.wait(t)
@@ -122,7 +122,7 @@ func TestCompressAnImageThroughTheQueue(t *testing.T) {
 	unpacked := t.TempDir()
 	events = newPageEvents()
 	a = pageApp(engine, events)
-	if err := a.Start("decompress", []jobs.Item{packed.Item}, Choices{Options: jobs.Options{Mode: jobs.ModeOriginal, Dest: unpacked}}); err != nil {
+	if err := a.Start("convert", withTo("original", packed.Item), Choices{Options: jobs.Options{Dest: unpacked}}); err != nil {
 		t.Fatal(err)
 	}
 	if sum := events.wait(t); sum.Done != 1 {
@@ -165,7 +165,7 @@ func TestCompressEveryImage(t *testing.T) {
 		dest := t.TempDir()
 		events := newPageEvents()
 		a := pageApp(engine, events)
-		if err := a.Start("compress", items, Choices{Options: jobs.Options{Mode: mode, Dest: dest, Level: 1}}); err != nil {
+		if err := a.Start("convert", withTo(string(mode), items...), Choices{Options: jobs.Options{Dest: dest, Level: 1}}); err != nil {
 			t.Fatal(err)
 		}
 		if sum := events.wait(t); sum.Done != len(items) || sum.Failed != 0 {

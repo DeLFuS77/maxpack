@@ -10,10 +10,11 @@ import (
 
 const testExe = `C:\Users\user\AppData\Local\Programs\MaxPack\MaxPack.exe`
 
-var testTexts = MenuTexts{Compress: "Compress with MaxPack", Verify: "Verify with MaxPack", Details: "Details"}
+var testTexts = MenuTexts{Convert: "Convert with MaxPack", Verify: "Verify with MaxPack", Details: "Details"}
 
 // The menu is one entry on folders, on the images ShadowMountPlus mounts (.exfat, .ffpkg, .ffpfs,
-// .ffpfsc) and on PS5 packages (.pkg), and two on a .p5z, each with the icon of MaxPack, shown for any number of files chosen,
+// .ffpfsc) and on PS5 packages (.pkg), each opening Convert under the key it had as Compress, and three on a .p5z
+// (Convert, Verify, Details), each with the icon of MaxPack, shown for any number of files chosen,
 // and starting MaxPack with --section and the file.
 func TestAddMenuOps(t *testing.T) {
 	classes := `Software\Classes`
@@ -27,12 +28,13 @@ func TestAddMenuOps(t *testing.T) {
 		}
 	}
 	var want []Op
-	want = append(want, verb(classes+`\Directory\shell\MaxPack.Compress`, "Compress with MaxPack", "compress")...)
-	want = append(want, verb(classes+`\SystemFileAssociations\.exfat\shell\MaxPack.Compress`, "Compress with MaxPack", "compress")...)
-	want = append(want, verb(classes+`\SystemFileAssociations\.ffpkg\shell\MaxPack.Compress`, "Compress with MaxPack", "compress")...)
-	want = append(want, verb(classes+`\SystemFileAssociations\.ffpfs\shell\MaxPack.Compress`, "Compress with MaxPack", "compress")...)
-	want = append(want, verb(classes+`\SystemFileAssociations\.ffpfsc\shell\MaxPack.Compress`, "Compress with MaxPack", "compress")...)
-	want = append(want, verb(classes+`\SystemFileAssociations\.pkg\shell\MaxPack.Compress`, "Compress with MaxPack", "compress")...)
+	want = append(want, verb(classes+`\Directory\shell\MaxPack.Compress`, "Convert with MaxPack", "convert")...)
+	want = append(want, verb(classes+`\SystemFileAssociations\.exfat\shell\MaxPack.Compress`, "Convert with MaxPack", "convert")...)
+	want = append(want, verb(classes+`\SystemFileAssociations\.ffpkg\shell\MaxPack.Compress`, "Convert with MaxPack", "convert")...)
+	want = append(want, verb(classes+`\SystemFileAssociations\.ffpfs\shell\MaxPack.Compress`, "Convert with MaxPack", "convert")...)
+	want = append(want, verb(classes+`\SystemFileAssociations\.ffpfsc\shell\MaxPack.Compress`, "Convert with MaxPack", "convert")...)
+	want = append(want, verb(classes+`\SystemFileAssociations\.pkg\shell\MaxPack.Compress`, "Convert with MaxPack", "convert")...)
+	want = append(want, verb(classes+`\SystemFileAssociations\.p5z\shell\MaxPack.0Convert`, "Convert with MaxPack", "convert")...)
 	want = append(want, verb(classes+`\SystemFileAssociations\.p5z\shell\MaxPack.1Verify`, "Verify with MaxPack", "verify")...)
 	want = append(want, verb(classes+`\SystemFileAssociations\.p5z\shell\MaxPack.2Details`, "Details", "details")...)
 	if got := AddMenuOps("Software", testExe, testTexts); !reflect.DeepEqual(got, want) {
@@ -49,6 +51,7 @@ func TestRemoveMenuOps(t *testing.T) {
 		{Do: DeleteTree, Key: `Software\Classes\SystemFileAssociations\.ffpfs\shell\MaxPack.Compress`},
 		{Do: DeleteTree, Key: `Software\Classes\SystemFileAssociations\.ffpfsc\shell\MaxPack.Compress`},
 		{Do: DeleteTree, Key: `Software\Classes\SystemFileAssociations\.pkg\shell\MaxPack.Compress`},
+		{Do: DeleteTree, Key: `Software\Classes\SystemFileAssociations\.p5z\shell\MaxPack.0Convert`},
 		{Do: DeleteTree, Key: `Software\Classes\SystemFileAssociations\.p5z\shell\MaxPack.1Verify`},
 		{Do: DeleteTree, Key: `Software\Classes\SystemFileAssociations\.p5z\shell\MaxPack.2Details`},
 	}
@@ -233,7 +236,7 @@ func TestPlaceNames(t *testing.T) {
 	if !reflect.DeepEqual(Places, []string{"menu", "sendto", "files"}) {
 		t.Fatalf("places: %v", Places)
 	}
-	if !testTexts.valid() || (MenuTexts{Compress: "a", Verify: "b"}).valid() || (MenuTexts{Compress: " ", Verify: "b", Details: "c"}).valid() {
+	if !testTexts.valid() || (MenuTexts{Convert: "a", Verify: "b"}).valid() || (MenuTexts{Convert: " ", Verify: "b", Details: "c"}).valid() {
 		t.Error("menu texts: a text is missing or blank")
 	}
 }
@@ -262,7 +265,7 @@ func TestMenuLeavesTheImagesAlone(t *testing.T) {
 }
 
 // The menu is this copy's when all its entries are; a menu an earlier MaxPack wrote, without the
-// entries on .ffpkg, .ffpfs, .ffpfsc and .pkg, is still this copy's (it is completed when the window
+// entries on .ffpkg, .ffpfs, .ffpfsc and .pkg or Convert on a .p5z, is still this copy's (it is completed when the window
 // opens, see Relabel), and complete only with them. Anything else is moved: for another copy, or
 // only in part.
 func TestMenuPlace(t *testing.T) {
@@ -289,7 +292,7 @@ func TestMenuPlace(t *testing.T) {
 			later = append(later, v.class)
 		}
 	}
-	if strings.Join(later, " ") != `SystemFileAssociations\.ffpkg SystemFileAssociations\.ffpfs SystemFileAssociations\.ffpfsc SystemFileAssociations\.pkg` {
+	if strings.Join(later, " ") != `SystemFileAssociations\.ffpkg SystemFileAssociations\.ffpfs SystemFileAssociations\.ffpfsc SystemFileAssociations\.pkg SystemFileAssociations\.p5z` {
 		t.Fatalf("the entries a later MaxPack added: %v", later)
 	}
 	partFirst := all(Here)
@@ -314,5 +317,29 @@ func TestMenuPlace(t *testing.T) {
 		if got := menuComplete(c.places); got != c.complete {
 			t.Errorf("%s: complete %v", c.name, got)
 		}
+	}
+}
+
+// The verbs of folders and images open Convert under the key they had as Compress, so a menu written before is
+// written again in place; a .p5z gets Convert too, first. A menu with no text for Convert is not written.
+func TestMenuVerbs(t *testing.T) {
+	ops := AddMenuOps("Software", testExe, testTexts)
+	commands := map[string]string{}
+	for _, op := range ops {
+		if strings.HasSuffix(op.Key, `\command`) {
+			commands[strings.TrimSuffix(op.Key, `\command`)] = op.Data
+		}
+	}
+	for _, class := range []string{`Directory`, `SystemFileAssociations\.exfat`, `SystemFileAssociations\.ffpkg`, `SystemFileAssociations\.ffpfs`,
+		`SystemFileAssociations\.ffpfsc`, `SystemFileAssociations\.pkg`} {
+		if got := commands[`Software\Classes\`+class+`\shell\MaxPack.Compress`]; got != Command(testExe, "--section", "convert") {
+			t.Errorf("%s: %q", class, got)
+		}
+	}
+	if got := commands[`Software\Classes\SystemFileAssociations\.p5z\shell\MaxPack.0Convert`]; got != Command(testExe, "--section", "convert") {
+		t.Errorf(".p5z: %q", got)
+	}
+	if (MenuTexts{Verify: "b", Details: "c"}).valid() {
+		t.Error("a menu with no text for Convert")
 	}
 }

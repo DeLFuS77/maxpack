@@ -141,6 +141,7 @@ texts.ja = {
   fat32Anyway: "それでも続行して .p5z が 4 GiB に達した場合、MaxPack は停止し、書き込んだものを削除してお知らせします。",
   fat32TextExfat: "FAT32 は 4 GiB を超えるファイルを扱えず、これらのゲームの .exfat はそれより大きい場合があります。USB から遊ぶ用のフォルダーは、各パートが小さいため収まります。",
   fat32AnywayExfat: "それでも続行して .exfat が 4 GiB を超えると、ドライブが受け付けません。MaxPack は書き込んだものを削除してお知らせします。",
+  fat32TextConvert: size => "このドライブは FAT32 で、4 GiB を超えるファイルを扱えませんが、.exfat は " + size + " になります。.p5z のままにするか、exFAT または NTFS のドライブに移してそこで変換してください。",
   fat32Continue: "それでも続行",
   fat32UseFolder: "フォルダーを使う",
   runtimeAskTitle: "ampr-emu-ng がありません",

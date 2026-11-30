@@ -141,6 +141,7 @@ texts.zh = {
   fat32Anyway: "如果仍然继续，而 .p5z 达到 4 GiB，MaxPack 会停止、删除已写入的内容并通知你。",
   fat32TextExfat: "FAT32 不支持大于 4 GiB 的文件，而这些游戏的 .exfat 可能更大。从 U 盘运行的文件夹可以放下，因为它的各部分更小。",
   fat32AnywayExfat: "如果仍然继续，而 .exfat 超过 4 GiB，磁盘会拒绝它：MaxPack 会删除已写入的内容并通知你。",
+  fat32TextConvert: size => "此驱动器为 FAT32，无法容纳超过 4 GiB 的文件，而 .exfat 将占用 " + size + "。请保留 .p5z，或将其移到 exFAT 或 NTFS 驱动器上再在那里转换。",
   fat32Continue: "仍然继续",
   fat32UseFolder: "改用文件夹",
   runtimeAskTitle: "缺少 ampr-emu-ng",

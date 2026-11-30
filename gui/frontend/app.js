@@ -1654,6 +1654,8 @@ async function plan(section, rows, opts, auto) {
       // make a folder instead
       const convert = opts.Mode === "convert";
       $("fat32-list").replaceChildren(...big.map(n => line(names(n), size(convert ? plans[n].Need : plans[n].Item.OriginalSize))));
+      // a conversion has words of its own: the image would not fit, and the .p5z can stay or go to another drive
+      if (convert) $("fat32-text").textContent = t("fat32TextConvert")(size(big.reduce((sum, n) => sum + (Number(plans[n].Need) || 0), 0)));
       $("fat32-folder").hidden = section !== "compress";
       const answer = await ask($("fat32-dialog"));
       if (answer === "folder" && section !== "compress") return null;

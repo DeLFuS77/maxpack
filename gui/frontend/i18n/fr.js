@@ -141,6 +141,7 @@ texts.fr = {
   fat32Anyway: "Si vous continuez quand même et qu'un .p5z atteint 4 Gio, MaxPack s'arrête, supprime ce qu'il a écrit et vous le dit.",
   fat32TextExfat: "FAT32 n'accepte aucun fichier de plus de 4 Gio, et le .exfat de ces jeux peut être plus gros. Le dossier à jouer depuis la clé USB convient, car ses parties sont plus petites.",
   fat32AnywayExfat: "Si vous continuez quand même et qu'un .exfat dépasse 4 Gio, le disque le refuse : MaxPack supprime ce qu'il a écrit et vous le dit.",
+  fat32TextConvert: size => "Ce disque est en FAT32, qui n'accepte aucun fichier de plus de 4 Gio, et le .exfat ferait " + size + ". Gardez le .p5z, ou déplacez-le sur un disque exFAT ou NTFS et convertissez-le là-bas.",
   fat32Continue: "Continuer quand même",
   fat32UseFolder: "Utiliser un dossier",
   runtimeAskTitle: "ampr-emu-ng est absent",

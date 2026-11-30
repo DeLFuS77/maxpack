@@ -141,6 +141,7 @@ texts.es = {
   fat32Anyway: "Si sigues igualmente y un .p5z llega a 4 GiB, MaxPack para, borra lo escrito y te lo dice.",
   fat32TextExfat: "FAT32 no admite archivos de más de 4 GiB, y el .exfat de estos juegos puede pasar de eso. La carpeta para jugar desde el USB sí cabe, porque sus partes miden menos.",
   fat32AnywayExfat: "Si sigues igualmente y un .exfat pasa de 4 GiB, la unidad no lo admite: MaxPack borra lo escrito y te lo dice.",
+  fat32TextConvert: size => "Este disco es FAT32, que no admite archivos de más de 4 GiB, y el .exfat ocuparía " + size + ". Quédate con el .p5z, o muévelo a un disco exFAT o NTFS y conviértelo allí.",
   fat32Continue: "Seguir igualmente",
   fat32UseFolder: "Usar carpeta",
   runtimeAskTitle: "Falta ampr-emu-ng",

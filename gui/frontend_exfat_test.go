@@ -541,7 +541,10 @@ vm.runInContext(` + "`" + `(async () => {
   const plans = await plan("details", [{ section: "details", game: { Name: "Copper Vale", Kind: "p5z" }, path: "D:/a.p5z", warnings: [] }], opts);
   if (folderHidden !== true) say("Use a folder is offered for a conversion");
   if (plans !== null || planned !== 1 || opts.Mode !== "convert" || state.settings.Mode !== "exfat") say("a folder answered for a conversion: planned " + planned + ", Mode " + opts.Mode + ", Made for " + state.settings.Mode);
-  if ($("fat32-text").textContent !== t("fat32TextExfat") || $("fat32-anyway").textContent !== t("fat32AnywayExfat")) say("the words of a conversion: " + $("fat32-text").textContent);
+  // its own words, with the size of the image; never that a folder fits
+  if (typeof texts.en.fat32TextConvert !== "function" || $("fat32-text").textContent !== t("fat32TextConvert")(size(5368709120)) ||
+    $("fat32-anyway").textContent !== t("fat32AnywayExfat")) say("the words of a conversion: " + $("fat32-text").textContent);
+  if (/folder/i.test($("fat32-text").textContent)) say("a conversion is told a folder fits: " + $("fat32-text").textContent);
   if (lines[0] !== size(5368709120)) say("the size of a conversion: " + lines[0]);
   // Compress still offers the folder
   lines.length = 0;

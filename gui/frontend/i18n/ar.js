@@ -144,6 +144,7 @@ texts.ar = {
   fat32Anyway: "إذا تابعت رغم ذلك وبلغ ملف \u200E.p5z\u200E حجم 4 GiB، يتوقف MaxPack ويحذف ما كتبه ويخبرك.",
   fat32TextExfat: "لا يقبل FAT32 ملفًا أكبر من 4 GiB، وقد يكون ملف \u200E.exfat\u200E لهذه الألعاب أكبر من ذلك. أما المجلد الخاص باللعب من USB فيتسع لأن أجزاءه أصغر.",
   fat32AnywayExfat: "إذا تابعت رغم ذلك وتجاوز ملف \u200E.exfat\u200E حجم 4 GiB، يرفضه القرص: يحذف MaxPack ما كتبه ويخبرك.",
+  fat32TextConvert: size => "هذا القرص بنظام FAT32، الذي لا يقبل ملفًا أكبر من 4 GiB، وسيشغل ملف \u200E.exfat\u200E مساحة " + size + ". احتفظ بملف \u200E.p5z\u200E، أو انقله إلى قرص exFAT أو NTFS وحوّله هناك.",
   fat32Continue: "متابعة رغم ذلك",
   fat32UseFolder: "استخدام مجلد",
   runtimeAskTitle: "ampr-emu-ng مفقود",

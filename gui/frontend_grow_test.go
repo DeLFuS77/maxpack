@@ -36,8 +36,8 @@ console.log(vm.runInContext(` + "`" + `(() => {
   if (JSON.stringify(item.Grow) !== JSON.stringify(["D:/dlc/a.pkg", "D:/dlc/b"]) || item.Force !== false || item.Icon !== "") say("the item: " + JSON.stringify(item));
   row.force = true;
   if (itemOf(row).Force !== true) say("force is not sent");
-  const plain = { path: "D:/x", section: "compress", game: { Kind: "folder" }, warnings: [] };
-  if (itemOf(plain).Grow.length || itemOf(plain).Force) say("a game of Compress grows: " + JSON.stringify(itemOf(plain)));
+  const plain = { path: "D:/x", section: "convert", game: { Kind: "folder" }, warnings: [] };
+  if (itemOf(plain).Grow.length || itemOf(plain).Force) say("a game of Convert grows: " + JSON.stringify(itemOf(plain)));
   // its steps: added to, verified, and its repair data made again when it had some of its own
   if (stepsOf({ mode: "add_dlc", repair: 0 }).join() !== "growing,verifying") say("steps: " + stepsOf({ mode: "add_dlc", repair: 0 }));
   if (stepsOf({ mode: "update", repair: 5 }).join() !== "growing,verifying,protecting") say("steps with repair data: " + stepsOf({ mode: "update", repair: 5 }));

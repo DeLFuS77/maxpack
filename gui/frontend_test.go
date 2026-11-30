@@ -97,6 +97,8 @@ func pageCodes() []string {
 		"watch_exists", "watch_incomplete", "watch_redone", "watch_other_version", "send_exists_older",
 		"watch_older_version", "watch_dates_only", "watch_redo_limit", "watch_redo_refused",
 		"watch_redo_changed", "watch_old_in_bin", "watch_old_kept", "send_letting_go",
+		// Convert: a To a game cannot become, and what the watched folder leaves alone (page.go)
+		"no_destination", "watch_not_destination", "watch_never_unpacks",
 	}
 	// the phases of the progress of the engine (phase_code in src/cli/main.c), and of par2
 	phases := []string{"copying", "comparing", "packing", "verifying", "unpacking", "working", "protecting", "repairing", "sending"}
@@ -342,7 +344,7 @@ vm.runInContext(source, context);
 vm.runInContext(` + "`" + `(async () => {
   const problems = [];
   const game = { Name: "A", TitleID: "PPSA10001", Kind: "folder", Packed: false, HasZstdRuntime: false, OriginalSize: 10 };
-  const row = () => ({ section: "compress", game, warnings: [], state: "", detail: "" });
+  const row = () => ({ section: "convert", game, warnings: [], state: "", detail: "" });
   let asked = 0;
   ask = () => { asked++; return Promise.resolve("without"); };
   line = () => ({});
@@ -359,7 +361,7 @@ vm.runInContext(` + "`" + `(async () => {
     state.askedRuntime = false;
     const warned = rowWarnings(row()).includes(t("warn_needs_runtime"));
     asked = 0;
-    await plan("compress", [row()], { Mode: mode, Runtime: chosen });
+    await plan("convert", [row()], { Mode: mode, Runtime: chosen });
     const say = "mode " + mode + ", chosen " + JSON.stringify(chosen) + ", built-in " + JSON.stringify(builtIn) + ": ";
     if (warned !== want) problems.push(say + (warned ? "the list warns of the runtime" : "the list does not warn of the runtime"));
     if ((asked > 0) !== want) problems.push(say + (asked ? "the dialog asks for ampr-emu-ng" : "the dialog does not ask for ampr-emu-ng"));
@@ -480,9 +482,9 @@ func walk(node *html.Node, visit func(*html.Node)) {
 	}
 }
 
-// TestPageSections: the page has the sections compress, decompress, verify, details and
-// settings; "Made for" with the .exfat image chosen by default, then the .p5z and the folder;
-// and the button cancel. Every dialog hangs from the body (one inside another opens
+// TestPageSections: the page has the sections convert, verify, details, rename and settings, and
+// neither compress nor decompress; "Convert all to" with the .exfat image chosen by default, then the
+// .p5z, the folder and the original dump; and the button cancel. Every dialog hangs from the body (one inside another opens
 // hidden in it, as NXPress learnt), and the scripts load in their order.
 func TestPageSections(t *testing.T) {
 	page, err := html.Parse(strings.NewReader(readPage(t, "index.html")))
@@ -491,8 +493,8 @@ func TestPageSections(t *testing.T) {
 	}
 	sections := map[string]bool{}
 	ids := map[string]*html.Node{}
-	madeFor := map[string]bool{} // value: checked
-	var madeForOrder []string
+	convertAll := map[string]bool{} // value: checked
+	var convertAllOrder []string
 	var scripts []string
 	dialogs := 0
 	walk(page, func(node *html.Node) {
@@ -508,14 +510,14 @@ func TestPageSections(t *testing.T) {
 			}
 			ids[id] = node
 		}
-		if name, _ := attr(node, "name"); node.Data == "input" && name == "made-for" {
+		if name, _ := attr(node, "name"); node.Data == "input" && name == "convert-all" {
 			if kind, _ := attr(node, "type"); kind != "radio" {
-				t.Errorf("Made for is not a choice: %s", kind)
+				t.Errorf("Convert all to is not a choice: %s", kind)
 			}
 			value, _ := attr(node, "value")
 			_, checked := attr(node, "checked")
-			madeFor[value] = checked
-			madeForOrder = append(madeForOrder, value)
+			convertAll[value] = checked
+			convertAllOrder = append(convertAllOrder, value)
 		}
 		if node.Data == "script" {
 			src, _ := attr(node, "src")
@@ -529,16 +531,26 @@ func TestPageSections(t *testing.T) {
 			}
 		}
 	})
-	for _, section := range []string{"compress", "decompress", "verify", "details", "rename", "settings"} {
+	for _, section := range []string{"convert", "verify", "details", "rename", "settings"} {
 		if !sections[section] {
 			t.Errorf("the section %s is missing", section)
 		}
 	}
-	if strings.Join(madeForOrder, ",") != "exfat,p5z,folder" || len(madeFor) != 3 {
-		t.Errorf("Made for: %v (exfat, p5z and folder, in this order)", madeForOrder)
+	for _, section := range []string{"compress", "decompress"} {
+		if sections[section] {
+			t.Errorf("the section %s is still there", section)
+		}
 	}
-	if !madeFor["exfat"] || madeFor["p5z"] || madeFor["folder"] {
-		t.Errorf("Made for checked: %v (only exfat)", madeFor)
+	if strings.Join(convertAllOrder, ",") != "exfat,p5z,folder,original" || len(convertAll) != 4 {
+		t.Errorf("Convert all to: %v (exfat, p5z, folder and original, in this order)", convertAllOrder)
+	}
+	if !convertAll["exfat"] || convertAll["p5z"] || convertAll["folder"] || convertAll["original"] {
+		t.Errorf("Convert all to checked: %v (only exfat)", convertAll)
+	}
+	for _, name := range []string{"made-for", "unpack-to", "to-decompress"} {
+		if strings.Contains(readPage(t, "index.html"), name) {
+			t.Errorf("index.html still has %s", name)
+		}
 	}
 	if cancel := ids["cancel"]; cancel == nil || cancel.Data != "button" {
 		t.Error("the cancel button is missing")

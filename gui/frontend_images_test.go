@@ -27,7 +27,7 @@ vm.runInContext(source, context);
 console.log(vm.runInContext(` + "`" + `(() => {
   const problems = [];
   const say = text => problems.push(text);
-  // the built-in ampr-emu-ng is there, as it is in MaxPack: an .exfat (Made for's default) wants one as a folder does
+  // the built-in ampr-emu-ng is there, as it is in MaxPack: an .exfat (Settings' default) wants one as a folder does
   state.setup = { builtInRuntime: "B", builtInRuntimeVersion: "v0.5.1-maxpack.2" };
   // what each kind is called: by the kind the engine gives, not by the extension
   for (const [game, want] of [
@@ -41,23 +41,24 @@ console.log(vm.runInContext(` + "`" + `(() => {
     if (imageName(kind) !== want) say("what a container holds, " + kind + ": " + imageName(kind));
   }
   // the sections that take an .exfat take the other three, and the ones that do not, none
-  for (const section of ["compress", "details", "rename"]) {
+  for (const section of ["convert", "details", "rename"]) {
     const types = takes[section].map(([type]) => type).join(" ");
     if (!types.includes(".exfat .ffpkg .ffpfs .ffpfsc")) say(section + " takes " + types);
   }
-  // Decompress and Verify take an .exfat (one MaxPack made), and no other image
-  for (const section of ["decompress", "verify"]) {
+  // Verify takes an .exfat (one MaxPack made), and no other image
+  for (const section of ["verify"]) {
     if (takes[section].some(([type]) => type.startsWith(".ff"))) say(section + " takes an image");
     if (!takes[section].some(([type]) => type === ".exfat")) say(section + " does not take an .exfat");
   }
-  // an image goes to a queue of Compress; in Verify (an image named as a .p5z) it has nothing to verify, and an
+  // an image goes to a queue of Convert; in Verify (an image named as a .p5z) it has nothing to verify, and an
   // .exfat another tool made cannot be verified
-  const row = (section, game) => ({ section, game: Object.assign({ Name: "A", TitleID: "PPSA00000", OriginalSize: 10 }, game), warnings: [], state: "", detail: "" });
+  // a row of a section; in Convert, one packed to an .exfat, as the window says what each game can become
+  const row = (section, game) => ({ section, to: section === "convert" ? "exfat" : "", game: Object.assign({ Name: "A", TitleID: "PPSA00000", OriginalSize: 10, Destinations: ["exfat", "p5z", "folder"] }, game), warnings: [], state: "", detail: "" });
   for (const kind of ["exfat", "ufs2", "pfs", "pfsc"]) {
     const image = { Kind: kind, Inner: kind === "pfsc" ? "pfs" : "", Compressed: kind === "pfsc" };
-    state.lists.compress = [row("compress", image)];
-    if (readyRows("compress").length !== 1) say("an image (" + kind + ") does not go in Compress");
-    if (rowWarnings(state.lists.compress[0]).length) say("an image (" + kind + ") is warned of in Compress: " + rowWarnings(state.lists.compress[0]).join(", "));
+    state.lists.convert = [row("convert", image)];
+    if (readyRows("convert").length !== 1) say("an image (" + kind + ") does not go in Convert");
+    if (rowWarnings(state.lists.convert[0]).length) say("an image (" + kind + ") is warned of in Convert: " + rowWarnings(state.lists.convert[0]).join(", "));
     state.lists.verify = [row("verify", image)];
     if (readyRows("verify").length !== 0) say("an image (" + kind + ") goes in a queue of Verify");
     const why = kind === "exfat" ? "detail_not_maxpack" : "detail_not_packed";
@@ -66,7 +67,7 @@ console.log(vm.runInContext(` + "`" + `(() => {
   state.lists.verify = [row("verify", { Kind: "p5z", Packed: true }), row("verify", { Kind: "folder", Packed: true }), row("verify", { Kind: "folder" })];
   if (readyRows("verify").length !== 2) say("Verify takes " + readyRows("verify").length + " of a .p5z, a compressed folder and a dump");
   // a report says what the image is, never its name
-  const report = gameReport(row("compress", { Kind: "pfsc", Inner: "ufs2", Compressed: true, ImageSize: 7, Path: "D:/Iron Harbor.ffpfsc" }));
+  const report = gameReport(row("convert", { Kind: "pfsc", Inner: "ufs2", Compressed: true, ImageSize: 7, Path: "D:/Iron Harbor.ffpfsc" }));
   if (report.Kind !== "pfsc" || report.Inner !== "ufs2" || report.Compressed !== true || report.ImageSize !== 7) say("the report of a container: " + JSON.stringify(report));
   if (JSON.stringify(report).includes("Iron Harbor") || JSON.stringify(report).includes("PPSA")) say("the report has a name: " + JSON.stringify(report));
   // what a game took before: an image's file on disk, a folder the game; an image whose file is not
@@ -78,10 +79,10 @@ console.log(vm.runInContext(` + "`" + `(() => {
     if (sizeBefore(game) !== want) say("sizeBefore(" + JSON.stringify(game) + ") is " + sizeBefore(game) + ", not " + want);
   }
   // the end card is against what each took before: the image's file for an image
-  const made = (game, outSize) => Object.assign(row("compress", game), { state: "ok", outSize });
-  const card = doneSizes({ section: "compress", rows: [made({ Kind: "pfsc", OriginalSize: 100, ImageSize: 70 }, 60), made({ Kind: "folder", OriginalSize: 50 }, 20)] });
+  const made = (game, outSize) => Object.assign(row("convert", game), { state: "ok", outSize });
+  const card = doneSizes({ section: "convert", rows: [made({ Kind: "pfsc", OriginalSize: 100, ImageSize: 70 }, 60), made({ Kind: "folder", OriginalSize: 50 }, 20)] });
   if (!card || card.before !== 120 || card.after !== 80) say("the end card: " + JSON.stringify(card));
-  if (doneSizes({ section: "compress", rows: [made({ Kind: "pfsc", OriginalSize: 100 }, 60)] }) !== null) say("the end card claims a saving against an image of unknown size");
+  if (doneSizes({ section: "convert", rows: [made({ Kind: "pfsc", OriginalSize: 100 }, 60)] }) !== null) say("the end card claims a saving against an image of unknown size");
   // Compare levels: for a compressed image, what a level gives against its file too; nothing more
   // for anything else
   const container = { Kind: "pfsc", Compressed: true, OriginalSize: 100, ImageSize: 80, Path: "D:/x/Tide.FFPFSC" };
@@ -98,7 +99,7 @@ console.log(vm.runInContext(` + "`" + `(() => {
 
 // TestPageImages: the page says what each image is by the kind the engine gives (an .ffpkg is a UFS2
 // image, an .ffpfsc a PFS container), takes the four kinds where it takes an .exfat, sends them to
-// Compress and not to Verify, and a report says the kind of each one without its name. What a game
+// Convert and not to Verify, and a report says the kind of each one without its name. What a game
 // took before, on the end card, is an image's file, never more; Compare levels says what each level
 // gives against a compressed image's file too.
 func TestPageImages(t *testing.T) {

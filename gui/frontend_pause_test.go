@@ -56,18 +56,18 @@ func runPage(t *testing.T, checks string) {
 	}
 }
 
-// TestPagePause: Pause and Resume, for the queues of Compress, Decompress and Verify: the button, what the
+// TestPagePause: Pause and Resume, for the queues of Convert and Verify: the button, what the
 // window is asked, the bar and what the status says while paused, and the question when the window closes.
 func TestPagePause(t *testing.T) {
 	runPage(t, `
   for (const key of ["pause", "resume", "pausedStatus", "stepPaused", "closeTitlePaused", "closeTextPaused"])
     if (typeof t(key) !== "string" || !t(key)) say("no text " + key);
   state.busy = true;
-  for (const section of ["compress", "decompress", "verify", "details", "rename"]) {
+  for (const section of ["convert", "verify", "details", "rename"]) {
     state.job = { section, mode: "p5z", rows: [], running: true };
-    if (canPause() !== ["compress", "decompress", "verify"].includes(section)) say("canPause in " + section + ": " + canPause());
+    if (canPause() !== ["convert", "verify"].includes(section)) say("canPause in " + section + ": " + canPause());
   }
-  state.job = { section: "compress", mode: "p5z", rows: [], running: true };
+  state.job = { section: "convert", mode: "p5z", rows: [], running: true };
   paintStart();
   if ($("pause").hidden || $("pause").textContent !== t("pause") || $("pause").disabled) say("the button before: " + JSON.stringify($("pause")));
   await togglePause();

@@ -27,7 +27,7 @@ vm.runInContext(source, context);
 console.log(vm.runInContext(` + "`" + `(() => {
   const problems = [];
   const say = text => problems.push(text);
-  // the built-in ampr-emu-ng is there, as it is in MaxPack: an .exfat (Made for's default) wants one as a folder does
+  // the built-in ampr-emu-ng is there, as it is in MaxPack: an .exfat (Settings' default) wants one as a folder does
   state.setup = { builtInRuntime: "B", builtInRuntimeVersion: "v0.5.1-maxpack.2" };
   const complete = { Checkable: true, Reason: "", Listed: 1234, Present: 1234, Missing: 0, ExtraCount: 0, ExtraBytes: 0, LeftoverCount: 0, LeftoverBytes: 0 };
   const missing = Object.assign({}, complete, { Present: 1231, Missing: 3, ExtraCount: 2, ExtraBytes: 3000000000, LeftoverCount: 1, LeftoverBytes: 2000000000 });
@@ -35,9 +35,9 @@ console.log(vm.runInContext(` + "`" + `(() => {
   const none = { Checkable: false, Reason: "no_table", Listed: 0, Present: 0, Missing: 0, ExtraCount: 0, ExtraBytes: 0, LeftoverCount: 4, LeftoverBytes: 1000000000 };
   const row = (section, game) => ({ section, game: Object.assign({ Name: "A", TitleID: "PPSA00000", Kind: "folder", OriginalSize: 10, Path: "D:/Iron Harbor" }, game),
     warnings: [], state: "", detail: "", path: "D:/Iron Harbor" });
-  // Compress warns of the files that are missing, before anything is packed; nothing for a complete
+  // Convert warns of the files that are missing, before anything is packed; nothing for a complete
   // game, one that cannot be checked or an engine that says nothing
-  const warns = game => rowWarnings(row("compress", game));
+  const warns = game => rowWarnings(row("convert", game));
   if (!warns({ Completeness: missing }).includes("3 files of the original game are missing")) say("compress: " + warns({ Completeness: missing }).join(" · "));
   if (!warns({ Completeness: one }).includes("1 file of the original game is missing")) say("compress, one: " + warns({ Completeness: one }).join(" · "));
   for (const c of [complete, none, null, undefined]) {
@@ -48,7 +48,7 @@ console.log(vm.runInContext(` + "`" + `(() => {
   if (line("verify", complete) !== "Complete: all 1234 files of the original package") say("verify, complete: " + line("verify", complete));
   if (line("verify", missing) !== "Incomplete: 3 of the 1234 files of the original package are missing") say("verify, missing: " + line("verify", missing));
   if (line("verify", none) !== "" || line("verify", null) !== "") say("verify says a line of a game that cannot be checked");
-  if (line("details", missing) !== "" || line("compress", missing) !== "") say("the line is not only for Verify");
+  if (line("details", missing) !== "" || line("convert", missing) !== "") say("the line is not only for Verify");
   // Details: whether it is complete, what is not in the package and what dump tools left
   const facts = game => completenessFacts(Object.assign({ Kind: "folder" }, game)).map(([name, value]) => name + ": " + value);
   const said = facts({ Completeness: missing }).join(" | ");
@@ -99,10 +99,10 @@ console.log(vm.runInContext(` + "`" + `(() => {
 })()` + "`" + `, context));
 `
 
-// TestPageCompleteness: Compress warns of the files of the original game a dump lacks before it is
+// TestPageCompleteness: Convert warns of the files of the original game a dump lacks before it is
 // packed, Verify says whether what it checked was complete, and Details says it all: whether it is
 // complete (or why that cannot be told), what is not in the original package and what dump tools
-// left, which Compress leaves out unless Settings keeps it. A report says the counts, never a name.
+// left, which Convert leaves out unless Settings keeps it. A report says the counts, never a name.
 func TestPageCompleteness(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {

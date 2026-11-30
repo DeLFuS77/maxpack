@@ -14,13 +14,13 @@ const watchRedoChecks = `
   paintSummary = () => {};
   toast = () => {};
   const game = (name, version) => ({ Name: name, Kind: "folder", TitleID: "PPSA10001", Version: version, OriginalSize: 9000 });
-  const row = (name, version) => ({ path: "D:/w/" + name, section: "compress", game: game(name, version), error: "", state: "", detail: "", warnings: [], watched: true });
+  const row = (name, version) => ({ path: "D:/w/" + name, section: "convert", to: "p5z", game: game(name, version), error: "", state: "", detail: "", warnings: [], watched: true });
   const view = (name, more) => Object.assign({ Item: { Name: name }, Out: "D:/d/" + name + ".p5z", Replace: ["D:/d/" + name + ".p5z"], Warnings: [], Block: "" }, more);
   const views = [view("A", { WatchRedo: true }), view("B", { WatchSkip: "watch_other_version: 01.000.000 01.002.000" }), view("C", { WatchSkip: "watch_older_version: 01.002.000 01.000.000" })];
   state.settings.LastDest = "D:/d";
   // a queue started by the watched folder
   let rows = [row("A", "01.000.000"), row("B", "01.002.000"), row("C", "01.000.000")];
-  state.lists.compress = rows;
+  state.lists.convert = rows;
   window.answers = { Plan: views, Space: [], Start: null };
   await startQueue("", rows, undefined, true);
   const start = calls.find(call => call.startsWith("Start "));
@@ -49,9 +49,9 @@ const watchRedoChecks = `
   if (!calls.some(call => call === 'WatchEnded ["D:/w/A",true,"D:/d/A.p5z","PPSA10001","01.000.000",true]')) say("what was made is not told: " + calls.filter(c => c.startsWith("WatchEnded")).join(" | "));
   // the same when they join a queue at work
   rows = [row("A", "01.000.000"), row("B", "01.002.000"), row("C", "01.000.000")];
-  state.lists.compress = rows;
+  state.lists.convert = rows;
   state.busy = true;
-  state.job = { section: "compress", mode: "p5z", rows: [], running: true, opts: { Mode: "p5z", Dest: "D:/d" }, early: {}, deletes: false };
+  state.job = { section: "convert", mode: "p5z", rows: [], running: true, opts: { Mode: "p5z", Dest: "D:/d" }, early: {}, deletes: false };
   window.answers = { Plan: views, Append: 0, Space: [] };
   calls.length = 0;
   for (const r of rows) toJoin.push(r);
@@ -65,7 +65,7 @@ const watchRedoChecks = `
   state.settings.ConsoleIP = "192.168.1.20";
   state.settings.ConsoleCode = "482913";
   window.answers = { Plan: [], Space: [], Library: { folder: "D:/d", error: "", items: [{ path: "D:/d/A.p5z", name: "A", titleId: "PPSA10001", version: "01.000.000", size: 10, icon: "", interrupted: false, other: false, error: "" }] } };
-  await sendWatched({ section: "compress", mode: "p5z", watched: true, rows: [{ path: "D:/w/A", watched: true, state: "ok", out: "D:/d/A.p5z", detail: "watch_redone; original_kept_watched" }] });
+  await sendWatched({ section: "convert", mode: "p5z", watched: true, rows: [{ path: "D:/w/A", watched: true, state: "ok", out: "D:/d/A.p5z", detail: "watch_redone; original_kept_watched" }] });
   const sentRow = state.lists.console.find(r => r.path === "D:/d/A.p5z");
   if (!sentRow || sentRow.section !== "console") say("the .p5z made is not a row of the Console section");
   else if (!sentRow.redone) say("the .p5z made again is not marked");
@@ -81,13 +81,13 @@ const watchRedoChecks = `
   askOriginals = async plans => { asked = plans.map(p => p.Item.Name); return "keep"; };
   const mine = Object.assign(row("Mine", "01.000.000"), { watched: false });
   rows = [row("Watched", "01.000.000"), mine];
-  state.lists.compress = rows;
+  state.lists.convert = rows;
   window.answers = { Plan: [view("Watched", { Replace: [] }), view("Mine", { Replace: [] })], Space: [], Start: null };
   await startQueue("", rows);
   if (!asked || asked.join() !== "Mine") say("the originals asked about: " + asked);
   asked = null;
   rows = [row("Watched", "01.000.000")];
-  state.lists.compress = rows;
+  state.lists.convert = rows;
   state.busy = false;
   window.answers = { Plan: [view("Watched", { Replace: [] })], Space: [], Start: null };
   await startQueue("", rows);

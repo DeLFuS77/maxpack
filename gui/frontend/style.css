@@ -177,6 +177,19 @@ td.name { word-break: break-word; }
 .state, td.state { width: 150px; }
 /* the column of the state shows once a game of the list has one */
 #files.no-state .state { display: none; }
+/* From and To: what a game is and what it becomes, in Convert only (the Console section's table has neither) */
+th.from, td.from, th.to, td.to { display: none; }
+#files.convert th.from, #files.convert td.from, #files.convert th.to, #files.convert td.to { display: table-cell; }
+td.from { width: 96px; font-size: 12px; color: var(--muted); }
+td.to { width: 220px; }
+td.to select { font: inherit; font-size: 13px; color: var(--text); background: var(--raised); border: 1px solid var(--line); border-radius: var(--radius-small); padding: 5px 7px; width: 100%; min-width: 132px; text-overflow: ellipsis; }
+#files.convert td.name { min-width: 170px; }
+/* a narrow window keeps room for the game: what it is is said on its own line too */
+@media (max-width: 1180px) { #files.convert th.from, #files.convert td.from { display: none; } }
+td.to select:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
+td.to select:disabled { opacity: .6; }
+td.to .to-text { font-size: 12px; color: var(--muted); }
+.game .to-kept { font-size: 12px; color: var(--warn); margin-top: 2px; }
 td.remove, th.remove { width: 36px; padding: 6px 4px; }
 td.remove button { padding: 2px 8px; }
 .game { display: flex; gap: 12px; align-items: flex-start; }

@@ -51,8 +51,8 @@ console.log(vm.runInContext(` + "`" + `(() => {
   if (detailText("send_verify_failed: ampr_zstd-001.pak") !== t("detail_send_verify_failed") + ": ampr_zstd-001.pak") say("what arrived damaged");
   if (detailText("sent") !== t("detail_sent") || !goodNote({ state: "ok", detail: "sent" })) say("sent is not good news");
   if (nextStep({ mode: "send", rows: [] }) !== t("nextSend")) say("next step: " + nextStep({ mode: "send", rows: [] }));
-  // the end card of Compress sends the .p5z it made, and nothing else
-  const job = { section: "compress", mode: "p5z", rows: [{ state: "ok", out: "D:/a.p5z" }, { state: "error", out: "" }, { state: "ok", out: "D:/b.p5z", unqueued: true }] };
+  // the end card of Convert sends the .p5z it made, and nothing else
+  const job = { section: "convert", mode: "p5z", rows: [{ state: "ok", out: "D:/a.p5z" }, { state: "error", out: "" }, { state: "ok", out: "D:/b.p5z", unqueued: true }] };
   if (madeSendable(job).join() !== "D:/a.p5z") say("the .p5z made: " + madeSendable(job));
   if (madeSendable(Object.assign({}, job, { mode: "folder" })).length || madeSendable(Object.assign({}, job, { section: "details" })).length) say("folders or Details are sent");
   // what a send that did not end leaves on the console can be deleted there, and only that
@@ -61,7 +61,7 @@ console.log(vm.runInContext(` + "`" + `(() => {
     if (!leftOnConsole(left(d))) say("not left on the console: " + d);
   for (const d of ["sent", "send_exists", "send_bad_code", "send_discarded", "", "send_no_space"])
     if (leftOnConsole(left(d))) say("left on the console: " + d);
-  if (leftOnConsole(Object.assign(left("send_kept"), { section: "compress" })) || leftOnConsole(Object.assign(left("send_kept"), { section: "details" }))) say("a row of Compress or Details");
+  if (leftOnConsole(Object.assign(left("send_kept"), { section: "convert" })) || leftOnConsole(Object.assign(left("send_kept"), { section: "details" }))) say("a row of Convert or Details");
   for (const code of ["kept", "console_stopped", "stalled", "write_error", "discarded"])
     if (detailText("send_" + code) !== t("detail_send_" + code)) say("the detail send_" + code);
   if (!goodNote({ state: "ok", detail: "send_discarded" }) && goodNote({ state: "cancelled", detail: "send_kept" })) say("good news");
@@ -73,7 +73,7 @@ console.log(vm.runInContext(` + "`" + `(() => {
 `
 
 // TestPageSend: Send to the console, from the Console section (where the card of a .p5z in Details and the end card
-// of Compress open it): the console of Settings, its drives and their free space, the steps and bar of the queue, and
+// of Convert open it): the console of Settings, its drives and their free space, the steps and bar of the queue, and
 // what the console and the engine say, in the page's words.
 func TestPageSend(t *testing.T) {
 	node, err := exec.LookPath("node")

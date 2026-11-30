@@ -16,8 +16,7 @@
   <nav data-t-label="sections">
     <span class="nav-hl" id="nav-hl" aria-hidden="true"></span>
     <div class="group" data-t="groupSpace"></div>
-    <button data-section="compress" class="tone-space"><span class="tile"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v6m0 0-3-3m3 3 3-3M12 21v-6m0 0-3 3m3-3 3 3M5 12h14"/></svg></span><span><b data-t="compress"></b><small data-t="hintCompress"></small></span></button>
-    <button data-section="decompress" class="tone-space"><span class="tile"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9V3m0 0-3 3m3-3 3 3M12 15v6m0 0-3-3m3 3 3-3M5 12h14"/></svg></span><span><b data-t="decompress"></b><small data-t="hintDecompress"></small></span></button>
+    <button data-section="convert" class="tone-space"><span class="tile"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v6m0 0-3-3m3 3 3-3M12 21v-6m0 0-3 3m3-3 3 3M5 12h14"/></svg></span><span><b data-t="convert"></b><small data-t="hintConvert"></small></span></button>
     <div class="group" data-t="groupCheck"></div>
     <button data-section="verify" class="tone-check"><span class="tile"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4.5 6v6c0 4.3 3.2 7.7 7.5 9 4.3-1.3 7.5-4.7 7.5-9V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg></span><span><b data-t="verify"></b><small data-t="hintVerify"></small></span></button>
     <button data-section="details" class="tone-check"><span class="tile"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg></span><span><b data-t="details"></b><small data-t="hintDetails"></small></span></button>
@@ -56,7 +55,7 @@
         <div class="types" id="takes"></div>
       </div>
       <table id="files" hidden>
-        <thead><tr><th data-t="game"></th><th class="size" data-t="size"></th><th class="state" data-t="state"></th><th class="remove"></th></tr></thead>
+        <thead><tr><th data-t="game"></th><th class="from" data-t="colFrom"></th><th class="to" data-t="colTo"></th><th class="size" data-t="size"></th><th class="state" data-t="state"></th><th class="remove"></th></tr></thead>
         <tbody id="rows"></tbody>
       </table>
     </div>
@@ -93,7 +92,7 @@
         <section class="console-card" aria-labelledby="on-pc-title">
           <div class="col-head"><h2 id="on-pc-title" data-t="onPc"></h2><button id="library-reread" class="quiet" data-t="libraryReread"></button></div>
           <div class="path" id="library-path-row" hidden><span id="library-folder"></span><button id="library-choose" data-t="choose"></button></div>
-          <!-- no library folder yet: the one where Compress leaves what it makes is offered, or another is chosen -->
+          <!-- no library folder yet: the one where Convert leaves what it makes is offered, or another is chosen -->
           <div class="library-ask" id="library-ask" hidden>
             <p data-t="libraryAsk"></p>
             <p class="hint" id="library-proposed"></p>
@@ -138,19 +137,22 @@
   </section>
 
   <aside id="options">
-    <section class="block" data-for="compress">
-      <h2 id="made-for-name" data-t="madeFor"></h2>
-      <div role="radiogroup" aria-labelledby="made-for-name">
-        <label class="choice"><input type="radio" name="made-for" value="exfat" checked>
+    <!-- Convert all to: what every game of the list becomes when it can; each row's To says what it becomes -->
+    <section class="block" data-for="convert">
+      <h2 id="convert-all-name" data-t="convertAll"></h2>
+      <div role="radiogroup" aria-labelledby="convert-all-name">
+        <label class="choice"><input type="radio" name="convert-all" value="exfat" checked>
           <span><b data-t="forExfat"></b><small data-t="forExfatHint"></small></span></label>
-        <label class="choice"><input type="radio" name="made-for" value="p5z">
+        <label class="choice"><input type="radio" name="convert-all" value="p5z">
           <span><b data-t="forP5z"></b><small data-t="forP5zHint"></small></span></label>
-        <label class="choice"><input type="radio" name="made-for" value="folder">
-          <span><b data-t="forFolder"></b><small data-t="forFolderHint"></small></span></label>
+        <label class="choice"><input type="radio" name="convert-all" value="folder">
+          <span><b data-t="toConsole"></b><small data-t="toConsoleHint"></small></span></label>
+        <label class="choice"><input type="radio" name="convert-all" value="original">
+          <span><b data-t="toOriginal"></b><small data-t="toOriginalHint"></small></span></label>
       </div>
     </section>
 
-    <section class="block" data-for="compress">
+    <section class="block" data-for="convert">
       <div class="level-head"><span id="level-name" data-t="level"></span><b id="level-value"></b></div>
       <input id="level" type="range" min="1" max="22" value="19" aria-labelledby="level-name">
       <div class="ends muted"><span data-t="faster"></span><span data-t="smaller"></span></div>
@@ -162,7 +164,7 @@
 
     <!-- a game packed already with zstd packs (Dump Forge, Alembic...): compressed again, or its packs kept;
          shown when the list has one -->
-    <section class="block" data-for="compress" id="packed-block" hidden>
+    <section class="block" data-for="convert" id="packed-block" hidden>
       <h2 id="packed-games-name" data-t="packedGames"></h2>
       <div role="radiogroup" aria-labelledby="packed-games-name">
         <label class="choice"><input type="radio" name="packed-games" value="again" checked>
@@ -172,35 +174,25 @@
       </div>
     </section>
 
-    <section class="block" data-for="decompress">
-      <h2 id="unpack-to-name" data-t="unpackTo"></h2>
-      <div role="radiogroup" aria-labelledby="unpack-to-name">
-        <label class="choice"><input type="radio" name="unpack-to" value="original" checked>
-          <span><b data-t="toOriginal"></b><small data-t="toOriginalHint"></small></span></label>
-        <label class="choice"><input type="radio" name="unpack-to" value="console">
-          <span><b data-t="toConsole"></b><small data-t="toConsoleHint"></small></span></label>
-      </div>
-    </section>
-
-    <section class="block" data-for="compress decompress">
+    <section class="block" data-for="convert">
       <div class="label" data-t="dest"></div>
       <div class="path"><span id="dest"></span><button id="choose-dest" data-t="choose"></button></div>
       <p class="hint" id="dest-hint"></p>
     </section>
 
-    <section class="block" data-for="compress">
+    <section class="block" data-for="convert">
       <label class="check top"><input id="delete-originals" type="checkbox"><span data-t="deleteOriginals"></span></label>
       <p class="hint" id="delete-hint"></p>
     </section>
 
     <!-- the repair data of each .p5z or .exfat: a PAR2 set next to it, off until it is ticked -->
-    <section class="block" data-for="compress decompress">
+    <section class="block" data-for="convert">
       <label class="check top"><input id="repair-data" type="checkbox"><span data-t="repairData"></span></label>
       <div class="segmented" id="repair-percent" role="radiogroup" data-t-label="repairPercentName"></div>
       <p class="hint" id="repair-hint"></p>
     </section>
 
-    <section class="block" data-for="compress">
+    <section class="block" data-for="convert">
       <div class="label">ampr-emu-ng</div>
       <div class="runtime" id="runtime-state"></div>
       <button id="choose-runtime" class="link" data-t="runtimeChoose"></button>
@@ -371,8 +363,9 @@
   </section>
 </main>
 
-<!-- a game of the list; app.js fills it, with text only. In the Console section it has a box to mark it to send,
-     and what it is on the console -->
+<!-- a game of the list; app.js fills it, with text only. In Convert it says what it is (From) and what it becomes
+     (To, a choice of what it can become); in the Console section it has a box to mark it to send, and what it is on
+     the console -->
 <template id="row-template">
   <tr>
     <td class="name">
@@ -388,12 +381,13 @@
           <div class="sizes" hidden></div>
           <div class="estimate-line" hidden></div>
           <div class="where" hidden></div>
+          <div class="to-kept" hidden></div>
           <ul class="bad-names" hidden></ul>
           <div class="complete-line" hidden></div>
           <div class="repair-line" hidden></div>
           <div class="list-warn" hidden></div>
           <dl class="facts" hidden></dl>
-          <div class="card-actions" hidden><button class="to-verify"></button><button class="to-decompress"></button><button class="to-add-dlc"></button><button class="to-update"></button><button class="to-convert"></button><button class="to-send"></button></div>
+          <div class="card-actions" hidden><button class="to-verify"></button><button class="to-convert"></button><button class="to-add-dlc"></button><button class="to-update"></button><button class="to-send"></button></div>
           <div class="note" hidden></div>
           <button class="link report" hidden></button>
           <button class="link compare" hidden></button>
@@ -405,6 +399,8 @@
         </div>
       </div>
     </td>
+    <td class="from"></td>
+    <td class="to"><select class="to-pick" hidden></select><span class="to-text" hidden></span></td>
     <td class="size"></td>
     <td class="state"><span class="badge" hidden></span><div class="segs" role="progressbar" aria-valuemin="0" aria-valuemax="100" hidden></div><div class="step"></div><div class="saved"></div></td>
     <td class="remove"><button class="quiet icon"><span aria-hidden="true">✕</span></button></td>
@@ -565,7 +561,7 @@
 <template id="level-row-template"><tr><td class="level"></td><td class="num size-cell"></td><td class="num saved-cell"></td><td class="num time-cell"></td><td class="num"><button class="link use"></button></td></tr></template>
 
 <!-- Measure this PC: each count of threads as the engine tries it, the disk of the destination,
-     and the threads Compress uses from now on. Escape cancels -->
+     and the threads Convert uses from now on. Escape cancels -->
 <dialog id="measure-dialog" class="tool-dialog" aria-labelledby="measure-title">
   <h2 id="measure-title" data-t="measureTitle"></h2>
   <p class="muted" id="measure-intro"></p>

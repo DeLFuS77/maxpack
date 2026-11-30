@@ -63,8 +63,8 @@ console.log(vm.runInContext(` + "`" + `(() => {
   const left = (d, section) => ({ section: section || "console", game: { Kind: "p5z" }, detail: d });
   if (!leftOnConsole(left("send_kept")) || !leftOnConsole(left("send_stalled"))) say("a row of the Console section with send_kept");
   if (leftOnConsole(left("send_kept", "details")) || leftOnConsole(left("sent"))) say("a row of Details, or one sent");
-  // the end card of Compress sends what it made, as before
-  const job = { section: "compress", mode: "p5z", rows: [{ state: "ok", out: "D:/a.p5z" }, { state: "error", out: "" }, { state: "ok", out: "D:/b.p5z", unqueued: true }] };
+  // the end card of Convert sends what it made, as before
+  const job = { section: "convert", mode: "p5z", rows: [{ state: "ok", out: "D:/a.p5z" }, { state: "error", out: "" }, { state: "ok", out: "D:/b.p5z", unqueued: true }] };
   if (madeSendable(job).join() !== "D:/a.p5z" || madeSendable(Object.assign({}, job, { mode: "folder" })).length) say("the .p5z made: " + madeSendable(job));
   // a send left on the console: its drive from where it is there, and its name without .maxpack-recv
   if (leftDrive("/data/homebrew/g.p5z.maxpack-recv") !== "internal" || leftDrive("/mnt/usb1/homebrew/g.p5z.maxpack-recv") !== "usb1") say("leftDrive");
@@ -207,7 +207,7 @@ func TestConsolePageSend(t *testing.T) {
   for (const p of ["D:/lib/A.p5z", "D:/lib/B.p5z", "D:/lib/C.p5z", "D:/lib/D.p5z", "E:/x/E.p5z"]) rowOf(p).picked = true;
   if (pickedRows().map(row => row.path).join() !== "D:/lib/B.p5z,E:/x/E.p5z") say("what is marked to send: " + pickedRows().map(row => row.path));
   state.busy = true;
-  state.job = { section: "compress", mode: "p5z", rows: [], running: true };
+  state.job = { section: "convert", mode: "p5z", rows: [], running: true };
   calls.length = 0;
   sendMarked();
   if (rowOf("D:/lib/B.p5z").state !== "waiting" || rowOf("E:/x/E.p5z").state !== "waiting" || rowOf("D:/lib/A.p5z").state) say("not waiting: " + state.lists.console.map(row => row.state));
@@ -298,7 +298,7 @@ func TestConsolePageWithdraw(t *testing.T) {
   window.answers.Start = null;
   // marked while a compression runs: both wait, and the box of one that waits can be unticked
   state.busy = true;
-  state.job = { section: "compress", mode: "p5z", rows: [], running: true };
+  state.job = { section: "convert", mode: "p5z", rows: [], running: true };
   rowOf("D:/lib/B.p5z").picked = true;
   rowOf("E:/x/E.p5z").picked = true;
   sendMarked();
@@ -338,7 +338,7 @@ func TestConsolePageWithdraw(t *testing.T) {
 }
 
 // TestConsolePageDrop: what is dropped on the Console section stays there: a .p5z goes under Other files, marked, as
-// Send to the console does; anything else is said and goes nowhere (neither to Compress nor to Decompress).
+// Send to the console does; anything else is said and goes nowhere (not to Convert).
 func TestConsolePageDrop(t *testing.T) {
 	runPage(t, consoleFixture+`
   await setSection("console");
@@ -362,7 +362,7 @@ func TestConsolePageDrop(t *testing.T) {
   await dropped(["E:/x/Game Folder", "E:/x/a.ffpkg"]);
   if (calls.length) say("a drop of no .p5z asked the window: " + calls);
   if (toasts.join() !== t("dropConsoleOnlyP5z")) say("a drop of no .p5z is not said: " + toasts);
-  if (state.lists.compress.length || state.lists.decompress.length || state.section !== "console") say("a drop on the Console section went elsewhere");
+  if (state.lists.convert.length || state.section !== "console") say("a drop on the Console section went elsewhere");
   // .p5z only: nothing to say
   toasts.length = 0;
   await dropped(["D:/lib/B.p5z"]);
@@ -438,7 +438,7 @@ func TestConsolePageLibraryIcons(t *testing.T) {
 `)
 }
 
-// TestConsolePageRouting: Send to the console of Details and the end card of Compress open the Console section
+// TestConsolePageRouting: Send to the console of Details and the end card of Convert open the Console section
 // with those .p5z marked (also from outside the library), and what the watched folder made goes to its queue there.
 func TestConsolePageRouting(t *testing.T) {
 	runPage(t, consoleFixture+`
@@ -451,9 +451,9 @@ func TestConsolePageRouting(t *testing.T) {
   // once more: each is there once
   await openConsoleWith(["E:/x/E.p5z"]);
   if (state.others.join() !== "E:/x/E.p5z,D:/lib/B.p5z") say("the files from elsewhere, again: " + state.others);
-  // the end card of Compress
-  state.section = "compress";
-  await sendMade({ section: "compress", mode: "p5z", rows: [{ state: "ok", out: "D:/lib/C.p5z" }] });
+  // the end card of Convert
+  state.section = "convert";
+  await sendMade({ section: "convert", mode: "p5z", rows: [{ state: "ok", out: "D:/lib/C.p5z" }] });
   if (state.section !== "console" || !state.others.includes("D:/lib/C.p5z")) say("the end card: " + state.section + " " + state.others);
   // one that needs repair is not marked, and opens in Details
   if (rowOf("D:/lib/C.p5z").picked) say("one that needs repair is marked");
@@ -461,13 +461,13 @@ func TestConsolePageRouting(t *testing.T) {
   repairInDetails(rowOf("D:/lib/C.p5z"));
   if (state.section !== "details" || !state.lists.details.some(row => row.path === "D:/lib/C.p5z")) say("needs repair does not open Details");
   // the watched folder: what it made goes to the Console section's queue, to the drive chosen last
-  state.section = "compress";
+  state.section = "convert";
   state.lists.console.forEach(row => { row.picked = false; });
   state.busy = true;
-  state.job = { section: "compress", mode: "p5z", rows: [], running: true };
+  state.job = { section: "convert", mode: "p5z", rows: [], running: true };
   calls.length = 0;
-  await sendWatched({ section: "compress", mode: "p5z", watched: true, rows: [{ path: "D:/w/G", watched: true, state: "ok", out: "D:/lib/A.p5z", detail: "" }] });
-  if (state.section !== "compress") say("the watched folder opened the section");
+  await sendWatched({ section: "convert", mode: "p5z", watched: true, rows: [{ path: "D:/w/G", watched: true, state: "ok", out: "D:/lib/A.p5z", detail: "" }] });
+  if (state.section !== "convert") say("the watched folder opened the section");
   if (rowOf("D:/lib/A.p5z").state !== "waiting" || !rowOf("D:/lib/A.p5z").sendWait || !rowOf("D:/lib/A.p5z").sendWait.auto) say("the watched send does not wait in the Console section: " + rowOf("D:/lib/A.p5z").state);
   if (calls.some(call => call.startsWith("Plan "))) say("a send started while something runs");
   // Delete what arrived, and the console letting go of it, in the Console section's rows
@@ -528,7 +528,7 @@ func TestConsolePageConnect(t *testing.T) {
   await discardLeft({ path: "/mnt/usb1/homebrew/G.p5z.maxpack-recv", name: "G.p5z.maxpack-recv", size: 5 });
   if (!calls.includes('DiscardOnConsole ["G.p5z","usb1"]')) say("Delete what arrived: " + calls);
   if (!toasts.includes(t("discardDone")("G.p5z"))) say("not said: " + toasts);
-  // no library folder: the folder where Compress leaves them is offered, and kept when used
+  // no library folder: the folder where Convert leaves them is offered, and kept when used
   state.settings.LastDest = "E:/made";
   window.answers.Library = { folder: "", error: "no_folder", items: [] };
   await loadLibrary();

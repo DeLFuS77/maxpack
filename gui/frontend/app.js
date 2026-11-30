@@ -32,8 +32,8 @@ const go = {
 // ---- what the page knows ---------------------------------------------------------------------
 
 // the sections that run a queue, and the ones of these that write games
-const queues = ["compress", "decompress", "verify"];
-const writes = ["compress", "decompress"];
+const queues = ["convert", "verify"];
+const writes = ["convert"];
 const ended = ["ok", "error", "skipped", "cancelled"];
 const working = ["packing", "reading_back", "verifying", "unpacking", "protecting", "repairing", "growing", "sending", "converting"];
 // what the card of a .p5z in Details does to it: DLC added, or a new dump of its game (see growRow)
@@ -48,9 +48,8 @@ const presets = [[3, 1, 6], [12, 7, 14], [19, 15, 22]];
 const images = [".exfat", ".ffpkg", ".ffpfs", ".ffpfsc", ".pkg", ".zstd"].map(type => [type, ""]);
 // what each section takes, as the empty list says it: [type, its text or none]
 const takes = {
-  compress: [["", "typeDump"], ...images],
-  // an .exfat MaxPack made, to its original dump
-  decompress: [[".p5z", ""], [".exfat", ""]],
+  // every game: each row says what it can become (its To)
+  convert: [["", "typeDump"], ...images, [".p5z", ""]],
   // an .exfat MaxPack made is verified against its maxpack.sums
   verify: [[".p5z", ""], [".exfat", ""], ["", "typePacked"]],
   details: [["", "typeDump"], ...images, [".p5z", ""]],
@@ -83,18 +82,20 @@ const $ = id => document.getElementById(id);
 const windows = /win/i.test(navigator.platform || navigator.userAgent || "");
 
 const state = {
-  section: "compress",
+  section: "convert",
   // the language of the window: the one chosen in Settings (settings.Lang), else the one of the
   // system, else English; see chooseLanguage
   lang: systemLanguage(navigator),
   // the settings as GetSettings gave them, with the changes made here: SetSettings takes them whole
   settings: Object.assign({}, defaults),
   setup: null,
-  unpackTo: load("unpackTo", "original") === "console" ? "console" : "original",
+  // Convert all to: what the rows of Convert become when they can ("exfat", "p5z", "folder" or "original"); it
+  // starts at Settings' Mode, which keeps it unless it is the original dump (see convertAllTo)
+  convertAll: "exfat",
   // the rows of each section; the Console section's are the .p5z of the library (see syncConsoleRows)
-  lists: { compress: [], decompress: [], verify: [], details: [], rename: [], console: [] },
-  // whether this run of Compress deletes the originals once checked: what Settings says, until
-  // it is changed next to Compress
+  lists: { convert: [], verify: [], details: [], rename: [], console: [] },
+  // whether this run of Convert deletes the originals once checked: what Settings says, until
+  // it is changed next to Convert
   deleteOriginals: false,
   // the queue running, or the last one: its section, mode and games in the order of the queue
   job: null,
@@ -124,7 +125,7 @@ const state = {
   updateTold: false,
   // the Console section: what the console has (ConsoleState; null until it answers), its icons by title ID (asked
   // once each time the section opens), the library as Library read it last (null until then) and whether it is
-  // being read, the .p5z given from elsewhere while the window is open (Details, Compress, the watched folder) and
+  // being read, the .p5z given from elsewhere while the window is open (Details, Convert, the watched folder) and
   // the ones of them to mark once their rows are there
   console: null,
   consoleIcons: {},
@@ -145,7 +146,7 @@ const state = {
 
 // whether a queue is running: the window took it, and has not said its end yet
 const running = () => !!(state.busy && state.job && state.job.running && !state.job.summary);
-// whether the queue running can pause: one of Compress, Decompress or Verify (what Details does cannot:
+// whether the queue running can pause: one of Convert or Verify (what Details does cannot:
 // a send would make the console stop the receive)
 const canPause = () => running() && queues.includes(state.job.section) && !state.cancelling;
 
@@ -154,13 +155,13 @@ const canPause = () => running() && queues.includes(state.job.section) && !state
 // else that one (the window puts it in, see plans in page.go)
 const builtInRuntime = () => (state.setup && state.setup.builtInRuntime) || "";
 const runtimeInUse = () => state.settings.Runtime || builtInRuntime();
-// what Compress makes that plays with ampr-emu-ng in its fakelib/: a folder and an .exfat (a .p5z is given its own
+// what Convert makes that plays with ampr-emu-ng in its fakelib/: a folder and an .exfat (a .p5z is given its own
 // by MaxPack for the console when it plays it)
 const needsRuntime = mode => mode === "folder" || mode === "exfat";
 // maxpack-par2, which makes and uses the repair data, as Setup tells it: without it (a build of the
 // window alone) the page offers no repair data, and says why
 const hasPar2 = () => !!(state.setup && state.setup.par2);
-// the share of repair data Compress gives each .p5z or .exfat, 0 for none
+// the share of repair data Convert gives each .p5z or .exfat it packs, 0 for none
 const repairOf = () => (state.settings.RepairData && hasPar2() && percents.includes(Number(state.settings.RepairPercent)) ? Number(state.settings.RepairPercent) : 0);
 
 // a text of the language chosen, else the English one
@@ -209,17 +210,19 @@ const pathKey = path => (windows ? String(path).toLowerCase() : String(path));
 function newRow(path, section) {
   const tr = $("row-template").content.firstElementChild.cloneNode(true);
   const row = { path, section, game: null, error: "", state: "", detail: "", step: "", phase: "", offset: 0, done: 0, total: 0, out: "", outSize: 0, homebrew: false, warnings: [], renameTo: "", renameBlock: "",
-    repair: null, repairSize: 0, names: [], estimates: {}, tr };
+    repair: null, repairSize: 0, names: [], estimates: {}, to: "", toKept: "", tr };
   tr.querySelector(".remove button").addEventListener("click", () => removeRow(row));
   tr.querySelector(".report").addEventListener("click", () => copyReport([row], row.section));
   tr.querySelector(".compare").addEventListener("click", () => compareLevels(row));
   tr.querySelector(".add-dlc").addEventListener("click", () => addDlcTo(row));
   tr.querySelector(".to-verify").addEventListener("click", () => takeTo(row, "verify"));
-  tr.querySelector(".to-decompress").addEventListener("click", () => takeTo(row, "decompress"));
   tr.querySelector(".repair").addEventListener("click", () => startQueue("repair", [row]));
   tr.querySelector(".to-add-dlc").addEventListener("click", () => growRow(row, "add_dlc"));
   tr.querySelector(".to-update").addEventListener("click", () => growRow(row, "update"));
-  tr.querySelector(".to-convert").addEventListener("click", () => convertRow(row));
+  // the card of Details takes the game to Convert, where its To says what it becomes
+  tr.querySelector(".to-convert").addEventListener("click", () => takeTo(row, "convert"));
+  // the To of a row of Convert, chosen by hand
+  tr.querySelector(".to-pick").addEventListener("change", event => setTo(row, event.target.value));
   tr.querySelector(".grow-anyway").addEventListener("click", () => growAnyway(row));
   // Send to the console opens the Console section with the .p5z marked
   tr.querySelector(".to-send").addEventListener("click", () => openConsoleWith([row.path]));
@@ -253,6 +256,12 @@ function nextDescribe() {
       .then(game => {
         row.game = game;
         if (row.section === "details") row.repair = game.Repair || null;
+        // what a game of Convert becomes: Convert all to when it can; what the watched folder brings, Settings' Mode,
+        // never the original dump. A To it can still become stays (a row read again)
+        if (row.section === "convert" && !destinationsOf(row).includes(row.to)) {
+          row.to = defaultTo(row, row.watched ? savedMode() : state.convertAll);
+          row.toKept = "";
+        }
         // the engine found a change of it that had stopped halfway (a power cut) and undid it
         if (game && game.Recovered) toast(t("recoveredToast")(game.Name || baseName(row.path)));
       }, error => { row.error = message(error); })
@@ -260,10 +269,10 @@ function nextDescribe() {
       .finally(() => {
         describing--;
         paintRow(row);
-        // in Compress a DLC goes inside the games of its title ID: what each row says may change
-        if (row.section === "compress") for (const other of state.lists.compress) if (other !== row) paintRow(other);
+        // in Convert a DLC goes inside the games of its title ID: what each row says may change
+        if (row.section === "convert") for (const other of state.lists.convert) if (other !== row) paintRow(other);
         // a game packed already brings the choice of what becomes of its packs
-        if (row.section === "compress" && packedZstd(row.game)) paintPackedChoice();
+        if (row.section === "convert" && packedZstd(row.game)) paintPackedChoice();
         paintSummary();
         paintStart();
         // a game added to the section whose queue runs joins it (not a repair, nor repair data being
@@ -320,13 +329,13 @@ function showAdded(took, asked, paths) {
     return;
   }
   if (took[state.section]) return;
-  const section = ["compress", "decompress", "verify", "details"].find(name => took[name]);
+  const section = ["convert", "verify", "details"].find(name => took[name]);
   if (section) setSection(section);
   if (count) toast(t("added")(count));
 }
 
 // the spaces the files given to MaxPack go to (see routing.go)
-const given = ["compress", "verify", "details"];
+const given = ["convert", "verify", "details"];
 
 // files that reach the window: given to MaxPack (dropped on it, sent to it, from the menu of the
 // Explorer or a .p5z opened with a double click), or to another MaxPack while this one was open
@@ -337,8 +346,8 @@ async function addSent(files) {
   showAdded(took, files.show, files.show ? files[files.show] : null);
 }
 
-// the Verify and Decompress of the card of a .p5z in Details: the game goes to that section, which
-// opens with it
+// the Verify and Convert of the card of a game in Details: the game goes to that section, which opens
+// with it
 function takeTo(row, section) {
   addPaths(section, [row.path]);
   setSection(section);
@@ -346,10 +355,9 @@ function takeTo(row, section) {
   if (there && there.tr.scrollIntoView) there.tr.scrollIntoView({ block: "nearest" });
 }
 
-// files dropped on the window: to the section open in Verify and Details; else to
-// Compress or Decompress by what they are (the files given to MaxPack from outside the window go
-// to Compress or Details instead, see addSent); on the Console section, its .p5z and .exfat go under Other
-// files, marked, and nothing else goes anywhere
+// files dropped on the window: to the section open in Verify, Details and Rename; else to Convert, a .p5z
+// too (as the files given to MaxPack from outside the window, see addSent); on the Console section, its .p5z
+// and .exfat go under Other files, marked, and nothing else goes anywhere
 async function dropped(paths) {
   showDrop(false);
   if (state.section === "console") {
@@ -362,10 +370,9 @@ async function dropped(paths) {
     if (!await expandAndAdd(paths, state.section)) toast(t("dropNothing"));
     return;
   }
-  const compress = await expandAndAdd(paths, "compress");
-  const decompress = await expandAndAdd(paths, "decompress");
-  if (!compress && !decompress) toast(t("dropNothing"));
-  else showAdded({ compress, decompress });
+  const convert = await expandAndAdd(paths, "convert");
+  if (!convert) toast(t("dropNothing"));
+  else showAdded({ convert });
 }
 
 function removeRow(row) {
@@ -529,12 +536,76 @@ function vsImage(game, made) {
   return t("vsImage")(imageExt(game), made <= image ? t("smallerBy")(change) : t("largerBy")(change));
 }
 
+// ---- what a game of Convert becomes: its To -------------------------------------------------------
+
+// what Settings makes: an .exfat image unless Mode says a .p5z or a folder (any other mode, an old or a broken one,
+// is the .exfat, as the window reads it). Convert all to starts at it, and the watched folder makes it (it never
+// unpacks a game)
+const savedMode = () => (state.settings.Mode === "folder" || state.settings.Mode === "p5z" ? state.settings.Mode : "exfat");
+// the name of what a game becomes, as Convert all to and the To of a row say it
+const toLabel = to => t({ exfat: "forExfat", p5z: "forP5z", folder: "toConsole", original: "toOriginal" }[to]) || "";
+// what a game can become, as the window says it (jobs.Destinations), in the order offered: none for a DLC, which goes
+// inside its game, nor for a game Convert does not take
+const gameDestinations = game => (game && !isDlc(game) && Array.isArray(game.Destinations) && game.Destinations) || [];
+const destinationsOf = row => gameDestinations(row && row.game);
+// what a row becomes when nothing else is said (jobs.DefaultTo): all when it can, else the first it can, else ""
+function defaultTo(row, all) {
+  const list = destinationsOf(row);
+  return list.includes(all) ? all : list[0] || "";
+}
+// the mode a game runs with to become to (jobs.PairMode): a .p5z to an .exfat is "convert", to a folder "console";
+// anything to its original dump "original"; else what it becomes ("exfat", "p5z", "folder"); "" for no pair
+function modeOfPair(game, to) {
+  if (!gameDestinations(game).includes(to)) return "";
+  if (to === "original") return "original";
+  if (game.Kind === "p5z") return to === "exfat" ? "convert" : "console";
+  return to;
+}
+// a mode that packs a game: only those take its DLC, its level and its packs, and may take its original away
+const packs = mode => mode === "exfat" || mode === "p5z" || mode === "folder";
+// what a row packs to: its To when its pair packs, else ""
+const packTo = row => (row && packs(modeOfPair(row.game, row.to)) ? row.to : "");
+// a row whose To cannot change now: it is in the queue that runs and has not ended
+const toLocked = row => running() && state.job.rows.includes(row) && !ended.includes(row.state);
+// a row's To chosen by hand: what Convert all to said of it goes, and a row that ended without being made starts again
+function setTo(row, to) {
+  if (toLocked(row) || !destinationsOf(row).includes(to)) return;
+  row.to = to;
+  row.toKept = "";
+  if (ended.includes(row.state) && row.state !== "ok") Object.assign(row, { state: "", detail: "", out: "", outSize: 0, warnings: [], names: [] });
+  paintRow(row);
+  paintStart();
+  paintSummary();
+}
+// Convert all to: every row that can become it does; the others keep theirs, each saying why, with one toast. It is
+// kept in Settings unless it is the original dump (the watched folder never unpacks), and the rows the watched folder
+// brought follow Settings, not an original dump. It gives how many rows kept theirs.
+function convertAllTo(to) {
+  state.convertAll = to;
+  let kept = 0;
+  for (const row of state.lists.convert) {
+    const list = destinationsOf(row);
+    if (!list.length || toLocked(row) || (row.watched && to === "original")) continue;
+    if (list.includes(to)) {
+      if (row.to !== to) setTo(row, to);
+      row.toKept = "";
+      continue;
+    }
+    kept++;
+    row.toKept = t("toKept")(toLabel(to), toLabel(row.to));
+  }
+  if (to !== "original") keep({ Mode: to });
+  if (kept) toast(t("convertAllKept")(kept));
+  render();
+  return kept;
+}
+
 // the warnings of a game in its section: the ones of the list, and the ones of its plan
 function rowWarnings(row) {
   const game = row.game, list = [];
   if (!game) return list;
-  // a DLC of Compress: why it goes inside no game, or not inside the one that started without it
-  if (row.section === "compress" && isDlc(game)) {
+  // a DLC of Convert: why it goes inside no game, or not inside the one that started without it
+  if (row.section === "convert" && isDlc(game)) {
     if (dlcErrorOf(row)) return list;   // said as the error of its row
     const { games, late } = dlcStatus(row);
     if (!firstOfItsId(row)) list.push(t("dlcTwin"));
@@ -542,15 +613,15 @@ function rowWarnings(row) {
     if (late.length) list.push(t("dlcLate")(namesOf(late)));
     return list;
   }
-  // a game packed already in a way Compress does not take; one with zstd or LZ4 packs is no warning (its line
-  // says it)
-  if (row.section === "compress" && cannotCompress(game)) list.push(t("detail_already_packed"));
+  // a game packed already in a way Convert does not take, which can become nothing (a .p5z or an .exfat MaxPack made
+  // can: its To says what); one with zstd or LZ4 packs is no warning (its line says it)
+  if (row.section === "convert" && cannotCompress(game) && !destinationsOf(row).length) list.push(t("detail_already_packed"));
   // a file compressed already that would come out no smaller, as its estimate says: said, never in the way
   const notSmaller = estimateWarning(row);
   if (notSmaller) list.push(notSmaller);
   // a dump that lacks files of the original game makes a backup that lacks them too: said before
   // it is packed, which it still is
-  if (row.section === "compress" && !cannotCompress(game)) {
+  if (row.section === "convert" && !cannotCompress(game)) {
     const c = game.Completeness;
     if (fromDumpTool(c)) list.push(...copyProblems(c));
     else if (missingOf(game)) list.push(t("warn_missing_files")(missingOf(game)));
@@ -561,7 +632,7 @@ function rowWarnings(row) {
   // only a folder or an .exfat needs ampr-emu-ng in its fakelib/: MaxPack for the console puts its own in
   // when it plays a .p5z. One that lacks it is given the one in use, when there is one
   // (a game packed already loses the runtime the other tool gave it)
-  const lacks = row.section === "compress" && needsRuntime(modeOf("compress")) && !cannotCompress(game) && (packedAlready(game) || !game.HasZstdRuntime) && !runtimeInUse();
+  const lacks = row.section === "convert" && needsRuntime(savedMode()) && !cannotCompress(game) && (packedAlready(game) || !game.HasZstdRuntime) && !runtimeInUse();
   // made without a runtime that reads zstd: its note says it already
   const told = row.state === "ok" && /(^|; )runtime_without_zstd($|; )/.test(row.detail);
   if ((lacks || row.warnings.includes("needs_runtime")) && !told) list.push(t("warn_needs_runtime"));
@@ -647,7 +718,7 @@ function completenessText(c) {
   return t(why || "completeOther");
 }
 // the facts of Details of a game against its list, as [name, value]: whether it is complete, what of
-// it is not in the original package and what dump tools left, with what Compress does with that: it
+// it is not in the original package and what dump tools left, with what Convert does with that: it
 // leaves it out when the list proves it is not the game's, unless Settings keeps it. A .p5z only
 // says what it has. None when the engine said nothing.
 function completenessFacts(game) {
@@ -679,7 +750,7 @@ function completeLineText(row) {
 // ---- DLC: they go inside their game ----------------------------------------------------------------
 
 // a DLC (a package of additional content, or a dumped DLC folder), as the engine tells it: it is never
-// compressed alone, but inside each game of its title ID in Compress
+// compressed alone, but inside each game of its title ID in Convert that packs
 const isDlc = game => !!game && game.Content === "dlc";
 // the title ID a game or a DLC goes by: its own, else its content ID's ("PPSA00000" of
 // "UP0000-PPSA00000_00-..."), as the engine matches them
@@ -688,12 +759,12 @@ const readRow = row => !!row.game && !row.error;
 // a content ID dlc_emu takes, as the engine checks it (mp_dlc_content_id_ok): 36 characters,
 // XXXXXX-TITLEID00_00-LABEL of 16, letters and digits
 const validContentId = id => /^[A-Za-z0-9]{6}-[A-Za-z0-9]{9}_[A-Za-z0-9]{2}-[A-Za-z0-9]{16}$/.test(String(id || ""));
-// the games of Compress a "DLC" row has the content ID of: it is that game, not a DLC of it
-const gamesItIs = row => state.lists.compress.filter(other => readRow(other) && !isDlc(other.game) && !!other.game.ContentID && other.game.ContentID === row.game.ContentID);
-// why a DLC row of Compress goes inside no game, as an error of its own row ("" when it can go): the
+// the games of Convert a "DLC" row has the content ID of: it is that game, not a DLC of it
+const gamesItIs = row => state.lists.convert.filter(other => readRow(other) && !isDlc(other.game) && !!other.game.ContentID && other.game.ContentID === row.game.ContentID);
+// why a DLC row of Convert goes inside no game, as an error of its own row ("" when it can go): the
 // engine would refuse it, and so stop the whole game it went with
 function dlcErrorOf(row) {
-  if (row.section !== "compress" || !readRow(row) || !isDlc(row.game)) return "";
+  if (row.section !== "convert" || !readRow(row) || !isDlc(row.game)) return "";
   // pack --dlc takes a DLC as it was dumped
   if (row.game.Packed || row.game.Packs) return t("detail_dlc_packed");
   if (!validContentId(row.game.ContentID)) return t("dlcBadId");
@@ -702,29 +773,30 @@ function dlcErrorOf(row) {
 }
 // a DLC row that can go inside a game
 const goodDlc = row => readRow(row) && isDlc(row.game) && !dlcErrorOf(row);
-// whether a DLC row of Compress is the first of the list with its content ID: another one with it is
+// whether a DLC row of Convert is the first of the list with its content ID: another one with it is
 // the same DLC, which goes once
-const firstOfItsId = row => state.lists.compress.find(other => goodDlc(other) && other.game.ContentID === row.game.ContentID) === row;
-// the games of Compress a DLC row goes inside: read, of its title, not compressed already
+const firstOfItsId = row => state.lists.convert.find(other => goodDlc(other) && other.game.ContentID === row.game.ContentID) === row;
+// the games of Convert a DLC row goes inside: read, of its title, and packed (a .p5z converted or a game unpacked
+// takes none)
 function gameRowsOf(row) {
   const id = titleOf(row.game);
   if (!id || !goodDlc(row) || !firstOfItsId(row)) return [];
-  return state.lists.compress.filter(other => readRow(other) && !isDlc(other.game) && !cannotCompress(other.game) && titleOf(other.game) === id);
+  return state.lists.convert.filter(other => readRow(other) && !isDlc(other.game) && !cannotCompress(other.game) && !!packTo(other) && titleOf(other.game) === id);
 }
-// the DLC rows that go inside a game of Compress, in the order of the list, once each
+// the DLC rows that go inside a game of Convert that packs, in the order of the list, once each
 function dlcRowsOf(row) {
-  if (row.section !== "compress" || !readRow(row) || isDlc(row.game) || cannotCompress(row.game)) return [];
+  if (row.section !== "convert" || !readRow(row) || isDlc(row.game) || cannotCompress(row.game) || !packTo(row)) return [];
   const id = titleOf(row.game);
-  return id ? state.lists.compress.filter(other => goodDlc(other) && titleOf(other.game) === id && firstOfItsId(other)) : [];
+  return id ? state.lists.convert.filter(other => goodDlc(other) && titleOf(other.game) === id && firstOfItsId(other)) : [];
 }
-// the rows of a section still being read: Compress waits for them, as a DLC of a game may be among them
+// the rows of a section still being read: Convert waits for them, as a DLC of a game may be among them
 const readingRows = section => (state.lists[section] || []).filter(row => !row.game && !row.error);
-// whether what a game of Compress is made with is set: it is made, or in the queue that runs (its DLC
+// whether what a game of Convert is made with is set: it is made, or in the queue that runs (its DLC
 // went with it when it joined)
 const setRow = row => row.state === "ok" || (running() && state.job.rows.includes(row));
-// how many DLC go inside a game of Compress: the ones that went, once that is set
+// how many DLC go inside a game of Convert: the ones that went, once that is set
 const dlcCountOf = row => (row.dlcSent && setRow(row) ? row.dlcSent.length : dlcRowsOf(row).length);
-// what becomes of a DLC row of Compress: the games of its title (games), the ones that were set
+// what becomes of a DLC row of Convert: the games of its title (games), the ones that were set
 // without it (late), the ones it goes inside (going) and, of those, the ones made (made)
 function dlcStatus(row) {
   const games = gameRowsOf(row);
@@ -733,10 +805,10 @@ function dlcStatus(row) {
   return { games, late, going, made: going.filter(other => other.state === "ok") };
 }
 const namesOf = rows => rows.map(other => other.game.Name).join(", ");
-// the line of a DLC of Compress: the games it goes inside, or went inside once they are made; "" for
+// the line of a DLC of Convert: the games it goes inside, or went inside once they are made; "" for
 // one that goes in none (its warning says why)
 function dlcLineText(row) {
-  if (row.section !== "compress" || !readRow(row) || !isDlc(row.game)) return "";
+  if (row.section !== "convert" || !readRow(row) || !isDlc(row.game)) return "";
   const { going, made } = dlcStatus(row);
   if (!going.length) return "";
   return made.length === going.length ? t("dlcPackedInto")(namesOf(made)) : t("dlcGoesWith")(namesOf(going));
@@ -764,7 +836,7 @@ async function growRow(row, kind) {
   $("grow-folder").textContent = t("growFolder");
   const answer = await ask($("grow-dialog"));
   if (answer !== "files" && answer !== "folder") return;
-  const chosen = answer === "folder" ? go.call("ChooseFolder", "compress") : dlc ? go.call("ChooseDLC") : go.call("ChooseFiles", "compress");
+  const chosen = answer === "folder" ? go.call("ChooseFolder", "convert") : dlc ? go.call("ChooseDLC") : go.call("ChooseFiles", "convert");
   const paths = await chosen.catch(error => { toast(message(error)); return []; });
   if (!paths || !paths.length) return;
   // the new dump is one: the first chosen
@@ -779,19 +851,14 @@ function growAnyway(row) {
   row.force = true;
   startQueue("update", [row]);
 }
-// a .p5z of Details made into an .exfat next to it, its packs copied as they are; the .p5z stays as it was. An
-// .exfat of that name already there is asked to be replaced, as Compress asks
-function convertRow(row) {
-  if (state.busy || !row.game || row.game.Kind !== "p5z") return;
-  startQueue("convert", [row]);
-}
 // the buttons of the card of Details, by what the game is: a .p5z does everything; an .exfat MaxPack made is
-// verified, decompressed and sent; one of another tool cannot be verified, and is only sent
+// verified, converted and sent; one of another tool cannot be verified, and is converted and sent; a dump or an
+// image is converted. Convert takes it to that section, where its To says what it becomes
 function cardButtons(game) {
   if (!game) return [];
-  if (game.Kind === "p5z") return ["to-verify", "to-decompress", "to-add-dlc", "to-update", "to-convert", "to-send"];
-  if (game.Kind === "exfat") return game.MaxpackImage ? ["to-verify", "to-decompress", "to-send"] : ["to-send"];
-  return [];
+  if (game.Kind === "p5z") return ["to-verify", "to-convert", "to-add-dlc", "to-update", "to-send"];
+  if (game.Kind === "exfat") return game.MaxpackImage ? ["to-verify", "to-convert", "to-send"] : ["to-convert", "to-send"];
+  return ["to-convert"];
 }
 // the facts of Details of an .exfat: who made it, and the files of its dump it does not keep (a .p5z keeps them)
 function exfatFacts(game) {
@@ -815,10 +882,10 @@ function goodNote(row) {
   return /^(grown|nothing_to_do)(; repair_redone)?$/.test(row.detail);
 }
 
-// the row button: DLC packages chosen go to Compress, and each one inside the game of its title ID
+// the row button: DLC packages chosen go to Convert, and each one inside the game of its title ID
 async function addDlcTo() {
   const paths = await go.call("ChooseDLC").catch(error => { toast(message(error)); return []; });
-  if (paths && paths.length) addPaths("compress", paths);
+  if (paths && paths.length) addPaths("convert", paths);
 }
 
 function fact(list, name, value) {
@@ -905,15 +972,16 @@ function paintRow(row) {
   // read, that it is being read, or where it is
   const file = tr.querySelector(".file"), dlc = dlcCountOf(row);
   // a folder packed already says it once, with its packs
-  const packedFolder = row.section === "compress" && packedAlready(game) && !isDlc(game) && !imageKinds[game.Kind];
-  if (game) file.textContent = [game.TitleID, game.Version && t("versionOf")(game.Version), !packedFolder && kindName(game), row.section === "compress" && packedNote(game), dlc && t("withDlc")(dlc), unpackedNote(game)].filter(Boolean).join(" · ");
+  const packedFolder = row.section === "convert" && packedAlready(game) && !isDlc(game) && !imageKinds[game.Kind];
+  if (game) file.textContent = [game.TitleID, game.Version && t("versionOf")(game.Version), !packedFolder && kindName(game), row.section === "convert" && packedNote(game), dlc && t("withDlc")(dlc), unpackedNote(game)].filter(Boolean).join(" · ");
   else file.textContent = row.error ? row.path : t("reading");
   tr.querySelector(".size").textContent = game ? size(onDisk(game)) : "";
+  if (row.section === "convert") paintTo(row);
 
   // once made: the size before and after (compressed), and where it is
   const sizes = tr.querySelector(".sizes"), where = tr.querySelector(".where");
   // what it took before (an image's file) and takes now
-  sizes.hidden = !(row.section === "compress" && game && row.outSize && row.state === "ok" && beforeOf(row));
+  sizes.hidden = !(row.section === "convert" && game && row.outSize && row.state === "ok" && beforeOf(row));
   if (!sizes.hidden) sizes.textContent = size(beforeOf(row)) + " → " + size(row.outSize) + (row.repairSize ? " · " + t("withRepair")(size(row.repairSize)) : "");
   // what the Estimate button found it would give, before Start
   const estimateLine = tr.querySelector(".estimate-line"), estimated = estimateLineText(row);
@@ -931,7 +999,7 @@ function paintRow(row) {
   repairButton.hidden = !canRepair(row) || !hasPar2();
   repairButton.textContent = t("repairButton");
   repairButton.disabled = state.busy;
-  // a DLC of Compress: the games it goes inside
+  // a DLC of Convert: the games it goes inside
   const goesWith = dlcLineText(row);
   where.hidden = !row.out && !goesWith;
   if (row.out) where.textContent = t("madeAt")(row.out);
@@ -947,8 +1015,8 @@ function paintRow(row) {
   const badCount = /^bad_names:(\d+)$/.exec(row.detail || "");
   badNames.hidden = !names.length;
   if (names.length) {
-    // a .p5z converted stays a .p5z, which holds them; Compress can make a .p5z of the game instead
-    const lines = [...badNameLines(names, badCount ? +badCount[1] : names.length), t(row.section === "details" ? "badNamesHintConvert" : "badNamesHint")];
+    // a .p5z converted stays a .p5z, which holds them; a game packed can be made a .p5z instead
+    const lines = [...badNameLines(names, badCount ? +badCount[1] : names.length), t(row.mode === "convert" ? "badNamesHintConvert" : "badNamesHint")];
     badNames.replaceChildren(...lines.map((text, n) => {
       const item = document.createElement("li");
       item.textContent = text;
@@ -959,18 +1027,16 @@ function paintRow(row) {
   const report = tr.querySelector(".report");
   report.hidden = row.section !== "details" || !game;
   report.textContent = t("copyReport");
-  // the card of a .p5z or an .exfat in Details (as a double click on one opens it): the buttons of what it is
-  // (cardButtons). Verify and Decompress take it to that section; DLC added to a .p5z, or a new dump of its game,
-  // make it grow; Convert to .exfat makes an image of it next to it; Send to the console opens the Console section
-  // with it marked, also while a queue runs (Send there then waits for that queue)
+  // the card of a game in Details (as a double click on a .p5z opens it): the buttons of what it is (cardButtons).
+  // Verify and Convert take it to that section; DLC added to a .p5z, or a new dump of its game, make it grow; Send to
+  // the console opens the Console section with it marked, also while a queue runs (Send there then waits for that queue)
   const card = tr.querySelector(".card-actions"), shown = row.section === "details" ? cardButtons(game) : [];
   card.hidden = !shown.length;
-  for (const [cls, key] of [["to-verify", "verify"], ["to-decompress", "decompress"], ["to-add-dlc", "addDlcCard"], ["to-update", "updateCard"],
-    ["to-convert", "convertCard"], ["to-send", "sendCard"]]) {
+  for (const [cls, key] of [["to-verify", "verify"], ["to-convert", "convert"], ["to-add-dlc", "addDlcCard"], ["to-update", "updateCard"], ["to-send", "sendCard"]]) {
     const button = card.querySelector("." + cls);
     button.hidden = !shown.includes(cls);
     button.textContent = t(key);
-    if (["to-add-dlc", "to-update", "to-convert"].includes(cls)) button.disabled = state.busy;
+    if (["to-add-dlc", "to-update"].includes(cls)) button.disabled = state.busy;
   }
   // what a send that did not end left on the console can be deleted from there, once asked
   const discard = tr.querySelector(".send-discard");
@@ -985,9 +1051,9 @@ function paintRow(row) {
   compare.hidden = !canCompare(row) || (running() && state.job.rows.includes(row));
   compare.textContent = t("compareRow");
   compare.disabled = state.busy;
-  // DLC packages for a game of Compress (a dumped DLC folder comes with Add folder, or dropped)
+  // DLC packages for a game of Convert that packs (a dumped DLC folder comes with Add folder, or dropped)
   const addDlc = tr.querySelector(".add-dlc");
-  addDlc.hidden = !(row.section === "compress" && readRow(row) && !isDlc(game) && !cannotCompress(game) && row.state !== "ok") || (running() && state.job.rows.includes(row));
+  addDlc.hidden = !(row.section === "convert" && readRow(row) && !isDlc(game) && !cannotCompress(game) && !!packTo(row) && row.state !== "ok") || (running() && state.job.rows.includes(row));
   addDlc.textContent = t("addDlc");
 
   const warnings = rowWarnings(row), warn = tr.querySelector(".list-warn");
@@ -1003,6 +1069,36 @@ function paintRow(row) {
   paintFacts(row);
   paintState(row);
   if (row.section === "console") paintConsoleRow(row);
+}
+
+// the From and To of a row of Convert: what it is, and a choice of what it can become, labelled as Convert all to
+// says them; a DLC goes inside its game, and a game that can become nothing says so. The choice waits while the row is
+// at work in the queue. What Convert all to could not make of it is said under its name
+function paintTo(row) {
+  const tr = row.tr, game = row.game, list = destinationsOf(row);
+  const from = tr.querySelector(".from"), pick = tr.querySelector(".to-pick"), text = tr.querySelector(".to-text"), kept = tr.querySelector(".to-kept");
+  from.textContent = game ? kindName(game) : "";
+  pick.hidden = !list.length;
+  if (list.length) {
+    // the choices are made again only when they or the language changed: every render paints every row
+    const key = list.join() + "|" + state.lang;
+    if (pick.shownKey !== key) {
+      pick.replaceChildren(...list.map(to => {
+        const option = document.createElement("option");
+        option.value = to;
+        option.textContent = toLabel(to);
+        return option;
+      }));
+      pick.shownKey = key;
+    }
+    pick.value = row.to;
+    pick.disabled = toLocked(row);
+    pick.setAttribute("aria-label", t("colTo"));
+  }
+  text.hidden = !game || !!list.length;
+  text.textContent = !game || list.length ? "" : isDlc(game) ? t("toInsideGame") : t("toNone");
+  kept.hidden = !row.toKept;
+  kept.textContent = row.toKept || "";
 }
 
 function paintState(row) {
@@ -1033,7 +1129,7 @@ function paintState(row) {
   // what it saved, once made
   const saved = tr.querySelector(".saved"), game = row.game;
   const before = game ? beforeOf(row) : 0;
-  const smaller = row.section === "compress" && row.state === "ok" && game && row.outSize && row.outSize < before;
+  const smaller = row.section === "convert" && row.state === "ok" && game && row.outSize && row.outSize < before;
   const savedText = smaller ? t("smallerBy")(Math.round((1 - row.outSize / before) * 100)) : "";
   if (savedText && !saved.textContent) saved.classList.add("pop");
   saved.textContent = savedText;
@@ -1124,13 +1220,14 @@ function paintList() {
   $("files").hidden = list.length === 0;
   $("drop").classList.toggle("filled", list.length > 0);
   $("files").classList.toggle("no-state", !list.some(row => row.state));
+  $("files").classList.toggle("convert", state.section === "convert");
   for (const row of list) paintRow(row);
   $("rows").replaceChildren(...list.map(row => row.tr));
 }
 
-// what becomes of the packs of a game packed already: shown when Compress has one
+// what becomes of the packs of a game packed already: shown when Convert has one
 function paintPackedChoice() {
-  $("packed-block").hidden = state.section !== "compress" || !(state.lists.compress || []).some(row => packedZstd(row.game));
+  $("packed-block").hidden = state.section !== "convert" || !(state.lists.convert || []).some(row => packedZstd(row.game));
   for (const input of document.querySelectorAll('input[name="packed-games"]')) input.checked = input.value === (state.settings.KeepPacks ? "keep" : "again");
 }
 
@@ -1141,21 +1238,19 @@ function paintOptions() {
   $("delete-originals").checked = state.deleteOriginals;
   $("delete-hint").textContent = state.deleteOriginals ? t(s.DeletePermanently ? "deleteForGood" : "deleteToBin") : "";
   $("rename-template").textContent = s.NameTemplate || defaultTemplate;
-  const mode = modeOf("compress");
-  for (const input of document.querySelectorAll('input[name="made-for"]')) input.checked = input.value === mode;
-  for (const input of document.querySelectorAll('input[name="unpack-to"]')) input.checked = input.value === state.unpackTo;
+  const all = state.convertAll;
+  for (const input of document.querySelectorAll('input[name="convert-all"]')) input.checked = input.value === all;
   paintPackedChoice();
   paintLevel(s.Level);
   $("dest").textContent = s.LastDest ? ltr(s.LastDest) : t("destNone");
   $("dest").classList.toggle("empty", !s.LastDest);
   $("dest").title = s.LastDest || "";
-  $("dest-hint").textContent = section === "decompress"
-    ? t(state.unpackTo === "console" ? "destFolderHint" : "destOriginalHint")
-    : t(mode === "folder" ? "destFolderHint" : mode === "exfat" ? "destExfatHint" : "destP5zHint");
+  // where Convert all to puts each game
+  $("dest-hint").textContent = t({ exfat: "destExfatHint", p5z: "destP5zHint", folder: "destFolderHint", original: "destOriginalHint" }[all] || "destExfatHint");
   // the runtime in use: the one chosen, else the built-in one; with neither, only a folder or an .exfat is at a loss
   const runtime = $("runtime-state"), builtIn = !s.Runtime && builtInRuntime();
   runtime.classList.toggle("ok", !!runtimeInUse());
-  runtime.classList.toggle("bad", !runtimeInUse() && needsRuntime(mode));
+  runtime.classList.toggle("bad", !runtimeInUse() && needsRuntime(all));
   runtime.textContent = s.Runtime || (builtIn ? t("runtimeBuiltIn")(state.setup.builtInRuntimeVersion) : t("runtimeUnset"));
   runtime.title = runtimeInUse();
   $("choose-runtime").textContent = s.Runtime ? t("runtimeChange") : builtIn ? t("runtimeChooseOther") : t("runtimeChoose");
@@ -1184,22 +1279,18 @@ function paintPercents(group, enabled) {
   }
 }
 
-// why a section offers no repair data: a folder, Decompress, or no maxpack-par2; "" when it does (a .p5z or an .exfat)
-function repairWhyNot(section) {
-  if (!hasPar2()) return t("repairNoPar2");
-  if (section === "decompress") return t("repairNotHere");
-  if (section === "compress" && modeOf("compress") === "folder") return t("repairOnlyP5z");
-  return "";
-}
+// why the window offers no repair data: no maxpack-par2; "" when it does
+const repairWhyNot = () => (hasPar2() ? "" : t("repairNoPar2"));
 
-// the repair data in Compress (the box and its share, off until it is ticked, as Settings keeps
-// it) and in Verify (add it to the .p5z of the list, or repair the damaged ones with theirs)
+// the repair data in Convert (the box and its share, off until it is ticked, as Settings keeps it; only the games
+// packed to a .p5z or an .exfat get it) and in Verify (add it to the .p5z of the list, or repair the damaged ones with
+// theirs)
 function paintRepairOptions() {
-  const s = state.settings, why = repairWhyNot(state.section), offered = !why && !state.busy;
+  const s = state.settings, why = repairWhyNot(), offered = !why && !state.busy;
   $("repair-data").checked = !!s.RepairData && !why;
   $("repair-data").disabled = !offered;
   paintPercents($("repair-percent"), offered && !!s.RepairData);
-  $("repair-hint").textContent = why || t("repairDataHint");
+  $("repair-hint").textContent = why || t("repairDataHint") + " " + t("repairOnlyP5z");
   const list = state.lists.verify, verifyWhy = hasPar2() ? "" : t("repairNoPar2");
   paintPercents($("verify-percent"), !verifyWhy && !state.busy);
   $("add-repair").disabled = !!verifyWhy || state.busy || !list.some(row => protectable(row.game));
@@ -1268,7 +1359,7 @@ function paintSettings() {
     $("pref-console-code").value = s.ConsoleCode || "";
     $("console-code-bad").hidden = true;
   }
-  // the threads Compress gives the engine: all of them, or the ones a measure found
+  // the threads Convert gives the engine: all of them, or the ones a measure found
   const cpu = cpuThreads();
   $("pref-threads").textContent = s.Threads > 0 ? t("threadsSome")(s.Threads, cpu) : t("threadsAll")(cpu);
   $("pref-threads-all").hidden = !(s.Threads > 0);
@@ -1417,19 +1508,19 @@ function paintStart() {
   // too): what it sends then waits for that queue to end
   start.hidden = consoleOn ? !consoleSet() : !acts || (running() && section !== "rename");
   start.textContent = consoleOn ? t("sendGo") : acts ? t(section) : "";
-  // Compress waits for every row to be read: a DLC still being read must not be left out of its game; Send, for a
-  // .p5z marked and a drive of the console to send it to
+  // Convert waits for every row to be read: a DLC still being read must not be left out of its game; and needs a
+  // game with something to become. Send, for a .p5z marked and a drive of the console to send it to
   start.disabled = consoleOn ? !go.has() || !!(state.setup && state.setup.coreError) || !pickedRows().length || !chosenDrive()
-    : state.busy || !go.has() || !!(state.setup && state.setup.coreError) || !list.some(row => row.game && !(section === "compress" && isDlc(row.game)))
-    || (section === "compress" && readingRows(section).length > 0)
+    : state.busy || !go.has() || !!(state.setup && state.setup.coreError) || !list.some(row => row.game && !(section === "convert" && (isDlc(row.game) || !row.to)))
+    || (section === "convert" && readingRows(section).length > 0)
     || (section === "rename" && (running() || !list.some(row => row.renameTo && !row.renameBlock && row.state !== "ok")));
   $("cancel").hidden = !running();
   $("cancel").disabled = state.cancelling;
-  // Estimate, beside Start in Compress: what each game would give; Stop estimating while it runs
+  // Estimate, beside Start in Convert: what each game would give; Stop estimating while it runs
   const estimate = $("estimate"), run = state.estimateRun;
-  estimate.hidden = section !== "compress" || running() || (!run && !list.some(estimable));
+  estimate.hidden = section !== "convert" || running() || (!run && !list.some(estimable));
   estimate.textContent = t(run ? "estimateStop" : "estimateGo");
-  estimate.disabled = run ? run.stopping : state.busy || !go.has() || !!(state.setup && state.setup.coreError) || readingRows("compress").length > 0;
+  estimate.disabled = run ? run.stopping : state.busy || !go.has() || !!(state.setup && state.setup.coreError) || readingRows("convert").length > 0;
   // Pause and Resume, for the queues that can
   $("pause").hidden = !running() || !queues.includes(state.job.section);
   $("pause").textContent = t(state.paused ? "resume" : "pause");
@@ -1463,9 +1554,9 @@ function paintSummary() {
   }
   $("summary-text").textContent = state.section === "console" ? pickedText() : listedText(state.lists[state.section] || []);
   bar.hidden = true;
-  // why Compress waits, else how the last queue of this section ended, in the language of now
+  // why Convert waits, else how the last queue of this section ended, in the language of now
   const last = job && job.summary && job.section === state.section;
-  const reading = state.section === "compress" ? readingRows("compress").length : 0;
+  const reading = state.section === "convert" ? readingRows("convert").length : 0;
   $("status").textContent = reading ? t("readingWait")(reading) : last ? summaryLine(job.summary) : "";
 }
 
@@ -1489,7 +1580,7 @@ function render() {
   paintSettings();
   paintStart();
   paintSummary();
-  // a row of Compress that waits for its estimate gets it once nothing else runs
+  // a row of Convert that waits for its estimate gets it once nothing else runs
   askEstimates();
 }
 
@@ -1589,20 +1680,22 @@ function line(name, text) {
 
 // ---- a queue -------------------------------------------------------------------------------------
 
-// what is sent to the window of a game: no icon, which it does not need; for a game of Compress, the
-// DLC that go inside it (their paths, in the order of the list) and what they take (itemWith: with those
-// DLC rows, found by the caller)
+// what is sent to the window of a game: no icon, which it does not need; for a game of Convert, what it becomes
+// (To) and, when it packs, the DLC that go inside it (their paths, in the order of the list) and what they take
+// (itemWith: with those DLC rows, found by the caller)
 function itemOf(row) {
   return itemWith(row, dlcRowsOf(row));
 }
 function itemWith(row, dlc) {
+  // a DLC goes inside a game that packs only (a .p5z converted, or a game unpacked, takes none)
+  if (!packTo(row)) dlc = [];
   // a license adds no files: only the ones with files of their own take room
-  return Object.assign({}, row.game, { Icon: "", AddDLC: dlc.map(other => other.path),
+  return Object.assign({}, row.game, { Icon: "", To: row.section === "convert" ? row.to || "" : "", AddDLC: dlc.map(other => other.path),
     AddDLCSize: dlc.filter(other => other.game.DLCData).reduce((sum, other) => sum + (Number(other.game.OriginalSize) || 0), 0),
     // a .p5z of Details that grows: the DLC to add, or the new dump, and whether to go on with most of it changed
     Grow: row.section === "details" && row.grow ? row.grow.slice() : [], Force: row.section === "details" && !!row.force,
     // the watched folder brought it: its original is always kept (jobs/watched.go)
-    Watched: row.section === "compress" && !!row.watched });
+    Watched: row.section === "convert" && !!row.watched });
 }
 // the items of the games a queue starts with or takes, each game told which DLC went inside it, what
 // they took and how many of them had files of their own
@@ -1614,23 +1707,20 @@ function itemsOf(rows) {
   return items;
 }
 
-// what a section makes: Compress, an .exfat image unless Made for says a .p5z or a folder (any other
-// mode, an old or a broken one, is the .exfat, as sectionOptions reads it); Decompress, what it unpacks to
+// what a section does: Convert, each game by its own To (per_row, as sectionOptions reads it); Verify, verify
 function modeOf(section) {
-  if (section === "compress") return state.settings.Mode === "folder" || state.settings.Mode === "p5z" ? state.settings.Mode : "exfat";
-  if (section === "decompress") return state.unpackTo;
-  return "verify";
+  return section === "convert" ? "per_row" : "verify";
 }
 
-// the games of the section that can go: read, not done yet, and of what the section works on;
+// the games of the section that can go: read, not done yet, and of what the section works on (in Convert, a game
+// with something to become: a DLC goes inside its game, never alone);
 // repair data goes to every .p5z and .exfat MaxPack made of Verify, and a repair to the damaged ones that have theirs
 function readyRows(section, kind) {
   if (kind === "protect") return state.lists.verify.filter(row => protectable(row.game));
   if (kind === "repair") return state.lists.verify.filter(canRepair);
   return state.lists[section].filter(row => {
     if (!row.game || row.state === "ok") return false;
-    // a DLC goes inside its game, never alone
-    if (section === "compress" && (cannotCompress(row.game) || isDlc(row.game))) return false;
+    if (section === "convert" && (row.error || isDlc(row.game) || !row.to)) return false;
     if (section === "verify" && !verifiable(row.game)) return false;
     return true;
   });
@@ -1653,16 +1743,17 @@ async function plan(section, rows, opts, auto) {
       const [text, anyway] = fat32Texts(opts.Mode);
       $("fat32-text").textContent = t(text);
       $("fat32-anyway").textContent = t(anyway);
-      // a conversion is told by the image it makes (the .p5z and the room of the image), and only Compress can
+      // a conversion is told by the image it makes (the .p5z and the room of the image), and only Convert can
       // make a folder instead
       const convert = opts.Mode === "convert";
       $("fat32-list").replaceChildren(...big.map(n => line(names(n), size(convert ? plans[n].Need : plans[n].Item.OriginalSize))));
       // a conversion has words of its own: the image would not fit, and the .p5z can stay or go to another drive
       if (convert) $("fat32-text").textContent = t("fat32TextConvert")(size(big.reduce((sum, n) => sum + (Number(plans[n].Need) || 0), 0)));
-      $("fat32-folder").hidden = section !== "compress";
+      $("fat32-folder").hidden = section !== "convert";
       const answer = await ask($("fat32-dialog"));
-      if (answer === "folder" && section !== "compress") return null;
-      if (answer === "folder") { keep({ Mode: "folder" }); opts.Mode = "folder"; render(); continue; }
+      if (answer === "folder" && section !== "convert") return null;
+      // the games too big become folders, this time (nothing is kept in Settings)
+      if (answer === "folder") { for (const n of big) setTo(rows[n], "folder"); render(); continue; }
       if (answer === "anyway") { opts.ContinueFat32 = true; continue; }
       return null;
     }
@@ -1670,7 +1761,7 @@ async function plan(section, rows, opts, auto) {
     // when it plays) and only without the built-in one: chosen and kept in the settings, or not given,
     // and then said clearly
     const lacking = plans.map((p, n) => n).filter(n => (plans[n].Warnings || []).includes("needs_runtime"));
-    if (section === "compress" && needsRuntime(opts.Mode) && lacking.length && !opts.Runtime && !builtInRuntime() && !state.askedRuntime && !auto) {
+    if (section === "convert" && (opts.Mode === "per_row" || needsRuntime(opts.Mode)) && lacking.length && !opts.Runtime && !builtInRuntime() && !state.askedRuntime && !auto) {
       $("runtime-list").replaceChildren(...lacking.map(n => line(names(n), plans[n].Item.TitleID || "")));
       const answer = await ask($("runtime-dialog"));
       if (answer === "choose") {
@@ -1700,24 +1791,24 @@ async function plan(section, rows, opts, auto) {
   }
 }
 
-// the section a queue of a kind runs in: a send is the Console section's; a .p5z that grows or is converted
-// ("convert") is one of Details; another kind (repair, protect) is Verify's; else the watched folder's is
-// Compress (auto), and the section open's
+// the section a queue of a kind runs in: a send is the Console section's; a .p5z that grows is one of Details;
+// another kind (repair, protect) is Verify's; else the watched folder's is Convert (auto), and the section open's
 function queueSection(kind, auto) {
   if (kind === "send") return "console";
-  if (grows.includes(kind) || kind === "convert") return "details";
+  if (grows.includes(kind)) return "details";
   if (kind) return "verify";
-  return auto ? "compress" : state.section;
+  return auto ? "convert" : state.section;
 }
 
 // startQueue starts the queue of the section open; kind "protect" adds repair data to the .p5z of
 // Verify, and "repair" repairs the damaged ones with theirs (the ones given, or all that can be); a .p5z
-// that grows or is converted is one of Details, and one sent ("send") a row of the Console section
+// that grows is one of Details, and one sent ("send") a row of the Console section. A queue of Convert goes per
+// row: each game by its own To
 async function startQueue(kind, only, extra, auto) {
   const section = queueSection(kind, auto);
   if (state.busy || !(queues.includes(section) || section === "details" && !!kind || kind === "send")) return;
   // a DLC still being read would be left out of its game
-  if (section === "compress" && readingRows(section).length) {
+  if (section === "convert" && readingRows(section).length) {
     if (auto) watchSoon(); else toast(t("readingWait")(readingRows(section).length));
     return;
   }
@@ -1726,10 +1817,11 @@ async function startQueue(kind, only, extra, auto) {
   const mode = kind || modeOf(section);
   // a .p5z that grows gets its repair data made again when it had some of its own: the bar counts that step
   const own = grows.includes(mode) && rows[0].repair && rows[0].repair.state === "match" ? Number(rows[0].repair.percent) || 0 : 0;
-  const repair = mode === "p5z" || mode === "exfat" ? repairOf() : mode === "protect" ? Number(state.settings.RepairPercent) || 5 : own;
+  // Convert: the share of the games packed to a .p5z or an .exfat (the window gives the others none)
+  const repair = mode === "per_row" || mode === "p5z" || mode === "exfat" ? repairOf() : mode === "protect" ? Number(state.settings.RepairPercent) || 5 : own;
   const opts = { Mode: mode, Dest: "", Level: Number(state.settings.Level) || 19, Runtime: state.settings.Runtime || "", ContinueFat32: false, Replace: [], Redo: [],
     // the watched folder never takes an original away (jobs/watched.go)
-    DeleteOriginals: section === "compress" && !auto && state.deleteOriginals, DeleteNoBin: false, Repair: repair, Drive: "" };
+    DeleteOriginals: section === "convert" && !auto && state.deleteOriginals, DeleteNoBin: false, Repair: repair, Drive: "" };
   Object.assign(opts, extra || {});
   if (writes.includes(section)) {
     // the watched folder asks nothing: without a destination it waits for one
@@ -1746,6 +1838,8 @@ async function startQueue(kind, only, extra, auto) {
   try {
     const plans = await plan(section, rows, opts, auto);
     if (!plans) return;
+    // each game of Convert keeps the mode its plan runs with, and the repair data its pair gets
+    if (section === "convert") plans.forEach((p, n) => Object.assign(rows[n], { mode: p.Mode || "", repair: ["p5z", "exfat"].includes(p.Mode) ? opts.Repair : 0 }));
     // what is in the way: replaced (said what goes and how much it takes) or skipped
     const going = [], skipped = [];
     const inTheWay = plans.filter(p => !p.Block && (p.Replace || []).length).length;
@@ -1867,7 +1961,7 @@ async function joinQueue() {
   const job = state.job;
   if (!running() || job.joining) return;
   let rows = toJoin.splice(0).filter(row => row.game && state.lists[job.section].includes(row) && !job.rows.includes(row)
-    && row.state !== "ok" && !(job.section === "compress" && (cannotCompress(row.game) || isDlc(row.game))) && !(job.section === "verify" && !row.game.Packed));
+    && row.state !== "ok" && !(job.section === "convert" && (isDlc(row.game) || !row.to)) && !(job.section === "verify" && !row.game.Packed));
   if (!rows.length) return;
   job.joining = true;
   try {
@@ -1875,7 +1969,7 @@ async function joinQueue() {
     // made itself of a game that changed since is made again in its place; anything else there stays, and the
     // game is left out, with why
     const redo = [];
-    const watched = job.section === "compress" ? rows.filter(row => row.watched) : [];
+    const watched = job.section === "convert" ? rows.filter(row => row.watched) : [];
     if (watched.length) {
       const plans = await go.call("Plan", job.section, watched.map(itemOf), job.opts);
       if (!running()) return;
@@ -1907,6 +2001,11 @@ async function joinQueue() {
     rows.forEach((row, n) => {
       job.rows[first + n] = row;
       Object.assign(row, { state: "queued", detail: "", step: "", phase: "", offset: 0, done: 0, total: 0, out: "", outSize: 0, warnings: [], unqueued: false });
+      // a game of Convert runs by its own pair, with the repair data of its pair
+      if (job.section === "convert") {
+        const mode = modeOfPair(row.game, row.to);
+        Object.assign(row, { mode, repair: mode === "p5z" || mode === "exfat" ? job.repair : 0 });
+      }
       // what the window told of it before the page knew its place
       for (const event of job.early[first + n] || []) onItem(event);
     });
@@ -1971,12 +2070,10 @@ function sendErrorText(code, words) {
   const key = code === "no_console" ? "detail_no_console" : "detail_send_" + code;
   return typeof texts.en[key] === "string" ? t(key) : t("detail_other") + ": " + (words || code || "");
 }
-// the .p5z and .exfat a queue of Compress made well, and the .exfat of a conversion of Details, which its end card
-// can send
+// the .p5z and .exfat a queue of Convert made well (packed, or a .p5z converted), which its end card can send
 function madeSendable(job) {
-  const compressed = !!job && job.section === "compress" && (job.mode === "p5z" || job.mode === "exfat");
-  if (!compressed && !(job && job.section === "details" && job.mode === "convert")) return [];
-  return inQueue(job).filter(row => row.state === "ok" && sendable(row.out)).map(row => row.out);
+  if (!job || job.section !== "convert") return [];
+  return inQueue(job).filter(row => row.state === "ok" && ["p5z", "exfat", "convert"].includes(row.mode || job.mode) && sendable(row.out)).map(row => row.out);
 }
 
 // a send that did not end with the game on the console, where what arrived stays (stopped here or on the
@@ -2036,7 +2133,7 @@ function onDiscardWaiting(event) {
   }
 }
 
-// the end card of Compress: the .p5z or .exfat it made open in the Console section, marked to send
+// the end card of Convert: the .p5z or .exfat it made open in the Console section, marked to send
 function sendMade(job) {
   const paths = madeSendable(job);
   return paths.length ? openConsoleWith(paths) : Promise.resolve();
@@ -2115,7 +2212,7 @@ function verifiedText(verified) {
 const consoleSet = () => validConsoleIp(state.settings.ConsoleIP || "") && validConsoleCode(state.settings.ConsoleCode || "");
 
 // a .p5z or an .exfat of the library as the game of its row: what the queue and the window need of it, with the
-// cover of its row; an .exfat's file is its image (ImageSize), as for the images Compress takes
+// cover of its row; an .exfat's file is its image (ImageSize), as for the images Convert takes
 function libraryGame(item, icon) {
   const kind = item.kind || "p5z", bytes = Number(item.size) || 0;
   return { Path: item.path, Name: item.name || baseName(item.path), TitleID: item.titleId || "", Version: item.version || "",
@@ -2160,7 +2257,7 @@ function addOthers(paths) {
     state.others.push(path);
   }
 }
-// Send to the console of Details and of the end card of Compress: the Console section opens with them, marked
+// Send to the console of Details and of the end card of Convert: the Console section opens with them, marked
 // (also the ones outside the library, under Other files)
 function openConsoleWith(paths) {
   const given = (paths || []).filter(path => typeof path === "string" && path);
@@ -2250,7 +2347,7 @@ async function askLibraryIcons() {
     libraryIconsAsking = false;
   }
 }
-// Use this folder: the folder where Compress leaves what it makes becomes the library
+// Use this folder: the folder where Convert leaves what it makes becomes the library
 async function useLastDest() {
   const folder = state.settings.LastDest || "";
   if (!folder) return;
@@ -2631,26 +2728,26 @@ function paintWatchStatus(s) {
   $("pref-watch-status").textContent = what;
 }
 
-// what arrived in the watched folder, whole (watch:found): it goes to Compress as if it had been dropped on
-// it, and is compressed with its settings once read; one that came back changed goes again
+// what arrived in the watched folder, whole (watch:found): it goes to Convert as if it had been dropped on
+// it, and is compressed with its settings once read, to Settings' Mode; one that came back changed goes again
 function onWatchFound(event) {
   const paths = (event && event.paths) || [];
   if (!paths.length) return;
   const wanted = new Set(paths.map(pathKey));
-  for (const row of state.lists.compress) {
+  for (const row of state.lists.convert) {
     if (!wanted.has(pathKey(row.path)) || (running() && state.job.rows.includes(row) && !ended.includes(row.state))) continue;
     Object.assign(row, { state: "", detail: "", game: null, error: "", watchHeld: false, watchTold: "" });
     describe(row);
   }
-  addPaths("compress", paths);
-  for (const row of state.lists.compress) if (wanted.has(pathKey(row.path))) row.watched = true;
+  addPaths("convert", paths);
+  for (const row of state.lists.convert) if (wanted.has(pathKey(row.path))) row.watched = true;
   toast(t("watchFound")(paths.length));
   watchSoon();
 }
 // the watched rows that are not done, and of those the games that can go now: read, whole (one that lacks
 // files of its list stays in the list with its warning, held) and not compressed already; a DLC goes inside
 // its game, never alone
-const watchedRows = () => state.lists.compress.filter(row => row.watched && (!row.state || row.state === "queued"));
+const watchedRows = () => state.lists.convert.filter(row => row.watched && (!row.state || row.state === "queued"));
 const incomplete = game => missingOf(game) > 0 || (fromDumpTool(game && game.Completeness) && copyProblems(game.Completeness).length > 0);
 function watchReady(rows) {
   const ready = [];
@@ -2704,7 +2801,7 @@ function watchTick() {
   const ready = watchReady(rows);
   for (const row of rows) paintRow(row);
   if (!ready.length) return;
-  if (running() && state.job.section === "compress") { for (const row of ready) join(row); return; }
+  if (running() && state.job.section === "convert") { for (const row of ready) join(row); return; }
   if (state.busy) return; // the end of what runs tries again
   startQueue("", ready, undefined, true);
 }
@@ -2794,7 +2891,7 @@ function onDone(summary) {
   if (!job) { render(); sendWaiting(); return; }
   job.summary = summary;
   render();
-  if ((writes.includes(job.section) || grows.includes(job.mode) || job.mode === "send" || job.mode === "convert") && summary.Done + summary.Failed > 0) showDone(job, summary);
+  if ((writes.includes(job.section) || grows.includes(job.mode) || job.mode === "send") && summary.Done + summary.Failed > 0) showDone(job, summary);
   // a .p5z that grew is read again: its version, its DLC, how many times it grew, its repair data
   if (grows.includes(job.mode)) for (const row of job.rows) if (row && row.state === "ok" && state.lists.details.includes(row)) describe(row);
   if (job.mode === "repair") toast(t("repairedCount")(summary.Repaired || 0));
@@ -2855,7 +2952,7 @@ function showDone(job, summary) {
   // the folders made without a runtime that reads zstd are said again, at the end: none was given
   // (the dump has none, Settings neither and the built-in one was missing), or the one of Settings
   // does not read zstd; a .p5z is never one
-  const lacking = job.section === "compress" || job.mode === "convert" ? summary.NoZstdRuntime || 0 : 0;
+  const lacking = job.section === "convert" ? summary.NoZstdRuntime || 0 : 0;
   $("done-runtime").hidden = !lacking;
   $("done-runtime").textContent = lacking ? (job.runtime ? t("doneRuntimeWrong")(lacking) : t("doneNoRuntime")(lacking)) : "";
   // the .p5z or .exfat made can go to the console from here
@@ -2872,7 +2969,7 @@ function showDone(job, summary) {
 // them says its size; null otherwise (unpacking, nothing made, a size missing). Before is an image's
 // file, what the disk gets back, as the summary's saved is (sizeBefore)
 function doneSizes(job) {
-  if (job.section !== "compress") return null;
+  if (job.section !== "convert") return null;
   let before = 0, after = 0;
   for (const row of job.rows) {
     if (row.state !== "ok") continue;
@@ -2961,7 +3058,7 @@ function gameReport(row) {
     HasZstdRuntime: !!game.HasZstdRuntime, HasRuntime: !!game.HasRuntime, State: ran.state || "", Detail: ran.detail || "", Out: ran.out || "",
     Completeness: completenessCounts(game.Completeness), ...dlcCounts(row) };
 }
-// how many DLC a game goes with (in Compress: the ones that went, once it is made or in the queue that
+// how many DLC a game goes with (in Convert: the ones that went, once it is made or in the queue that
 // runs) or carries (a .p5z), and how many of them have files of their own: counts only, never their
 // content IDs
 function dlcCounts(row) {
@@ -2988,8 +3085,8 @@ function copyReport(rows, section, mode) {
 
 // the threads of this PC, as the window says them (the page alone knows the browser's guess)
 const cpuThreads = () => (state.setup && state.setup.cpuThreads) || navigator.hardwareConcurrency || 1;
-// a game of Compress whose levels can be compared: read, and not compressed already
-const canCompare = row => row.section === "compress" && !!row.game && !row.game.Packed && !row.error && !isDlc(row.game);
+// a game of Convert whose levels can be compared: read, and not compressed already
+const canCompare = row => row.section === "convert" && !!row.game && !row.game.Packed && !row.error && !isDlc(row.game);
 // what the window says of a comparison or a measure that did not end well
 function toolError(error) {
   if (error === "cancelled") return t("state_cancelled");
@@ -3011,7 +3108,7 @@ function cancelTool() {
 }
 
 // compareLevels packs a sample of the game at levels 3, 9, 15 and 19 (CompareLevels), and shows each
-// level as the engine tells it: the size of what Compress makes of it, what that saves and how long
+// level as the engine tells it: the size of what Convert makes of it, what that saves and how long
 // it takes on this PC. A level of the table is chosen with its button, once all are measured.
 async function compareLevels(row) {
   if (!row || state.busy || !canCompare(row)) return;
@@ -3037,40 +3134,40 @@ async function compareLevels(row) {
 
 // ---- what compressing a game would give: the Estimate button, and the warning before Start ---------
 
-// The Estimate button of Compress packs a sample of each game of the list, one after another, at the level of
+// The Estimate button of Convert packs a sample of each game of the list, one after another, at the level of
 // Settings, as Compare levels does (EstimateGames: the threads of Settings, nothing written), and each row says what
-// it would give for Made for: "about 6.9 GB → 5.1 GB (26% smaller), about 4 min". A file compressed already (a PS5
+// it would give for the mode of Settings: "about 6.9 GB → 5.1 GB (26% smaller), about 4 min". A file compressed already (a PS5
 // package, a .ffpfsc...) may make an .exfat or a .p5z about as big as it, or bigger: its row says so before Start,
 // from the same figures, which an automatic estimate (Estimate: below the other programs, with few threads) gets
-// when the button was not pressed. Neither ever stops Start. What was found is kept per level and Made for: another
+// when the button was not pressed. Neither ever stops Start. What was found is kept per level and the mode of Settings: another
 // one says nothing until it is estimated (the window keeps the figures per level, so that is quick).
 let estimating = null;
 // what the estimate takes as "about the same size": within 2 % of the file
 const sameSize = 0.98;
 // the level the estimates are of: the one of Settings
 const estimateLevel = () => Number(state.settings.Level) || 19;
-// where what an estimate found is kept on a row: by level and Made for
-const estimateKey = (level, mode) => (level || estimateLevel()) + ":" + (mode || modeOf("compress"));
-// what an estimate found of a row for the level and Made for chosen: a level of Compare levels; { Error } when the
+// where what an estimate found is kept on a row: by level and the mode of Settings
+const estimateKey = (level, mode) => (level || estimateLevel()) + ":" + (mode || savedMode());
+// what an estimate found of a row for the level and the mode of Settings chosen: a level of Compare levels; { Error } when the
 // button's could not; "asking" or "failed" (an automatic one); undefined when none was asked
 const estimateOf = row => (row.estimates || {})[estimateKey()];
 // a single file whose game is compressed in it already: a PFS container, a PS5 package, a PFS image with PFSC
 // blocks, or an image of a game packed already (zstd or LZ4 packs)
 const compressedFile = game => !!imageKinds[game.Kind] && Number(game.ImageSize) > 0
   && (game.Kind === "pfsc" || game.Kind === "fpkg" || !!game.Compressed || packedAlready(game));
-// a row the Estimate button estimates: a game of Compress read, not a DLC, one Compress takes, not in a queue
-const estimable = row => row.section === "compress" && readRow(row) && !isDlc(row.game) && !cannotCompress(row.game) && !row.state;
-// whether a row of Compress is to be estimated on its own now: such a file, not asked of this level and Made for
+// a row the Estimate button estimates: a game of Convert read, not a DLC, one Convert packs, not in a queue
+const estimable = row => row.section === "convert" && readRow(row) && !isDlc(row.game) && !cannotCompress(row.game) && !row.state;
+// whether a row of Convert is to be estimated on its own now: such a file, not asked of this level and the mode of Settings
 // yet, for an .exfat or a .p5z. A game packed already with zstd packs is not: the engine samples none (analyze
-// refuses it), and its row says without one that what Made for makes would take about the same (packedSame)
+// refuses it), and its row says without one that what the mode of Settings makes would take about the same (packedSame)
 const wantsEstimate = row => estimable(row) && compressedFile(row.game) && !packedZstd(row.game) && estimateOf(row) === undefined
-  && modeOf("compress") !== "folder";
+  && savedMode() !== "folder";
 // what a row of a game packed already with zstd packs says for an .exfat or a .p5z with Keep packs on: MaxPack keeps
 // its packs, so it would take about what its file or folder takes; "" for any other row, with Keep packs off (it is
-// packed again: packedRepackText), or for Made for Folder
+// packed again: packedRepackText), or for a folder
 function packedSameText(row) {
-  const mode = modeOf("compress");
-  if (row.section !== "compress" || row.state || !row.game || !packedZstd(row.game) || mode === "folder" || !state.settings.KeepPacks) return "";
+  const mode = savedMode();
+  if (row.section !== "convert" || row.state || !row.game || !packedZstd(row.game) || mode === "folder" || !state.settings.KeepPacks) return "";
   const from = sizeBefore(row.game);
   return from ? t("packedSame")(isolate("." + mode), size(from)) : "";
 }
@@ -3078,30 +3175,30 @@ function packedSameText(row) {
 // off, that it is packed again at the level, whose size cannot be told beforehand (never a warning)
 function packedLineText(row) {
   if (state.settings.KeepPacks) return packedSameText(row);
-  if (row.section !== "compress" || row.state || !row.game || !packedZstd(row.game)) return "";
+  if (row.section !== "convert" || row.state || !row.game || !packedZstd(row.game)) return "";
   return t("packedRepack")(estimateLevel());
 }
-// what Made for makes of a row and what its game takes now, by its estimate; null without one
+// what the mode of Settings makes of a row and what its game takes now, by its estimate; null without one
 function estimateFigures(row) {
   const estimate = estimateOf(row);
-  if (!estimate || typeof estimate !== "object" || estimate.Error || row.section !== "compress" || row.state || !row.game) return null;
-  const from = sizeBefore(row.game), { made, seconds } = levelMade(estimate, modeOf("compress"), row.game.Files);
+  if (!estimate || typeof estimate !== "object" || estimate.Error || row.section !== "convert" || row.state || !row.game) return null;
+  const from = sizeBefore(row.game), { made, seconds } = levelMade(estimate, savedMode(), row.game.Files);
   return from && made ? { from, made, seconds, auto: !!estimate.Auto } : null;
 }
-// what the row says of its estimate: "" unless what Made for makes would not be smaller than the file, before Start
+// what the row says of its estimate: "" unless what the mode of Settings makes would not be smaller than the file, before Start
 function estimateWarning(row) {
   if (row.game && packedZstd(row.game)) return compressedFile(row.game) && !isDlc(row.game) ? packedSameText(row) : "";
-  const mode = modeOf("compress"), figures = estimateFigures(row);
+  const mode = savedMode(), figures = estimateFigures(row);
   if (!figures || mode === "folder" || !compressedFile(row.game)) return "";
   const file = Number(row.game.ImageSize) || 0;
   if (!file || figures.made < file * sameSize) return "";
   return t("notSmaller")(isolate("." + mode), size(figures.made));
 }
 // the line of a row the Estimate button estimated: what it would give and how long it would take, that it would not
-// be smaller, or why there is no estimate; "" otherwise (an automatic estimate's time is not Compress's)
+// be smaller, or why there is no estimate; "" otherwise (an automatic estimate's time is not Convert's)
 function estimateLineText(row) {
   const estimate = estimateOf(row);
-  if (row.section !== "compress" || row.state) return "";
+  if (row.section !== "convert" || row.state) return "";
   if (estimate && typeof estimate === "object" && estimate.Packed) return packedLineText(row);
   if (estimate && typeof estimate === "object" && estimate.Error) return t("estimateNone")(detailText(estimate.Error));
   const figures = estimateFigures(row);
@@ -3112,9 +3209,9 @@ function estimateLineText(row) {
 // askEstimates asks the window the estimate of the next row that wants one, when none is at work; with Folder chosen,
 // the one at work stops
 function askEstimates() {
-  if (estimating && modeOf("compress") === "folder") stopEstimate();
+  if (estimating && savedMode() === "folder") stopEstimate();
   if (estimating || state.estimateRun || state.busy || !go.has()) return;
-  const row = state.lists.compress.find(wantsEstimate);
+  const row = state.lists.convert.find(wantsEstimate);
   if (!row) return;
   const level = estimateLevel(), key = estimateKey(level), item = itemOf(row);
   estimating = { row, path: item.Path || row.path };
@@ -3130,7 +3227,7 @@ function askEstimates() {
     }
   }).finally(() => {
     if (estimating && estimating.row === row) estimating = null;
-    if (state.lists.compress.includes(row)) paintRow(row);
+    if (state.lists.convert.includes(row)) paintRow(row);
     askEstimates();
   });
 }
@@ -3141,11 +3238,11 @@ function stopEstimate() {
   go.call("CancelEstimate", estimating.path).catch(() => {});
 }
 
-// estimateAll is the Estimate button: every row of Compress it takes, at the level and for the Made for of now; while
+// estimateAll is the Estimate button: every row of Convert it takes, at the level and for the the mode of Settings of now; while
 // it runs, the button stops it
 async function estimateAll() {
   if (state.estimateRun) { stopEstimates(); return; }
-  const all = state.lists.compress.filter(estimable);
+  const all = state.lists.convert.filter(estimable);
   if (state.busy) return;
   if (!all.length) { toast(t("nothingToDo")); return; }
   // a game packed already with zstd packs gets no sample (the engine refuses one): its row says at once what it
@@ -3179,7 +3276,7 @@ function onEstimateRow(event) {
   const run = state.estimateRun, row = run && event && run.rows[event.I];
   if (!row) return;
   row.estimates = Object.assign({}, row.estimates, { [run.key]: event.Error ? { Error: event.Error } : event.Row });
-  if (state.lists.compress.includes(row)) paintRow(row);
+  if (state.lists.convert.includes(row)) paintRow(row);
 }
 // stopEstimates stops the button's run, once
 function stopEstimates() {
@@ -3200,7 +3297,7 @@ function useLevel(level) {
 
 // measurePC packs generated data at a quarter, half, three quarters and all the threads of the PC
 // and measures the disk of the destination (MeasurePC); the window keeps the threads it recommends,
-// which Compress then uses
+// which Convert then uses
 async function measurePC() {
   if (state.busy) return;
   const dest = state.settings.LastDest || "";
@@ -3245,7 +3342,7 @@ function paintTool() {
   else paintMeasure(tool);
 }
 
-// what a level of Compare levels makes for Made for, and how long it takes: the .p5z's figures; the folder's; or
+// what a level of Compare levels makes for what a game packs to, and how long it takes: the .p5z's figures; the folder's; or
 // for an .exfat the folder's with the room of the image (the engine packs the same and writes it in an image), files
 // being how many files the game has
 function levelMade(level, mode, files) {
@@ -3253,14 +3350,12 @@ function levelMade(level, mode, files) {
   const folder = Number(level.FolderSize) || 0;
   return { made: mode === "exfat" ? folder + exfatRoom(folder, files) : folder, seconds: Number(level.FolderSeconds) || 0 };
 }
-// the name of what Made for makes
-const madeForKey = mode => ({ exfat: "forExfat", p5z: "forP5z", folder: "forFolder" })[mode];
-
 function paintLevels(tool) {
-  const game = tool.row.game, mode = modeOf("compress");
+  // what the game packs to: its To, else what Settings makes
+  const game = tool.row.game, mode = packTo(tool.row) || savedMode();
   const original = (tool.result && tool.result.OriginalSize) || game.OriginalSize || 0;
   $("levels-game").textContent = [game.Name, game.TitleID, size(game.OriginalSize)].filter(Boolean).join(" · ");
-  $("levels-for").textContent = t("madeFor") + ": " + t(madeForKey(mode));
+  $("levels-for").textContent = t("colTo") + ": " + toLabel(mode);
   $("levels-size-head").textContent = mode === "folder" ? t("levelsFolder") : ltr("." + mode);
   const rows = tool.rows.slice().sort((a, b) => a.Level - b.Level).map(level => {
     const tr = $("level-row-template").content.firstElementChild.cloneNode(true);
@@ -3419,12 +3514,12 @@ function tellCloseTexts() {
 
 // ---- the keyboard -------------------------------------------------------------------------------------
 
-// the sections Ctrl+1 to Ctrl+5 open, in the order of the menu
-const sectionKeys = ["compress", "decompress", "verify", "details", "rename"];
+// the sections Ctrl+1 to Ctrl+4 open, in the order of the menu
+const sectionKeys = ["convert", "verify", "details", "rename"];
 const mac = platform => /mac/i.test(platform || "");
 
 // shortcutOf is what a key pressed does: "addFiles" (Ctrl+O), "addFolder" (Ctrl+Shift+O), "start"
-// (Ctrl+Enter), "cancel" (Esc), "pause" (Ctrl+P), "section:<name>" (Ctrl+1 to Ctrl+5), or "" for nothing;
+// (Ctrl+Enter), "cancel" (Esc), "pause" (Ctrl+P), "section:<name>" (Ctrl+1 to Ctrl+4), or "" for nothing;
 // ⌘ does what Ctrl does (macOS). The digits go by the key's place, whatever the keyboard writes there, and
 // so do O and P on a layout without Latin letters
 function shortcutOf(event) {
@@ -3439,7 +3534,7 @@ function shortcutOf(event) {
   if (event.shiftKey) return "";
   if (event.key === "Enter") return "start";
   if (key === "p") return "pause";
-  const digit = /^Digit([1-5])$/.exec(event.code || "") || (!event.code && /^([1-5])$/.exec(key));
+  const digit = /^Digit([1-4])$/.exec(event.code || "") || (!event.code && /^([1-4])$/.exec(key));
   return digit ? "section:" + sectionKeys[Number(digit[1]) - 1] : "";
 }
 
@@ -3448,7 +3543,7 @@ function keyRows(platform) {
   const m = mac(platform);
   const k = (key, shift) => (m ? (shift ? "⇧" : "") + "⌘" + (key === "Enter" ? "↩" : key) : "Ctrl+" + (shift ? "Shift+" : "") + key);
   return [[k("O"), t("addFiles")], [k("O", true), t("addFolder")], [k("Enter"), t("keyStart")], ["Esc", t("keyCancel")],
-    [k("P"), t("keyPause")], [k("1") + " … " + k("5"), t("keySections")]];
+    [k("P"), t("keyPause")], [k("1") + " … " + k("4"), t("keySections")]];
 }
 function paintKeys() {
   const list = $("keys-list");
@@ -3594,7 +3689,7 @@ function wire() {
   $("library-ask-choose").addEventListener("click", chooseLibrary);
   $("library-use").addEventListener("click", useLastDest);
   $("console-drive").addEventListener("change", () => { state.driveChoice = $("console-drive").value; paintStart(); });
-  // the repair data: Compress gives it to each .p5z when ticked (5 % the first time), as Settings
+  // the repair data: Convert gives it to each .p5z or .exfat it packs when ticked (5 % the first time), as Settings
   // keeps it; Verify adds it to the .p5z of the list, or repairs the damaged ones with theirs
   $("repair-data").addEventListener("change", () => { keep({ RepairData: $("repair-data").checked }); render(); });
   $("pref-repair").addEventListener("change", () => { keep({ RepairData: $("pref-repair").checked }); render(); });
@@ -3647,7 +3742,7 @@ function wire() {
   $("pref-watch").addEventListener("change", () => { keep({ WatchOn: $("pref-watch").checked }); state.watch.error = ""; render(); });
   $("pref-watch-send").addEventListener("change", () => keep({ WatchSend: $("pref-watch-send").checked }));
   $("pref-watch-existing").addEventListener("click", takeExisting);
-  // the end card of Compress sends what it made
+  // the end card of Convert sends what it made
   $("done-send").addEventListener("click", () => { const job = state.job; $("done-dialog").close(); sendMade(job); });
   // what dump tools leave behind goes, unless Settings keeps it; the cards of Details say it
   $("pref-leftovers").addEventListener("change", () => { keep({ KeepLeftovers: !$("pref-leftovers").checked }); render(); });
@@ -3661,9 +3756,9 @@ function wire() {
     if (preview && !preview.Error) setTemplate(template);
   });
   $("rename-settings").addEventListener("click", () => setSection("settings"));
-  // Compare the levels: the first game of Compress that can be, or the one whose link was clicked
+  // Compare the levels: the first game of Convert that can be, or the one whose link was clicked
   $("compare-levels").addEventListener("click", () => {
-    const row = state.lists.compress.find(canCompare);
+    const row = state.lists.convert.find(canCompare);
     if (row) compareLevels(row); else toast(t("compareNeedsGame"));
   });
   $("pref-measure").addEventListener("click", measurePC);
@@ -3683,9 +3778,8 @@ function wire() {
   for (const kind of ["pointerdown", "keydown"]) window.addEventListener(kind, readySound, { once: true });
   for (const kind of ["focus", "blur"]) window.addEventListener(kind, tellFront);
   document.addEventListener("visibilitychange", tellFront);
-  for (const input of document.querySelectorAll('input[name="made-for"]')) input.addEventListener("change", () => { keep({ Mode: input.value }); render(); });
+  for (const input of document.querySelectorAll('input[name="convert-all"]')) input.addEventListener("change", () => convertAllTo(input.value));
   for (const input of document.querySelectorAll('input[name="packed-games"]')) input.addEventListener("change", () => { keep({ KeepPacks: input.value === "keep" }); render(); });
-  for (const input of document.querySelectorAll('input[name="unpack-to"]')) input.addEventListener("change", () => { state.unpackTo = input.value; save("unpackTo", input.value); render(); });
   $("level").addEventListener("input", () => paintLevel($("level").value));
   $("level").addEventListener("change", () => { keep({ Level: Number($("level").value) }); paintLevel($("level").value); });
   for (const button of document.querySelectorAll("button[data-level]")) button.addEventListener("click", () => { keep({ Level: Number(button.dataset.level) }); paintLevel(button.dataset.level); });
@@ -3745,6 +3839,7 @@ async function main() {
   }
   state.lang = chooseLanguage(state.settings.Lang);
   state.deleteOriginals = !!state.settings.DeleteOriginals;
+  state.convertAll = savedMode();
   tellCloseTexts();
   tellFront();
   applyTheme();

@@ -18,7 +18,7 @@ const element = () => ({ replaceChildren() {}, append() {}, classList: { toggle(
   dataset: {}, content: { firstElementChild: { cloneNode: () => element() } }, querySelector: () => element() });
 const context = { navigator: {}, console, Promise };
 context.window = context;
-context.document = { readyState: "loading", addEventListener() {}, getElementById: () => element(), querySelectorAll: () => [], querySelector: () => element() };
+context.document = { readyState: "loading", addEventListener() {}, getElementById: () => element(), querySelectorAll: () => [], querySelector: () => element(), createElement: () => element() };
 vm.createContext(context);
 let source = "";
 for (const name of ["i18n/base.js", "i18n/en.js", "app.js"]) source += fs.readFileSync(path.join(dir, name), "utf8") + "\n;\n";
@@ -26,20 +26,21 @@ vm.runInContext(source, context);
 console.log(vm.runInContext(` + "`" + `(() => {
   const problems = [];
   const say = text => problems.push(text);
-  // the built-in ampr-emu-ng is there, as it is in MaxPack: an .exfat (Made for's default) wants one as a folder does
+  // the built-in ampr-emu-ng is there, as it is in MaxPack: an .exfat (Settings' default) wants one as a folder does
   state.setup = { builtInRuntime: "B", builtInRuntimeVersion: "v0.5.1-maxpack.2" };
   if (kindName({ Kind: "fpkg" }) !== "PS5 package (FPKG)") say("kindName of a package: " + kindName({ Kind: "fpkg" }));
-  for (const section of ["compress", "details", "rename"]) {
+  for (const section of ["convert", "details", "rename"]) {
     if (!takes[section].some(([type]) => type === ".pkg")) say(section + " does not take a .pkg");
   }
-  for (const section of ["decompress", "verify"]) {
+  for (const section of ["verify"]) {
     if (takes[section].some(([type]) => type === ".pkg")) say(section + " takes a .pkg");
   }
-  const row = (section, game) => ({ section, game: Object.assign({ Name: "A", TitleID: "PPSA00000", OriginalSize: 10 }, game), warnings: [], state: "", detail: "" });
+  // a row of a section; in Convert, one packed to an .exfat, as the window says what each game can become
+  const row = (section, game) => ({ section, to: section === "convert" ? "exfat" : "", game: Object.assign({ Name: "A", TitleID: "PPSA00000", OriginalSize: 10, Destinations: ["exfat", "p5z", "folder"] }, game), warnings: [], state: "", detail: "" });
   const pkg = { Kind: "fpkg", Compressed: true, OriginalSize: 100, ImageSize: 80, Path: "D:/pkgs/Copper Vale.PKG" };
-  state.lists.compress = [row("compress", pkg)];
-  if (readyRows("compress").length !== 1) say("a package does not go in Compress");
-  if (rowWarnings(state.lists.compress[0]).length) say("a package is warned of in Compress");
+  state.lists.convert = [row("convert", pkg)];
+  if (readyRows("convert").length !== 1) say("a package does not go in Convert");
+  if (rowWarnings(state.lists.convert[0]).length) say("a package is warned of in Convert");
   state.lists.verify = [row("verify", pkg)];
   if (readyRows("verify").length !== 0) say("a package goes in a queue of Verify");
   // saved is against the package's file, and Compare levels says what each level gives against it
@@ -60,15 +61,15 @@ console.log(vm.runInContext(` + "`" + `(() => {
   // nothing is unpacked, so nothing is said
   if (unpackedNote({ Kind: "exfat", ImageSize: 1726, OriginalSize: 1680 }) !== "") say("unpackedNote of an exFAT image");
   if (unpackedNote(Object.assign({}, pkg, { Compressed: false, ImageSize: 110 })) !== "") say("unpackedNote of a stored package");
-  if (listedText([row("compress", pkg)]) !== t("listed")(1, 80)) say("the foot of a list with a package: " + listedText([row("compress", pkg)]));
+  if (listedText([row("convert", pkg)]) !== t("listed")(1, 80)) say("the foot of a list with a package: " + listedText([row("convert", pkg)]));
   const stub = () => ({ textContent: "", hidden: false, classList: { toggle() {}, add() {}, remove() {} }, style: {}, dataset: {},
     replaceChildren() {}, append() {}, setAttribute() {}, removeAttribute() {}, querySelector: () => stub() });
   const cells = {}, cell = sel => (cells[sel] = cells[sel] || stub());
-  const painted = Object.assign(row("compress", pkg), { path: pkg.Path, tr: { querySelector: cell, classList: { toggle() {} } } });
+  const painted = Object.assign(row("convert", pkg), { path: pkg.Path, tr: { querySelector: cell, classList: { toggle() {} } } });
   paintRow(painted);
   if (cells[".size"].textContent !== size(80)) say("the size cell of a package: " + cells[".size"].textContent);
   if (!String(cells[".file"].textContent).endsWith(" · " + t("unpackedSize")(size(100)))) say("the line of a package: " + cells[".file"].textContent);
-  const report = gameReport(row("compress", pkg));
+  const report = gameReport(row("convert", pkg));
   if (report.Kind !== "fpkg" || report.Compressed !== true || report.ImageSize !== 80 || JSON.stringify(report).includes("Copper")) say("the report of a package: " + JSON.stringify(report));
   // the passcode: what the engine says of a package made with another one is said in the page's
   // words, with where to give it; a job that failed for it too
@@ -86,7 +87,7 @@ console.log(vm.runInContext(` + "`" + `(() => {
 `
 
 // TestPagePackages: the page names a PS5 package by its kind, takes it where it takes an image, sends
-// it to Compress and not to Verify, counts what it saved against the package's file (and Compare
+// it to Convert and not to Verify, counts what it saved against the package's file (and Compare
 // levels against it too), reports its kind without its name, and says in its own words, with where
 // to give it, that a package needs another passcode; Settings keeps only a passcode the engine takes.
 func TestPagePackages(t *testing.T) {

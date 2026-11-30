@@ -9,7 +9,7 @@ import (
 )
 
 // exfatChecks runs in node over the folder of the page, as consoleChecks does, and prints one line for each thing
-// Compress does not do or say as it should now that it makes an .exfat image by default: the mode it reads, the
+// Convert does not do or say as it should now that it makes an .exfat image by default: the mode it reads, the
 // steps of a row, the names an image cannot hold, what its end card sends, the FAT32 dialog, Compare levels and
 // the warning before Start of a file that is compressed already. argv: the folder.
 const exfatChecks = `
@@ -30,12 +30,12 @@ vm.runInContext(source, context);
 vm.runInContext(` + "`" + `(async () => {
   const problems = [];
   const say = text => problems.push(text);
-  // the mode Compress reads: any but p5z and folder is the .exfat image
+  // the mode Settings keeps, which Convert all to starts at: any but p5z and folder is the .exfat image
   for (const [mode, want] of [["exfat", "exfat"], ["p5z", "p5z"], ["folder", "folder"], ["original", "exfat"], ["", "exfat"]]) {
     state.settings = Object.assign({}, state.settings, { Mode: mode });
-    if (modeOf("compress") !== want) say("modeOf with Mode " + JSON.stringify(mode) + ": " + modeOf("compress"));
+    if (savedMode() !== want) say("savedMode with Mode " + JSON.stringify(mode) + ": " + savedMode());
   }
-  if (defaults.Mode !== "exfat") say("the default Made for: " + defaults.Mode);
+  if (defaults.Mode !== "exfat") say("the default Mode: " + defaults.Mode);
   // the steps of an .exfat: made, read back by the engine, verified by the window, and its repair data
   if (JSON.stringify(stepsOf({ mode: "exfat", repair: 0 })) !== '["packing","reading_back","verifying"]') say("the steps: " + JSON.stringify(stepsOf({ mode: "exfat", repair: 0 })));
   if (JSON.stringify(stepsOf({ mode: "exfat", repair: 5 })) !== '["packing","reading_back","verifying","protecting"]') say("the steps with repair data: " + JSON.stringify(stepsOf({ mode: "exfat", repair: 5 })));
@@ -54,16 +54,16 @@ vm.runInContext(` + "`" + `(async () => {
     if (typeof t("badWhy_" + why) !== "string") say("no text for the reason " + why);
   // a row keeps the names of its event, and a new run clears them
   {
-    const row = { section: "compress", path: "D:/g", game: { Name: "Copper Vale", OriginalSize: 10 }, warnings: [], state: "", detail: "", tr: document.createElement("tr"), names: [] };
-    state.job = { section: "compress", mode: "exfat", rows: [row], running: true, early: {} };
+    const row = { section: "convert", path: "D:/g", game: { Name: "Copper Vale", OriginalSize: 10 }, warnings: [], state: "", detail: "", tr: document.createElement("tr"), names: [] };
+    state.job = { section: "convert", mode: "exfat", rows: [row], running: true, early: {} };
     onItem({ i: 0, state: "error", detail: "bad_names:2", names: [{ path: "a", why: "too_long" }] });
     if (!row.names || row.names.length !== 1) say("the names of the event: " + JSON.stringify(row.names));
     onItem({ i: 0, state: "packing", detail: "" });
     if (row.names.length) say("names kept by a later event: " + JSON.stringify(row.names));
     state.job = null;
   }
-  // the end card sends what Compress made well: an .exfat as a .p5z
-  const job = { section: "compress", mode: "exfat", rows: [{ state: "ok", out: "D:/a.exfat" }, { state: "error", out: "D:/b.exfat" }] };
+  // the end card sends what Convert made well: an .exfat as a .p5z
+  const job = { section: "convert", mode: "exfat", rows: [{ state: "ok", out: "D:/a.exfat" }, { state: "error", out: "D:/b.exfat" }] };
   if (madeSendable(job).join() !== "D:/a.exfat" || madeSendable(Object.assign({}, job, { mode: "folder" })).length) say("the .exfat made: " + madeSendable(job));
   if (nextStep({ mode: "exfat", rows: [] }) !== t("nextExfat")) say("the next step of an .exfat: " + nextStep({ mode: "exfat", rows: [] }));
   // the room of an image, as jobs.exfatRoom counts it
@@ -82,28 +82,33 @@ vm.runInContext(` + "`" + `(async () => {
     window.go = { main: { App: { Plan: async (section, items, opts) => { planned++; return [{ Item: { Name: "A", OriginalSize: 10 }, Warnings: [], Block: opts.ContinueFat32 ? "" : "fat32_too_big_exfat" }]; } } } };
     state.setup = { builtInRuntime: "B" };
     const opts = { Mode: "exfat", Runtime: "" };
-    const plans = await plan("compress", [{ section: "compress", game: { Name: "A" }, path: "D:/A", warnings: [] }], opts);
+    const plans = await plan("convert", [{ section: "convert", game: { Name: "A" }, path: "D:/A", warnings: [] }], opts);
     if (asked !== 1 || !opts.ContinueFat32 || !plans || planned !== 2) say("the FAT32 dialog of an .exfat: asked " + asked + ", planned " + planned);
     if ($("fat32-text").textContent !== t("fat32TextExfat") || $("fat32-anyway").textContent !== t("fat32AnywayExfat")) say("the FAT32 dialog's words: " + $("fat32-text").textContent);
   }
-  // Compare levels in .exfat mode: the folder's figures and the room of the image
+  // Compare levels of an .exfat: the folder's figures and the room of the image
   if (levelMade({ P5zSize: 5, FolderSize: 1073741824, P5zSeconds: 1, FolderSeconds: 2 }, "exfat").made !== 1073741824 + 68222976) say("levelMade exfat");
   if (levelMade({ P5zSize: 5, FolderSize: 7, P5zSeconds: 1, FolderSeconds: 2 }, "p5z").made !== 5 || levelMade({ P5zSize: 5, FolderSize: 7, P5zSeconds: 1, FolderSeconds: 2 }, "folder").made !== 7) say("levelMade p5z, folder");
   if (levelMade({ P5zSize: 5, FolderSize: 7, P5zSeconds: 1, FolderSeconds: 2 }, "exfat").seconds !== 2) say("levelMade seconds");
-  for (const [mode, head, key] of [["exfat", ".exfat", "forExfat"], ["p5z", ".p5z", "forP5z"], ["folder", t("levelsFolder"), "forFolder"]]) {
+  // the levels of a game are of what it packs to: its To, else what Settings makes
+  for (const [mode, head, key] of [["exfat", ".exfat", "forExfat"], ["p5z", ".p5z", "forP5z"], ["folder", t("levelsFolder"), "toConsole"]]) {
     state.settings = Object.assign({}, state.settings, { Mode: mode, Level: 19 });
     paintLevels({ row: { game: { Name: "Copper Vale", OriginalSize: 10 } }, rows: [], running: false, result: null, error: "" });
     if ($("levels-size-head").textContent.replace(/\u200E/g, "") !== head) say("the head of the sizes in " + mode + ": " + $("levels-size-head").textContent);
-    if ($("levels-for").textContent !== t("madeFor") + ": " + t(key)) say("the line of the levels in " + mode + ": " + $("levels-for").textContent);
+    if ($("levels-for").textContent !== t("colTo") + ": " + t(key)) say("the line of the levels in " + mode + ": " + $("levels-for").textContent);
+    const packing = { to: mode, game: { Name: "Copper Vale", OriginalSize: 10, Destinations: ["exfat", "p5z", "folder"] } };
+    state.settings = Object.assign({}, state.settings, { Mode: mode === "p5z" ? "exfat" : "p5z" });
+    paintLevels({ row: packing, rows: [], running: false, result: null, error: "" });
+    if ($("levels-for").textContent !== t("colTo") + ": " + t(key)) say("the levels of a row packed to " + mode + ": " + $("levels-for").textContent);
   }
   return problems.join("\\n");
 })()` + "`" + `, context).then(out => console.log(out), error => console.log("fails: " + error.stack));
 `
 
 // estimateChecks: the warning before Start of a file that is compressed already. It shows when the estimate of the
-// level chosen says what Made for makes would not be smaller than the file; it never shows for a folder, a dump
+// level chosen says what Settings' Mode makes would not be smaller than the file; it never shows for a folder, a dump
 // folder, a smaller estimate or a row that ran, and never stops Start; it is asked once per row and level, only of a
-// file that can be compressed already, and that row's estimate is cancelled when the row goes, Made for becomes
+// file that can be compressed already, and that row's estimate is cancelled when the row goes, Settings' Mode becomes
 // Folder or a queue starts. argv: the folder.
 const estimateChecks = `
 "use strict";
@@ -129,8 +134,8 @@ vm.runInContext(` + "`" + `(async () => {
   // a PS5 package of 6.9 GB compressed already, and a dump folder; an estimate given is the one of level 19
   const pkg = () => ({ Name: "Copper Vale", TitleID: "PPSA01234", Kind: "fpkg", OriginalSize: 9 * GB, ImageSize: 6.9 * GB, Compressed: true, Packed: false });
   const row = (game, more) => {
-    const r = Object.assign({ section: "compress", path: "D:/Copper Vale.pkg", game, warnings: [], state: "", detail: "", error: "", tr: document.createElement("tr"), estimates: {} }, more || {});
-    if (more && "estimate" in more) { r.estimates = more.estimate === undefined ? {} : { ["19:" + modeOf("compress")]: more.estimate }; delete r.estimate; }
+    const r = Object.assign({ section: "convert", path: "D:/Copper Vale.pkg", game, warnings: [], state: "", detail: "", error: "", tr: document.createElement("tr"), estimates: {} }, more || {});
+    if (more && "estimate" in more) { r.estimates = more.estimate === undefined ? {} : { ["19:" + savedMode()]: more.estimate }; delete r.estimate; }
     return r;
   };
   const bigger = { Level: 19, P5zSize: 7.0 * GB, FolderSize: 6.95 * GB, P5zSeconds: 1, FolderSeconds: 1 };
@@ -163,12 +168,12 @@ vm.runInContext(` + "`" + `(async () => {
   if (!wantsEstimate(row(pkg(), { estimate: bigger }))) say("level 12 is not asked once 19 was");
   state.settings.Level = 19;
   // asked only of a file that can be compressed already: a PFS container, a package, a compressed image, a game
-  // packed already; never of an uncompressed image, a dump folder, a DLC or for a folder's Made for
+  // packed already; never of an uncompressed image, a dump folder, a DLC or for Settings' Mode folder
   const image1 = (game) => row(Object.assign({ Name: "Copper Vale", TitleID: "PPSA01234", OriginalSize: 9 * GB, ImageSize: 9 * GB, Packed: false }, game));
   for (const game of [{ Kind: "fpkg" }, { Kind: "pfsc" }, { Kind: "pfs", Compressed: true }, { Kind: "exfat", Packs: "lz4" }])
     if (!wantsEstimate(image1(game))) say("not estimated: " + JSON.stringify(game));
   // a game packed already with zstd packs (an .exfat MaxPack or another tool made): the engine samples none, and
-  // its row says, with no estimate, that what Made for makes would take about the same as its file
+  // its row says, with no estimate, that what Settings' Mode makes would take about the same as its file
   const zstdImage = { Kind: "exfat", Packs: "zstd", Packed: true, ImageSize: 8 * GB };
   if (wantsEstimate(image1(zstdImage))) say("a game packed already with zstd is sampled");
   // packed again (Keep packs off): no warning, its size cannot be told beforehand
@@ -205,7 +210,7 @@ vm.runInContext(` + "`" + `(async () => {
   } } };
   const a = row(pkg(), { path: "D:/a.pkg" }), b = row(pkg(), { path: "D:/b.pkg" }), c = row(dump, { path: "D:/c" });
   a.game.Path = "D:/a.pkg"; b.game.Path = "D:/b.pkg"; c.game.Path = "D:/c";
-  state.lists.compress = [a, b, c];
+  state.lists.convert = [a, b, c];
   state.busy = false;
   askEstimates();
   askEstimates();
@@ -220,11 +225,11 @@ vm.runInContext(` + "`" + `(async () => {
   if (calls.join() !== "CancelEstimate D:/b.pkg") say("removing the row does not cancel its estimate: " + calls);
   answer(Promise.reject(new Error("cancelled")));
   for (let n = 0; n < 5; n++) await Promise.resolve();
-  if (state.lists.compress.includes(b)) say("the row was not removed");
-  // Made for switched to Folder: the estimate at work stops, and none is asked
+  if (state.lists.convert.includes(b)) say("the row was not removed");
+  // Settings' Mode switched to folder: the estimate at work stops, and none is asked
   const d = row(pkg(), { path: "D:/d.pkg" });
   d.game.Path = "D:/d.pkg";
-  state.lists.compress = [a, d];
+  state.lists.convert = [a, d];
   calls.length = 0;
   askEstimates();
   if (calls.join() !== "Estimate D:/d.pkg 19") say("asked of d: " + calls);
@@ -266,9 +271,9 @@ vm.runInContext(` + "`" + `(async () => {
 })()` + "`" + `, context).then(out => console.log(out), error => console.log("fails: " + error.stack));
 `
 
-// buttonChecks: the Estimate button of Compress. It estimates every game of the list at the level and for the Made for
+// buttonChecks: the Estimate button of Convert. It estimates every game of the list at the level and for the Settings' Mode
 // of now, says on each row what it would give (or that it would be no smaller, or why there is none), keeps that per
-// level and Made for, becomes Stop estimating while it runs, and never stops Start. argv: the folder.
+// level and Settings' Mode, becomes Stop estimating while it runs, and never stops Start. argv: the folder.
 const buttonChecks = `
 "use strict";
 const fs = require("fs"), path = require("path"), vm = require("vm");
@@ -291,17 +296,17 @@ vm.runInContext(` + "`" + `(async () => {
   render = () => {};
   toast = () => {};
   const settle = async () => { for (let n = 0; n < 8; n++) await Promise.resolve(); };
-  const row = (p, game) => ({ section: "compress", path: p, game: Object.assign({ Name: "Copper Vale", TitleID: "PPSA01234", Path: p, Packed: false }, game),
+  const row = (p, game) => ({ section: "convert", to: "exfat", path: p, game: Object.assign({ Name: "Copper Vale", TitleID: "PPSA01234", Path: p, Packed: false }, game),
     warnings: [], state: "", detail: "", error: "", tr: document.createElement("tr"), estimates: {}, names: [] });
   const dump = row("D:/Copper Vale", { Kind: "folder", OriginalSize: 10 * GB });
   const pkg = row("D:/Iron Harbor.pkg", { Kind: "fpkg", OriginalSize: 9 * GB, ImageSize: 6.9 * GB, Compressed: true });
   const odd = row("D:/Quiet Tide", { Kind: "folder", OriginalSize: 2 * GB });
   const dlc = row("D:/Copper Vale DLC", { Kind: "folder", Content: "dlc", OriginalSize: GB });
   const packed = row("D:/Copper Vale.exfat", { Kind: "exfat", Packs: "zstd", Packed: true, OriginalSize: 8 * GB, ImageSize: 8.2 * GB, MaxpackImage: true });
-  state.lists.compress = [dump, pkg, packed, odd, dlc];
+  state.lists.convert = [dump, pkg, packed, odd, dlc];
   state.settings = Object.assign({}, state.settings, { Mode: "exfat", Level: 19 });
   state.setup = { builtInRuntime: "B" };
-  state.section = "compress";
+  state.section = "convert";
   state.busy = false;
   const calls = [];
   let finish = null;
@@ -311,7 +316,7 @@ vm.runInContext(` + "`" + `(async () => {
     Estimate: () => new Promise(() => {}),
     CancelEstimate: () => Promise.resolve(),
   } } };
-  // the button: Estimate, beside Start, in Compress, with its hint
+  // the button: Estimate, beside Start, in Convert, with its hint
   paintStart();
   if ($("estimate").hidden || $("estimate").textContent !== t("estimateGo") || $("estimate").disabled) say("the button before: " + $("estimate").hidden + " " + $("estimate").textContent);
   if (typeof t("estimateHint") !== "string" || !t("estimateHint")) say("no hint");
@@ -344,7 +349,7 @@ vm.runInContext(` + "`" + `(async () => {
   finish.resolve([]);
   await running;
   if ($("estimate").textContent !== t("estimateGo")) say("the button after: " + $("estimate").textContent);
-  // kept per level and Made for: another says nothing until estimated, and comes back
+  // kept per level and Settings' Mode: another says nothing until estimated, and comes back
   state.settings.Mode = "p5z";
   if (estimateLineText(dump) || estimateWarning(pkg)) say("the .exfat figures said for a .p5z: " + estimateLineText(dump));
   state.settings.Mode = "exfat";
@@ -403,20 +408,20 @@ func runPageChecks(t *testing.T, script string) {
 	}
 }
 
-// TestPageExfatCompress: Compress makes an .exfat image by default, with its steps, its names, its FAT32 words, its
+// TestPageExfatCompress: Convert makes an .exfat image by default, with its steps, its names, its FAT32 words, its
 // end card and its Compare levels.
 func TestPageExfatCompress(t *testing.T) { runPageChecks(t, exfatChecks) }
 
-// TestPageEstimateWarning: a file compressed already is said before Start, when the estimate says what Made for
+// TestPageEstimateWarning: a file compressed already is said before Start, when the estimate says what Settings' Mode
 // makes would not be smaller, and never blocks it.
 func TestPageEstimateWarning(t *testing.T) { runPageChecks(t, estimateChecks) }
 
-// TestPageEstimateButton: the Estimate button beside Start says what each game would give, per level and Made for.
+// TestPageEstimateButton: the Estimate button beside Start says what each game would give, per level and Settings' Mode.
 func TestPageEstimateButton(t *testing.T) { runPageChecks(t, buttonChecks) }
 
 // verifyChecks runs in node over the folder of the page, as exfatChecks does, and prints one line for each thing
-// Verify, Decompress and the repair data do not do or say as they should of an .exfat: one MaxPack made is verified,
-// unpacked to its original dump and given repair data as a .p5z; one of another tool says it cannot be verified.
+// Verify and the repair data do not do or say as they should of an .exfat: one MaxPack made is verified and given
+// repair data as a .p5z; one of another tool says it cannot be verified.
 // argv: the folder.
 const verifyChecks = `
 "use strict";
@@ -441,9 +446,8 @@ try { console.log(vm.runInContext(` + "`" + `(() => {
   if (verifiable({ Kind: "folder" }) || !verifiable({ Kind: "folder", Packed: true }) || verifiable(null)) say("verifiable of a folder");
   if (!(protectable({ Kind: "exfat", MaxpackImage: true }) && !protectable({ Kind: "exfat" }) && !protectable({ Kind: "folder", Packed: true }) && protectable({ Kind: "p5z" })))
     say("protectable: " + [protectable({ Kind: "exfat", MaxpackImage: true }), protectable({ Kind: "exfat" }), protectable({ Kind: "folder", Packed: true })]);
-  // what Verify and Decompress take, as the empty list says it
+  // what Verify takes, as the empty list says it
   if (JSON.stringify(takes.verify) !== '[[".p5z",""],[".exfat",""],["","typePacked"]]') say("takes.verify: " + JSON.stringify(takes.verify));
-  if (JSON.stringify(takes.decompress) !== '[[".p5z",""],[".exfat",""]]') say("takes.decompress: " + JSON.stringify(takes.decompress));
   // an .exfat of another tool says it cannot be verified; MaxPack's says nothing
   const warnings = game => rowWarnings({ section: "verify", game, warnings: [], state: "", detail: "" });
   if (!warnings({ Kind: "exfat" }).includes(t("detail_not_maxpack"))) say("another tool's .exfat: " + warnings({ Kind: "exfat" }));
@@ -477,13 +481,13 @@ try { console.log(vm.runInContext(` + "`" + `(() => {
 })()` + "`" + `, context)); } catch (error) { console.log("fails: " + error.stack); }
 `
 
-// TestPageExfatVerify: Verify, Decompress and the repair data take an .exfat MaxPack made; one of another tool says
+// TestPageExfatVerify: Verify and the repair data take an .exfat MaxPack made; one of another tool says
 // it cannot be verified; and the files of the dump an image does not keep are a good note.
 func TestPageExfatVerify(t *testing.T) { runPageChecks(t, verifyChecks) }
 
 // detailsChecks runs in node over the folder of the page, as verifyChecks does, and prints one line for each thing
-// Details does not do or say as it should of an .exfat and of a .p5z converted to one: the buttons of its card, the
-// facts of an image, where a queue of each kind runs, the steps of a conversion and its end. argv: the folder.
+// Details does not do or say as it should of an .exfat, and of a .p5z converted to one in Convert: the buttons of its
+// card, the facts of an image, where a queue of each kind runs, the steps of a conversion and its end. argv: the folder.
 const detailsChecks = `
 "use strict";
 const fs = require("fs"), path = require("path"), vm = require("vm");
@@ -501,12 +505,12 @@ vm.runInContext(source, context);
 try { console.log(vm.runInContext(` + "`" + `(() => {
   const problems = [];
   const say = text => problems.push(text);
-  // the buttons of the card: a .p5z does everything, MaxPack's .exfat is verified, decompressed and sent, another
-  // tool's only sent
-  if (cardButtons({ Kind: "p5z" }).join() !== "to-verify,to-decompress,to-add-dlc,to-update,to-convert,to-send") say("a .p5z: " + cardButtons({ Kind: "p5z" }));
-  if (cardButtons({ Kind: "exfat", MaxpackImage: true }).join() !== "to-verify,to-decompress,to-send") say("MaxPack's .exfat: " + cardButtons({ Kind: "exfat", MaxpackImage: true }));
-  if (cardButtons({ Kind: "exfat" }).join() !== "to-send") say("another tool's .exfat: " + cardButtons({ Kind: "exfat" }));
-  if (cardButtons({ Kind: "folder" }).length || cardButtons(null).length) say("a folder: " + cardButtons({ Kind: "folder" }));
+  // the buttons of the card: a .p5z does everything, MaxPack's .exfat is verified, converted and sent, another
+  // tool's converted and sent, a dump converted (Convert takes it to that section)
+  if (cardButtons({ Kind: "p5z" }).join() !== "to-verify,to-convert,to-add-dlc,to-update,to-send") say("a .p5z: " + cardButtons({ Kind: "p5z" }));
+  if (cardButtons({ Kind: "exfat", MaxpackImage: true }).join() !== "to-verify,to-convert,to-send") say("MaxPack's .exfat: " + cardButtons({ Kind: "exfat", MaxpackImage: true }));
+  if (cardButtons({ Kind: "exfat" }).join() !== "to-convert,to-send") say("another tool's .exfat: " + cardButtons({ Kind: "exfat" }));
+  if (cardButtons({ Kind: "folder" }).join() !== "to-convert" || cardButtons(null).length) say("a folder: " + cardButtons({ Kind: "folder" }));
   // the facts of an image: who made it, and what of the dump it does not keep
   const mine = exfatFacts({ Kind: "exfat", MaxpackImage: true, NotStored: 2 });
   if (mine.length !== 2 || mine[0][0] !== t("factMadeBy") || mine[0][1] !== t("exfatByMaxpack") || mine[1][0] !== t("factNotStored") || mine[1][1] !== t("notStoredFact")(2))
@@ -514,34 +518,34 @@ try { console.log(vm.runInContext(` + "`" + `(() => {
   if (exfatFacts({ Kind: "exfat" }).length !== 1 || exfatFacts({ Kind: "exfat" })[0][1] !== t("exfatByOther")) say("another tool's facts: " + JSON.stringify(exfatFacts({ Kind: "exfat" })));
   if (exfatFacts({ Kind: "p5z" }).length) say("a .p5z has image facts");
   if (t("notStoredFact")(1).indexOf("1 file ") !== 0) say("notStoredFact(1): " + t("notStoredFact")(1));
-  // where each kind of queue runs
-  if (queueSection("convert") !== "details" || queueSection("send") !== "console" || queueSection("update") !== "details" || queueSection("add_dlc") !== "details")
-    say("queueSection: " + [queueSection("convert"), queueSection("send"), queueSection("update"), queueSection("add_dlc")]);
-  if (queueSection("repair") !== "verify" || queueSection("", true) !== "compress") say("queueSection of repair and the watched folder");
-  state.section = "decompress";
-  if (queueSection("") !== "decompress") say("queueSection of the open section: " + queueSection(""));
+  // where each kind of queue runs: a .p5z converts in Convert, by its To, and no more in Details
+  if (queueSection("send") !== "console" || queueSection("update") !== "details" || queueSection("add_dlc") !== "details")
+    say("queueSection: " + [queueSection("send"), queueSection("update"), queueSection("add_dlc")]);
+  if (queueSection("repair") !== "verify" || queueSection("", true) !== "convert") say("queueSection of repair and the watched folder");
+  state.section = "convert";
+  if (queueSection("") !== "convert") say("queueSection of the open section: " + queueSection(""));
   // a conversion: its steps, its state at work, what its end sends and says
   if (JSON.stringify(stepsOf({ mode: "convert" })) !== '["converting","reading_back","verifying"]') say("the steps: " + JSON.stringify(stepsOf({ mode: "convert" })));
   if (JSON.stringify(stepsOf({ mode: "convert", repair: 5 })) !== '["converting","reading_back","verifying"]') say("the steps with a repair share");
   if (!working.includes("converting") || t("state_converting") !== "Converting") say("converting is not a state at work");
-  if (madeSendable({ section: "details", mode: "convert", rows: [{ state: "ok", out: "D:/a.exfat" }] }).join() !== "D:/a.exfat") say("madeSendable of a conversion");
+  if (madeSendable({ section: "convert", mode: "per_row", rows: [{ state: "ok", mode: "convert", out: "D:/a.exfat" }, { state: "ok", mode: "original", out: "D:/b" }] }).join() !== "D:/a.exfat")
+    say("madeSendable of a conversion");
   if (madeSendable({ section: "details", mode: "update", rows: [{ state: "ok", out: "D:/a.p5z" }] }).length) say("madeSendable of an update");
   if (nextStep({ mode: "convert", rows: [] }) !== t("nextConvert")) say("nextStep: " + nextStep({ mode: "convert", rows: [] }));
   if (!goodNote({ state: "ok", detail: "relaid" }) || partText("relaid") !== t("detail_relaid")) say("relaid: " + partText("relaid"));
-  if (t("convertCard") !== "Convert to .exfat" || typeof t("badNamesHintConvert") !== "string") say("the texts of the card");
+  if (t("convert") !== "Convert" || typeof t("badNamesHintConvert") !== "string") say("the texts of the card");
   return problems.join("\\n");
 })()` + "`" + `, context)); } catch (error) { console.log("fails: " + error.stack); }
 `
 
 // TestPageExfatDetails: the card of an .exfat in Details shows what can be done with it and who made it, and a .p5z
-// converts to an .exfat from its card.
+// converted to an .exfat has its steps and its end.
 func TestPageExfatDetails(t *testing.T) { runPageChecks(t, detailsChecks) }
 
-// convertFat32Checks runs in node over the folder of the page, as exfatChecks does, and prints one line for each thing
-// the FAT32 dialog does not say or offer as it should of a conversion of Details: an .exfat's words, the size of the
-// image, and no "Use a folder" (Made for stays, and nothing is planned again). Compress still offers the folder.
-// argv: the folder.
-const convertFat32Checks = `
+// fat32Checks runs in node over the folder of the page, as exfatChecks does, and prints one line for each thing the
+// FAT32 dialog does not say or offer as it should of a conversion: an .exfat's words and the size of the image; and
+// that Convert offers a folder. argv: the folder.
+const fat32Checks = `
 "use strict";
 const fs = require("fs"), path = require("path"), vm = require("vm");
 const dir = process.argv[1];
@@ -567,27 +571,24 @@ vm.runInContext(` + "`" + `(async () => {
   window.go = { main: { App: {
     Plan: async (section, items, opts) => { planned++; return [{ Item: { Name: "Copper Vale", OriginalSize: 10 }, Need: 5368709120, Warnings: [], Block: "fat32_too_big_exfat" }]; },
     SetSettings: async () => {} } } };
-  // a conversion: the button is hidden, and were it answered, Made for stays and nothing is planned again
-  ask = () => { folderHidden = $("fat32-folder").hidden; return Promise.resolve("folder"); };
-  const opts = { Mode: "convert", Runtime: "" };
-  const plans = await plan("details", [{ section: "details", game: { Name: "Copper Vale", Kind: "p5z" }, path: "D:/a.p5z", warnings: [] }], opts);
-  if (folderHidden !== true) say("Use a folder is offered for a conversion");
-  if (plans !== null || planned !== 1 || opts.Mode !== "convert" || state.settings.Mode !== "exfat") say("a folder answered for a conversion: planned " + planned + ", Mode " + opts.Mode + ", Made for " + state.settings.Mode);
-  // its own words, with the size of the image; never that a folder fits
+  // a conversion: its own words
+  ask = () => Promise.resolve("cancel");
+  await plan("convert", [{ section: "convert", game: { Name: "Copper Vale", Kind: "p5z" }, path: "D:/a.p5z", warnings: [] }], { Mode: "convert", Runtime: "" });
+  // with the size of the image; never that a folder fits
   if (typeof texts.en.fat32TextConvert !== "function" || $("fat32-text").textContent !== t("fat32TextConvert")(size(5368709120)) ||
     $("fat32-anyway").textContent !== t("fat32AnywayExfat")) say("the words of a conversion: " + $("fat32-text").textContent);
   if (/folder/i.test($("fat32-text").textContent)) say("a conversion is told a folder fits: " + $("fat32-text").textContent);
   if (lines[0] !== size(5368709120)) say("the size of a conversion: " + lines[0]);
-  // Compress still offers the folder
+  // Convert offers the folder
   lines.length = 0;
   ask = () => { folderHidden = $("fat32-folder").hidden; return Promise.resolve("cancel"); };
-  await plan("compress", [{ section: "compress", game: { Name: "Copper Vale" }, path: "D:/A", warnings: [] }], { Mode: "exfat", Runtime: "" });
-  if (folderHidden !== false) say("Use a folder is not offered in Compress");
-  if (lines[0] !== size(10)) say("the size in Compress: " + lines[0]);
+  await plan("convert", [{ section: "convert", game: { Name: "Copper Vale" }, path: "D:/A", warnings: [] }], { Mode: "exfat", Runtime: "" });
+  if (folderHidden !== false) say("Use a folder is not offered in Convert");
+  if (lines[0] !== size(10)) say("the size in Convert: " + lines[0]);
   return problems.join("\\n");
 })()` + "`" + `, context).then(out => console.log(out), error => console.log("fails: " + error.stack));
 `
 
-// TestPageConvertFat32: a conversion over 4 GiB to FAT32 is told in an .exfat's words, by the image's size, and is
-// never offered a folder.
-func TestPageConvertFat32(t *testing.T) { runPageChecks(t, convertFat32Checks) }
+// TestPageFat32Words: a conversion over 4 GiB to FAT32 is told in an .exfat's words, by the image's size; Convert
+// offers a folder.
+func TestPageFat32Words(t *testing.T) { runPageChecks(t, fat32Checks) }

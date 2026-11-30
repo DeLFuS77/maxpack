@@ -12,17 +12,17 @@ import (
 	"golang.org/x/net/html"
 )
 
-// TestPageKeys: the keyboard shortcuts (Ctrl+O, Ctrl+Shift+O, Ctrl+Enter, Esc, Ctrl+P, Ctrl+1 to Ctrl+5; ⌘ on
+// TestPageKeys: the keyboard shortcuts (Ctrl+O, Ctrl+Shift+O, Ctrl+Enter, Esc, Ctrl+P, Ctrl+1 to Ctrl+4; ⌘ on
 // macOS), what each does, when each does nothing, and the list Settings shows of them.
 func TestPageKeys(t *testing.T) {
 	runPage(t, `
   const key = (k, more) => Object.assign({ key: k, code: /^[0-9]$/.test(k) ? "Digit" + k : "", ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, target: {} }, more || {});
   const ctrl = (k, more) => key(k, Object.assign({ ctrlKey: true }, more || {}));
   const cases = [[ctrl("o"), "addFiles"], [ctrl("O", { shiftKey: true }), "addFolder"], [ctrl("Enter"), "start"], [key("Escape"), "cancel"],
-    [ctrl("p"), "pause"], [ctrl("1"), "section:compress"], [ctrl("2"), "section:decompress"], [ctrl("3"), "section:verify"],
-    [ctrl("4"), "section:details"], [ctrl("5"), "section:rename"], [key("o", { metaKey: true }), "addFiles"],
+    [ctrl("p"), "pause"], [ctrl("1"), "section:convert"], [ctrl("2"), "section:verify"], [ctrl("3"), "section:details"],
+    [ctrl("4"), "section:rename"], [ctrl("5"), ""], [key("o", { metaKey: true }), "addFiles"],
     [ctrl("6"), ""], [key("o"), ""], [ctrl("o", { altKey: true }), ""], [ctrl("p", { shiftKey: true }), ""], [key("Enter"), ""], [ctrl("Escape"), ""],
-    [ctrl("&", { code: "Digit1", shiftKey: true }), ""], [ctrl("&", { code: "Digit1" }), "section:compress"],
+    [ctrl("&", { code: "Digit1", shiftKey: true }), ""], [ctrl("&", { code: "Digit1" }), "section:convert"],
     // a layout that writes no Latin letters (Russian, Arabic): the letter of the key's place
     [ctrl("щ", { code: "KeyO" }), "addFiles"], [ctrl("Щ", { code: "KeyO", shiftKey: true }), "addFolder"], [ctrl("з", { code: "KeyP" }), "pause"],
     [ctrl("خ", { code: "KeyO" }), "addFiles"], [ctrl("ح", { code: "KeyP" }), "pause"], [ctrl("ы", { code: "KeyS" }), ""],
@@ -31,12 +31,12 @@ func TestPageKeys(t *testing.T) {
   for (const [event, want] of cases) if (shortcutOf(event) !== want) say("the shortcut of " + JSON.stringify(event) + ": " + JSON.stringify(shortcutOf(event)) + ", not " + want);
   // what each one does, and that the browser does not take it
   const press = event => { event.preventDefault = () => { event.prevented = true; }; onKey(event); return event; };
-  state.section = "compress";
+  state.section = "convert";
   let e = press(ctrl("o"));
-  if (calls.join() !== 'ChooseFiles ["compress"]' || !e.prevented) say("Ctrl+O: " + calls + " " + e.prevented);
+  if (calls.join() !== 'ChooseFiles ["convert"]' || !e.prevented) say("Ctrl+O: " + calls + " " + e.prevented);
   calls.length = 0;
   press(ctrl("o", { shiftKey: true }));
-  if (calls.join() !== 'ChooseFolder ["compress"]') say("Ctrl+Shift+O: " + calls);
+  if (calls.join() !== 'ChooseFolder ["convert"]') say("Ctrl+Shift+O: " + calls);
   calls.length = 0;
   $("start").hidden = false; $("start").disabled = false;
   press(ctrl("Enter"));
@@ -46,7 +46,7 @@ func TestPageKeys(t *testing.T) {
   if ($("start").clicked !== 1) say("Ctrl+Enter pressed a Start that cannot be pressed");
   // Esc: with a queue running it asks first, and cancels only once the answer is yes
   state.busy = true;
-  state.job = { section: "compress", mode: "p5z", rows: [], running: true };
+  state.job = { section: "convert", mode: "p5z", rows: [], running: true };
   e = press(key("Escape"));
   if (!$("cancel-dialog").open || calls.includes("Cancel") || !e.prevented) say("Esc: " + $("cancel-dialog").open + " " + calls);
   $("cancel-dialog").open = false;
@@ -82,8 +82,8 @@ func TestPageKeys(t *testing.T) {
   if (calls.length) say("Ctrl+O in Settings: " + calls);
   // the list of Settings, on Windows and on macOS
   const rows = keyRows("Win32");
-  if (rows.map(row => row[0]).join("|") !== "Ctrl+O|Ctrl+Shift+O|Ctrl+Enter|Esc|Ctrl+P|Ctrl+1 … Ctrl+5") say("the keys on Windows: " + rows.map(row => row[0]));
-  if (keyRows("MacIntel").map(row => row[0]).join("|") !== "⌘O|⇧⌘O|⌘↩|Esc|⌘P|⌘1 … ⌘5") say("the keys on macOS: " + keyRows("MacIntel").map(row => row[0]));
+  if (rows.map(row => row[0]).join("|") !== "Ctrl+O|Ctrl+Shift+O|Ctrl+Enter|Esc|Ctrl+P|Ctrl+1 … Ctrl+4") say("the keys on Windows: " + rows.map(row => row[0]));
+  if (keyRows("MacIntel").map(row => row[0]).join("|") !== "⌘O|⇧⌘O|⌘↩|Esc|⌘P|⌘1 … ⌘4") say("the keys on macOS: " + keyRows("MacIntel").map(row => row[0]));
   for (const [, text] of rows) if (typeof text !== "string" || !text) say("a key without its text");
   for (const name of ["prefKeys", "keysHint", "cancelTitle", "cancelText", "cancelYes", "cancelNo", "removeRow", "progressQueue", "progressGame", "endNotice", "endNoticeHint"])
     if (!t(name)) say("no text " + name);
@@ -193,8 +193,8 @@ func TestPageBarsTellTheirValue(t *testing.T) {
 	runPage(t, `
   state.busy = true;
   const tr = { querySelector: selector => (tr.parts[selector] = tr.parts[selector] || $("row" + selector)), parts: {}, classList: { toggle() {}, add() {}, remove() {} }, addEventListener() {} };
-  const row = { path: "D:/a", section: "compress", game: { Name: "Starfall Odyssey", OriginalSize: 100 }, state: "packing", step: "packing", phase: "packing", offset: 0, done: 40, total: 100, warnings: [], tr };
-  state.job = { section: "compress", mode: "p5z", rows: [row], running: true, rate: 0 };
+  const row = { path: "D:/a", section: "convert", game: { Name: "Starfall Odyssey", OriginalSize: 100 }, state: "packing", step: "packing", phase: "packing", offset: 0, done: 40, total: 100, warnings: [], tr };
+  state.job = { section: "convert", mode: "p5z", rows: [row], running: true, rate: 0 };
   paintState(row);
   const segs = tr.querySelector(".segs");
   if (segs.getAttribute("aria-valuenow") !== "20" || segs.getAttribute("aria-label") !== t("progressGame")("Starfall Odyssey")) say("the bar of a game: " + JSON.stringify(segs.attributes));

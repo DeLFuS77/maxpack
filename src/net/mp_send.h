@@ -82,7 +82,9 @@ typedef struct {
     // ("receive_off", "bad_code", "locked", "exists", "busy", "no_space", "fat32", "bad_name", "no_drive"),
     // "exfat_unsupported" (the console answered bad_name to an .exfat name: a MaxPack for the console that takes no
     // images; mp_send_discard says it too),
-    // "verify_failed" (it arrived damaged: the console keeps it with its .maxpack-recv name), "console_cancelled"
+    // "verify_failed" (it arrived damaged, or an .exfat the console's check refused with nothing listed, which
+    // detail says why: not a game it can play, not the length sent, or not read back now; the console keeps it with
+    // its .maxpack-recv name), "console_cancelled"
     // (cancelled on the console), "console_stopped" (stopped on the console's page: it keeps what arrived),
     // "write_error" (the console could not write it, again and again), "stalled" (nothing moved for
     // opts.stall_ms, or this PC slept that long: kept), "unreachable" (no answer after the tries), "cancelled"
@@ -91,7 +93,8 @@ typedef struct {
     // such request), "console_error" (an answer this client does not know, or one that does not move forward),
     // "io" (reading the .p5z here)
     const char *code;
-    char detail[512];       // what the console said with it, if anything (control characters replaced)
+    char detail[512];       // what the console said with it, if anything (control characters replaced); for an
+                            // .exfat that failed the console's check, its error
     char name[256], drive[64];
     uint64_t size, resumed_from, sent;   // the file's size, what the console had already, what went this time
     uint64_t have;          // what the console has of it at the end

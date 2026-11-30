@@ -81,6 +81,10 @@ class Console:
         # contract v4: an .exfat name, and its finish carries the file's SHA-256 (False: a console of 1.1.0)
         self.v4 = False
         self.finish_bodies = []    # (name, content type, body) of each finish
+        # what the console says of a receive that failed (its status' error): set, the verify fails with it, and
+        # with verify_bad as what it lists (none: its check found no item wrong); verify_null, its status has no verify
+        self.verify_error = None
+        self.verify_null = False
 
     def have(self):
         return len(self.partial.get(self.key, b""))
@@ -246,6 +250,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     found = hashlib.sha256(bytes(C.partial[C.key])).hexdigest()
                     if want != found:
                         C.verify_bad = [{"path": C.key[1], "why": "sha256", "expected": want, "found": found}]
+                        C.verify_error = ("the whole file's SHA-256 is not the one the PC sent (expected %s, found %s)"
+                                          % (want, found))
                 C.state, C.verify_polls = "verifying", 0
                 self.send_response(202)
                 self.send_header("Content-Length", "0")
@@ -274,17 +280,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     if C.cancel_during_verify:
                         C.state = "cancelled"
                         del C.partial[C.key]
-                    elif C.verify_polls >= 3 and C.verify_bad:
+                    elif C.verify_polls >= 3 and (C.verify_bad or C.verify_error):
                         C.state = "failed"
                     elif C.verify_polls >= 3:
                         C.state = "done"
                         C.done[C.key] = bytes(C.partial.pop(C.key))
                 if C.state == "failed":
-                    verify = {"bytes": C.size, "total": C.size, "bad": C.verify_bad}
+                    bad = C.verify_bad or []
+                    verify = None if C.verify_null else {"bytes": C.size, "total": C.size, "nbad": len(bad), "bad": bad}
                 if C.state == "done":
                     verify["bytes"] = C.size
                 return self.answer(200, {"have": C.size if C.state == "done" else C.have(), "size": C.size,
-                                         "state": C.state, "verify": verify})
+                                         "state": C.state, "verify": verify,
+                                         "error": C.verify_error if C.state == "failed" else None})
             if (method, url.path) == ("POST", "/api/receive/cancel"):
                 self.rfile.read(n)
                 C.partial.pop(C.key, None)
@@ -907,6 +915,38 @@ res = result(events(so))
 check("send_exfat_hash_differs", rc == 13 and res.get("error") == "verify_failed" and hashes() == [IHASH]
       and [x["why"] for x in res.get("bad", [])] == ["sha256"] and res["bad"][0]["expected"] == IHASH,
       "rc=%d %s %s" % (rc, so[-400:], err[-300:]))
+# what did not match is listed, in the words of a damaged send, and the console's own words go in the detail
+check("send_exfat_hash_differs_words", "it arrived damaged: 1 of its" in res.get("message", "")
+      and res.get("detail", "").startswith("the whole file's SHA-256 is not the one the PC sent (expected " + IHASH),
+      str(res))
+
+# the console's check of an .exfat failed with nothing listed: an image that is no game it can play, a file of
+# another length than the one sent, or one it could not read back now (whose words say whether a send again goes
+# on): the console's words are what is said, not a damaged send, with the same code and exit code
+NOT_GAME = "it is not a game image MaxPack can play: its sce_sys/param.json has no valid title id"
+UNREAD = ("it arrived whole but could not be read back now: Input/output error (os error 5); sent again, it goes on "
+          "from what arrived and is checked again")
+LENGTH = "the file that arrived is 4194304 bytes, not %d: it is not what the PC sent" % ISIZE
+for what, error, null in [("not_a_game", NOT_GAME, False), ("unread", UNREAD, False), ("length", LENGTH, True)]:
+    C.reset()
+    C.v4 = True
+    C.verify_error, C.verify_null = error, null
+    rc, so, err = run("send", EXF, ADDR, "--code", CODE, "--json", *BIG)
+    res = result(events(so))
+    check("send_exfat_failed_" + what, rc == 13 and res.get("error") == "verify_failed" and res.get("bad") == []
+          and res.get("message") == error + "; the console keeps it as " + EXNAME + ".maxpack-recv"
+          and res.get("detail") == error and ("error: " + error) in err and "arrived damaged" not in err
+          and C.partial.get(("internal", EXNAME)) == bytearray(IMG), "rc=%d %s %s" % (rc, res, err[-400:]))
+
+# a .p5z keeps the words of a damaged send, whatever the console says with them
+C.reset()
+C.v4 = True
+C.verify_error = "the fake console could not verify it"
+rc, so, err = run("send", P5Z, ADDR, "--code", CODE, "--json", *SMALL)
+res = result(events(so))
+check("send_p5z_failed_words", rc == 13 and res.get("error") == "verify_failed"
+      and res.get("message", "").startswith("it arrived damaged: 0 of its") and res.get("detail") == ""
+      and C.verify_error not in err, "rc=%d %s %s" % (rc, res, err[-400:]))
 
 # ---- usage -------------------------------------------------------------------------------------
 rc, _, err = run("send", P5Z, ADDR)

@@ -1067,7 +1067,10 @@ file as it is here. An image of another tool can be sent too, as long as it is a
 1 MiB with `eboot.bin` and `sce_sys/param.json` at its root: it is checked here before any request, and
 otherwise stops with exit code 1 (`invalid`). A MaxPack for the console before 1.2.0 knows no images and
 answers `bad_name` to the name: it ends with exit code 19 (`exfat_unsupported`, "update MaxPack for the
-console to 1.2.0 or later"), also with `--discard`.
+console to 1.2.0 or later"), also with `--discard`. When the console's check of an `.exfat` fails with nothing
+listed (it is not a game image the console can play, the file that arrived is not the length sent, or it could
+not be read back now), the message is the console's own, which says whether a send of it again goes on from
+what arrived or starts again; it is in the JSON's `detail` too, and the exit code is 13 as for a damaged one.
 
 On the console, turn on Settings > **Receive games from the PC**: its page then shows a 6-digit pairing
 code. Without it the console takes nothing: anyone on the home network could write to its drives. The code
@@ -1106,7 +1109,7 @@ and message:
 | 10 | The drive is FAT32 and the `.p5z` is 4 GiB or more. |
 | 11 | A file name the console does not take: a plain `*.p5z` or `*.exfat` name of at most 200 bytes, without `/`, `\`, `..` or control characters. |
 | 12 | The console has no such drive. |
-| 13 | It arrived damaged: what did not match is listed (`FAILED: ...`); send it again. |
+| 13 | It arrived damaged: what did not match is listed (`FAILED: ...`); send it again. An `.exfat` the console's check refused with nothing listed says the console's reason instead. |
 | 14 | The receive was cancelled on the console. |
 | 15 | It was stopped on the console's page: the console keeps what arrived; send it again to go on. |
 | 16 | Nothing moved on the console for `--stall` seconds, or this PC slept that long while sending: it keeps what arrived. |

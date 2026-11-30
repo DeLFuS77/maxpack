@@ -35,7 +35,9 @@ All notable changes to MaxPack are listed here. The format follows
 - **`send` of an `.exfat`** (send contract v4): the same upload as a `.p5z`, and the finish request carries the
   SHA-256 of the whole file, hashed while it is sent (and, on a resume, over what the console already has
   first). A console without image support says `bad_name` and `send` ends with exit code 19
-  (`exfat_unsupported`): update MaxPack for the console to 1.2.0 or later.
+  (`exfat_unsupported`): update MaxPack for the console to 1.2.0 or later. An image the console's check refuses
+  with nothing listed (not a game it can play, not the length sent, or not read back now) is said in the
+  console's words, also in `detail`, rather than as arrived damaged (exit code 13 either way).
 - `--capabilities` says `exfat` and `send_exfat`.
 - **fsck in CI**: every test image goes through `fsck.exfat -n` and a read-only kernel mount on Linux, and
   `fsck_exfat -n` on macOS, besides a check with an independent reader that its files are the ones

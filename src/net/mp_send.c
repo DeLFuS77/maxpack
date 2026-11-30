@@ -485,11 +485,13 @@ static void copy_hex(char out[65], const mp_json *j) {
     clean(out, 65, v ? v : "");
 }
 
-// What the console's verify found wrong, from its status: at most MP_SEND_MAX_BAD of them.
+// What the console's verify found wrong, from its status: at most MP_SEND_MAX_BAD of them. For an .exfat, also why
+// the console says it failed (its error), in the result's detail: its check of an image can fail with nothing listed.
 static void take_bad(sender *s, const mp_json *j) {
     const mp_json *list = mp_json_get(mp_json_get(j, "verify"), "bad");
     size_t n = mp_json_len(list);
     if (n > MP_SEND_MAX_BAD) n = MP_SEND_MAX_BAD;
+    if (s->exfat) clean(s->r->detail, sizeof s->r->detail, str_of(j, "error"));
     free(s->r->bad);
     s->r->bad = NULL;
     s->r->nbad = 0;
@@ -819,6 +821,13 @@ int mp_send(const char *path, const mp_send_opts *o, const mp_send_hooks *h, mp_
             r->code = NULL;
             have = r->size;
             rc = 0;
+        } else if (at == AT_FAILED && s.exfat && !r->nbad && r->detail[0]) {
+            // the console's check of an .exfat failed with nothing listed: it is no game image the console can
+            // play, it is not the length sent, or it could not be read back now (whose words say whether a send
+            // of it again goes on from what arrived or starts again): what the console says is what is said
+            char what[800];
+            snprintf(what, sizeof what, "%s; the console keeps it as %.200s.maxpack-recv", r->detail, r->name);
+            fail(&s, "verify_failed", "%s", what);
         } else if (at == AT_FAILED) {
             char what[400];
             snprintf(what, sizeof what, "%zu of its volumes and files are not what was sent; the console keeps it as "

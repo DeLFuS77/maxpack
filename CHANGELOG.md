@@ -8,6 +8,36 @@ All notable changes to MaxPack are listed here. The format follows
 
 ### Added
 
+- **Compress makes an `.exfat`** (**Made for**: ".exfat image (any loader)"): one image per game, named
+  by the template with its title cut so that the name is at most 63 bytes before `.exfat`, written apart
+  and checked in a step of its own (**Checking the image**, the engine's read-back) before the window's
+  Verify. A game with names an exFAT image cannot hold is not made: its row lists the first 100 with why
+  each one is refused (and how many more) and says that a `.p5z` holds any name; a source without
+  `eboot.bin` and `sce_sys/param.json` is refused too. An `.exfat` gets the runtime, the DLC and the
+  repair data a `.p5z` or a folder gets; on a FAT32 drive it is judged by the size of the image (the game
+  and the room the image takes) and has texts of its own. With **Delete the originals once checked**, an
+  original whose `.exfat` lacks files of it (what MaxPack replaces with its own, which only a `.p5z`
+  keeps) stays, and its row says why. The Made for options are now ".exfat image (any loader)", ".p5z (for
+  keeping)" and "Folder (USB)". It is made to be mounted by MaxPack for the console, ShadowMountPlus or
+  Kraken Mount; it has not been tried on a console yet.
+- **Estimate**, a button beside Start in Compress: it compresses a sample of each game of the list at the
+  chosen level (Compare levels' sample, nothing written) and each row says what **Made for** would give and
+  how long it would take. A file compressed already (a `.pkg`, an `.ffpfsc`, an image of a game packed
+  already) is estimated by itself as it is added, and its row warns before Start when what Made for makes
+  would be about the same size as the file or bigger; it never blocks.
+- **Convert to .exfat** in Details: a `.p5z` becomes an image next to it, its packs copied as they are
+  (nothing compressed again), checked by the engine and by Verify; the `.p5z` is never changed, no original
+  is removed and its end card offers Send. A `.p5z` that grew has its packs laid out again.
+- **Verify, Decompress (Original dump) and repair data of an `.exfat` MaxPack made**, and Details cards for
+  it (**Made by**, **Not in it**). The files of the dump an image does not keep are said and not counted as
+  damage. An `.exfat` of another tool has no `maxpack.sums`: it says it cannot be verified, is never
+  unpacked or repaired, and can still be sent.
+- **`.exfat` in the Console tab**: the library lists `.exfat` and `.p5z`, and any `.exfat` can be marked
+  and sent (a console without image support says to update MaxPack for the console to 1.2.0 or later; the
+  console's own words are shown when it refuses an image with nothing listed as damaged); the console's
+  `.exfat` games show with their kind, one another tool has mounted shows "mounted by <tool>", and the
+  images MaxPack for the console does not play are listed with their reasons. The watched folder makes
+  and sends `.exfat` images when Made for says so.
 - **`pack --exfat`**: the game in a single `.exfat` image, written in one pass straight from the dump, with no
   folder in between. It holds the same tree as `--folder` (the loose files, the packs, both indexes, `fakelib/`,
   and with `--dlc` the `addcontN/` folders and `dlc_emu.ini`) plus `maxpack.sums`, hidden at its root: the
@@ -42,6 +72,12 @@ All notable changes to MaxPack are listed here. The format follows
 - **fsck in CI**: every test image goes through `fsck.exfat -n` and a read-only kernel mount on Linux, and
   `fsck_exfat -n` on macOS, besides a check with an independent reader that its files are the ones
   `maxpack.sums` lists (`tests/tools/test_exfat_fsck.py`).
+
+### Changed
+
+- The default of **Made for** is `.exfat`, and a saved `.p5z` choice moves to it once (the first save of
+  any setting marks it done, so a `.p5z` picked afterwards stays). The window needs an engine that says
+  `exfat` and `send_exfat` in `--capabilities`.
 
 ### Fixed
 

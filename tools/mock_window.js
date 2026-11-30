@@ -6,7 +6,13 @@
 //   ?system=pt-BR,en    the languages the "system" has (navigator.languages); default the browser's
 //   ?lang=ja            a language already chosen in Settings (the Lang setting); default none
 //   ?empty=1            no games in the list
-//   ?mode=folder        "Play from the USB" chosen (the Mode setting); default the installer (.p5z)
+//   ?mode=p5z|folder    ".p5z (for keeping)" or "Folder (USB)" chosen (the Mode setting); default the .exfat
+//   ?exfat=1            the .exfat cases: Details and Verify get an .exfat MaxPack made (2 files of the dump
+//                       are not in it) and one of another tool; Compress also gets Lost Signal, whose names
+//                       an .exfat cannot hold, and the .pkg; the card of a .p5z can Convert to .exfat; with
+//                       ?console=1 the Console tab has an .exfat game, one held by another tool and an image
+//                       the console does not play. Estimate, beside Start, and the warning of a file
+//                       compressed already (the .ffpfsc and the .pkg) are there in every mode but the folder
 //   ?runtime=<path>     a libSceAmpr.sprx chosen in Settings (the Runtime setting); default none
 //   ?nobuiltin=1        the window could not write the ampr-emu-ng that comes with MaxPack
 //   ?delete=1           Settings deletes the originals once checked (?delete=good: for good)
@@ -44,7 +50,8 @@
 //                       a game's Add DLC gives two more; Details with a .p5z made with two DLC
 //   ?console=1          Settings has a console (an IP address and a pairing code): Send to the console, on
 //                       the card of a .p5z and at the end of Compress, asks it for its drives and sends;
-//                       ?console=refused: the console refuses the code
+//                       ?console=refused: the console refuses the code; the Console tab then lists the library
+//                       (E:\) and what the console has
 //   ?watch=1            Settings watches D:\incoming: two games of the list arrive in it a moment after the page
 //                       opens (one whole, one that lacks files of its list) and Compress takes the whole one
 //   ?grow=1             Details with a .p5z that grew twice (by DLC and an update) and one that never did:
@@ -78,10 +85,10 @@ const mock = `
     Object.defineProperty(navigator, "language", { get: () => languages[0] });
   }
   const templates = ["{title} [{id}]", "{title} [{id}] [v{version}]", "{title} [{id}] [{region}] [v{version}]"];
-  const settings = { Lang: query.get("lang") || "", Theme: "system", Runtime: query.get("runtime") || "", LastDest: "E:\\\\", Mode: query.get("mode") === "folder" ? "folder" : "p5z", Level: 19,
+  const settings = { Lang: query.get("lang") || "", Theme: "system", Runtime: query.get("runtime") || "", LastDest: "E:\\\\", Mode: query.get("mode") === "folder" || query.get("mode") === "p5z" ? query.get("mode") : "exfat", Level: 19,
     DeleteOriginals: !!query.get("delete"), DeletePermanently: query.get("delete") === "good", LowPriority: !!query.get("low"), NameTemplate: query.get("template") || templates[0],
     Threads: Number(query.get("threads")) || 0, RepairData: !!query.get("repair"), RepairPercent: Number(query.get("percent")) || 5, KeepLeftovers: false,
-    ConsoleIP: query.get("console") ? "192.168.1.20" : "", ConsoleCode: query.get("console") ? "482913" : "",
+    ConsoleIP: query.get("console") ? "192.168.1.20" : "", ConsoleCode: query.get("console") ? "482913" : "", LibraryFolder: query.get("console") ? "E:\\\\" : "",
     WatchOn: !!query.get("watch"), WatchFolder: query.get("watch") ? "D:\\\\incoming" : "", WatchSend: false,
     QuietEnd: false, UpdateCheck: !!query.get("update") };
   if (query.get("nodest")) settings.LastDest = "";
@@ -145,6 +152,13 @@ const mock = `
   games[foreign] = { TitleID: "PPSA10003", Name: "Neon Meridian", Version: "01.000.000", ContentID: "UP0003-PPSA10003_00-NEONMERIDIAN0000", Kind: "p5z", OriginalSize: 133590000000, HasZstdRuntime: true, Icon: "", Packed: true,
     InstallSize: 6400000000, P5zSize: 61000000000, Files: 3811, PackedFiles: 3770, Volumes: 15, HasRuntime: true };
   for (const file of [good, damaged, foreign]) games[file].Completeness = listOf[file];
+  // an .exfat MaxPack made (maxpack.sums: two files of the dump are not in it, as its own took their place) and one
+  // another tool made (no maxpack.sums: it cannot be verified, but it can be sent)
+  const mpExfat = "E:\\\\Copper Vale [PPSA01234].exfat", otherExfat = "E:\\\\Copper Vale other [PPSA01234].exfat";
+  games[mpExfat] = { TitleID: "PPSA01234", Name: "Copper Vale", Version: "01.000.000", ContentID: "UP0123-PPSA01234_00-COPPERVALE000000", Kind: "exfat", OriginalSize: 41200000000, HasZstdRuntime: true,
+    Icon: "", Packed: true, MaxpackImage: true, NotStored: 2, ImageSize: 24100000000, InstallSize: 9100000000, Files: 2210, PackedFiles: 2160, Volumes: 0, HasRuntime: true, Completeness: noList(0, 0) };
+  games[otherExfat] = { TitleID: "PPSA01234", Name: "Copper Vale", Version: "01.000.000", ContentID: "UP0123-PPSA01234_00-COPPERVALE000000", Kind: "exfat", OriginalSize: 41200000000, HasZstdRuntime: true,
+    Icon: "", Packed: false, MaxpackImage: false, NotStored: 0, ImageSize: 41500000000, Completeness: noList(0, 0) };
   // DLC (?dlc=1): of Starfall Odyssey, the same package once more, one of a game not in the list, two
   // more of Lost Signal for its Add DLC, and a .p5z made with two
   const dlc = (id, cid, name, data, kind, size) => ({ TitleID: id, Name: name, Version: "01.000.000", ContentID: cid, Kind: kind, OriginalSize: size, HasZstdRuntime: false,
@@ -195,7 +209,10 @@ const mock = `
   };
   const validTemplate = t => !!t.trim() && /\\{(title|id)\\}/.test(t) && !(t.match(/\\{[^{}]*\\}/g) || []).some(p => !["{title}", "{id}", "{version}", "{region}"].includes(p));
   const plan = (item, opts) => {
-    const out = opts.Mode === "folder" ? "E:\\\\homebrew\\\\" + item.TitleID : "E:\\\\" + nameOf(item, settings.NameTemplate) + ".p5z";
+    const stem = nameOf(item, settings.NameTemplate);
+    // a .p5z converted gives its .exfat next to it; else Made for says: a folder, a .p5z, or the default .exfat
+    const out = opts.Mode === "folder" ? "E:\\\\homebrew\\\\" + item.TitleID : opts.Mode === "convert" ? item.Path.replace(/\\.p5z$/i, ".exfat")
+      : "E:\\\\" + stem + (opts.Mode === "p5z" ? ".p5z" : ".exfat");
     const del = opts.DeleteOriginals;
     return { Item: item, Out: out, Tmp: out + ".maxpack-tmp", Replace: null, Warnings: [], Block: "", Args: [], ReplaceSize: 0,
       SourceSize: del ? item.OriginalSize : 0, NoBin: del && query.get("nobin") && !settings.DeletePermanently ? "too_big" : "" };
@@ -211,11 +228,23 @@ const mock = `
       const grows = mode === "add_dlc" || mode === "update";
       const steps = mode === "send" ? ["sending", "verifying"] : mode === "verify" ? ["verifying"] : mode === "repair" ? ["repairing", "verifying"] : mode === "protect" ? ["verifying", "protecting"]
         : grows ? (q.opts.Repair ? ["growing", "verifying", "protecting"] : ["growing", "verifying"])
+        : mode === "convert" ? ["converting", "reading_back", "verifying"]
+        : mode === "exfat" ? (q.opts.Repair ? ["packing", "reading_back", "verifying", "protecting"] : ["packing", "reading_back", "verifying"])
         : mode === "p5z" && q.opts.Repair ? ["packing", "verifying", "protecting"] : ["packing", "verifying"];
       // an update of most of the game stops at once, until the user says to go on
       if (mode === "update" && !item.Force) {
         emit("job:item", { i, state: "growing", detail: "" });
         setTimeout(() => { q.sum.Failed++; emit("job:item", { i, state: "error", detail: "mostly_changed" }); step(); }, 900);
+        return;
+      }
+      if (mode === "exfat" && item.TitleID === "PPSA10004") {
+        emit("job:item", { i, state: steps[0], detail: "" });
+        setTimeout(() => {
+          q.sum.Failed++;
+          emit("job:item", { i, state: "error", detail: "bad_names:3", names: [{ path: "Data\\\\cut: scene?.bin", why: "forbidden_char" },
+            { path: "Data\\\\Movies\\\\Intro.mp4", why: "case_clash" }, { path: "Data\\\\Movies\\\\intro.mp4", why: "case_clash" }] });
+          step();
+        }, 700);
         return;
       }
       let done = 0, at = 0;
@@ -246,12 +275,12 @@ const mock = `
           if (mode === "repair") { broken = false; q.sum.Repaired++; }
           if (mode === "protect") { repairs[item.Path] = repairs[item.Path] || ownSet(item.P5zSize || total); q.sum.Protected++; q.sum.ProtectedSize += repairs[item.Path].bytes; }
           if (bad) q.sum.Failed++; else q.sum.Done++;
-          emit("job:item", { i, state: bad ? "error" : "ok", detail: bad ? "files_bad:3" : mode === "repair" ? "repaired" : "", repair: mode === "protect" ? repairs[item.Path].bytes : 0 });
+          emit("job:item", { i, state: bad ? "error" : "ok", detail: bad ? "files_bad:3" : mode === "repair" ? "repaired" : mode === "verify" && (games[item.Path] || {}).NotStored ? "files_skipped:" + games[item.Path].NotStored : "", repair: mode === "protect" ? repairs[item.Path].bytes : 0 });
           step();
           return;
         }
         const out = plan(item, q.opts).Out, made = Math.round(total * 0.42);
-        const detail = q.opts.DeleteOriginals && !q.keep[i] ? (query.get("nobin") && !settings.DeletePermanently ? "original_kept_too_big" : settings.DeletePermanently ? "original_deleted" : "original_trashed") : "";
+        const detail = q.opts.DeleteOriginals && !q.keep[i] ? mode === "exfat" && item.TitleID === "PPSA10002" ? "original_kept_not_stored" : (query.get("nobin") && !settings.DeletePermanently ? "original_kept_too_big" : settings.DeletePermanently ? "original_deleted" : "original_trashed") : "";
         // what it saved is against what it took before: an image's file, a folder the game
         const before = item.Kind === "folder" ? total : item.ImageSize || 0, saved = Math.max(0, before - made);
         q.sum.Done++; q.sum.Saved += saved;
@@ -259,7 +288,7 @@ const mock = `
         if (detail === "original_trashed") { q.sum.Trashed++; q.sum.TrashedSize += total; }
         if (detail === "original_deleted") { q.sum.Deleted++; q.sum.DeletedSize += total; }
         if (detail.startsWith("original_kept")) q.sum.Kept++;
-        const repair = q.opts.Mode === "p5z" && q.opts.Repair ? Math.round(made * q.opts.Repair / 100) + 400000 : 0;
+        const repair = (q.opts.Mode === "p5z" || q.opts.Mode === "exfat") && q.opts.Repair ? Math.round(made * q.opts.Repair / 100) + 400000 : 0;
         if (repair) { q.sum.Protected++; q.sum.ProtectedSize += repair; }
         emit("job:item", { i, state: "ok", detail, out, size: made, homebrew: q.opts.Mode === "folder", repair });
         step();
@@ -298,7 +327,68 @@ const mock = `
     };
     setTimeout(tick, 300);
   });
+  // the estimate of Compress (the button and the one before Start): a made-up sample, a second or so each; a file compressed
+  // already (a PS5 package, a PFS container) gives about its own size, which the page warns of before Start
+  const estimates = {};
+  let estimateRun = null;
+  const estimateRow = (item, level) => {
+    const game = games[item.Path] || item, original = game.OriginalSize || 1e10, file = game.ImageSize || original, rate = 200 * 1048576;
+    const packed = game.Kind === "fpkg" || game.Kind === "pfsc" || !!game.Compressed;
+    return { Level: level, P5zSize: Math.round(packed ? file * 1.03 : original * 0.42), FolderSize: Math.round(packed ? file : original * 0.45), Rate: rate,
+      P5zSeconds: Math.round(original / rate + 6), FolderSeconds: Math.round(original / rate + 1) };
+  };
+  // the Console tab (?console=1): the library of E:\ and what the console has
+  const libraryItem = (file, kind) => { const game = games[file]; return { path: file, name: game.Name, titleId: game.TitleID, version: game.Version, kind,
+    size: game.P5zSize || game.ImageSize || 0, interrupted: false, other: false, error: "" }; };
+  const consoleGames = () => {
+    const verified = { at: 1795900000, ok: true };
+    const list = [{ titleId: "PPSA10001", name: "Starfall Odyssey", version: "01.000.010", kind: "p5z", drive: "internal", size: 3618000000, status: "", errorCode: "", image: "", heldBy: "", verified }];
+    if (query.get("exfat")) list.push(
+      { titleId: "PPSA01234", name: "Copper Vale", version: "01.000.000", kind: "exfat", drive: "usb0", size: 24100000000, status: "", errorCode: "", image: "/mnt/usb0/homebrew/Copper Vale [PPSA01234].exfat", heldBy: "", verified },
+      { titleId: "PPSA10003", name: "Neon Meridian", version: "01.000.000", kind: "exfat", drive: "usb0", size: 61000000000, status: "error", errorCode: "image_held", image: "/mnt/usb0/homebrew/Neon Meridian [PPSA10003].exfat", heldBy: "ShadowMount+", verified: null });
+    return list;
+  };
+  const consoleImages = () => (query.get("exfat") ? [
+    { path: "/mnt/usb0/images/Glass Orbit.exfat", kind: "exfat", titleId: "PPSA10006", code: "", detail: "" },
+    { path: "/mnt/usb0/images/Empty Disk.exfat", kind: "exfat", titleId: "", code: "no_game", detail: "no eboot.bin at the root of the image" },
+    { path: "/mnt/usb0/images/Cut Short.exfat", kind: "exfat", titleId: "", code: "unreadable", detail: "the boot region is cut short" }] : []);
   const App = {
+    Estimate: async (item, level) => {
+      const mine = { cancelled: false };
+      estimates[item.Path] = mine;
+      await new Promise(done => setTimeout(done, 900));
+      delete estimates[item.Path];
+      if (mine.cancelled) throw new Error("cancelled");
+      return estimateRow(item, level);
+    },
+    CancelEstimate: async path => { if (estimates[path]) estimates[path].cancelled = true; },
+    EstimateGames: async (items, level) => {
+      const run = { cancelled: false };
+      estimateRun = run;
+      const results = [];
+      for (let i = 0; i < items.length; i++) {
+        await new Promise(done => setTimeout(done, 700));
+        if (run.cancelled) { estimateRun = null; throw new Error("cancelled"); }
+        const result = { I: i, Path: items[i].Path, Level: level, Row: estimateRow(items[i], level), Error: "" };
+        results.push(result);
+        emit("estimate:row", result);
+      }
+      estimateRun = null;
+      return results;
+    },
+    StopEstimates: async () => { if (estimateRun) estimateRun.cancelled = true; },
+    Library: async () => ({ folder: settings.LibraryFolder || "", error: settings.LibraryFolder ? "" : "no_folder",
+      items: !settings.LibraryFolder ? [] : [libraryItem(good, "p5z"), libraryItem(damaged, "p5z")].concat(query.get("exfat") ? [libraryItem(mpExfat, "exfat"), libraryItem(otherExfat, "exfat")] : []) }),
+    LibraryIcon: async () => "",
+    ForgetLibraryErrors: async () => {},
+    ChooseLibraryFolder: async () => "E:\\\\",
+    ConsoleState: async () => (!query.get("console") ? { state: "no_console", address: "", games: [], images: [], disks: [], left: [], receiving: false }
+      : query.get("console") === "refused" ? { state: "receive_off", address: "192.168.1.20", games: [], images: [], disks: [], left: [], receiving: false }
+      : { state: "connected", address: "192.168.1.20", games: consoleGames(), images: consoleImages(), left: [], receiving: false,
+        disks: [{ label: "internal", kind: "internal", total: 825e9, free: 412e9 }, { label: "usb0", kind: "usb", total: 2e12, free: 1.6e12 }] }),
+    ConsoleIcon: async () => "",
+    SaveConsole: async () => ({ error: "", message: "" }),
+    FindConsoles: async () => [],
     Setup: async () => Object.assign({ version: "1.0.2-mock", coreVersion: "maxpack 1.0.2", lang: settings.Lang || "en", theme: "system", coreError: "", builtInRuntime: "", builtInRuntimeVersion: "",
       logFile: "C:\\\\Users\\\\user\\\\AppData\\\\Roaming\\\\MaxPack\\\\maxpack.log", templates, cpuThreads: 32, explorer: explorer.available, portable: !!query.get("portable"), updateKey: query.get("update") !== "nokey",
       par2: query.get("nopar2") ? "" : "C:\\\\Program Files\\\\MaxPack\\\\maxpack-par2.exe", par2Version: query.get("nopar2") ? "" : "par2cmdline-turbo version 1.5.0",
@@ -336,9 +426,10 @@ const mock = `
       : query.get("images") ? { compress: first, verify: [], details: imagesShown, show: "details" }
       : query.get("dlc") ? { compress: [dlcShown[0], ...first, "D:\\\\more\\\\Lost Signal-PPSA10004", ...dlcShown.slice(1)], verify: [], details: [p5zDlc, dlcShown[0]], show: "compress" }
       : query.get("grow") ? { compress: [], verify: [], details: [p5zGrown, p5z], show: "details" }
+      : query.get("exfat") ? { compress: first.concat(["D:\\\\more\\\\Lost Signal-PPSA10004", "D:\\\\pkgs\\\\Copper Vale-PPSA10007.pkg"]), verify: [mpExfat, otherExfat, good], details: [mpExfat, otherExfat, p5z], show: "details" }
       : query.get("complete") ? { compress: first.concat(["D:\\\\more\\\\Glass Orbit.ffpkg", "D:\\\\pkgs\\\\Copper Vale-PPSA10007.pkg"]), verify: [good, damaged, foreign], details: completeShown, show: "details" }
       : { compress: first, verify: query.get("verify") ? [good, damaged, foreign] : [], details: query.get("verify") ? [damaged] : [], show: query.get("verify") ? "verify" : "" }),
-    RepairInfo: async file => repairs[file] || { state: /\\.p5z$/i.test(file) ? "none" : "", percent: 0, blocks: 0, blockSize: 0, capacity: 0, bytes: 0 },
+    RepairInfo: async file => repairs[file] || { state: /\\.p5z$/i.test(file) || (games[file] && games[file].MaxpackImage) ? "none" : "", percent: 0, blocks: 0, blockSize: 0, capacity: 0, bytes: 0 },
     Expand: async paths => paths,
     Describe: async file => (file === locked && !settings.Passcode ? Promise.reject(lockedError()) : Object.assign({ Path: file }, games[file] || { TitleID: "PPSA00000", Name: file.split(/[\\\\/]/).pop(), Version: "01.000.000", Kind: "folder", OriginalSize: 1e9, Packed: false })),
     // what is not compressed has no packs; a .p5z or a compressed folder has its own numbers
@@ -346,13 +437,16 @@ const mock = `
       if (file === locked && !settings.Passcode) throw lockedError();
       const game = games[file] || {}, packed = game.Kind === "p5z" || !!game.Packed;
       return Object.assign({ Path: file, InstallSize: packed ? 7900000000 : game.OriginalSize || 1e9, P5zSize: game.Kind === "p5z" ? 2400000000 : 0, Files: 2165,
-        PackedFiles: packed ? 2119 : 0, Volumes: packed ? 1 : 0, HasRuntime: packed || !!game.HasZstdRuntime }, game, { Repair: repairs[file] || { state: /\\.p5z$/i.test(file) ? "none" : "" } });
+        PackedFiles: packed ? 2119 : 0, Volumes: packed ? 1 : 0, HasRuntime: packed || !!game.HasZstdRuntime }, game, { Repair: repairs[file] || { state: /\\.p5z$/i.test(file) || game.MaxpackImage ? "none" : "" } });
     },
     ChooseFiles: async () => Object.keys(games).slice(4), ChooseFolder: async () => Object.keys(games), ChooseDest: async () => "E:\\\\", ChooseRuntime: async () => "",
     ChooseDLC: async () => dlcChosen,
     CloseTexts: async () => {}, TellLanguage: async () => {}, ConfirmClose: async () => {},
     TellFront: async now => { front = !!now; },
-    Plan: async (section, items, opts) => items.map(item => Object.assign(plan(item, opts), opts.Mode === "repair" && !(repairs[item.Path] && repairs[item.Path].state === "match") ? { Block: "no_repair_data" } : {})),
+    Plan: async (section, items, opts) => items.map(item => Object.assign(plan(item, opts), opts.Mode === "repair" && !(repairs[item.Path] && repairs[item.Path].state === "match") ? { Block: "no_repair_data" } : {},
+      // an .exfat of another tool has no maxpack.sums to be verified against, and an .exfat is the folder for the PS5 already
+      section === "verify" && (games[item.Path] || {}).Kind === "exfat" && !(games[item.Path] || {}).MaxpackImage ? { Block: "not_maxpack" } : {},
+      section === "decompress" && opts.Mode === "folder" && (games[item.Path] || {}).Kind === "exfat" ? { Block: "exfat_is_folder" } : {})),
     Space: async (section, items, opts) => (query.get("space") ? [{ Root: "E:\\\\", Need: 322390000000, Free: 118200000000 }] : []),
     StartWatch: async () => {
       if (settings.WatchOn) setTimeout(() => emit("watch:found", { paths: ["D:\\\\dumps\\\\Starfall.Odyssey-PPSA10001", "D:\\\\dumps\\\\Iron.Harbor-PPSA10002.exfat"] }), 1500);

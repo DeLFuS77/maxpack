@@ -48,12 +48,18 @@ MaxPack is three programs, each in its own repository (all GPL-3.0). You downloa
 MaxPack for the PC 1.2.0 and MaxPack for the console 1.1.0 both carry ampr-emu-ng
 v0.5.1-maxpack.2 inside.
 
-### Two ways to take a game to the PS5
+### Three ways to take a game to the PS5
 
 In the window, you choose in **Made for**:
-- **MaxPack installer**: one `.p5z` file per game. It is the smallest and keeps well on the PC or on a
-  USB drive. This is the normal choice.
-- **Play from the USB**: one folder per game, ready to mount with ShadowMountPlus or Kraken Mount.
+- **.exfat image (any loader)**: one `.exfat` file per game, the default. It holds the folder for the
+  console inside an exFAT volume, with the SHA-256 of every file, so MaxPack can verify, repair and
+  unpack it. It is made to be mounted like any `.exfat` image by MaxPack for the console,
+  ShadowMountPlus or Kraken Mount; it has not been tried on a console yet (see
+  [section 8](#8-what-is-tested-and-what-is-missing)).
+- **.p5z (for keeping)**: one `.p5z` file per game. It is the smallest, takes DLC and updates later, and
+  keeps well on the PC or on a USB drive. A `.p5z` can become an `.exfat` afterwards (**Convert to
+  .exfat**, in Details).
+- **Folder (USB)**: one folder per game, ready to mount with ShadowMountPlus or Kraken Mount.
 
 ### What you need
 
@@ -79,8 +85,8 @@ In the window, you choose in **Made for**:
 **On the PS5**
 - A jailbroken PS5 and an ELF loader on port 9021 (elfldr, etaHEN or Payload Manager). kstuff must be
   loaded.
-- A **exFAT** USB drive if any `.p5z` is over 4 GiB: FAT32 does not take files that big. Formatting a
-  USB drive erases what is on it.
+- A **exFAT** USB drive if any `.p5z` or `.exfat` is over 4 GiB: FAT32 does not take files that big.
+  Formatting a USB drive erases what is on it.
 - To open the MaxPack page: the PS5 browser, or a phone or a PC on your network.
 
 > MaxPack never writes to the source game, has no keys and does not touch DRM; the only encryption it
@@ -91,14 +97,41 @@ In the window, you choose in **Made for**:
 
 Pick one.
 
-### A. Play a `.p5z` as it is, with MaxPack on the console (the normal way)
+### A. Play an `.exfat` image (the default)
+
+One file per game, which MaxPack for the console, ShadowMountPlus and Kraken Mount are made to mount as
+it is, with nothing installed. It has not been tried on a console yet: until it has, take this as what
+the image is made for, not as something tested.
+
+1. Download MaxPack for your system ([section 3](#3-download-and-install)) and, for the console, the
+   loader you will use: `maxpack.elf` for MaxPack for the console (1.2.0 or later), or ShadowMountPlus or
+   Kraken Mount.
+2. Open MaxPack on the PC and drop your games on **Compress**.
+3. In **Made for**, leave **.exfat image (any loader)**.
+4. Pick the **Destination**: the root of an exFAT USB drive, or a folder on the PC. A game whose image
+   would pass 4 GiB cannot go to a FAT32 drive ([why](#fat32-and-the-4-gib-limit)).
+5. If you want, press **Estimate**, beside **Start**: it says what each game would give, and warns of a
+   file that is compressed already and would come out no smaller.
+6. If you want the originals gone once their copy is checked, tick **Delete the originals once
+   checked**. An original whose image lacks files of it (what MaxPack replaces with its own) stays.
+7. Press **Compress**. The engine reads each image back, and MaxPack verifies it; it ends up as
+   `<Title> [<TITLE_ID>].exfat`. A game with names an image cannot hold is not made, and the row lists
+   them: choose `.p5z` for it.
+8. Copy the `.exfat` files to `homebrew/` on the USB drive or on the PS5's internal storage, or send
+   them with the **Console** section ([Console](#console-details)).
+9. With MaxPack for the console: send `maxpack.elf` to the ELF loader (port 9021), open
+   `http://<PS5 IP>:8095`, and press **Play** on the game. With ShadowMountPlus or Kraken Mount, mount
+   it as you do any `.exfat` image; with ShadowMountPlus leave its fakelib mode on "Default (Full)" and
+   its AMPR auto-update off ([why](#shadowmountplus-replaces-ampr-emu-ng-and-the-game-does-not-start)).
+
+### B. Play a `.p5z` as it is, with MaxPack on the console
 
 The `.p5z` stays on its USB drive or its disk. It is not installed.
 
 1. Download MaxPack for your system and `maxpack.elf`
    ([section 3](#3-download-and-install)).
 2. Open MaxPack on the PC and drop your games on **Compress**.
-3. In **Made for**, leave **MaxPack installer**.
+3. In **Made for**, choose **.p5z (for keeping)**.
 4. Pick the **Destination**: the root of an exFAT USB drive, or a folder on the PC.
 5. If you want the originals gone once their copy is checked, tick **Delete the originals once
    checked** (to the recycle bin; Settings can make it for good).
@@ -112,20 +145,20 @@ The `.p5z` stays on its USB drive or its disk. It is not installed.
 
 The first time, MaxPack prepares the game for a while. More in [section 5](#5-maxpack-on-the-console).
 
-### B. Install the game on the console
+### C. Install the game on the console
 
 To have the game as a folder on the PS5 SSD (for example, to unplug the USB drive).
 
-1. Do steps 1 to 9 above.
+1. Do steps 1 to 9 of way B, with a `.p5z`.
 2. On the page, open the **Install** tab.
 3. Pick the game and the drive to install it on.
 4. Press **Install**.
 5. When it finishes, the game shows in the library, ready to **Play**.
 
-### C. With ShadowMountPlus or Kraken Mount, without MaxPack on the console
+### D. A folder for ShadowMountPlus or Kraken Mount, without MaxPack on the console
 
 1. Do steps 1 and 2 of way A.
-2. In **Made for**, choose **Play from the USB**.
+2. In **Made for**, choose **Folder (USB)**.
 3. As the destination, pick the root of the USB drive (for example `E:\`). Each game goes to
    `E:\homebrew\<TITLE_ID>`.
 4. There is no runtime to download: the window puts the ampr-emu-ng that comes with it
@@ -201,25 +234,31 @@ The sidebar has four work sections and Settings. Everything is explained, with s
 1. Drop the games on the window, or use **Add files** or **Add folder**. Dump folders and images are
    fine: `.exfat`, `.ffpkg`, `.ffpfs` and `.ffpfsc`, the ones ShadowMountPlus mounts, PS5 debug
    packages (`.pkg`), and a `.zstd` (an exFAT image with a game packed already in it). A game kept as an
-   image or a package goes to a `.p5z` in one step: no dumping it again, no other tool and no temporary
-   space.
+   image or a package goes to an `.exfat`, a `.p5z` or a folder in one step: no dumping it again, no other
+   tool and no temporary space.
    **Add folder** takes several folders at once, and each one can be a game or a folder with games
    right below it.
    A game's DLC (their `.pkg`, or dumped DLC folders) can come along: drop them with it, or use
    **Add DLC** under the game. Each one goes inside every game of the list with its title ID, and the
    game's row says how many ("with 2 DLC"); see [DLC inside the `.p5z`](#dlc-inside-the-p5z).
-2. In **Made for**, choose "MaxPack installer" (one `.p5z`) or "Play from the USB" (a folder in
-   `homebrew/`).
+2. In **Made for**, choose ".exfat image (any loader)" (one `.exfat`, the default), ".p5z (for keeping)"
+   (one `.p5z`) or "Folder (USB)" (a folder in `homebrew/`). See
+   [Made for](pc-window.md#made-for-exfat-image-any-loader).
 3. Pick the **Destination**.
 4. If you want, change the **Compression level**: 1 to 22, 19 by default, with the shortcuts
    **Light**, **Medium** and **Maximum**. 20 to 22 use a lot of memory and take much longer, to save
    little more. To choose with numbers, **Compare the levels on this PC** (under the level, or
    **Compare levels** under a game) compresses a sample of the game at levels 3, 9, 15 and 19 and
-   shows, for each, the size of the `.p5z` (or of the folder), what it saves and how long compressing
-   the whole game takes on this PC; **Use** on a row sets that level. It writes nothing, and **Cancel**
-   or closing the card stops it.
+   shows, for each, the size of what **Made for** makes (the `.p5z`, the folder, or the `.exfat`, which is
+   the folder's size plus the room the image takes), what it saves and how long compressing the whole
+   game takes on this PC; **Use** on a row sets that level. It writes nothing, and **Cancel** or closing
+   the card stops it. **Estimate**, beside **Start**, does the same for every game of the list at once,
+   at the level chosen: each row says "About 6.9 GB → 5.1 GB (26% smaller), about 4 min", and nothing is
+   written. A file that is compressed already (a `.pkg`, an `.ffpfsc`, an image of a game packed already)
+   says before **Start** when what **Made for** makes would be about the same size or bigger ("This file
+   is already compressed: ... You can keep it as it is"); it never blocks.
 5. If you want, tick **Add repair data** and choose **1 %**, **5 %** (what it proposes) or **10 %** (see
-   [Repair data](#repair-data) below). Only for a `.p5z`.
+   [Repair data](#repair-data) below). For a `.p5z` or an `.exfat`; a folder has none.
 6. Press **Compress**.
 
 What it does by itself:
@@ -237,7 +276,15 @@ What it does by itself:
   wrote, or has them cut short, says so too ("2 files the dump tool wrote are missing"): copy it again.
 - What dump tools leave behind (a `decrypted/` folder, `.auth_info` files) is left out, when the game's
   own list of the original package's files proves it is not the game's; Settings can keep it.
-- Each game is written apart (`<name>.maxpack-tmp`) and verified, and only then takes its name.
+- Each game is written apart (`<name>.maxpack-tmp`) and verified, and only then takes its name. For an
+  `.exfat` the engine first reads the image back, every file against its `maxpack.sums` (**Checking the
+  image**), then the window's Verify runs.
+- An `.exfat` name has at most 63 bytes before `.exfat`: a long title is cut, the ID stays. A game with
+  names an exFAT image cannot hold, or without `eboot.bin` and `sce_sys/param.json` at its root, makes no
+  image: its row says so, lists the names (the first 100, with why) and says that a `.p5z` holds any
+  name.
+- With **Delete the originals once checked**, the original of an `.exfat` that lacks files of it (what
+  MaxPack replaces with its own, which only a `.p5z` keeps) is kept, and its row says why.
 - Before it starts, it checks that the whole queue fits on the destination drive, and says so with the
   numbers if it may not. It counts each game's own size, as `maxpack-core` reads it, not what its image
   takes: what is made of an `.ffpfsc` (or of a Kraken-compressed `.pkg`) may take more than the file
@@ -245,8 +292,8 @@ What it does by itself:
 - Games you add to Compress while it works join the queue.
 - The PC does not go to sleep while there is work, and progress also shows on the taskbar (Windows) or
   in the Dock (macOS).
-- With **Add repair data**, once each `.p5z` is made, verified and in its place, it makes its repair data
-  next to it (a step of its own in its bar). If that fails or you cancel it, the game is still done (its
+- With **Add repair data**, once each `.p5z` or `.exfat` is made, verified and in its place, it makes its
+  repair data next to it (a step of its own in its bar). If that fails or you cancel it, the game is still done (its
   `.p5z` is good) and its row says why; nothing of the set is left behind.
 - At the end it says how much was saved, how long it took, what saved the most, how much repair data it
   made, and what to do next; **Copy report** there copies a text for an issue, with no game names. For a
@@ -261,14 +308,20 @@ What it does by itself:
 ### Decompress ([details](pc-window.md#3-decompress-and-verify))
 
 Turns a `.p5z` back into the **Original dump (bit for bit)**, with every file checked against its
-SHA-256, or into the **Folder for the PS5**. If the game was an image (`.exfat`, `.ffpkg`, `.ffpfs` or
+SHA-256, or into the **Folder for the PS5**. An `.exfat` MaxPack made goes to the **Original dump** too
+(every file checked against its `maxpack.sums`); the files MaxPack replaced with its own are not in the
+image, so they are not rebuilt, and the row says how many. **Folder for the PS5** refuses it: an `.exfat`
+is that folder already. An `.exfat` of another tool is never unpacked. If the game was an image (`.exfat`, `.ffpkg`, `.ffpfs` or
 `.ffpfsc`) or a package (`.pkg`), the original dump comes out as a folder with its files, not as an
 image or a package.
 
 ### Verify
 
-Reads a `.p5z` or a compressed folder and checks that it is still whole. It changes nothing. An image
-or a package is not checked here, as before: compress it, and what is made of it is verified. Under a `.p5z`
+Reads a `.p5z`, a compressed folder or an `.exfat` MaxPack made and checks that it is still whole. It
+changes nothing. An `.exfat` is checked against its `maxpack.sums`, and the files of the dump it does not
+keep are not counted as damage. An `.exfat` of another tool (Dump Forge's, a raw exFAT dump) cannot be
+verified because MaxPack did not make it. Another image or a package is not checked here: compress it,
+and what is made of it is verified. Under a `.p5z`
 with repair data it says how much it can repair ("Repair data: 5 % — can repair up to 200 blocks of
 1.3 MB, 268.8 MB in all"); a `.p5z` that Verify finds damaged and that has repair data of its own gets
 **Repair**. **Add repair data** and **Repair the damaged ones**, on the right, do it for the whole list.
@@ -296,14 +349,18 @@ content ID and, for one with files, what they take and the folder they are in (`
 only how many). A `.p5z` is a
 card that also says what it saved and its repair data (how much, or none), with **Verify** and
 **Decompress**, which take it to those sections, **Add DLC…** and **Update with a new dump…**, which
-grow it in its place (see [Grow a `.p5z`](#add-update-and-compact-grow-a-p5z)), and **Send to the
-console** (see below). A `.p5z` that grew says
+grow it in its place (see [Grow a `.p5z`](#add-update-and-compact-grow-a-p5z)), **Convert to .exfat**,
+which makes an image next to it without compressing anything again (the `.p5z` stays as it was; no
+repair data, no original removed; its end card offers **Send to the console**), and **Send to the
+console** (see below). An `.exfat` MaxPack made is a card too, with **Made by** and **Not in it** (the
+files of the dump the image does not keep) and **Verify**, **Decompress** and **Send to the console**;
+one of another tool says it cannot be verified and has **Send to the console** only. A `.p5z` that grew says
 how many times under **Grown**, and the room it does not use under **Space not in use**.
 A double click on a `.p5z` opens it here, when MaxPack opens `.p5z` files (see below).
 
 ### Rename
 
-Names `.p5z` files, dump folders, images and packages by what each holds, with the template of
+Names `.p5z` files, dump folders, images and packages by what each holds (an `.exfat` within its 63 bytes), with the template of
 Settings > File names (for example `{title} [{id}] [{region}] [v{version}]`). The new names show before
 anything changes; **Rename** applies them. An image or a package keeps its extension, unless it is another kind than
 its extension says (a renamed image): then it gets the extension of what it is, so its name says it
@@ -323,13 +380,13 @@ only accepts a `libSceAmpr.sprx` that reads zstd.
   generated data with a quarter, half, three quarters and all of the processor's threads at the level
   of Compress, measures the disk of the destination with a temporary file it deletes, and keeps the
   fewest threads that go as fast as the most, which Compress then uses; **Use them all** goes back to
-  the default), **Repair data for each .p5z** (off by default, 1, 5 or 10 %: what Compress starts with),
+  the default), **Repair data for each .p5z and .exfat** (off by default, 1, 5 or 10 %: what Compress starts with),
   **Delete the originals once checked** (off by default) and **Delete them for good, not to the recycle
   bin**. What is removed is written in `maxpack.log`, in the settings folder. **Leave out what dump
   tools leave behind** (on by default): the `decrypted/` folder and the `.auth_info` files some dump
   tools leave stay out of what Compress makes, when the game's own list of the original package's files
   proves they are not the game's; a game without that list keeps them.
-- **File names:** the template of the names of the `.p5z` files and the originals unpacked, with
+- **File names:** the template of the names of the `.exfat` and `.p5z` files and the originals unpacked, with
   `{title}`, `{id}`, `{version}` and `{region}`, three ready-made ones and a preview. `{title} [{id}]`
   is the default, the names of before. A folder for the console keeps its `TITLE_ID`.
 - **FPKG passcode:** only for a PS5 package (`.pkg`) made with a passcode other than the default (32
@@ -363,8 +420,10 @@ only accepts a `libSceAmpr.sprx` that reads zstd.
 
 ### Repair data
 
-A `.p5z` can carry standard **PAR2** repair data next to it, and MaxPack repairs a damaged `.p5z` with
-it back to the exact bytes it was made with. Nothing else is needed: `maxpack-par2` (par2cmdline-turbo)
+A `.p5z`, or an `.exfat` MaxPack made, can carry standard **PAR2** repair data next to it, and MaxPack
+repairs a damaged one with it back to the exact bytes it was made with. Everything below says `.p5z`, and
+goes for an `.exfat` too (`<name>.exfat.par2`); an `.exfat` of another tool gets none. Nothing else is
+needed: `maxpack-par2` (par2cmdline-turbo)
 comes with MaxPack, next to `maxpack-core`.
 
 - **What it is:** two files next to the `.p5z`, named after it: `<name>.p5z.par2` (a small index) and
@@ -397,8 +456,11 @@ comes with MaxPack, next to `maxpack-core`.
 
 ### Console ([details](pc-window.md#console))
 
-**Console** in the menu shows your `.p5z` on the PC beside what the console has, and sends it what it
-lacks. Connect once: **Change** takes the console's IP address and the 6-digit pairing code it shows in
+**Console** in the menu shows your `.exfat` and `.p5z` on the PC beside what the console has, and sends it
+what it lacks. An `.exfat` goes as a `.p5z` does (any `.exfat` of the folder, even one of another tool; the
+console checks it is a game); a console before MaxPack for the console 1.2.0 says to update it. On the right,
+an `.exfat` another tool has mounted shows "mounted by ShadowMount+" (or Kraken Mount) until the console
+restarts, and the images MaxPack for the console does not play are listed apart with their reason. Connect once: **Change** takes the console's IP address and the 6-digit pairing code it shows in
 its Settings > **Receive games from the PC** (which must be on), or **Find on the network** looks for
 it; **Save** checks the code. On the left, the `.p5z` of one folder of yours (it proposes the
 destination of Compress), each marked **On the console**, **Another version on the console** (it can
@@ -425,12 +487,12 @@ Settings > **Watched folder**, off until you choose a folder and turn it on: whi
 (minimized too), each dump folder (with `sce_sys/param.json`; a game with its `eboot.bin`), image or
 `.pkg` that arrives at the top of that folder goes to Compress as if you had dropped it there, once
 nothing new in the folder has changed for a minute (so a game and its DLC that arrive together go
-together, the DLC inside it). It is compressed with the settings of Compress: the destination, the
-level and the repair data. **Its originals are always kept**: the watched folder only compresses (and
+together, the DLC inside it). It is compressed with the settings of Compress: the destination, **Made for** (an `.exfat`, a
+`.p5z` or a folder), the level and the repair data. **Its originals are always kept**: the watched folder only compresses (and
 sends, when asked), whatever Settings says of originals. A game whose files changed while it was compressed
 (it was still arriving) fails ("it changed while it was being compressed"): nothing made of it is kept, it is not
 sent, and it is compressed again once it is whole. It never replaces what is in the destination already:
-that game is skipped. But the `.p5z` it made itself is made again when its game grew or lost files after it was
+that game is skipped. But the `.p5z` it made itself (an `.exfat` never) is made again when its game grew or lost files after it was
 compressed (a copy that stalled for a minute and went on): while the destination still has that very file (the
 size and date it had when it was made, which MaxPack keeps), of the same game in the same version, the new one
 takes its place, written apart and checked as always, and the row says "it changed after it was compressed:
@@ -457,7 +519,7 @@ On a share that drops, closing the window or choosing another folder does not wa
 one listing misses is forgotten only once it is missing from 3 in a row (an empty listing, or one that lists it
 but cannot check it, forgets nothing); what systems
 write into folders (`.DS_Store`, `._*`, `Thumbs.db`, `desktop.ini`, `.Spotlight-V100`, `$RECYCLE.BIN`...) never
-counts; one whose file cannot be opened is left alone, and said, until it changes. With **Send them to the console too**, each `.p5z` made goes on to the console, to the drive
+counts; one whose file cannot be opened is left alone, and said, until it changes. With **Send them to the console too**, each `.exfat` or `.p5z` made goes on to the console, to the drive
 chosen last. The subfolders are not looked into, and nothing runs with the window closed: what arrived
 meanwhile is found when it opens.
 
@@ -1423,6 +1485,11 @@ loose files plus 256 MiB; if you free it, the game mounts by itself. Or put the 
 - **It arrived damaged:** the console keeps it as `<name>.maxpack-recv` and says what did not match.
   Check the `.p5z` on the PC (`maxpack verify --quick`), then send it again; if the PC copy is damaged
   too, repair it or compress the game again.
+- **"The console did not accept it", with the console's own words (an `.exfat`):** its check refused the
+  image with nothing listed as damaged: it is not a game it can play, the length sent was not the one
+  announced, or it could not be read back just now. Send it again; it goes on from what the console has.
+- **"Update MaxPack for the console to 1.2.0 or later":** the console you sent an `.exfat` to does not
+  take images yet.
 - **"Not enough free space, and what arrived of it before is still there":** a send that stopped (or a drive
   that filled up while it wrote) left part of the `.p5z` there, and it takes room. **Delete what arrived on
   the console** (or `maxpack send --discard`) frees it; or send it to another drive. While the console is
@@ -1497,7 +1564,7 @@ see "ampr-emu-ng: v... (zstd) running".
 
 ### The game does not show up in ShadowMountPlus
 
-1. **Is it in `homebrew/`?** If you compressed it for "Play from the USB" into another folder, MaxPack
+1. **Is it in `homebrew/`?** If you compressed it for "Folder (USB)" into another folder, MaxPack
    tells you when it finishes: "ShadowMountPlus only sees them in homebrew/". Move it to
    `homebrew/<TITLE_ID>`.
 2. **Did you install it from MaxPack for the console?** Look at the page:
@@ -1526,16 +1593,34 @@ such as `sce_sys/keystone`, fail in ASCII mode.
 What you see in the window:
 - "The destination is FAT32", before starting, if the destination is FAT32 and the original game (with
   the DLC that go inside it) is over 4 GiB.
+- For an `.exfat`, the same before starting, by the size of the image (the game and the room the image
+  takes), so a game just under 4 GiB may be warned: "the destination is FAT32: if the .exfat passes 4
+  GiB, the drive refuses it and it is deleted", or "as an .exfat it does not fit in FAT32".
 - "the .p5z reached 4 GiB, which FAT32 does not take: it stopped and was deleted", if you went on and
   it did not fit.
+- **Convert to .exfat** on a FAT32 drive says the `.exfat` would not fit by its size, and that the `.p5z`
+  can stay or be converted on an exFAT or NTFS drive.
 
 What to do:
-- **Use a folder** switches to "Play from the USB", whose parts fit in FAT32.
-- **Go on anyway** tries it. If the `.p5z` is going to pass 4 GiB minus one byte, MaxPack stops and
-  deletes what it wrote.
+- **Use a folder** switches to "Folder (USB)", whose parts fit in FAT32 (only in Compress).
+- **Go on anyway** tries it. If a `.p5z` is going to pass 4 GiB minus one byte, MaxPack stops and
+  deletes what it wrote. For an `.exfat` it runs with no size cap, which the engine refuses with
+  `--exfat`: the drive refuses the write past 4 GiB, and the engine deletes the image and says so.
 - Best: a USB drive in exFAT, which has no such limit.
 
-On the command line, `--max-file-size 4294967295` does the same as **Go on anyway**.
+On the command line, `--max-file-size 4294967295` does the same as **Go on anyway** for a `.p5z`; an
+`.exfat` takes no such option.
+
+### An `.exfat` that was not made: names it cannot hold
+
+What you see: the row of the game says "N names of it an .exfat image cannot hold: nothing was made", lists
+the first 100 with why each one is refused (a character exFAT does not take, a name that is not valid
+UTF-8, two names that differ only in case, a path that is too long or too deep...) and "and N more". Or
+"an .exfat needs eboot.bin and sce_sys/param.json at the root of the game, and this one lacks them".
+
+What to do: a `.p5z` holds any name: choose **.p5z (for keeping)** in **Made for** for that game (or, from
+an existing `.p5z`, **Convert to .exfat** says the same and leaves it a `.p5z`). Or rename the files
+listed in the dump and compress it again. Nothing was written, and the original is as it was.
 
 ### Not enough space on the PC
 
@@ -1559,8 +1644,8 @@ stays intact.
 
 ### The runtime does not read zstd (ampr-emu-ng is missing)
 
-This only matters for folders made for "Play from the USB" and played with ShadowMountPlus or Kraken
-Mount. A `.p5z` is never warned: MaxPack for the console puts its own ampr-emu-ng in when it plays
+This only matters for folders made for "Folder (USB)" and `.exfat` images, played with ShadowMountPlus
+or Kraken Mount. A `.p5z` is never warned: MaxPack for the console puts its own ampr-emu-ng in when it plays
 one. And the window puts the ampr-emu-ng that comes with it in every game that lacks one, so you only
 see this if you chose in **Settings** a file that does not read zstd, or if the window could not write
 its copy to its folder (then Settings says "Not chosen").
@@ -1631,7 +1716,9 @@ opens it lists them with their size and offers to delete them; they are not game
 ### The originals stay
 
 With **Delete the originals once checked**, an original stays when its new copy failed, was cancelled
-or could not take its name, and also when it cannot go to the recycle bin: a network folder or a USB
+or could not take its name, when its `.exfat` lacks files of it (what MaxPack replaces with its own is
+not in an image, and a `.p5z` keeps it: "the original stays: the .exfat lacks files of it that a .p5z
+keeps"), and also when it cannot go to the recycle bin: a network folder or a USB
 drive has none, and a big game may not fit in the recycle bin of its drive (on Windows it holds 5 to
 10 % of the drive by default). Tick "Delete for good the ones that cannot go to the recycle bin" before
 the queue starts, or choose **Delete them for good** in Settings.
@@ -1759,6 +1846,10 @@ console repository, which identifies games only by these numbers.
   played one on a real PS5. On the PC it is tested end to end: a grown `.p5z` decompresses bit for bit
   and verifies, an update gives the files (and, compacted, the bytes) of packing the new dump, and an
   append cut short at each of its steps leaves the `.p5z` exactly as it was.
+- **An `.exfat` made by MaxPack:** mounting it with ShadowMountPlus, Kraken Mount or MaxPack for the
+  console, playing it, and sending it to a console (`send` of an `.exfat`) have not been tried on a real
+  PS5. On the PC the window makes, verifies, unpacks, converts and sends one with the real engine (the
+  console's side against a stand-in of its routes), and CI checks every test image with `fsck.exfat`.
 - **Sending a `.p5z` to the console** (`maxpack send`, Send to the console): tested against a stand-in of
   the console's routes (start, a connection cut in the middle, going on from what the console has, every
   refusal, a verify that fails), and the quick verify against copies with a byte changed in a volume, a

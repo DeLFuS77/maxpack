@@ -504,3 +504,55 @@ try { console.log(vm.runInContext(` + "`" + `(() => {
 // TestPageExfatDetails: the card of an .exfat in Details shows what can be done with it and who made it, and a .p5z
 // converts to an .exfat from its card.
 func TestPageExfatDetails(t *testing.T) { runPageChecks(t, detailsChecks) }
+
+// convertFat32Checks runs in node over the folder of the page, as exfatChecks does, and prints one line for each thing
+// the FAT32 dialog does not say or offer as it should of a conversion of Details: an .exfat's words, the size of the
+// image, and no "Use a folder" (Made for stays, and nothing is planned again). Compress still offers the folder.
+// argv: the folder.
+const convertFat32Checks = `
+"use strict";
+const fs = require("fs"), path = require("path"), vm = require("vm");
+const dir = process.argv[1];
+const element = () => ({ replaceChildren() {}, append() {}, classList: { toggle() {}, add() {}, remove() {}, contains: () => false }, style: {},
+  dataset: {}, setAttribute() {}, removeAttribute() {}, addEventListener() {}, content: { firstElementChild: { cloneNode: () => element() } }, querySelector: () => element() });
+const elements = {};
+const context = { navigator: {}, console, Promise, setTimeout: () => 0, clearTimeout() {} };
+context.window = context;
+context.document = { readyState: "loading", addEventListener() {}, getElementById: id => elements[id] || (elements[id] = element()), querySelectorAll: () => [],
+  querySelector: () => element(), createElement: () => element(), body: element(), documentElement: element() };
+vm.createContext(context);
+let source = "";
+for (const name of ["i18n/base.js", "i18n/en.js", "app.js"]) source += fs.readFileSync(path.join(dir, name), "utf8") + "\n;\n";
+vm.runInContext(source, context);
+vm.runInContext(` + "`" + `(async () => {
+  const problems = [];
+  const say = text => problems.push(text);
+  const lines = [];
+  line = (name, text) => { lines.push(text); return {}; };
+  state.setup = { builtInRuntime: "B" };
+  state.settings = Object.assign({}, state.settings, { Mode: "exfat" });
+  let planned = 0, folderHidden = null;
+  window.go = { main: { App: {
+    Plan: async (section, items, opts) => { planned++; return [{ Item: { Name: "Copper Vale", OriginalSize: 10 }, Need: 5368709120, Warnings: [], Block: "fat32_too_big_exfat" }]; },
+    SetSettings: async () => {} } } };
+  // a conversion: the button is hidden, and were it answered, Made for stays and nothing is planned again
+  ask = () => { folderHidden = $("fat32-folder").hidden; return Promise.resolve("folder"); };
+  const opts = { Mode: "convert", Runtime: "" };
+  const plans = await plan("details", [{ section: "details", game: { Name: "Copper Vale", Kind: "p5z" }, path: "D:/a.p5z", warnings: [] }], opts);
+  if (folderHidden !== true) say("Use a folder is offered for a conversion");
+  if (plans !== null || planned !== 1 || opts.Mode !== "convert" || state.settings.Mode !== "exfat") say("a folder answered for a conversion: planned " + planned + ", Mode " + opts.Mode + ", Made for " + state.settings.Mode);
+  if ($("fat32-text").textContent !== t("fat32TextExfat") || $("fat32-anyway").textContent !== t("fat32AnywayExfat")) say("the words of a conversion: " + $("fat32-text").textContent);
+  if (lines[0] !== size(5368709120)) say("the size of a conversion: " + lines[0]);
+  // Compress still offers the folder
+  lines.length = 0;
+  ask = () => { folderHidden = $("fat32-folder").hidden; return Promise.resolve("cancel"); };
+  await plan("compress", [{ section: "compress", game: { Name: "Copper Vale" }, path: "D:/A", warnings: [] }], { Mode: "exfat", Runtime: "" });
+  if (folderHidden !== false) say("Use a folder is not offered in Compress");
+  if (lines[0] !== size(10)) say("the size in Compress: " + lines[0]);
+  return problems.join("\\n");
+})()` + "`" + `, context).then(out => console.log(out), error => console.log("fails: " + error.stack));
+`
+
+// TestPageConvertFat32: a conversion over 4 GiB to FAT32 is told in an .exfat's words, by the image's size, and is
+// never offered a folder.
+func TestPageConvertFat32(t *testing.T) { runPageChecks(t, convertFat32Checks) }

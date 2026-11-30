@@ -1633,8 +1633,8 @@ function readyRows(section, kind) {
   });
 }
 
-// the words of the FAT32 dialog, as [text, anyway]: an .exfat's own, else the .p5z's
-const fat32Texts = mode => (mode === "exfat" ? ["fat32TextExfat", "fat32AnywayExfat"] : ["fat32Text", "fat32Anyway"]);
+// the words of the FAT32 dialog, as [text, anyway]: an .exfat's own (compressed, or a .p5z converted), else the .p5z's
+const fat32Texts = mode => (mode === "exfat" || mode === "convert" ? ["fat32TextExfat", "fat32AnywayExfat"] : ["fat32Text", "fat32Anyway"]);
 
 // plan asks the window what the queue would do, and the user what needs a choice: FAT32, the
 // runtime of ampr-emu-ng, games that cannot go to the destination. It gives the plans, or null
@@ -1650,8 +1650,13 @@ async function plan(section, rows, opts, auto) {
       const [text, anyway] = fat32Texts(opts.Mode);
       $("fat32-text").textContent = t(text);
       $("fat32-anyway").textContent = t(anyway);
-      $("fat32-list").replaceChildren(...big.map(n => line(names(n), size(plans[n].Item.OriginalSize))));
+      // a conversion is told by the image it makes (the .p5z and the room of the image), and only Compress can
+      // make a folder instead
+      const convert = opts.Mode === "convert";
+      $("fat32-list").replaceChildren(...big.map(n => line(names(n), size(convert ? plans[n].Need : plans[n].Item.OriginalSize))));
+      $("fat32-folder").hidden = section !== "compress";
       const answer = await ask($("fat32-dialog"));
+      if (answer === "folder" && section !== "compress") return null;
       if (answer === "folder") { keep({ Mode: "folder" }); opts.Mode = "folder"; render(); continue; }
       if (answer === "anyway") { opts.ContinueFat32 = true; continue; }
       return null;

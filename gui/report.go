@@ -213,9 +213,12 @@ func kindWords(g ReportGame) string {
 	return words
 }
 
+// modeWords are the modes a report can say: the Convert all to of a queue of Convert (exfat, p5z, folder, original),
+// the mode of a pair, and the ones of the other sections.
 var modeWords = map[string]string{
-	"p5z": "MaxPack installer (.p5z)", "folder": "Play from the USB (folder)",
-	"original": "original dump", "console": "folder for the PS5", "verify": "verify", "send": "send to the console",
+	"exfat": "exFAT image (.exfat)", "p5z": "MaxPack installer (.p5z)", "folder": "Play from the USB (folder)",
+	"original": "original dump", "console": "folder for the PS5", "convert": ".p5z to an exFAT image (.exfat)",
+	"per_row": "each game as its row says", "verify": "verify", "send": "send to the console",
 }
 
 // row is the row of a game for the compatibility list, "" when the PC does not know its sizes as

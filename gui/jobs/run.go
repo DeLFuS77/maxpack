@@ -327,15 +327,18 @@ func (r *Runner) RunQueue(ctx context.Context, q *Queue, o Options) Summary {
 		}
 		switch {
 		case p.Block != "":
+			q.end(i)
 			sum.Skipped++
 			r.item(i, StateSkipped, p.Block)
 			continue
 		case o.Mode == ModePerRow && p.Mode == "":
 			// a game of a Convert queue with no pair of its own is never run (it would run as no section did)
+			q.end(i)
 			sum.Skipped++
 			r.item(i, StateSkipped, "no_destination")
 			continue
 		case ctx.Err() != nil:
+			q.end(i)
 			sum.Cancelled++
 			r.item(i, StateCancelled, "")
 			continue
@@ -346,6 +349,7 @@ func (r *Runner) RunQueue(ctx context.Context, q *Queue, o Options) Summary {
 			po = OptionsFor(o, p.Mode)
 		}
 		end := r.one(ctx, i, p, po)
+		q.end(i)
 		r.item(i, end.state, end.detail)
 		switch end.state {
 		case StateOK:

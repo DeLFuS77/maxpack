@@ -512,8 +512,10 @@ func TestAppendPerRow(t *testing.T) {
 	}
 }
 
-// A game added to a queue of Convert whose output would be the source of a game there, or whose source a game there
-// would make, is skipped as duplicate_target: one would replace what the other reads.
+// A game added to a queue of Convert whose output would be the source of a game there not yet done (at work or
+// waiting), or whose source such a game would make, is skipped as duplicate_target: one would replace what the
+// other reads. A game that ended (done, or skipped as blocked) or was taken out reads nothing more: what it made, or
+// its source, may be converted again in the same queue.
 func TestAppendOutIsASource(t *testing.T) {
 	t.Setenv(fakecore.Env, "exfat")
 	useSettings(t, t.TempDir())
@@ -524,33 +526,100 @@ func TestAppendOutIsASource(t *testing.T) {
 		MaxpackImage: true, OriginalSize: 10, HasZstdRuntime: true, To: jobs.ToP5z}
 	dump := jobs.Item{Path: makeDump(t, t.TempDir(), "Copper Vale", "PPSA01235", "Copper Vale"), TitleID: "PPSA01235", Name: "Copper Vale",
 		Kind: "folder", OriginalSize: 10, HasZstdRuntime: true, To: jobs.ToExfat}
+	// blocked (not_maxpack): it never runs
+	other := jobs.Item{Path: touch(t, dest, "Other.exfat", 10), TitleID: "PPSA01236", Name: "Copper Vale", Kind: "exfat", OriginalSize: 10,
+		To: jobs.ToOriginal}
+	// taken out before its turn
+	third := jobs.Item{Path: touch(t, dest, "Third.exfat", 10), TitleID: "PPSA01237", Name: "Copper Vale", Kind: "exfat", MaxpackImage: true,
+		OriginalSize: 10, HasZstdRuntime: true, To: jobs.ToFolder}
+	p5zTo := func(name, id string) jobs.Item {
+		return jobs.Item{Path: touchFile(t, name+".p5z"), TitleID: id, Name: "Copper Vale", Kind: "p5z", OriginalSize: 10, Packed: true,
+			HasZstdRuntime: true, To: jobs.ToExfat}
+	}
 	var appendErr error
-	done := false
+	removed, done := false, false
 	a.onItem = func(i int, state, detail string) {
-		if i != 0 || state != jobs.StatePacking || done {
+		// once the first game ended and the second is at work
+		if i != 1 || state != jobs.StatePacking || done {
 			return
 		}
 		done = true
+		removed = a.Unqueue("convert", 3)
 		a.mutex.Lock()
 		q := a.queue
 		a.mutex.Unlock()
-		made, _ := q.jobs.Plan(1)
-		p5z := jobs.Item{Path: touchFile(t, "Copper Vale [PPSA01234].p5z"), TitleID: "PPSA01234", Name: "Copper Vale", Kind: "p5z",
-			OriginalSize: 10, Packed: true, HasZstdRuntime: true, To: jobs.ToExfat}
-		next := jobs.Item{Path: made.Out, TitleID: "PPSA01235", Name: "Copper Vale", Kind: "exfat", MaxpackImage: true, OriginalSize: 10,
-			HasZstdRuntime: true, To: jobs.ToFolder}
-		_, appendErr = a.Append("convert", []jobs.Item{p5z, next}, nil, nil, false)
+		running, _ := q.jobs.Plan(1)
+		items := []jobs.Item{
+			// to the .exfat the first game read, which ended: allowed
+			p5zTo("Copper Vale [PPSA01234]", "PPSA01234"),
+			// from what the game at work makes: skipped
+			{Path: running.Out, TitleID: "PPSA01235", Name: "Copper Vale", Kind: "exfat", MaxpackImage: true, OriginalSize: 10,
+				HasZstdRuntime: true, To: jobs.ToFolder},
+			// to the source of the blocked game, and of the one taken out: allowed
+			p5zTo("Other", "PPSA01236"),
+			p5zTo("Third", "PPSA01237"),
+		}
+		_, appendErr = a.Append("convert", items, []string{mine.Path, other.Path, third.Path}, nil, false)
 	}
-	if err := a.Start("convert", []jobs.Item{mine, dump}, Choices{Options: jobs.Options{Dest: dest}}); err != nil {
+	if err := a.Start("convert", []jobs.Item{mine, dump, other, third}, Choices{Options: jobs.Options{Dest: dest}}); err != nil {
 		t.Fatal(err)
 	}
 	sum := events.wait(t)
-	if appendErr != nil || sum.Done != 2 || sum.Skipped != 2 {
-		t.Fatalf("%v %+v %+v", appendErr, sum, events.items)
+	if appendErr != nil || !removed || sum.Done != 5 || sum.Skipped != 2 {
+		t.Fatalf("%v %v %+v %+v", appendErr, removed, sum, events.items)
 	}
-	for _, i := range []int{2, 3} {
-		if last := events.last(i); last.State != jobs.StateSkipped || last.Detail != "duplicate_target" {
-			t.Errorf("%d: %+v", i, last)
+	for i, want := range map[int]string{0: "ok", 1: "ok", 2: "skipped not_maxpack", 4: "ok", 5: "skipped duplicate_target", 6: "ok", 7: "ok"} {
+		last := events.last(i)
+		if got := strings.TrimSpace(last.State + " " + last.Detail); !strings.HasPrefix(got, want) {
+			t.Errorf("%d: %+v, want %s", i, last, want)
 		}
+	}
+}
+
+// The watched folder only ever packs, to Settings' Mode, whatever the page sends: a game it brought whose To unpacks
+// is never run, and one that cannot become Settings' Mode (an .exfat MaxPack made, in a folder watched for .exfat) is
+// left alone rather than packed to something else; Start writes why in the log. A game not watched goes as its To says.
+func TestWatchedOnlyPacks(t *testing.T) {
+	t.Setenv(fakecore.Env, "writes")
+	folder := t.TempDir()
+	useSettings(t, folder)
+	saveSettings(t, func(s *settings.Settings) { s.Mode = jobs.ModeExfat })
+	dest := t.TempDir()
+	p5z := func(name string, to string, watched bool) jobs.Item {
+		return jobs.Item{Path: touchFile(t, name+".p5z"), TitleID: "PPSA01234", Name: name, Kind: "p5z", OriginalSize: 10, Packed: true,
+			HasZstdRuntime: true, To: to, Watched: watched}
+	}
+	mine := jobs.Item{Path: touchFile(t, "Mine.exfat"), TitleID: "PPSA01235", Name: "Mine", Kind: "exfat", MaxpackImage: true,
+		OriginalSize: 10, HasZstdRuntime: true, Watched: true}
+	dump := jobs.Item{Path: makeDump(t, t.TempDir(), "Copper Vale", "PPSA01236", "Copper Vale"), TitleID: "PPSA01236", Name: "Copper Vale",
+		Kind: "folder", OriginalSize: 10, HasZstdRuntime: true, Watched: true}
+	items := []jobs.Item{p5z("Original", jobs.ToOriginal, true), p5z("Folder", jobs.ToFolder, true), mine, dump, p5z("Mine Too", jobs.ToOriginal, false)}
+	want := []string{"watch_never_unpacks", "watch_never_unpacks", "watch_not_destination", "", ""}
+	a := &App{fs: realFS{}}
+	views, err := a.Plan("convert", items, Choices{Options: jobs.Options{Dest: dest}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, w := range want {
+		if views[i].Block != w {
+			t.Errorf("%d (%s, To %q): %q, want %q", i, filepath.Base(items[i].Path), views[i].Item.To, views[i].Block, w)
+		}
+	}
+	events := newPageEvents()
+	b := pageApp(os.Args[0], events)
+	if err := b.Start("convert", items, Choices{Options: jobs.Options{Dest: dest}}); err != nil {
+		t.Fatal(err)
+	}
+	if sum := events.wait(t); sum.Skipped != 3 || sum.Done != 2 {
+		t.Fatalf("%+v %+v", sum, events.items)
+	}
+	log, _ := os.ReadFile(filepath.Join(folder, "maxpack.log"))
+	for _, path := range []string{items[0].Path, items[1].Path, mine.Path} {
+		if !strings.Contains(string(log), "Watched folder: left alone") || !strings.Contains(string(log), path) {
+			t.Errorf("the log does not say %s:\n%s", path, log)
+		}
+	}
+	if strings.Contains(string(log), dump.Path) || strings.Contains(string(log), items[4].Path) {
+		t.Errorf("the log names a game that went:\n%s", log)
 	}
 }

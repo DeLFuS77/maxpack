@@ -38,3 +38,17 @@ func TestReportTo(t *testing.T) {
 		t.Errorf("no row for the .p5z made:\n%s", text)
 	}
 }
+
+// The Settings line of a report says each mode a queue of Convert can have in words, never its code.
+func TestReportModeWords(t *testing.T) {
+	useSettings(t, t.TempDir())
+	t.Setenv(fakecore.Env, "info")
+	t.Setenv(fakecore.InfoEnv, filepath.Join(t.TempDir(), "none.json"))
+	a := &App{core: os.Args[0]}
+	for _, mode := range []string{"exfat", "p5z", "folder", "original", "console", "convert", "per_row"} {
+		text := a.reportText(ReportRequest{Section: "convert", Mode: mode})
+		if words := modeWords[mode]; words == "" || !strings.Contains(text, "\nSettings: "+words+", level ") {
+			t.Errorf("%s: %q\n%s", mode, words, text)
+		}
+	}
+}

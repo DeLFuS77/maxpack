@@ -294,13 +294,19 @@ func Load() (Settings, error) {
 	return s.Normalize(), nil
 }
 
-// Save writes the settings whole or not at all: a temporary file, then renamed over the old one.
+// Save writes the settings whole or not at all: a temporary file, then renamed over the old one. A Mode that is not
+// kept (validMode) does not replace the one saved.
 func Save(s Settings) error {
 	file, err := path()
 	if err != nil {
 		return err
 	}
 	s.ExfatMigrated = true
+	// a Mode Settings does not keep (Convert all to an original dump) is never saved as another: the one saved stays
+	if !validMode(s.Mode) {
+		saved, _ := Load()
+		s.Mode = saved.Mode
+	}
 	data, err := json.MarshalIndent(s.Normalize(), "", "  ")
 	if err != nil {
 		return err

@@ -11,13 +11,14 @@ type Queue struct {
 	mutex   sync.Mutex
 	plans   []Plan
 	removed map[int]bool
+	ended   map[int]bool
 	next    int
 	closed  bool
 }
 
 // NewQueue is a queue of the plans.
 func NewQueue(plans []Plan) *Queue {
-	return &Queue{plans: append([]Plan{}, plans...), removed: map[int]bool{}}
+	return &Queue{plans: append([]Plan{}, plans...), removed: map[int]bool{}, ended: map[int]bool{}}
 }
 
 // Add puts plans at the end of the queue, and gives the index of the first of them; ok is false
@@ -73,6 +74,27 @@ func (q *Queue) All() []Plan {
 	q.mutex.Lock()
 	defer q.mutex.Unlock()
 	return append([]Plan{}, q.plans...)
+}
+
+// Open are the games still to do or at work: not ended (done, failed, skipped or cancelled), not taken out, and
+// not blocked. Only these still read their source or make their output.
+func (q *Queue) Open() []Plan {
+	q.mutex.Lock()
+	defer q.mutex.Unlock()
+	open := []Plan{}
+	for i, p := range q.plans {
+		if !q.removed[i] && !q.ended[i] && p.Block == "" {
+			open = append(open, p)
+		}
+	}
+	return open
+}
+
+// end tells that the Runner is done with game i, whatever became of it.
+func (q *Queue) end(i int) {
+	q.mutex.Lock()
+	defer q.mutex.Unlock()
+	q.ended[i] = true
 }
 
 // Removed tells whether game i was taken out before its turn.

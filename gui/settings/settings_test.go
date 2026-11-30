@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/DeLFuS77/maxpack/gui/internal/portable"
+	"github.com/DeLFuS77/maxpack/gui/jobs"
 )
 
 func useFolder(t *testing.T) string {
@@ -410,5 +411,32 @@ func TestSettingsModeIsAPackDestination(t *testing.T) {
 		if string(data) != text || !after.ModTime().Equal(before.ModTime()) {
 			t.Errorf("%s: the file was written: %q", mode, data)
 		}
+	}
+}
+
+// A Mode Settings does not keep (Convert all to an original dump, which the page never saves) is never saved as
+// another: the Mode saved before stays.
+func TestSettingsSaveKeepsTheSavedMode(t *testing.T) {
+	useFolder(t)
+	if err := Save(Settings{Mode: "p5z", Level: 7}); err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []string{"original", "console", "per_row", ""} {
+		got, _ := Load()
+		got.Mode, got.Level = jobs.Mode(mode), 9
+		if err := Save(got); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := Load(); err != nil || got.Mode != "p5z" || got.Level != 9 {
+			t.Errorf("%q: %+v %v", mode, got, err)
+		}
+	}
+	// with nothing saved before, the default
+	useFolder(t)
+	if err := Save(Settings{Mode: "original"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := Load(); got.Mode != "exfat" {
+		t.Errorf("nothing saved before: %q", got.Mode)
 	}
 }

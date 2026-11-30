@@ -387,9 +387,40 @@ func (a *App) plans(section string, items []jobs.Item, choices Choices) ([]jobs.
 	}
 	plans := planWith(items, o, a.drives())
 	if convert {
+		watchedOnlyPacks(plans, saved.Mode)
 		a.watchRedo(plans)
 	}
 	return plans, o, nil
+}
+
+// watchedOnlyPacks blocks what the watched folder brought that it would not pack to Settings' Mode, whatever the page
+// sent: a game that cannot become that Mode is left alone (an .exfat MaxPack made, in a folder watched for .exfat, is
+// not made a .p5z instead: "watch_not_destination"), and one whose To unpacks never runs ("watch_never_unpacks").
+func watchedOnlyPacks(plans []jobs.Plan, mode jobs.Mode) {
+	for i := range plans {
+		p := &plans[i]
+		if !p.Item.Watched || p.Block != "" {
+			continue
+		}
+		switch {
+		case !slices.Contains(jobs.Destinations(p.Item), string(mode)):
+			p.Block = "watch_not_destination"
+		case !jobs.Compresses(p.Mode):
+			p.Block = "watch_never_unpacks"
+		}
+	}
+}
+
+// logWatchedLeft writes in the log each game the watched folder brought that a queue leaves alone (watchedOnlyPacks).
+func (a *App) logWatchedLeft(plans []jobs.Plan) {
+	for _, p := range plans {
+		switch p.Block {
+		case "watch_not_destination":
+			a.log("Watched folder: left alone, it cannot become what Settings makes (" + p.Item.To + " asked): " + p.Item.Path)
+		case "watch_never_unpacks":
+			a.log("Watched folder: left alone, it is never unpacked (" + p.Item.To + " asked): " + p.Item.Path)
+		}
+	}
 }
 
 // fillTo gives the games with an empty To what they become by default (Ruling 8): mode, the Convert all to of
@@ -520,6 +551,7 @@ func (a *App) Start(section string, items []jobs.Item, opts Choices) error {
 	}
 	a.queue = q
 	a.mutex.Unlock()
+	a.logWatchedLeft(plans)
 	if estimateEnded != nil {
 		select {
 		case <-estimateEnded:
@@ -585,19 +617,23 @@ func (a *App) Append(section string, items []jobs.Item, replace, redo []string, 
 		return 0, errors.New("no queue of this section is running")
 	}
 	convert := section == "convert"
+	saved, _ := settings.Load()
 	if convert {
-		saved, _ := settings.Load()
 		items = fillTo(items, saved.Mode)
 	}
 	plans := planWith(items, q.o, a.drives())
 	if convert {
+		watchedOnlyPacks(plans, saved.Mode)
 		a.watchRedo(plans)
 	}
 	q.mutex.Lock()
 	defer q.mutex.Unlock()
 	there := q.jobs.All()
-	sources := make([]jobs.Item, len(there))
-	for n, other := range there {
+	// only a game still to do or at work reads its source and makes its output: one that ended, was taken out or
+	// is blocked may have what it made (or its source) converted again
+	open := q.jobs.Open()
+	sources := make([]jobs.Item, len(open))
+	for n, other := range open {
 		sources[n] = other.Item
 	}
 	for i := range plans {
@@ -614,7 +650,7 @@ func (a *App) Append(section string, items []jobs.Item, replace, redo []string, 
 		}
 		// one would replace what the other reads
 		mine := []jobs.Item{plans[i].Item}
-		if jobs.MakesSourceOf(plans[i], sources) || slices.ContainsFunc(there, func(other jobs.Plan) bool { return jobs.MakesSourceOf(other, mine) }) {
+		if jobs.MakesSourceOf(plans[i], sources) || slices.ContainsFunc(open, func(other jobs.Plan) bool { return jobs.MakesSourceOf(other, mine) }) {
 			plans[i].Block = "duplicate_target"
 		}
 		// a game of Convert runs by its pair only
@@ -628,6 +664,7 @@ func (a *App) Append(section string, items []jobs.Item, replace, redo []string, 
 	if !ok {
 		return 0, errors.New("the queue has ended")
 	}
+	a.logWatchedLeft(plans)
 	if q.share != nil {
 		q.share.add(plans, q.o.Mode, q.o.Repair)
 	}

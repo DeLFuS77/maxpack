@@ -23,20 +23,27 @@ type ConsoleVerified struct {
 }
 
 type ConsoleGame struct {
-	TitleID  string           `json:"titleId"`
-	Name     string           `json:"name"`
-	Version  string           `json:"version"`
-	Kind     string           `json:"kind"` // "p5z", "pkg" or "folder", as the console says
-	Drive    string           `json:"drive"`
-	Size     int64            `json:"size"`     // 0 for folders
-	Status   string           `json:"status"`   // e.g. "duplicate"
-	Verified *ConsoleVerified `json:"verified"` // nil when never verified
+	TitleID   string           `json:"titleId"`
+	Name      string           `json:"name"`
+	Version   string           `json:"version"`
+	Kind      string           `json:"kind"` // "p5z", "pkg", "folder" or "exfat", as the console says
+	Drive     string           `json:"drive"`
+	Size      int64            `json:"size"`      // 0 for folders
+	Status    string           `json:"status"`    // e.g. "duplicate", or "error"
+	ErrorCode string           `json:"errorCode"` // with "error": why ("image_held": another tool has its image mounted)
+	Image     string           `json:"image"`     // an image game: its .exfat on the console; "" for any other
+	HeldBy    string           `json:"heldBy"`    // the tool that has its image mounted ("ShadowMount+", "Kraken Mount"), or ""
+	Verified  *ConsoleVerified `json:"verified"`  // nil when never verified
 }
 
+// ConsoleImage is an image on the console's drives that is not one of its games: one another tool plays, or an
+// .exfat MaxPack for the console does not play (its Code says why, and Detail in English).
 type ConsoleImage struct {
 	Path    string `json:"path"`
 	Kind    string `json:"kind"`
 	TitleID string `json:"titleId"`
+	Code    string `json:"code"`   // "not_exfat", "unreadable", "no_game", "bad_param" or "mount_failed"; "" for the others
+	Detail  string `json:"detail"` // the console's reason, in English
 }
 
 type ConsoleDisk struct {
@@ -117,6 +124,9 @@ type consoleAPIState struct {
 		Drive     string `json:"drive"`
 		Size      int64  `json:"size"`
 		Status    string `json:"status"`
+		ErrorCode string `json:"error_code"`
+		Image     string `json:"image"`
+		HeldBy    string `json:"held_by"`
 		Verified  *struct {
 			At int64 `json:"at"`
 			OK bool  `json:"ok"`
@@ -126,6 +136,8 @@ type consoleAPIState struct {
 		Path    string `json:"path"`
 		Kind    string `json:"kind"`
 		TitleID string `json:"title_id"`
+		Code    string `json:"code"`
+		Detail  string `json:"detail"`
 	} `json:"images"`
 	Drives []struct {
 		Label string `json:"label"`
@@ -196,14 +208,14 @@ func fetchConsoleState(address string) (ConsoleView, bool) {
 	v.Receiving = len(s.Receive) > 0 && string(s.Receive) != "null"
 	for _, g := range s.Games {
 		game := ConsoleGame{TitleID: g.TitleID, Name: g.TitleName, Version: g.Version, Kind: g.Kind, Drive: g.Drive,
-			Size: g.Size, Status: g.Status}
+			Size: g.Size, Status: g.Status, ErrorCode: g.ErrorCode, Image: g.Image, HeldBy: g.HeldBy}
 		if g.Verified != nil {
 			game.Verified = &ConsoleVerified{At: g.Verified.At, OK: g.Verified.OK}
 		}
 		v.Games = append(v.Games, game)
 	}
 	for _, i := range s.Images {
-		v.Images = append(v.Images, ConsoleImage{Path: i.Path, Kind: i.Kind, TitleID: i.TitleID})
+		v.Images = append(v.Images, ConsoleImage{Path: i.Path, Kind: i.Kind, TitleID: i.TitleID, Code: i.Code, Detail: i.Detail})
 	}
 	for _, d := range s.Drives {
 		v.Disks = append(v.Disks, ConsoleDisk{Label: d.Label, Kind: d.Kind, Total: d.Total, Free: d.Free})

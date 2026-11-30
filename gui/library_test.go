@@ -17,25 +17,36 @@ import (
 
 // libraryFolder makes a folder with two .p5z the engine knows (A.p5z with an icon, B.P5Z with an interrupted
 // change and none), one it does not, a text file, and a subfolder named like a .p5z that holds another; the engine
-// is the fake one in "info" mode, which keeps its calls. It gives the app, the folder and a function that reads the lines of the calls.
+// is the fake one in "info" mode, which keeps its calls (and knows E.exfat, which a test may add). It gives the app,
+// the folder and a function that reads the lines of the calls.
 func libraryFolder(t *testing.T) (*App, string, func() []string) {
 	t.Helper()
+	return libraryOf(t, map[string]int{"A.p5z": 10, "B.P5Z": 20, "bad.p5z": 30, "notes.txt": 5, "C.p5z/D.p5z": 7},
+		`{"A.p5z": {"kind": "p5z", "name": "Copper Vale", "title_id": "PPSA01234", "version": "01.002", "interrupted_append": false, "icon": true},
+		"B.P5Z": {"kind": "p5z", "name": "Iron Harbor", "title_id": "PPSA01235", "version": "01.000", "interrupted_append": true},
+		"other.p5z": {"kind": "p5z", "name": "Salt Fen", "title_id": "PPSA01236", "version": "01.001", "interrupted_append": false},
+		"E.exfat": {"kind": "exfat", "name": "Glass Tide", "title_id": "PPSA01237", "version": "01.000", "interrupted_append": false, "icon": true}}`)
+}
+
+// libraryOf makes the library folder of Settings with the files given (name: size; a name with a "/" is in a
+// subfolder), and the engine, the fake one in "info" mode saying infos of each file (InfoEnv), which keeps its calls.
+// It gives the app, the folder and a function that reads the lines of the calls.
+func libraryOf(t *testing.T, files map[string]int, infos string) (*App, string, func() []string) {
+	t.Helper()
 	folder := t.TempDir()
-	for name, size := range map[string]int{"A.p5z": 10, "B.P5Z": 20, "bad.p5z": 30, "notes.txt": 5} {
-		if err := os.WriteFile(filepath.Join(folder, name), make([]byte, size), 0o644); err != nil {
+	for name, size := range files {
+		path := filepath.Join(folder, filepath.FromSlash(name))
+		os.MkdirAll(filepath.Dir(path), 0o755)
+		if err := os.WriteFile(path, make([]byte, size), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
-	os.MkdirAll(filepath.Join(folder, "C.p5z"), 0o755)
-	os.WriteFile(filepath.Join(folder, "C.p5z", "D.p5z"), make([]byte, 7), 0o644)
 	work := t.TempDir()
-	infos := filepath.Join(work, "info.json")
-	os.WriteFile(infos, []byte(`{"A.p5z": {"kind": "p5z", "name": "Copper Vale", "title_id": "PPSA01234", "version": "01.002", "interrupted_append": false, "icon": true},
-		"B.P5Z": {"kind": "p5z", "name": "Iron Harbor", "title_id": "PPSA01235", "version": "01.000", "interrupted_append": true},
-		"other.p5z": {"kind": "p5z", "name": "Salt Fen", "title_id": "PPSA01236", "version": "01.001", "interrupted_append": false}}`), 0o644)
+	infoFile := filepath.Join(work, "info.json")
+	os.WriteFile(infoFile, []byte(infos), 0o644)
 	calls := filepath.Join(work, "calls.txt")
 	t.Setenv(fakecore.Env, "info")
-	t.Setenv(fakecore.InfoEnv, infos)
+	t.Setenv(fakecore.InfoEnv, infoFile)
 	t.Setenv(fakecore.CallsEnv, calls)
 	useSettings(t, t.TempDir())
 	saved := settings.Defaults()
@@ -116,9 +127,66 @@ func folderState(t *testing.T, folder string) map[string]fileState {
 	return state
 }
 
-// Reading the library writes nothing in the folder, and each call of the engine is a read-only one.
+// The library lists the .exfat of its folder's first level beside its .p5z, by name, each of the kind its extension
+// says (in any case), with what the engine says of it; a folder named like one is not listed, nor anything else. A
+// file from elsewhere that is neither is said not to be one, and the engine is not asked of it.
+func TestLibraryListsExfat(t *testing.T) {
+	a, _, calls := libraryOf(t, map[string]int{"A.p5z": 10, "B.EXFAT": 20, "C.exfat": 30, "notes.txt": 5, "D.exfat/F.exfat": 7},
+		`{"A.p5z": {"kind": "p5z", "name": "Iron Harbor", "title_id": "PPSA01235", "version": "01.000", "interrupted_append": false},
+		"C.exfat": {"kind": "exfat", "name": "Copper Vale", "title_id": "PPSA01234", "version": "01.002", "interrupted_append": false, "maxpack_image": true},
+		"G.exfat": {"kind": "exfat", "name": "Salt Fen", "title_id": "PPSA01236", "version": "01.001", "interrupted_append": false}}`)
+	elsewhere := t.TempDir()
+	other, text := filepath.Join(elsewhere, "G.exfat"), filepath.Join(elsewhere, "readme.txt")
+	os.WriteFile(other, make([]byte, 40), 0o644)
+	os.WriteFile(text, make([]byte, 3), 0o644)
+	view := a.Library([]string{other, text})
+	if view.Error != "" {
+		t.Fatalf("%+v", view)
+	}
+	if got := strings.Join(baseNames(view.Items), ","); got != "A.p5z,B.EXFAT,C.exfat,G.exfat,readme.txt" {
+		t.Fatalf("items: %s", got)
+	}
+	kinds := []string{}
+	for _, it := range view.Items {
+		kinds = append(kinds, it.Kind)
+	}
+	if got := strings.Join(kinds, ","); got != "p5z,exfat,exfat,exfat," {
+		t.Errorf("kinds: %s", got)
+	}
+	if c := view.Items[2]; c.Name != "Copper Vale" || c.TitleID != "PPSA01234" || c.Version != "01.002" || c.Size != 30 || c.Error != "" ||
+		c.Interrupted || c.Other {
+		t.Errorf("C: %+v", c)
+	}
+	if b := view.Items[1]; b.Error == "" || b.Size != 20 {
+		t.Errorf("B, which the engine does not know: %+v", b)
+	}
+	if g := view.Items[3]; !g.Other || g.Name != "Salt Fen" || g.Error != "" {
+		t.Errorf("G, from elsewhere: %+v", g)
+	}
+	if r := view.Items[4]; !r.Other || r.Error == "" || r.Name != "readme.txt" || r.Size != 0 {
+		t.Errorf("a text file from elsewhere: %+v", r)
+	}
+	for _, line := range calls() {
+		if strings.Contains(line, "readme.txt") || strings.Contains(line, "F.exfat") {
+			t.Errorf("the engine was asked of it: %q", line)
+		}
+	}
+	// the kind of a name, by its extension in any case
+	for name, want := range map[string]string{"a.p5z": "p5z", "b.P5Z": "p5z", "c.exfat": "exfat", "d.ExFat": "exfat", "e.txt": "", "f": "",
+		"g.exfat.tmp": "", "h.p5z.maxpack-tmp": ""} {
+		if got := libraryKind(name); got != want {
+			t.Errorf("libraryKind(%q) = %q, not %q", name, got, want)
+		}
+	}
+}
+
+// Reading the library writes nothing in the folder, and each call of the engine is a read-only one, for an .exfat
+// as for a .p5z.
 func TestLibraryNeverWrites(t *testing.T) {
 	a, folder, calls := libraryFolder(t)
+	if err := os.WriteFile(filepath.Join(folder, "E.exfat"), make([]byte, 50), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	before := folderState(t, folder)
 	for _, it := range a.Library(nil).Items {
 		a.LibraryIcon(it.Path)
@@ -138,6 +206,15 @@ func TestLibraryNeverWrites(t *testing.T) {
 	}
 	if !strings.Contains("\n"+strings.Join(lines, "\n"), "\nicon\t") {
 		t.Errorf("no icon was asked: %q", lines)
+	}
+	exfat := 0
+	for _, line := range lines {
+		if strings.Contains(line+"\t", "E.exfat\t") {
+			exfat++
+		}
+	}
+	if exfat != 2 {
+		t.Errorf("the .exfat's info and icon were not both asked: %q", lines)
 	}
 	for _, line := range lines {
 		if !strings.Contains("\t"+line+"\t", "\t--read-only\t") {

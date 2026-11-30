@@ -53,9 +53,11 @@ const takes = {
   verify: [[".p5z", ""], ["", "typePacked"]],
   details: [["", "typeDump"], ...images, [".p5z", ""]],
   rename: [["", "typeDump"], ...images, [".p5z", ""]],
-  // the Console section sends .p5z, from the library folder and from elsewhere
-  console: [[".p5z", ""]],
+  // the Console section sends .p5z and .exfat, from the library folder and from elsewhere
+  console: [[".p5z", ""], [".exfat", ""]],
 };
+// what the Console section takes, dropped or given: a .p5z or an .exfat, by its extension in any case
+const sendable = path => /\.(p5z|exfat)$/i.test(path || "");
 const defaultTemplate = "{title} [{id}]";
 const defaults = { Lang: "", Theme: "system", Runtime: "", LastDest: "", Mode: "p5z", Level: 19, DeleteOriginals: false, DeletePermanently: false, LowPriority: false, NameTemplate: defaultTemplate, Threads: 0,
   RepairData: false, RepairPercent: 5, Passcode: "", KeepLeftovers: false, KeepPacks: false, ConsoleIP: "", ConsoleCode: "",
@@ -326,14 +328,14 @@ function takeTo(row, section) {
 
 // files dropped on the window: to the section open in Verify and Details; else to
 // Compress or Decompress by what they are (the files given to MaxPack from outside the window go
-// to Compress or Details instead, see addSent); on the Console section, its .p5z go under Other files,
-// marked, and nothing else goes anywhere
+// to Compress or Details instead, see addSent); on the Console section, its .p5z and .exfat go under Other
+// files, marked, and nothing else goes anywhere
 async function dropped(paths) {
   showDrop(false);
   if (state.section === "console") {
-    const p5z = (paths || []).filter(path => /\.p5z$/i.test(path));
-    if (p5z.length < (paths || []).length) toast(t("dropConsoleOnlyP5z"));
-    if (p5z.length) await openConsoleWith(p5z);
+    const taken = (paths || []).filter(sendable);
+    if (taken.length < (paths || []).length) toast(t("dropConsoleOnlyP5z"));
+    if (taken.length) await openConsoleWith(taken);
     return;
   }
   if (state.section === "verify" || state.section === "details" || state.section === "rename") {
@@ -1807,8 +1809,8 @@ const validConsoleIp = ip => {
     && (found[5] === undefined || (Number(found[5]) >= 1 && Number(found[5]) <= 65535));
 };
 const validConsoleCode = code => /^\d{6}$/.test(String(code));
-// what a .p5z of the Console section takes to send
-const sendSize = row => Number(row.game && (row.game.P5zSize || row.game.OriginalSize)) || 0;
+// what a .p5z or an .exfat of the Console section takes to send
+const sendSize = row => Number(row.game && (row.game.ImageSize || row.game.P5zSize || row.game.OriginalSize)) || 0;
 // the room the console keeps on a drive beyond the .p5z (the contract's margin)
 const sendMargin = 256 * 1024 * 1024;
 // a drive of the console by the id a send takes ("internal", "usb0", "ext0"...: 0-based, said from 1)
@@ -1854,7 +1856,7 @@ function madeP5z(job) {
 // a send that did not end with the game on the console, where what arrived stays (stopped here or on the
 // console, cut off, stalled or slept through, a write error, arrived damaged, or a drive that filled up with
 // part of it there): it can be deleted there
-const leftOnConsole = row => row.section === "console" && !!row.game && row.game.Kind === "p5z"
+const leftOnConsole = row => row.section === "console" && !!row.game && (row.game.Kind === "p5z" || row.game.Kind === "exfat")
   && /^send_(kept|may_keep|console_stopped|stalled|slept|write_error|unreachable|verify_failed|no_space_kept)(:|$)/.test(row.detail || "");
 // Delete what arrived on the console of a send that did not end (name: the .p5z as it is said; path: what the
 // window is given, of which the console uses only the file name; drive: the drive it is on there). Asked first, as it
@@ -1946,8 +1948,8 @@ function consoleCover(game, icons, rows) {
   const pc = (rows || []).find(row => row.item && row.item.titleId === game.titleId && row.icon);
   return pc ? pc.icon : "";
 }
-// what a game of the console is: a .p5z, a package or a folder
-const consoleKindText = kind => (kind === "p5z" ? ".p5z" : kind === "pkg" ? ".pkg" : kind === "folder" ? t("consoleKindFolder") : String(kind || ""));
+// what a game of the console is: a .p5z, an .exfat, a package or a folder
+const consoleKindText = kind => (kind === "p5z" ? ".p5z" : kind === "exfat" ? ".exfat" : kind === "pkg" ? ".pkg" : kind === "folder" ? t("consoleKindFolder") : String(kind || ""));
 // a drive of the console by the label it gives it ("Internal", "USB 1", "Extended 1": from 1), with its free space
 // of its size
 function diskText(disk) {
@@ -1986,9 +1988,13 @@ function verifiedText(verified) {
 // whether the console of Settings is there to send to: its address and its code
 const consoleSet = () => validConsoleIp(state.settings.ConsoleIP || "") && validConsoleCode(state.settings.ConsoleCode || "");
 
-// a .p5z of the library as the game of its row: what the queue and the window need of it, with the cover of its row
-const libraryGame = (item, icon) => ({ Path: item.path, Name: item.name || baseName(item.path), TitleID: item.titleId || "", Version: item.version || "",
-  Kind: "p5z", OriginalSize: Number(item.size) || 0, P5zSize: Number(item.size) || 0, Icon: icon || "" });
+// a .p5z or an .exfat of the library as the game of its row: what the queue and the window need of it, with the
+// cover of its row; an .exfat's file is its image (ImageSize), as for the images Compress takes
+function libraryGame(item, icon) {
+  const kind = item.kind || "p5z", bytes = Number(item.size) || 0;
+  return { Path: item.path, Name: item.name || baseName(item.path), TitleID: item.titleId || "", Version: item.version || "",
+    Kind: kind, OriginalSize: bytes, P5zSize: kind === "p5z" ? bytes : 0, ImageSize: kind === "exfat" ? bytes : 0, Icon: icon || "" };
+}
 // a row of the Console section that is sending, or waits to
 const queuedRow = row => !!row.sendWait || (running() && state.job.rows.includes(row) && !ended.includes(row.state));
 // the rows marked to send that can go now
@@ -2429,11 +2435,7 @@ function consoleGameLine(game, items) {
   line.querySelector(".title").textContent = game.name || game.titleId || "—";
   line.querySelector(".file").textContent = [game.titleId, game.version && t("versionOf")(game.version), consoleKindText(game.kind), mountName(game.drive)].filter(Boolean).join(" · ");
   line.querySelector(".size").textContent = game.kind === "folder" || !Number(game.size) ? "" : size(game.size);
-  const marks = [];
-  if (game.verified) marks.push(game.verified.ok ? ["ok", verifiedText(game.verified)] : ["bad", verifiedText(game.verified)]);
-  if (game.status === "duplicate") marks.push(["warn", t("consoleDuplicate")]);
-  if (alsoOnPc(game, items)) marks.push(["pc", t("markAlsoOnPc")]);
-  line.querySelector(".pills").replaceChildren(...marks.map(([tone, text]) => {
+  line.querySelector(".pills").replaceChildren(...consoleGameMarks(game, items).map(([tone, text]) => {
     const pill = document.createElement("span");
     pill.className = "pill " + tone;
     pill.textContent = text;
@@ -2441,12 +2443,31 @@ function consoleGameLine(game, items) {
   }));
   return line;
 }
-// an image of the console: the console says only its file and its title ID
+// the marks of a console game, [tone, text] each: its last verify, a duplicate, an image another tool has mounted
+// (MaxPack plays it once the console restarts), and whether the PC's column has it too
+function consoleGameMarks(game, items) {
+  const marks = [];
+  if (game.verified) marks.push(game.verified.ok ? ["ok", verifiedText(game.verified)] : ["bad", verifiedText(game.verified)]);
+  if (game.status === "duplicate") marks.push(["warn", t("consoleDuplicate")]);
+  if (game.heldBy) marks.push(["warn", t("consoleHeldBy")(game.heldBy)]);
+  if (alsoOnPc(game, items)) marks.push(["pc", t("markAlsoOnPc")]);
+  return marks;
+}
+// why MaxPack for the console does not play an image, by its code ("" when it says none); a code this page does not
+// know reads as one it cannot read
+function consoleImageReason(image) {
+  const code = image && image.code;
+  if (!code) return "";
+  return t(typeof texts.en["consoleImg_" + code] === "string" ? "consoleImg_" + code : "consoleImg_unreadable");
+}
+// an image of the console that is not one of its games: its file, its title ID and why it is not played, with the
+// console's own reason as its tooltip
 function consoleImageLine(image) {
   const line = $("console-game-template").content.firstElementChild.cloneNode(true);
   line.querySelector("img.icon").hidden = true;
   line.querySelector(".title").textContent = baseName(image.path || "");
-  line.querySelector(".file").textContent = image.titleId || "";
+  line.querySelector(".file").textContent = [image.titleId, consoleImageReason(image)].filter(Boolean).join(" · ");
+  line.title = image.detail || "";
   return line;
 }
 // the drive to send to, at the foot of the section: the console's drives with their free space, or why there are

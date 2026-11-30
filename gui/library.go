@@ -14,22 +14,36 @@ import (
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"github.com/DeLFuS77/maxpack/gui/core"
+	"github.com/DeLFuS77/maxpack/gui/jobs"
 	"github.com/DeLFuS77/maxpack/gui/settings"
 )
 
-// LibraryItem is a .p5z of the Console tab's list.
+// LibraryItem is a .p5z or an .exfat of the Console tab's list.
 type LibraryItem struct {
 	Path        string `json:"path"`
 	Name        string `json:"name"`
 	TitleID     string `json:"titleId"`
 	Version     string `json:"version"`
+	Kind        string `json:"kind"`        // "p5z" or "exfat", by its extension (libraryKind); "" for anything else
 	Size        int64  `json:"size"`        // the file's size on disk; its cover is asked apart (LibraryIcon)
 	Interrupted bool   `json:"interrupted"` // interrupted_append: shown as "needs repair", never sent
 	Other       bool   `json:"other"`       // came from Details, Compress or the watched folder, not the folder
 	Error       string `json:"error"`       // why it could not be read, "" when read
 }
 
-// LibraryView is the Console tab's list: the library folder's .p5z, then the others asked for.
+// libraryKind is what the Console tab takes a file for, by its extension in any case: "p5z", "exfat", or "" for
+// anything else, which it never reads nor sends.
+func libraryKind(name string) string {
+	switch {
+	case strings.EqualFold(filepath.Ext(name), ".p5z"):
+		return "p5z"
+	case jobs.IsExfatName(name):
+		return "exfat"
+	}
+	return ""
+}
+
+// LibraryView is the Console tab's list: the library folder's .p5z and .exfat, then the others asked for.
 type LibraryView struct {
 	Folder string        `json:"folder"`
 	Items  []LibraryItem `json:"items"`
@@ -55,10 +69,10 @@ type libraryIconEntry struct {
 // libraryReaders is how many files are read by the engine at once.
 const libraryReaders = 4
 
-// readLibraryItem reads a .p5z with the engine's read-only calls: nothing of it is written, not even to undo
-// a change left half done (that is said in Interrupted).
+// readLibraryItem reads a .p5z or an .exfat with the engine's read-only calls: nothing of it is written, not even to
+// undo a change of a .p5z left half done (that is said in Interrupted).
 func readLibraryItem(engine, path string, size int64) LibraryItem {
-	item := LibraryItem{Path: path, Size: size}
+	item := LibraryItem{Path: path, Size: size, Kind: libraryKind(path)}
 	info, err := core.InfoReadOnly(engine, path)
 	if err != nil {
 		item.Name = filepath.Base(path)
@@ -74,7 +88,7 @@ func readLibraryItem(engine, path string, size int64) LibraryItem {
 	return item
 }
 
-// libraryIcon is the icon of a .p5z as a data URL, as iconURL gives it, read without writing the .p5z.
+// libraryIcon is the icon of a .p5z or an .exfat as a data URL, as iconURL gives it, read without writing the file.
 func libraryIcon(engine, path string) string {
 	folder, err := os.MkdirTemp("", "maxpack-icon-")
 	if err != nil {
@@ -92,9 +106,9 @@ func libraryIcon(engine, path string) string {
 	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(data)
 }
 
-// Library lists the .p5z of the library folder (its first level only), by name, and then the others
-// given that are not in it, marked Other. It writes nothing: a .p5z is read with the engine's read-only
-// calls, and what was read is kept while its size and time stay the same.
+// Library lists the .p5z and .exfat of the library folder (its first level only), by name, and then the others
+// given that are not in it, marked Other. It writes nothing: each is read with the engine's read-only calls, and
+// what was read is kept while its size and time stay the same.
 func (a *App) Library(others []string) LibraryView {
 	saved, _ := settings.Load()
 	view := LibraryView{Folder: saved.LibraryFolder, Items: []LibraryItem{}}
@@ -106,7 +120,7 @@ func (a *App) Library(others []string) LibraryView {
 		view.Error = "unreadable"
 	} else {
 		for _, entry := range entries {
-			if entry.Type().IsRegular() && strings.HasSuffix(strings.ToLower(entry.Name()), ".p5z") {
+			if entry.Type().IsRegular() && libraryKind(entry.Name()) != "" {
 				paths = append(paths, filepath.Join(view.Folder, entry.Name()))
 			}
 		}
@@ -147,15 +161,20 @@ func (a *App) Library(others []string) LibraryView {
 	return view
 }
 
-// libraryItem reads one file, or gives what was kept of it when its size and time are the same.
+// libraryItem reads one file, or gives what was kept of it when its size and time are the same; one from elsewhere
+// that is neither a .p5z nor an .exfat is never read.
 func (a *App) libraryItem(engine string, engineErr error, path string) LibraryItem {
+	kind := libraryKind(path)
+	if kind == "" {
+		return LibraryItem{Path: path, Name: filepath.Base(path), Error: "not a .p5z or an .exfat"}
+	}
 	info, err := os.Stat(path)
 	if err != nil || info.IsDir() {
 		message := "not a file"
 		if err != nil {
 			message = err.Error()
 		}
-		return LibraryItem{Path: path, Name: filepath.Base(path), Error: message}
+		return LibraryItem{Path: path, Name: filepath.Base(path), Kind: kind, Error: message}
 	}
 	key := pathKey(path)
 	passcode := strings.Join(core.PasscodeArgs(), " ")
@@ -166,7 +185,7 @@ func (a *App) libraryItem(engine string, engineErr error, path string) LibraryIt
 		return kept.item
 	}
 	if engineErr != nil {
-		return LibraryItem{Path: path, Name: filepath.Base(path), Size: info.Size(), Error: engineErr.Error()}
+		return LibraryItem{Path: path, Name: filepath.Base(path), Kind: kind, Size: info.Size(), Error: engineErr.Error()}
 	}
 	item := readLibraryItem(engine, path, info.Size())
 	// a file the engine could not read is kept too: it is the same file until its size or time changes
@@ -191,10 +210,13 @@ func (a *App) ForgetLibraryErrors() {
 	}
 }
 
-// LibraryIcon is the cover of a .p5z of the Console tab's list as a data URL, "" when it has none or is not a
-// file. It is asked apart from Library, which the page reads often, with the engine's read-only icon, and kept
-// (none too) while the file's size and time and the passcode are the same.
+// LibraryIcon is the cover of a .p5z or an .exfat of the Console tab's list as a data URL, "" when it has none or
+// is not one. It is asked apart from Library, which the page reads often, with the engine's read-only icon, and
+// kept (none too) while the file's size and time and the passcode are the same.
 func (a *App) LibraryIcon(path string) string {
+	if libraryKind(path) == "" {
+		return ""
+	}
 	info, err := os.Stat(path)
 	if err != nil || !info.Mode().IsRegular() {
 		return ""

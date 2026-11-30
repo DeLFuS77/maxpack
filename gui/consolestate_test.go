@@ -84,6 +84,46 @@ func TestConsoleStateMaps(t *testing.T) {
 	}
 }
 
+// The console's image games (plan 2's /api/state): a mounted one says its image, a held one which tool holds it and
+// its error code, and an image the console does not play says why (its code) and its English reason (detail).
+func TestConsoleStateImageGames(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/state" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Write([]byte(`{"games":[
+ {"title_id":"PPSA01234","title_name":"Copper Vale","version":"01.000.000","path":"/mnt/maxpack/Copper Vale [PPSA01234]","kind":"exfat","packing":"zstd","drive":"/data","size":5000,"status":"","error":"","image":"/data/homebrew/Copper Vale [PPSA01234].exfat","held_by":null,"verified":null},
+ {"title_id":"PPSA01235","title_name":"Iron Bay","version":"01.000.000","path":"/mnt/usb0/homebrew/Iron Bay [PPSA01235].exfat","kind":"exfat","drive":"/mnt/usb0","size":6000,"status":"error","error_code":"image_held","image":"/mnt/usb0/homebrew/Iron Bay [PPSA01235].exfat","held_by":"ShadowMount+","verified":null},
+ {"title_id":"PPSA01236","title_name":"Glass Tide","version":"01.000.000","kind":"p5z","drive":"/data","size":7000,"status":"","image":null,"held_by":null,"verified":null}],
+ "images":[{"path":"/mnt/usb0/homebrew/Empty.exfat","kind":"exfat","code":"no_game","detail":"x"},{"path":"/data/homebrew/y.ffpkg","kind":"ffpkg","title_id":"PPSA01237"}],
+ "drives":[],"receive":null,"receive_left":[],"pairing":{"on":true}}`))
+	}))
+	t.Cleanup(srv.Close)
+	withConsole(t, strings.TrimPrefix(srv.URL, "http://"))
+	v := (&App{}).ConsoleState()
+	if v.State != "connected" || len(v.Games) != 3 || len(v.Images) != 2 {
+		t.Fatalf("%+v", v)
+	}
+	if g := v.Games[0]; g.Kind != "exfat" || g.Image != "/data/homebrew/Copper Vale [PPSA01234].exfat" || g.HeldBy != "" || g.ErrorCode != "" ||
+		g.Status != "" || g.Size != 5000 {
+		t.Errorf("a mounted image: %+v", g)
+	}
+	if g := v.Games[1]; g.Kind != "exfat" || g.Status != "error" || g.ErrorCode != "image_held" || g.HeldBy != "ShadowMount+" ||
+		g.Image != "/mnt/usb0/homebrew/Iron Bay [PPSA01235].exfat" {
+		t.Errorf("a held image: %+v", g)
+	}
+	if g := v.Games[2]; g.Kind != "p5z" || g.Image != "" || g.HeldBy != "" || g.ErrorCode != "" {
+		t.Errorf("a .p5z: %+v", g)
+	}
+	if i := v.Images[0]; i != (ConsoleImage{Path: "/mnt/usb0/homebrew/Empty.exfat", Kind: "exfat", Code: "no_game", Detail: "x"}) {
+		t.Errorf("an image it does not play: %+v", i)
+	}
+	if i := v.Images[1]; i != (ConsoleImage{Path: "/data/homebrew/y.ffpkg", Kind: "ffpkg", TitleID: "PPSA01237"}) {
+		t.Errorf("another image: %+v", i)
+	}
+}
+
 func TestConsoleStateReceiveOff(t *testing.T) {
 	var hits atomic.Int32
 	withConsole(t, consoleServer(t, "false", &hits))

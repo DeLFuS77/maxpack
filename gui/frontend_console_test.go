@@ -106,7 +106,26 @@ console.log(vm.runInContext(` + "`" + `(() => {
   if (JSON.stringify(driveWithState({ id: "usb0", free: 1, total: 2 }, undefined)) !== '{"id":"usb0","free":1,"total":2}') say("driveWithState with no disks");
   // the sections that take a queue: the Console section sends, and only that
   if (queues.includes("console")) say("the Console section has a queue of its own");
-  if (!state.lists.console || takes.console.map(([type]) => type).join() !== ".p5z") say("the Console section's list");
+  if (!state.lists.console || takes.console.map(([type]) => type).join() !== ".p5z,.exfat") say("the Console section's list");
+  // an .exfat of the library: its kind, its size as an image's, and what it takes to send
+  if (consoleKindText("exfat") !== ".exfat") say("consoleKindText exfat: " + consoleKindText("exfat"));
+  const image = libraryGame({ path: "D:/g/Copper Vale [PPSA01234].exfat", kind: "exfat", size: 5 }, "");
+  if (image.Kind !== "exfat" || image.ImageSize !== 5 || image.P5zSize) say("libraryGame of an .exfat: " + JSON.stringify(image));
+  if (libraryGame({ path: "D:/g/a.p5z", size: 7 }, "").Kind !== "p5z" || libraryGame({ path: "D:/g/a.p5z", size: 7 }, "").P5zSize !== 7) say("libraryGame of a .p5z");
+  if (sendSize({ game: libraryGame({ path: "D:/g/x.exfat", kind: "exfat", size: 5 }, "") }) !== 5) say("sendSize of an .exfat");
+  if (!leftOnConsole({ section: "console", game: { Kind: "exfat" }, detail: "send_kept" })) say("an .exfat left on the console");
+  if (!sendable("a.p5z") || !sendable("b.EXFAT") || sendable("c.txt") || sendable("") || sendable(undefined)) say("sendable");
+  // a console game held by another tool, and the images it does not play
+  const held = consoleGameMarks({ titleId: "PPSA01234", heldBy: "ShadowMount+" }, []);
+  if (!held.some(([tone, text]) => tone === "warn" && text === t("consoleHeldBy")("ShadowMount+"))) say("a held image's mark: " + JSON.stringify(held));
+  if (consoleGameMarks({ titleId: "PPSA01234" }, []).length) say("marks of a game with none");
+  const both = consoleGameMarks({ titleId: "PPSA01234", version: "1", status: "duplicate", verified: { ok: true, at: 0 } }, [{ titleId: "PPSA01234", version: "1" }]);
+  if (both.map(([tone]) => tone).join() !== "ok,warn,pc") say("the marks of a game: " + JSON.stringify(both));
+  if (consoleImageReason({ code: "no_game" }) !== t("consoleImg_no_game") || consoleImageReason({ code: "zzz" }) !== t("consoleImg_unreadable") || consoleImageReason({}) !== "") say("consoleImageReason");
+  for (const code of ["not_exfat", "unreadable", "no_game", "bad_param", "mount_failed"]) if (typeof t("consoleImg_" + code) !== "string" || !t("consoleImg_" + code)) say("no text consoleImg_" + code);
+  if (partText("send_exfat_unsupported") !== t("detail_send_exfat_unsupported")) say("send_exfat_unsupported: " + partText("send_exfat_unsupported"));
+  for (const key of ["send_invalid_exfat", "send_bad_name_exfat", "not_sendable"]) if (partText(key) !== t("detail_" + key)) say(key + ": " + partText(key));
+  if (t("phase_hashing") === "phase_hashing" || !t("phase_hashing")) say("no text phase_hashing");
   return problems.join("\\n");
 })()` + "`" + `, context));
 `
@@ -327,10 +346,15 @@ func TestConsolePageDrop(t *testing.T) {
   if (!state.lists.console.some(row => row.path === "E:/x/E.p5z" && row.picked)) say("the .p5z dropped is not marked");
   if (toasts.join() !== t("dropConsoleOnlyP5z")) say("what was left out is not said: " + toasts);
   if (state.section !== "console") say("the section changed: " + state.section);
+  // an .exfat goes in as a .p5z does
+  calls.length = 0;
+  toasts.length = 0;
+  await dropped(["E:/x/a.EXFAT"]);
+  if (toasts.length || state.others.join() !== "E:/x/E.P5Z,E:/x/a.EXFAT" || !calls.includes('Library [["E:/x/E.P5Z","E:/x/a.EXFAT"]]')) say("an .exfat dropped: " + toasts + " " + state.others + " " + calls);
   // nothing but other files: said, and the window is not asked
   calls.length = 0;
   toasts.length = 0;
-  await dropped(["E:/x/Game Folder", "E:/x/a.exfat"]);
+  await dropped(["E:/x/Game Folder", "E:/x/a.ffpkg"]);
   if (calls.length) say("a drop of no .p5z asked the window: " + calls);
   if (toasts.join() !== t("dropConsoleOnlyP5z")) say("a drop of no .p5z is not said: " + toasts);
   if (state.lists.compress.length || state.lists.decompress.length || state.section !== "console") say("a drop on the Console section went elsewhere");

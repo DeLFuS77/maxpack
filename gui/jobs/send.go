@@ -2,11 +2,12 @@
 
 package jobs
 
-// Sending a .p5z to the console (Details › Send to the console, and the end card of Compress): the engine
-// sends it (maxpack send) to MaxPack for the console, which verifies it when it has it whole and only then
-// gives it its name. Nothing is written on the PC. If the connection breaks the engine goes on from what
-// the console has. Cancelled (or the window closed), the console keeps what arrived and the next send goes on
-// from there: only Delete what arrived on the console (App.DiscardOnConsole) deletes it.
+// Sending a .p5z or an .exfat to the console (Details › Send to the console, and the end card of Compress): the
+// engine sends it (maxpack send) to MaxPack for the console, which verifies it when it has it whole (an .exfat by
+// the SHA-256 of the whole file, contract v4) and only then gives it its name. Nothing is written on the PC. If the
+// connection breaks the engine goes on from what the console has. Cancelled (or the window closed), the console
+// keeps what arrived and the next send goes on from there: only Delete what arrived on the console
+// (App.DiscardOnConsole) deletes it.
 
 import (
 	"context"
@@ -19,8 +20,14 @@ import (
 // where other programs of the PC could read it.
 const SendCodeEnv = core.SendCodeEnv
 
-// PlanSend plans sending each .p5z to the console at o.Console, to o.Drive (the engine's choice when it is
-// ""). Out is "" and Need 0: nothing is written on the PC. Anything but a .p5z cannot go ("not_p5z"); without
+// isSendable tells whether it goes to the console: a .p5z, or an .exfat of any tool (the engine checks it is a
+// game's image of 1 MiB or more before it sends anything).
+func isSendable(it Item) bool {
+	return isP5z(it) || it.Kind == "exfat" && IsExfatName(it.Path)
+}
+
+// PlanSend plans sending each .p5z and .exfat to the console at o.Console, to o.Drive (the engine's choice when it
+// is ""). Out is "" and Need 0: nothing is written on the PC. Anything else cannot go ("not_sendable"); without
 // the console's address or its code nothing can ("no_console").
 func PlanSend(items []Item, o Options) []Plan {
 	plans := make([]Plan, len(items))
@@ -29,8 +36,8 @@ func PlanSend(items []Item, o Options) []Plan {
 		switch {
 		case o.Console == "" || o.ConsoleCode == "":
 			p.Block = "no_console"
-		case !isP5z(it):
-			p.Block = "not_p5z"
+		case !isSendable(it):
+			p.Block = "not_sendable"
 		default:
 			p.Args = []string{"send", it.Path, o.Console}
 			if o.Drive != "" {
@@ -94,8 +101,10 @@ func sendFailure(code string, result core.Event) string {
 	return detail
 }
 
-// sendOne sends a .p5z: sending, then verifying while the console verifies it, and ok ("sent") once the
-// console says it is whole and named.
+// sendOne sends a .p5z or an .exfat: sending (an .exfat the console has part of is hashed here first, the phase
+// "hashing", within it), then verifying while the console verifies it, and ok ("sent") once the console says it
+// is whole and named. An .exfat that is no game image the console takes, or whose name it does not take, says so
+// in words of its own (a console that takes no images at all says exfat_unsupported).
 func (r *Runner) sendOne(ctx context.Context, i int, p Plan, o Options) outcome {
 	r.item(i, StateSending, "")
 	verifying := false
@@ -106,7 +115,11 @@ func (r *Runner) sendOne(ctx context.Context, i int, p Plan, o Options) outcome 
 		}
 	})
 	if !ok {
-		return outcome{state: endState(false, failure), detail: sendFailure(failure, result)}
+		detail := sendFailure(failure, result)
+		if p.Item.Kind == "exfat" && (detail == "send_invalid" || detail == "send_bad_name") {
+			detail += "_exfat"
+		}
+		return outcome{state: endState(false, failure), detail: detail}
 	}
 	return outcome{state: StateOK, detail: "sent"}
 }

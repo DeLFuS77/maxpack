@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -22,8 +23,8 @@ func sendOptions() Options {
 }
 
 // A .p5z goes to the console with `maxpack send`: to the drive chosen, the code never on the command line
-// (the engine gets it in its environment); nothing is written on the PC. Anything but a .p5z cannot go, nor
-// anything at all without the console's address and code.
+// (the engine gets it in its environment); nothing is written on the PC. Anything but a .p5z or an .exfat cannot go,
+// nor anything at all without the console's address and code.
 func TestPlanSend(t *testing.T) {
 	dir := t.TempDir()
 	p5z := filepath.Join(dir, "Game [PPSA10001].p5z")
@@ -40,7 +41,7 @@ func TestPlanSend(t *testing.T) {
 	if slices.ContainsFunc(p.Args, func(a string) bool { return strings.Contains(a, testCode) }) {
 		t.Errorf("the code is on the command line: %q", p.Args)
 	}
-	if plans[1].Block != "not_p5z" {
+	if plans[1].Block != "not_sendable" {
 		t.Errorf("a folder: %+v", plans[1])
 	}
 	for _, o := range []Options{{Mode: ModeSend, ConsoleCode: testCode}, {Mode: ModeSend, Console: "192.168.1.20"}} {
@@ -53,6 +54,107 @@ func TestPlanSend(t *testing.T) {
 	o.Drive = ""
 	if p := PlanSend(items[:1], o)[0]; slices.Contains(p.Args, "--drive") {
 		t.Errorf("no drive: %q", p.Args)
+	}
+}
+
+// An .exfat goes to the console as a .p5z does (contract v4), whether MaxPack made it or another tool did: the
+// engine checks it is a game's image; a folder, or anything that is neither, cannot go ("not_sendable").
+func TestPlanSendExfat(t *testing.T) {
+	dir := t.TempDir()
+	ours, theirs := filepath.Join(dir, "Copper Vale [PPSA01234].exfat"), filepath.Join(dir, "dump.EXFAT")
+	p5z := filepath.Join(dir, "Game [PPSA10001].p5z")
+	for _, path := range []string{ours, theirs, p5z} {
+		os.WriteFile(path, []byte("x"), 0o644)
+	}
+	o := sendOptions()
+	o.Drive = ""
+	items := []Item{
+		{Path: ours, Kind: "exfat", Name: "Copper Vale", TitleID: "PPSA01234", MaxpackImage: true, ImageSize: 5 * gib},
+		{Path: theirs, Kind: "exfat", Name: "Copper Vale", TitleID: "PPSA01234", ImageSize: 5 * gib},
+		{Path: p5z, Kind: "p5z", Name: "Game", OriginalSize: 10 * gib},
+		{Path: dir, Kind: "folder"},
+		{Path: filepath.Join(dir, "x.ffpkg"), Kind: "ufs2"},
+		// what the page says is an image, with another name, and a .p5z named as an image
+		{Path: filepath.Join(dir, "x.p5z"), Kind: "exfat"},
+		{Path: filepath.Join(dir, "y.exfat"), Kind: "p5z"},
+	}
+	plans := PlanSend(items, o)
+	for i, path := range []string{ours, theirs, p5z} {
+		if p := plans[i]; p.Block != "" || strings.Join(p.Args, " ") != "send "+path+" 192.168.1.20" || p.Out != "" || p.Need != 0 {
+			t.Errorf("%s: %+v", filepath.Base(path), p)
+		}
+	}
+	for i := 3; i < len(items); i++ {
+		if plans[i].Block != "not_sendable" || plans[i].Args != nil {
+			t.Errorf("%s (%s): %+v", filepath.Base(items[i].Path), items[i].Kind, plans[i])
+		}
+	}
+	for i, it := range items {
+		if want := i < 3; isSendable(it) != want {
+			t.Errorf("isSendable(%s, %s) = %v", filepath.Base(it.Path), it.Kind, !want)
+		}
+	}
+}
+
+// What the console or the engine refuses of an .exfat is said in words of its own: a console that takes no images
+// says to update it, and an image or a name it does not take is not said as a .p5z's would be; a .p5z's are as
+// they were.
+func TestSendExfatRefusals(t *testing.T) {
+	t.Setenv(fakecore.Env, "sends")
+	dir := t.TempDir()
+	image := Item{Path: filepath.Join(dir, "Copper Vale [PPSA01234].exfat"), Name: "Copper Vale", TitleID: "PPSA01234", Kind: "exfat", ImageSize: 4096}
+	os.WriteFile(image.Path, make([]byte, 4096), 0o644)
+	p5z := existing(t, dir, 1)[0]
+	o := sendOptions()
+	for _, c := range []struct {
+		code string
+		item Item
+		want string
+	}{
+		{"exfat_unsupported", image, "send_exfat_unsupported"},
+		{"invalid", image, "send_invalid_exfat"}, {"invalid", p5z, "send_invalid"},
+		{"bad_name", image, "send_bad_name_exfat"}, {"bad_name", p5z, "send_bad_name"},
+		{"verify_failed", image, "send_verify_failed: ampr_zstd-001.pak"}, {"no_space", image, "send_no_space"},
+	} {
+		t.Setenv(fakecore.SendFailEnv, c.code)
+		rec := newRecorder()
+		sum := (&Runner{Core: os.Args[0], OnItem: rec.item}).Run(context.Background(), PlanSend([]Item{c.item}, o), o)
+		if state, detail := rec.last(0); state != StateError || detail != c.want || sum.Failed != 1 {
+			t.Errorf("%s of a %s: %s %q", c.code, c.item.Kind, state, detail)
+		}
+	}
+}
+
+// An .exfat the console has part of already is hashed here first (the v4 phase "hashing"), which the row shows
+// within Sending: its states are sending, verifying and ok, and the page is told of the hashing while it sends.
+func TestSendExfatHashing(t *testing.T) {
+	t.Setenv(fakecore.Env, "sends")
+	dir := t.TempDir()
+	image := Item{Path: filepath.Join(dir, "Copper Vale [PPSA01234].exfat"), Name: "Copper Vale", TitleID: "PPSA01234", Kind: "exfat", ImageSize: 4096}
+	os.WriteFile(image.Path, make([]byte, 4096), 0o644)
+	o := sendOptions()
+	rec := newRecorder()
+	var mu sync.Mutex
+	state, hashingIn := "", []string{}
+	onItem := func(i int, s, detail string) {
+		mu.Lock()
+		state = s
+		mu.Unlock()
+		rec.item(i, s, detail)
+	}
+	onEvent := func(i int, e core.Event) {
+		if e.Kind == "progress" && e.Phase == "hashing" {
+			mu.Lock()
+			hashingIn = append(hashingIn, state)
+			mu.Unlock()
+		}
+	}
+	sum := (&Runner{Core: os.Args[0], OnItem: onItem, OnEvent: onEvent}).Run(context.Background(), PlanSend([]Item{image}, o), o)
+	if s, detail := rec.last(0); s != StateOK || detail != "sent" || sum.Done != 1 || strings.Join(rec.states[0], ",") != "waiting,sending,verifying,ok" {
+		t.Errorf("%v %q %+v", rec.states[0], detail, sum)
+	}
+	if strings.Join(hashingIn, ",") != StateSending {
+		t.Errorf("the hashing was told while the row was %q", hashingIn)
 	}
 }
 
@@ -99,6 +201,13 @@ func TestSendFailures(t *testing.T) {
 		if state, detail := rec.last(0); state != StateError || detail != want || sum.Failed != 1 {
 			t.Errorf("%s: %s %q", code, state, detail)
 		}
+	}
+}
+
+// The window needs an engine that sends .exfat images (contract v4).
+func TestRequiredSendExfat(t *testing.T) {
+	if !slices.Contains(core.Required, "send_exfat") {
+		t.Errorf("%v", core.Required)
 	}
 }
 

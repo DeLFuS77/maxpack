@@ -72,9 +72,11 @@ const defaults = { Lang: "", Theme: "system", Runtime: "", LastDest: "", Mode: "
 // the shares of repair data the window offers (a PAR2 set next to each .p5z or .exfat)
 const percents = [1, 5, 10];
 // what an .exfat takes beyond the game it holds (made), as jobs.exfatRoom counts it: its free clusters, 0.5 % of it
-// from 64 MiB to 512 MiB; its FAT, 4 bytes a cluster of 64 KiB; and 1 MiB for the rest
+// from 64 MiB to 512 MiB; its FAT, 4 bytes a cluster of 64 KiB; 1 MiB for the rest; and a cluster of 64 KiB for each
+// file of the game (files), the most the end of a file can leave unused
 const mib = 1048576;
-const exfatRoom = bytes => Math.min(Math.max(Math.ceil(bytes / 200), 64 * mib), 512 * mib) + Math.floor(bytes / 16384) + mib;
+const exfatRoom = (bytes, files) => Math.min(Math.max(Math.ceil(bytes / 200), 64 * mib), 512 * mib) + Math.floor(bytes / 16384) + mib
+  + (Number(files) || 0) * 65536;
 
 const $ = id => document.getElementById(id);
 const windows = /win/i.test(navigator.platform || navigator.userAgent || "");
@@ -3058,17 +3060,28 @@ const compressedFile = game => !!imageKinds[game.Kind] && Number(game.ImageSize)
 // a row the Estimate button estimates: a game of Compress read, not a DLC, one Compress takes, not in a queue
 const estimable = row => row.section === "compress" && readRow(row) && !isDlc(row.game) && !cannotCompress(row.game) && !row.state;
 // whether a row of Compress is to be estimated on its own now: such a file, not asked of this level and Made for
-// yet, for an .exfat or a .p5z
-const wantsEstimate = row => estimable(row) && compressedFile(row.game) && estimateOf(row) === undefined && modeOf("compress") !== "folder";
+// yet, for an .exfat or a .p5z. A game packed already with zstd packs is not: the engine samples none (analyze
+// refuses it), and its row says without one that what Made for makes would take about the same (packedSame)
+const wantsEstimate = row => estimable(row) && compressedFile(row.game) && !packedZstd(row.game) && estimateOf(row) === undefined
+  && modeOf("compress") !== "folder";
+// what a row of a game packed already with zstd packs says for an .exfat or a .p5z: MaxPack keeps its packs, so it
+// would take about what its file or folder takes; "" for any other row, or for Made for Folder
+function packedSameText(row) {
+  const mode = modeOf("compress");
+  if (row.section !== "compress" || row.state || !row.game || !packedZstd(row.game) || mode === "folder") return "";
+  const from = sizeBefore(row.game);
+  return from ? t("packedSame")(isolate("." + mode), size(from)) : "";
+}
 // what Made for makes of a row and what its game takes now, by its estimate; null without one
 function estimateFigures(row) {
   const estimate = estimateOf(row);
   if (!estimate || typeof estimate !== "object" || estimate.Error || row.section !== "compress" || row.state || !row.game) return null;
-  const from = sizeBefore(row.game), { made, seconds } = levelMade(estimate, modeOf("compress"));
+  const from = sizeBefore(row.game), { made, seconds } = levelMade(estimate, modeOf("compress"), row.game.Files);
   return from && made ? { from, made, seconds, auto: !!estimate.Auto } : null;
 }
 // what the row says of its estimate: "" unless what Made for makes would not be smaller than the file, before Start
 function estimateWarning(row) {
+  if (row.game && packedZstd(row.game)) return compressedFile(row.game) && !isDlc(row.game) ? packedSameText(row) : "";
   const mode = modeOf("compress"), figures = estimateFigures(row);
   if (!figures || mode === "folder" || !compressedFile(row.game)) return "";
   const file = Number(row.game.ImageSize) || 0;
@@ -3080,6 +3093,7 @@ function estimateWarning(row) {
 function estimateLineText(row) {
   const estimate = estimateOf(row);
   if (row.section !== "compress" || row.state) return "";
+  if (estimate && typeof estimate === "object" && estimate.Packed) return packedSameText(row);
   if (estimate && typeof estimate === "object" && estimate.Error) return t("estimateNone")(detailText(estimate.Error));
   const figures = estimateFigures(row);
   if (!figures || figures.auto) return "";
@@ -3122,10 +3136,18 @@ function stopEstimate() {
 // it runs, the button stops it
 async function estimateAll() {
   if (state.estimateRun) { stopEstimates(); return; }
-  const rows = state.lists.compress.filter(estimable);
+  const all = state.lists.compress.filter(estimable);
   if (state.busy) return;
-  if (!rows.length) { toast(t("nothingToDo")); return; }
-  const level = estimateLevel(), key = estimateKey(level), run = { rows, key, stopping: false };
+  if (!all.length) { toast(t("nothingToDo")); return; }
+  // a game packed already with zstd packs gets no sample (the engine refuses one): its row says at once what it
+  // would take
+  const level = estimateLevel(), key = estimateKey(level), rows = all.filter(row => !packedZstd(row.game));
+  for (const row of all) if (packedZstd(row.game)) {
+    row.estimates = Object.assign({}, row.estimates, { [key]: { Packed: true } });
+    paintRow(row);
+  }
+  if (!rows.length) return;
+  const run = { rows, key, stopping: false };
   state.estimateRun = run;
   stopEstimate();
   for (const row of rows) row.estimates = Object.assign({}, row.estimates, { [key]: "asking" });
@@ -3215,11 +3237,12 @@ function paintTool() {
 }
 
 // what a level of Compare levels makes for Made for, and how long it takes: the .p5z's figures; the folder's; or
-// for an .exfat the folder's with the room of the image (the engine packs the same and writes it in an image)
-function levelMade(level, mode) {
+// for an .exfat the folder's with the room of the image (the engine packs the same and writes it in an image), files
+// being how many files the game has
+function levelMade(level, mode, files) {
   if (mode === "p5z") return { made: Number(level.P5zSize) || 0, seconds: Number(level.P5zSeconds) || 0 };
   const folder = Number(level.FolderSize) || 0;
-  return { made: mode === "exfat" ? folder + exfatRoom(folder) : folder, seconds: Number(level.FolderSeconds) || 0 };
+  return { made: mode === "exfat" ? folder + exfatRoom(folder, files) : folder, seconds: Number(level.FolderSeconds) || 0 };
 }
 // the name of what Made for makes
 const madeForKey = mode => ({ exfat: "forExfat", p5z: "forP5z", folder: "forFolder" })[mode];
@@ -3232,7 +3255,7 @@ function paintLevels(tool) {
   $("levels-size-head").textContent = mode === "folder" ? t("levelsFolder") : ltr("." + mode);
   const rows = tool.rows.slice().sort((a, b) => a.Level - b.Level).map(level => {
     const tr = $("level-row-template").content.firstElementChild.cloneNode(true);
-    const { made, seconds } = levelMade(level, mode);
+    const { made, seconds } = levelMade(level, mode, game.Files);
     const saved = Math.max(0, original - made);
     tr.querySelector(".level").textContent = String(level.Level);
     tr.querySelector(".size-cell").textContent = size(made);

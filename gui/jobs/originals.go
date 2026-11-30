@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/DeLFuS77/maxpack/gui/internal/par2"
 	"github.com/DeLFuS77/maxpack/gui/internal/trash"
 )
 
@@ -50,8 +51,42 @@ var keptCodes = map[string]string{
 
 // removeOriginal takes away the original of a game whose new one is in its place, as o says, and
 // logs it. It does nothing when the new one is not there, or the original is not one it may
-// take: the root of a drive, or the same place as the new one.
+// take: the root of a drive, or the same place as the new one. An original with repair data of its
+// own (an .exfat MaxPack made, compressed again) takes it with it, the same way, once it went.
 func (r *Runner) removeOriginal(p Plan, o Options) originalFate {
+	// its set, read while the original is there to be matched against: one of another file stays
+	set := ownSet(filepath.Clean(p.Item.Path))
+	fate := r.takeOriginal(p, o)
+	if len(set) > 0 && (fate.how == originalTrashed || fate.how == originalDeleted) {
+		for _, file := range set {
+			var err error
+			if fate.how == originalTrashed {
+				err = moveToTrash(file)
+			} else {
+				err = removeForGood(file)
+			}
+			if err != nil {
+				r.log("Could not take away the repair data of the original: %s: %v", file, err)
+				fate.note += "; old_repair_data_not_deleted: " + file
+				continue
+			}
+			r.log("Repair data of the original taken away with it: %s", file)
+		}
+	}
+	return fate
+}
+
+// ownSet are the files of the repair data set next to the file at path that is its own; nil when it has
+// none, it is a folder, or the set protects another file.
+func ownSet(path string) []string {
+	if info, err := os.Stat(path); err != nil || info.IsDir() || par2.Inspect(path).State != par2.StateMatch {
+		return nil
+	}
+	return par2.Files(path)
+}
+
+// takeOriginal is removeOriginal without the original's repair data.
+func (r *Runner) takeOriginal(p Plan, o Options) originalFate {
 	source := filepath.Clean(p.Item.Path)
 	if _, err := os.Stat(p.Out); err != nil || source == "" || filepath.Dir(source) == source || conflicts(source, p.Out) {
 		return originalFate{}

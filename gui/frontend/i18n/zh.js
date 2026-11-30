@@ -193,6 +193,7 @@ texts.zh = {
   warn_fat32: "目标位置是 FAT32：如果 .p5z 达到 4 GiB，将停止并删除它",
   warn_fat32_exfat: "目标位置是 FAT32：如果 .exfat 超过 4 GiB，磁盘会拒绝并删除它",
   notSmaller: (kind, estimate) => "这个文件已经压缩过：MaxPack 的 " + kind + " 大小会差不多或更大（" + estimate + "）。你可以保持原样。",
+  packedSame: (kind, size) => "已打包：MaxPack 会原样保留其包，所以 " + kind + " 的大小会差不多（" + size + "）。",
   estimateGo: "估算",
   estimateStop: "停止估算",
   estimateHint: "以所选级别压缩列表中每个游戏的一份样本，告诉你能得到的大小和所需时间；不会写入任何内容。",

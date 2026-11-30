@@ -69,6 +69,9 @@ vm.runInContext(` + "`" + `(async () => {
   // the room of an image, as jobs.exfatRoom counts it
   if (exfatRoom(1073741824) !== 68222976) say("exfatRoom(1 GiB): " + exfatRoom(1073741824));
   if (exfatRoom(200 * 1048576 * 1024) !== 512 * 1048576 + 200 * 1048576 * 1024 / 16384 + 1048576) say("exfatRoom(200 GiB): " + exfatRoom(200 * 1048576 * 1024));
+  // and a cluster of 64 KiB for each file of the game, as Compare levels and the estimate count it
+  if (exfatRoom(1073741824, 18) !== 68222976 + 18 * 65536) say("exfatRoom(1 GiB, 18 files): " + exfatRoom(1073741824, 18));
+  if (levelMade({ FolderSize: 1073741824, FolderSeconds: 1 }, "exfat", 18).made !== 1073741824 + 68222976 + 18 * 65536) say("levelMade with 18 files: " + levelMade({ FolderSize: 1073741824 }, "exfat", 18).made);
   // the FAT32 dialog: its own words for an .exfat
   if (JSON.stringify(fat32Texts("exfat")) !== '["fat32TextExfat","fat32AnywayExfat"]' || fat32Texts("p5z")[0] !== "fat32Text") say("fat32Texts: " + JSON.stringify(fat32Texts("exfat")));
   {
@@ -161,8 +164,21 @@ vm.runInContext(` + "`" + `(async () => {
   // asked only of a file that can be compressed already: a PFS container, a package, a compressed image, a game
   // packed already; never of an uncompressed image, a dump folder, a DLC or for a folder's Made for
   const image1 = (game) => row(Object.assign({ Name: "Copper Vale", TitleID: "PPSA01234", OriginalSize: 9 * GB, ImageSize: 9 * GB, Packed: false }, game));
-  for (const game of [{ Kind: "fpkg" }, { Kind: "pfsc" }, { Kind: "pfs", Compressed: true }, { Kind: "exfat", Packs: "zstd", Packed: true }, { Kind: "exfat", Packs: "lz4" }])
+  for (const game of [{ Kind: "fpkg" }, { Kind: "pfsc" }, { Kind: "pfs", Compressed: true }, { Kind: "exfat", Packs: "lz4" }])
     if (!wantsEstimate(image1(game))) say("not estimated: " + JSON.stringify(game));
+  // a game packed already with zstd packs (an .exfat MaxPack or another tool made): the engine samples none, and
+  // its row says, with no estimate, that what Made for makes would take about the same as its file
+  const zstdImage = { Kind: "exfat", Packs: "zstd", Packed: true, ImageSize: 8 * GB };
+  if (wantsEstimate(image1(zstdImage))) say("a game packed already with zstd is sampled");
+  if (estimateWarning(image1(zstdImage)) !== t("packedSame")(".exfat", size(8 * GB))) say("a packed .exfat: " + estimateWarning(image1(zstdImage)));
+  if (!rowWarnings(image1(zstdImage)).includes(t("packedSame")(".exfat", size(8 * GB)))) say("the packed row does not warn: " + rowWarnings(image1(zstdImage)));
+  state.settings = Object.assign({}, state.settings, { Mode: "p5z" });
+  if (estimateWarning(image1(zstdImage)) !== t("packedSame")(".p5z", size(8 * GB))) say("a packed image for a .p5z: " + estimateWarning(image1(zstdImage)));
+  state.settings = Object.assign({}, state.settings, { Mode: "folder" });
+  if (estimateWarning(image1(zstdImage))) say("a packed image warns for a folder");
+  state.settings = Object.assign({}, state.settings, { Mode: "exfat" });
+  if (estimateWarning(image1(Object.assign({}, zstdImage, { Content: "dlc" })))) say("a packed DLC warns");
+  for (const st of ["ok", "waiting"]) if (estimateWarning(row(zstdImage, { state: st }))) say("a packed image warns in the state " + st);
   for (const game of [{ Kind: "exfat" }, { Kind: "ufs2" }, { Kind: "pfs" }, { Kind: "folder", ImageSize: 0, Compressed: true }])
     if (wantsEstimate(image1(game))) say("estimated, though it can never be smaller: " + JSON.stringify(game));
   if (wantsEstimate(row(dump))) say("a dump folder is estimated");
@@ -272,7 +288,8 @@ vm.runInContext(` + "`" + `(async () => {
   const pkg = row("D:/Iron Harbor.pkg", { Kind: "fpkg", OriginalSize: 9 * GB, ImageSize: 6.9 * GB, Compressed: true });
   const odd = row("D:/Quiet Tide", { Kind: "folder", OriginalSize: 2 * GB });
   const dlc = row("D:/Copper Vale DLC", { Kind: "folder", Content: "dlc", OriginalSize: GB });
-  state.lists.compress = [dump, pkg, odd, dlc];
+  const packed = row("D:/Copper Vale.exfat", { Kind: "exfat", Packs: "zstd", Packed: true, OriginalSize: 8 * GB, ImageSize: 8.2 * GB, MaxpackImage: true });
+  state.lists.compress = [dump, pkg, packed, odd, dlc];
   state.settings = Object.assign({}, state.settings, { Mode: "exfat", Level: 19 });
   state.setup = { builtInRuntime: "B" };
   state.section = "compress";
@@ -294,6 +311,8 @@ vm.runInContext(` + "`" + `(async () => {
   await settle();
   if (calls.join() !== "EstimateGames D:/Copper Vale,D:/Iron Harbor.pkg,D:/Quiet Tide 19") say("asked: " + calls);
   if ($("estimate").textContent !== t("estimateStop") || $("estimate").disabled) say("the button while it runs: " + $("estimate").textContent);
+  // a game packed already is not sampled (the engine refuses it): its row says at once what it would take
+  if (estimateLineText(packed) !== t("packedSame")(".exfat", size(8.2 * GB))) say("a packed .exfat: " + estimateLineText(packed));
   // each row as the window tells it: smaller, no smaller, and one with nothing to pack
   const folderRow = { Level: 19, P5zSize: 6 * GB, FolderSize: 7 * GB, P5zSeconds: 200, FolderSeconds: 240 };
   const pkgRow = { Level: 19, P5zSize: 7 * GB, FolderSize: 6.95 * GB, P5zSeconds: 100, FolderSeconds: 100 };
@@ -347,7 +366,7 @@ vm.runInContext(` + "`" + `(async () => {
   });
   state.deleteOriginals = false;
   await startQueue();
-  if (!calls.includes("StopEstimates") || !calls.includes("Start D:/Copper Vale,D:/Iron Harbor.pkg,D:/Quiet Tide")) say("Start during the estimates: " + calls);
+  if (!calls.includes("StopEstimates") || !calls.includes("Start D:/Copper Vale,D:/Iron Harbor.pkg,D:/Copper Vale.exfat,D:/Quiet Tide")) say("Start during the estimates: " + calls);
   finish.reject(new Error("cancelled"));
   await third;
   return problems.join("\\n");

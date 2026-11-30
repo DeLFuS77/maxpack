@@ -38,10 +38,12 @@ const mib = uint64(1) << 20
 
 // exfatRoom is what an .exfat takes beyond the game it holds (made): the free clusters it ends with, 0.5 % of
 // it from 64 MiB to 512 MiB, which the engine's truncate allocates on NTFS; its FAT, 4 bytes a cluster of
-// 64 KiB; and 1 MiB for the rest (the boot region, the bitmap, the folders).
-func exfatRoom(made uint64) uint64 {
+// 64 KiB; 1 MiB for the rest (the boot region, the bitmap, the folders); and a cluster for each of the files
+// of the game (files), the most the end of a file can leave unused. What an image stores is its loose files
+// and its packs, never more files than the game has, so that is the most it takes.
+func exfatRoom(made, files uint64) uint64 {
 	free := min(max((made+199)/200, 64*mib), 512*mib)
-	return free + made/16384 + mib
+	return free + made/16384 + mib + files*64*1024
 }
 
 // Item is a game the user gave. ContentID is the one of its param.json ("EP0001-PPSA10001_00-..."),
@@ -96,6 +98,8 @@ type Item struct {
 	Recovered                          bool
 	MaxpackImage                       bool
 	NotStored                          uint64
+	// Files is how many files the game has, as info --json says it (0 when it is not known)
+	Files uint64
 	// Watched: the watched folder brought it (see watched.go): its original always stays
 	Watched bool
 }
@@ -334,7 +338,7 @@ func FromInfo(path string, info map[string]any) Item {
 		Packs: text("packs"), PackedLevel: int(number("packed_level")), UnpackedSize: number("unpacked_size"),
 		Completeness: completenessOf(info), Content: text("content"), DLCData: flag("dlc_data"), DLC: dlcOf(info),
 		Grown: uint32(number("grown")), UnusedBytes: number("unused_bytes"), Recovered: flag("recovered"),
-		MaxpackImage: flag("maxpack_image"), NotStored: number("not_stored"),
+		MaxpackImage: flag("maxpack_image"), NotStored: number("not_stored"), Files: number("files"),
 	}
 	if it.Name == "" {
 		it.Name = baseName(path)
@@ -439,7 +443,7 @@ func plan(items []Item, o Options, fs FS, out func(Item) string, args func(it It
 		p := Plan{Item: it, Out: out(it), Need: size}
 		// an image takes its free clusters and its FAT beyond the game
 		if image {
-			p.Need += exfatRoom(size)
+			p.Need += exfatRoom(size, it.Files)
 		}
 		if (o.Mode == ModeP5z || o.Mode == ModeExfat) && o.Repair > 0 {
 			p.Need += par2.SetSize(p.Need, o.Repair)
@@ -460,7 +464,7 @@ func plan(items []Item, o Options, fs FS, out func(Item) string, args func(it It
 			// data is a file of its own)
 			file, warning, block := size, "fat32", "fat32_too_big"
 			if image {
-				file, warning, block = size+exfatRoom(size), "fat32_exfat", "fat32_too_big_exfat"
+				file, warning, block = size+exfatRoom(size, it.Files), "fat32_exfat", "fat32_too_big_exfat"
 			}
 			if kind, err := fs.Type(dest); err == nil && strings.EqualFold(kind, "fat32") && file > fat32Max {
 				p.Warnings = append(p.Warnings, warning)

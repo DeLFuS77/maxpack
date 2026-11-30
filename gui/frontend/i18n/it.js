@@ -193,6 +193,7 @@ texts.it = {
   warn_fat32: "la destinazione è FAT32: se il .p5z raggiunge 4 GiB, si ferma e viene eliminato",
   warn_fat32_exfat: "la destinazione è FAT32: se il .exfat supera 4 GiB, l'unità lo rifiuta e viene eliminato",
   notSmaller: (kind, estimate) => "Questo file è già compresso: il " + kind + " di MaxPack occuperebbe circa lo stesso o di più (" + estimate + "). Puoi lasciarlo così com'è.",
+  packedSame: (kind, size) => "Già impacchettato: MaxPack mantiene i suoi pack così come sono, quindi il " + kind + " occuperebbe circa lo stesso (" + size + ").",
   estimateGo: "Stima",
   estimateStop: "Interrompi la stima",
   estimateHint: "Comprime un campione di ogni gioco della lista al livello scelto e indica la dimensione e il tempo che darebbe; non viene scritto nulla.",

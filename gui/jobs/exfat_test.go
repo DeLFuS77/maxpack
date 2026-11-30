@@ -72,21 +72,32 @@ func TestPlanCompressExfat(t *testing.T) {
 		t.Errorf("the options: %v, a .p5z's: %v", exfat.Args[7:], p5z.Args[7:])
 	}
 	// the DLC put inside it count, and its repair data comes on top
-	if made := uint64(2 << 30); exfat.Need != made+exfatRoom(made) {
+	if made := uint64(2 << 30); exfat.Need != made+exfatRoom(made, 0) {
 		t.Errorf("with 1 GiB of DLC: Need %d", exfat.Need)
 	}
 	o.Mode, o.Repair = ModeExfat, 5
-	if base, p := 2<<30+exfatRoom(2<<30), PlanCompress([]Item{packed}, o, newFS())[0]; p.Need != base+par2.SetSize(base, 5) {
+	if base, p := 2<<30+exfatRoom(2<<30, 0), PlanCompress([]Item{packed}, o, newFS())[0]; p.Need != base+par2.SetSize(base, 5) {
 		t.Errorf("with repair data: Need %d, expected %d", p.Need, base+par2.SetSize(base, 5))
 	}
 }
 
-// The room an image takes beyond its game: the free clusters (0.5 %, 64 MiB to 512 MiB), the FAT and the rest.
+// The room an image takes beyond its game: the free clusters (0.5 %, 64 MiB to 512 MiB), the FAT, the rest, and a
+// cluster of 64 KiB for each file it stores (the most the end of each file can leave unused).
 func TestExfatRoom(t *testing.T) {
 	for made, want := range map[uint64]uint64{1 << 30: 68222976, 100 << 30: 544473088, 0: 68157440} {
-		if got := exfatRoom(made); got != want {
-			t.Errorf("exfatRoom(%d) = %d, expected %d", made, got, want)
+		if got := exfatRoom(made, 0); got != want {
+			t.Errorf("exfatRoom(%d, 0) = %d, expected %d", made, got, want)
 		}
+		if got := exfatRoom(made, 18); got != want+18*65536 {
+			t.Errorf("exfatRoom(%d, 18) = %d, expected %d", made, got, want+18*65536)
+		}
+	}
+	// a plan counts the files of its game
+	d := t.TempDir()
+	it := item("Copper Vale", "PPSA01234", 1<<30)
+	it.Files = 500
+	if p := PlanCompress([]Item{it}, Options{Mode: ModeExfat, Dest: d, Runtime: "R"}, newFS())[0]; p.Need != 1<<30+exfatRoom(1<<30, 500) {
+		t.Errorf("Need %d, expected %d", p.Need, 1<<30+exfatRoom(1<<30, 500))
 	}
 }
 
@@ -408,6 +419,47 @@ func TestRunExfatRepairData(t *testing.T) {
 	}
 }
 
+// An .exfat MaxPack made, compressed again with Delete originals on: its repair data goes with it, once the new image
+// is verified and in its place (to the recycle bin with it, or deleted for good with it); kept, the set stays.
+func TestRunExfatOriginalTakesItsSet(t *testing.T) {
+	for _, originals := range []string{OriginalsDelete, OriginalsTrash, OriginalsKeep} {
+		t.Setenv(fakecore.Par2Env, "makes")
+		t.Setenv(fakecore.SkippedEnv, "")
+		first, o := exfatPlan(t, "", item("Copper Vale", "PPSA01234", 10), Options{Repair: 5})
+		(&Runner{Core: os.Args[0], Par2: os.Args[0], OnItem: func(int, string, string) {}}).Run(context.Background(), []Plan{first}, o)
+		set := par2.Files(first.Out)
+		if len(set) != 2 {
+			t.Fatalf("the set of the first image: %v", set)
+		}
+		bin := &fakeBin{}
+		useBin(t, bin)
+		source := Item{Path: first.Out, Kind: "exfat", Name: "Copper Vale", TitleID: "PPSA01234", OriginalSize: 10, ImageSize: fileSize(first.Out),
+			Packed: true, Packs: "zstd", MaxpackImage: true, HasZstdRuntime: true}
+		p, o := exfatPlan(t, "", source, Options{Originals: originals})
+		rec := newRecorder()
+		(&Runner{Core: os.Args[0], OnItem: rec.item}).Run(context.Background(), []Plan{p}, o)
+		state, detail := rec.last(0)
+		if state != StateOK || gone(p.Out) {
+			t.Fatalf("%s: %s %q", originals, state, detail)
+		}
+		left := par2.Files(first.Out)
+		switch originals {
+		case OriginalsKeep:
+			if gone(first.Out) || len(left) != 2 {
+				t.Errorf("kept: the image gone %v, its set %v", gone(first.Out), left)
+			}
+		case OriginalsTrash:
+			if !gone(first.Out) || len(left) != 0 || !slices.Equal(bin.trashed, append([]string{first.Out}, set...)) {
+				t.Errorf("to the recycle bin: %v, left %v (%q)", bin.trashed, left, detail)
+			}
+		default:
+			if !gone(first.Out) || len(left) != 0 || !slices.Equal(bin.deleted, append([]string{first.Out}, set...)) {
+				t.Errorf("deleted: %v, left %v (%q)", bin.deleted, left, detail)
+			}
+		}
+	}
+}
+
 // Rename takes an .exfat's repair data with it, as a .p5z's.
 func TestRenameExfatMovesSet(t *testing.T) {
 	d := t.TempDir()
@@ -444,6 +496,20 @@ func TestRealEngineExfat(t *testing.T) {
 	}
 	if made := describe(t, engine, plans[0].Out); made.Kind != "exfat" || !made.MaxpackImage {
 		t.Errorf("what was made: %+v", made)
+	}
+	// the room it is given holds the image, with a cluster of slack for each file (a game of small loose files)
+	for _, game := range []string{"basic.exfat", filepath.Join("dumpindex", "ok")} {
+		it := describe(t, engine, filepath.Join(fixtures, game))
+		o := Options{Mode: ModeExfat, Dest: t.TempDir(), Level: 3}
+		plans := PlanCompress([]Item{it}, o, newFS())
+		rec := newRecorder()
+		(&Runner{Core: engine, OnItem: rec.item}).Run(context.Background(), plans, o)
+		if state, detail := rec.last(0); state != StateOK {
+			t.Fatalf("%s: %s %q", game, state, detail)
+		}
+		if image := fileSize(plans[0].Out); image == 0 || image > plans[0].Need {
+			t.Errorf("%s: the image takes %d, its room was %d", game, image, plans[0].Need)
+		}
 	}
 	bad := describe(t, engine, filepath.Join(fixtures, "badnames.exfat"))
 	plans = PlanCompress([]Item{bad}, o, newFS())

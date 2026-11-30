@@ -47,7 +47,7 @@ func TestPlanConvert(t *testing.T) {
 	if want := []string{"pack", it.Path, "-o", p.Tmp, "--exfat", "--threads", "4"}; !slices.Equal(p.Args, want) {
 		t.Errorf("args %v", p.Args)
 	}
-	if p.Need != 2147483648+exfatRoom(2147483648) || p.Block != "" || len(p.Replace) != 0 {
+	if p.Need != 2147483648+exfatRoom(2147483648, 0) || p.Block != "" || len(p.Replace) != 0 {
 		t.Errorf("Need %d, Block %q, Replace %v", p.Need, p.Block, p.Replace)
 	}
 	noRuntime := it
@@ -184,6 +184,10 @@ func TestRealEngineConvert(t *testing.T) {
 	if made := describe(t, engine, plans[0].Out); made.Kind != "exfat" || !made.MaxpackImage {
 		t.Errorf("what was made: %+v", made)
 	}
+	// the room it was given holds the image, with a cluster of slack for each file
+	if image := fileSize(plans[0].Out); image == 0 || image > plans[0].Need {
+		t.Errorf("the image takes %d, its room was %d", image, plans[0].Need)
+	}
 	if sum() != before {
 		t.Error("the .p5z changed")
 	}
@@ -195,7 +199,12 @@ func TestSpaceConvert(t *testing.T) {
 	o := Options{Mode: ModeConvert}
 	f := fakeFS{free: 1 << 30, typ: "NTFS"}
 	short := Space(PlanConvert([]Item{it}, o, f), o, f)
-	if len(short) != 1 || short[0].Need != 2<<30+exfatRoom(2<<30) {
+	if len(short) != 1 || short[0].Need != 2<<30+exfatRoom(2<<30, 0) {
 		t.Errorf("%+v", short)
+	}
+	// with a cluster of slack for each file of the .p5z's game
+	it.Files = 300
+	if p := PlanConvert([]Item{it}, o, f)[0]; p.Need != 2<<30+exfatRoom(2<<30, 300) || exfatRoom(2<<30, 300) != exfatRoom(2<<30, 0)+300*65536 {
+		t.Errorf("with 300 files: Need %d", p.Need)
 	}
 }

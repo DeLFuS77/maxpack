@@ -193,6 +193,7 @@ texts.de = {
   warn_fat32: "das Ziel ist FAT32: Erreicht die .p5z 4 GiB, wird abgebrochen und sie gelöscht",
   warn_fat32_exfat: "das Ziel ist FAT32: Überschreitet die .exfat 4 GiB, lehnt das Laufwerk sie ab und sie wird gelöscht",
   notSmaller: (kind, estimate) => "Diese Datei ist schon komprimiert: Die " + kind + " von MaxPack wäre etwa gleich groß oder größer (" + estimate + "). Sie können sie lassen, wie sie ist.",
+  packedSame: (kind, size) => "Schon gepackt: MaxPack behält seine Packs, wie sie sind, also wäre die " + kind + " etwa gleich groß (" + size + ").",
   estimateGo: "Schätzen",
   estimateStop: "Schätzen beenden",
   estimateHint: "Komprimiert eine Stichprobe jedes Spiels der Liste mit der gewählten Stufe und nennt die Größe und die Zeit, die das ergäbe; es wird nichts geschrieben.",

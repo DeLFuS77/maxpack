@@ -446,7 +446,7 @@ const mock = `
     Plan: async (section, items, opts) => items.map(item => Object.assign(plan(item, opts), opts.Mode === "repair" && !(repairs[item.Path] && repairs[item.Path].state === "match") ? { Block: "no_repair_data" } : {},
       // an .exfat of another tool has no maxpack.sums to be verified against, and an .exfat is the folder for the PS5 already
       section === "verify" && (games[item.Path] || {}).Kind === "exfat" && !(games[item.Path] || {}).MaxpackImage ? { Block: "not_maxpack" } : {},
-      section === "decompress" && opts.Mode === "folder" && (games[item.Path] || {}).Kind === "exfat" ? { Block: "exfat_is_folder" } : {})),
+      section === "decompress" && opts.Mode === "console" && (games[item.Path] || {}).Kind === "exfat" ? { Block: "exfat_is_folder" } : {})),
     Space: async (section, items, opts) => (query.get("space") ? [{ Root: "E:\\\\", Need: 322390000000, Free: 118200000000 }] : []),
     StartWatch: async () => {
       if (settings.WatchOn) setTimeout(() => emit("watch:found", { paths: ["D:\\\\dumps\\\\Starfall.Odyssey-PPSA10001", "D:\\\\dumps\\\\Iron.Harbor-PPSA10002.exfat"] }), 1500);

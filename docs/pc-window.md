@@ -116,13 +116,19 @@ is asked anew. While it runs the button says **Stop estimating**, and a queue th
 row it cannot estimate says why. With **Made for** on a folder, a row that is not estimated says
 nothing.
 
-**A file that is compressed already.** A PS5 package (`.pkg`), a PFS container (`.ffpfsc`), an image
-with compressed files or a game packed already may give an `.exfat` or a `.p5z` as big as the file, or
-bigger: compressing it again gains nothing. As such a file is added, MaxPack estimates it by itself
+**A file that is compressed already.** A PS5 package (`.pkg`), a PFS container (`.ffpfsc`) or an image
+with compressed files may give an `.exfat` or a `.p5z` as big as the file, or bigger: compressing it
+again gains nothing. As such a file is added, MaxPack estimates it by itself
 (below the other programs, with half the threads and 4 at most), and a row whose result would be no
 smaller than its file (within 2 %) says so before **Start**: "This file is already compressed: MaxPack's
 .exfat would be about the same size or bigger (…). You can keep it as it is." It is a warning only:
 nothing is blocked, and **Start** compresses it if you want.
+
+**A game packed already** with zstd packs (an `.exfat` MaxPack or another tool made, a folder of Dump
+Forge or Alembic) is never sampled: the engine estimates no game packed already. Its row says at once, and
+**Estimate** says the same: "Already packed: MaxPack keeps its packs as they are, so the .exfat would take
+about the same (…)", with what its file or folder takes. It is a warning only, as above. With **Made for**
+on a folder it says nothing.
 
 **Complete dumps.** A dump that still carries the list of the original package's files
 (`sce_sys/playgo-hash-table.dat`) is checked against it as it is added: one that lacks some shows "3
@@ -138,7 +144,8 @@ every file of the game, so it never says complete, and nothing is left out becau
 
 Before anything starts, MaxPack adds up what the games may take on each drive (each one at most its
 original size, the game's and not its image's, with its repair data when it gets some; an `.exfat` takes
-what is made plus the free room the image keeps, 0.5 % of it, 64 to 512 MiB, and a little for its FAT)
+what is made plus the free room the image keeps, 0.5 % of it, 64 to 512 MiB, a little for its FAT, and
+64 KiB for each file of the game, the most the end of a file can leave unused in the image)
 and, if the queue
 may not fit, says so with the numbers: "up to 322.4 GB needed, 118.2 GB free". You can choose another
 destination or **Start anyway**: a game that fills its drive fails, and its original stays as it was.
@@ -286,7 +293,9 @@ everywhere it takes a dump folder
   file**, what the file takes ("PFSC compression" when it is compressed).
 - **The image is the original.** With **Delete the originals once checked**, it is the image (or the
   package) that goes,
-  once its `.exfat`, `.p5z` or folder is made, verified and in its place, as a dump folder would.
+  once its `.exfat`, `.p5z` or folder is made, verified and in its place, as a dump folder would. An
+  `.exfat` MaxPack made takes its own repair data with it, the same way (to the recycle bin, or deleted
+  for good).
 - A `.p5z` made from an image or a package decompresses to the game's folder, not to an image or a
   package.
 - **Verify** does not take images or packages of other tools: there is nothing of MaxPack's in them to
@@ -887,7 +896,8 @@ why.
 - **Names an `.exfat` cannot hold,** and **not a game.** The `.exfat` is not made, nothing is written,
   and the row says so (see [Made for](#made-for-exfat-image-any-loader)); a `.p5z` holds any name.
 - **A file compressed already.** Before **Start**, a row says when MaxPack's `.exfat` or `.p5z` would be
-  about the same size as the file or bigger; it never blocks (see [Compress](#2-compress)).
+  about the same size as the file or bigger, and a game packed already that it would take about the same;
+  it never blocks (see [Compress](#2-compress)).
 - **An original kept.** With **Delete the originals once checked**, an original whose `.exfat` lacks
   files of it stays, and its row says why.
 - **A runtime that does not read zstd** in a game that goes into an `.exfat` is warned as for a folder.

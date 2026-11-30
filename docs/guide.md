@@ -254,9 +254,11 @@ The sidebar has four work sections and Settings. Everything is explained, with s
    game takes on this PC; **Use** on a row sets that level. It writes nothing, and **Cancel** or closing
    the card stops it. **Estimate**, beside **Start**, does the same for every game of the list at once,
    at the level chosen: each row says "About 6.9 GB → 5.1 GB (26% smaller), about 4 min", and nothing is
-   written. A file that is compressed already (a `.pkg`, an `.ffpfsc`, an image of a game packed already)
+   written. A file that is compressed already (a `.pkg`, an `.ffpfsc`, an image with compressed files)
    says before **Start** when what **Made for** makes would be about the same size or bigger ("This file
-   is already compressed: ... You can keep it as it is"); it never blocks.
+   is already compressed: ... You can keep it as it is"). A game packed already with zstd packs (an
+   `.exfat` or a folder) is not sampled: its row says "Already packed: MaxPack keeps its packs as they are,
+   so the .exfat would take about the same (...)". Neither ever blocks.
 5. If you want, tick **Add repair data** and choose **1 %**, **5 %** (what it proposes) or **10 %** (see
    [Repair data](#repair-data) below). For a `.p5z` or an `.exfat`; a folder has none.
 6. Press **Compress**.
@@ -1487,7 +1489,8 @@ loose files plus 256 MiB; if you free it, the game mounts by itself. Or put the 
   too, repair it or compress the game again.
 - **"The console did not accept it", with the console's own words (an `.exfat`):** its check refused the
   image with nothing listed as damaged: it is not a game it can play, the length sent was not the one
-  announced, or it could not be read back just now. Send it again; it goes on from what the console has.
+  announced, or it could not be read back just now. Send it again; the console's words say whether it goes
+  on from what it has or starts again.
 - **"Update MaxPack for the console to 1.2.0 or later":** the console you sent an `.exfat` to does not
   take images yet.
 - **"Not enough free space, and what arrived of it before is still there":** a send that stopped (or a drive

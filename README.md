@@ -384,7 +384,7 @@ line does is there, without typing a command.
 | Made to be played with | MaxPack for the console, ShadowMountPlus or Kraken Mount, as any `.exfat` image (not yet tried on a console) | [MaxPack for the console](https://github.com/DeLFuS77/maxpack-ps5), straight from the file, or installed by it | MaxPack for the console, ShadowMountPlus or Kraken Mount |
 | Verify and repair data | Yes, against the `maxpack.sums` it holds | Yes | `verify --against` compares it with the original |
 | Rebuild the original dump | Yes, every file checked against its SHA-256, but what MaxPack replaces with its own is not in the image | Yes, bit for bit | No |
-| Holds any file name | No: names exFAT cannot hold are refused, all listed | Yes | Yes |
+| Holds any file name | No: names exFAT cannot hold are refused, the first 100 listed and how many more | Yes | Yes |
 | Needs exFAT for big games | Yes, if the image is over 4 GiB | Yes, if the file is over 4 GiB | No: every part fits FAT32 |
 
 ### The `maxpack` command line

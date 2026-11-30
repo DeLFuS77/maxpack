@@ -90,15 +90,12 @@ vm.runInContext(` + "`" + `(async () => {
   if (levelMade({ P5zSize: 5, FolderSize: 1073741824, P5zSeconds: 1, FolderSeconds: 2 }, "exfat").made !== 1073741824 + 68222976) say("levelMade exfat");
   if (levelMade({ P5zSize: 5, FolderSize: 7, P5zSeconds: 1, FolderSeconds: 2 }, "p5z").made !== 5 || levelMade({ P5zSize: 5, FolderSize: 7, P5zSeconds: 1, FolderSeconds: 2 }, "folder").made !== 7) say("levelMade p5z, folder");
   if (levelMade({ P5zSize: 5, FolderSize: 7, P5zSeconds: 1, FolderSeconds: 2 }, "exfat").seconds !== 2) say("levelMade seconds");
-  // the levels of a game are of what it packs to: its To, else what Settings makes
+  // the levels of a game are of what it packs to: its To, never what Settings makes
   for (const [mode, head, key] of [["exfat", ".exfat", "forExfat"], ["p5z", ".p5z", "forP5z"], ["folder", t("levelsFolder"), "toConsole"]]) {
-    state.settings = Object.assign({}, state.settings, { Mode: mode, Level: 19 });
-    paintLevels({ row: { game: { Name: "Copper Vale", OriginalSize: 10 } }, rows: [], running: false, result: null, error: "" });
-    if ($("levels-size-head").textContent.replace(/\u200E/g, "") !== head) say("the head of the sizes in " + mode + ": " + $("levels-size-head").textContent);
-    if ($("levels-for").textContent !== t("colTo") + ": " + t(key)) say("the line of the levels in " + mode + ": " + $("levels-for").textContent);
     const packing = { to: mode, game: { Name: "Copper Vale", OriginalSize: 10, Destinations: ["exfat", "p5z", "folder"] } };
-    state.settings = Object.assign({}, state.settings, { Mode: mode === "p5z" ? "exfat" : "p5z" });
+    state.settings = Object.assign({}, state.settings, { Mode: mode === "p5z" ? "exfat" : "p5z", Level: 19 });
     paintLevels({ row: packing, rows: [], running: false, result: null, error: "" });
+    if ($("levels-size-head").textContent.replace(/\u200E/g, "") !== head) say("the head of the sizes in " + mode + ": " + $("levels-size-head").textContent);
     if ($("levels-for").textContent !== t("colTo") + ": " + t(key)) say("the levels of a row packed to " + mode + ": " + $("levels-for").textContent);
   }
   return problems.join("\\n");
@@ -106,10 +103,10 @@ vm.runInContext(` + "`" + `(async () => {
 `
 
 // estimateChecks: the warning before Start of a file that is compressed already. It shows when the estimate of the
-// level chosen says what Settings' Mode makes would not be smaller than the file; it never shows for a folder, a dump
-// folder, a smaller estimate or a row that ran, and never stops Start; it is asked once per row and level, only of a
-// file that can be compressed already, and that row's estimate is cancelled when the row goes, Settings' Mode becomes
-// Folder or a queue starts. argv: the folder.
+// level chosen says what the row's To makes would not be smaller than the file; it never shows for a folder, a dump
+// folder, a smaller estimate or a row that ran, and never stops Start; it is asked once per row, level and To, only of
+// a file that can be compressed already, and that row's estimate is cancelled when the row goes, its To becomes a
+// folder or a queue starts. argv: the folder.
 const estimateChecks = `
 "use strict";
 const fs = require("fs"), path = require("path"), vm = require("vm");
@@ -133,9 +130,13 @@ vm.runInContext(` + "`" + `(async () => {
   toast = () => {};
   // a PS5 package of 6.9 GB compressed already, and a dump folder; an estimate given is the one of level 19
   const pkg = () => ({ Name: "Copper Vale", TitleID: "PPSA01234", Kind: "fpkg", OriginalSize: 9 * GB, ImageSize: 6.9 * GB, Compressed: true, Packed: false });
+  // a row of Convert becomes what to says (Settings' Mode, which says otherwise, is not what it reads)
+  let to = "exfat";
+  state.settings = Object.assign({}, state.settings, { Mode: "folder" });
   const row = (game, more) => {
-    const r = Object.assign({ section: "convert", path: "D:/Copper Vale.pkg", game, warnings: [], state: "", detail: "", error: "", tr: document.createElement("tr"), estimates: {} }, more || {});
-    if (more && "estimate" in more) { r.estimates = more.estimate === undefined ? {} : { ["19:" + savedMode()]: more.estimate }; delete r.estimate; }
+    game.Destinations = ["exfat", "p5z", "folder"];
+    const r = Object.assign({ section: "convert", path: "D:/Copper Vale.pkg", game, to, warnings: [], state: "", detail: "", error: "", tr: document.createElement("tr"), estimates: {} }, more || {});
+    if (more && "estimate" in more) { r.estimates = more.estimate === undefined ? {} : { ["19:" + r.to]: more.estimate }; delete r.estimate; }
     return r;
   };
   const bigger = { Level: 19, P5zSize: 7.0 * GB, FolderSize: 6.95 * GB, P5zSeconds: 1, FolderSeconds: 1 };
@@ -143,21 +144,21 @@ vm.runInContext(` + "`" + `(async () => {
   const warned = r => rowWarnings(r).some(w => w.indexOf(t("notSmaller")(".p5z", "").slice(0, 12)) === 0);
   state.settings = Object.assign({}, state.settings, { Level: 19 });
   // shown: a .p5z or an .exfat not smaller than the file, with the kind and the estimate in it
-  state.settings = Object.assign({}, state.settings, { Mode: "p5z" });
+  to = "p5z";
   if (estimateWarning(row(pkg(), { estimate: bigger })) !== t("notSmaller")(".p5z", size(7.0 * GB))) say("a .p5z of 7.0 GB of a 6.9 GB package: " + estimateWarning(row(pkg(), { estimate: bigger })));
   if (!warned(row(pkg(), { estimate: bigger }))) say("the row does not warn: " + rowWarnings(row(pkg(), { estimate: bigger })));
-  state.settings = Object.assign({}, state.settings, { Mode: "exfat" });
+  to = "exfat";
   const image = bigger.FolderSize + exfatRoom(bigger.FolderSize);
   if (estimateWarning(row(pkg(), { estimate: bigger })) !== t("notSmaller")(".exfat", size(image))) say("an .exfat: " + estimateWarning(row(pkg(), { estimate: bigger })));
   // about the same size counts: within 2 %
   if (!estimateWarning(row(pkg(), { estimate: Object.assign({}, bigger, { FolderSize: 6.75 * GB }) }))) say("an .exfat of about the same size");
   // not shown: smaller, a folder, nothing estimated yet, failed, a dump folder, a row that ran or is in a queue
   if (estimateWarning(row(pkg(), { estimate: smaller }))) say("a smaller .exfat warns");
-  state.settings = Object.assign({}, state.settings, { Mode: "p5z" });
+  to = "p5z";
   if (estimateWarning(row(pkg(), { estimate: smaller }))) say("a smaller .p5z warns");
-  state.settings = Object.assign({}, state.settings, { Mode: "folder" });
+  to = "folder";
   if (estimateWarning(row(pkg(), { estimate: bigger }))) say("a folder warns");
-  state.settings = Object.assign({}, state.settings, { Mode: "exfat" });
+  to = "exfat";
   for (const estimate of [undefined, "asking", "failed"]) if (estimateWarning(row(pkg(), { estimate }))) say("warns with the estimate " + estimate);
   for (const st of ["ok", "error", "waiting", "packing"]) if (estimateWarning(row(pkg(), { estimate: bigger, state: st }))) say("warns in the state " + st);
   const dump = { Name: "Copper Vale", TitleID: "PPSA01234", Kind: "folder", OriginalSize: 9 * GB, ImageSize: 0 };
@@ -168,12 +169,12 @@ vm.runInContext(` + "`" + `(async () => {
   if (!wantsEstimate(row(pkg(), { estimate: bigger }))) say("level 12 is not asked once 19 was");
   state.settings.Level = 19;
   // asked only of a file that can be compressed already: a PFS container, a package, a compressed image, a game
-  // packed already; never of an uncompressed image, a dump folder, a DLC or for Settings' Mode folder
+  // packed already; never of an uncompressed image, a dump folder, a DLC or one to a folder
   const image1 = (game) => row(Object.assign({ Name: "Copper Vale", TitleID: "PPSA01234", OriginalSize: 9 * GB, ImageSize: 9 * GB, Packed: false }, game));
   for (const game of [{ Kind: "fpkg" }, { Kind: "pfsc" }, { Kind: "pfs", Compressed: true }, { Kind: "exfat", Packs: "lz4" }])
     if (!wantsEstimate(image1(game))) say("not estimated: " + JSON.stringify(game));
   // a game packed already with zstd packs (an .exfat MaxPack or another tool made): the engine samples none, and
-  // its row says, with no estimate, that what Settings' Mode makes would take about the same as its file
+  // its row says, with no estimate, that what its To makes would take about the same as its file
   const zstdImage = { Kind: "exfat", Packs: "zstd", Packed: true, ImageSize: 8 * GB };
   if (wantsEstimate(image1(zstdImage))) say("a game packed already with zstd is sampled");
   // packed again (Keep packs off): no warning, its size cannot be told beforehand
@@ -185,11 +186,11 @@ vm.runInContext(` + "`" + `(async () => {
   state.settings.KeepPacks = true;
   if (estimateWarning(image1(zstdImage)) !== t("packedSame")(".exfat", size(8 * GB))) say("a packed .exfat: " + estimateWarning(image1(zstdImage)));
   if (!rowWarnings(image1(zstdImage)).includes(t("packedSame")(".exfat", size(8 * GB)))) say("the packed row does not warn: " + rowWarnings(image1(zstdImage)));
-  state.settings = Object.assign({}, state.settings, { Mode: "p5z" });
+  to = "p5z";
   if (estimateWarning(image1(zstdImage)) !== t("packedSame")(".p5z", size(8 * GB))) say("a packed image for a .p5z: " + estimateWarning(image1(zstdImage)));
-  state.settings = Object.assign({}, state.settings, { Mode: "folder" });
+  to = "folder";
   if (estimateWarning(image1(zstdImage))) say("a packed image warns for a folder");
-  state.settings = Object.assign({}, state.settings, { Mode: "exfat" });
+  to = "exfat";
   if (estimateWarning(image1(Object.assign({}, zstdImage, { Content: "dlc" })))) say("a packed DLC warns");
   for (const st of ["ok", "waiting"]) if (estimateWarning(row(zstdImage, { state: st }))) say("a packed image warns in the state " + st);
   state.settings.KeepPacks = false;
@@ -198,9 +199,9 @@ vm.runInContext(` + "`" + `(async () => {
   if (wantsEstimate(row(dump))) say("a dump folder is estimated");
   if (wantsEstimate(row(Object.assign(pkg(), { Content: "dlc" })))) say("a DLC is estimated");
   if (wantsEstimate(row(pkg(), { estimate: bigger })) || wantsEstimate(row(pkg(), { estimate: "asking" })) || wantsEstimate(row(pkg(), { estimate: "failed" }))) say("estimated twice");
-  state.settings = Object.assign({}, state.settings, { Mode: "folder" });
+  to = "folder";
   if (wantsEstimate(row(pkg()))) say("estimated for a folder");
-  state.settings = Object.assign({}, state.settings, { Mode: "exfat" });
+  to = "exfat";
   // once per row and level, one at a time, and the window writes nothing for it (Estimate, not a queue)
   const calls = [];
   let answer = null;
@@ -226,7 +227,7 @@ vm.runInContext(` + "`" + `(async () => {
   answer(Promise.reject(new Error("cancelled")));
   for (let n = 0; n < 5; n++) await Promise.resolve();
   if (state.lists.convert.includes(b)) say("the row was not removed");
-  // Settings' Mode switched to folder: the estimate at work stops, and none is asked
+  // its To switched to a folder: the estimate at work stops, and none is asked
   const d = row(pkg(), { path: "D:/d.pkg" });
   d.game.Path = "D:/d.pkg";
   state.lists.convert = [a, d];
@@ -234,13 +235,13 @@ vm.runInContext(` + "`" + `(async () => {
   askEstimates();
   if (calls.join() !== "Estimate D:/d.pkg 19") say("asked of d: " + calls);
   calls.length = 0;
-  state.settings = Object.assign({}, state.settings, { Mode: "folder" });
+  d.to = "folder";
   askEstimates();
   if (calls.join() !== "CancelEstimate D:/d.pkg") say("Folder does not stop the estimate: " + calls);
   answer(Promise.reject(new Error("cancelled")));
   for (let n = 0; n < 5; n++) await Promise.resolve();
   if (calls.some(call => call.startsWith("Estimate"))) say("asked for a folder: " + calls);
-  state.settings = Object.assign({}, state.settings, { Mode: "exfat" });
+  d.to = "exfat";
   // a queue that starts cancels the estimate at work
   calls.length = 0;
   askEstimates();
@@ -271,9 +272,9 @@ vm.runInContext(` + "`" + `(async () => {
 })()` + "`" + `, context).then(out => console.log(out), error => console.log("fails: " + error.stack));
 `
 
-// buttonChecks: the Estimate button of Convert. It estimates every game of the list at the level and for the Settings' Mode
-// of now, says on each row what it would give (or that it would be no smaller, or why there is none), keeps that per
-// level and Settings' Mode, becomes Stop estimating while it runs, and never stops Start. argv: the folder.
+// buttonChecks: the Estimate button of Convert. It estimates every game of the list at the level of now and for each
+// row's To, says on each row what it would give (or that it would be no smaller, or why there is none), keeps that per
+// level and To, becomes Stop estimating while it runs, and never stops Start. argv: the folder.
 const buttonChecks = `
 "use strict";
 const fs = require("fs"), path = require("path"), vm = require("vm");
@@ -296,7 +297,7 @@ vm.runInContext(` + "`" + `(async () => {
   render = () => {};
   toast = () => {};
   const settle = async () => { for (let n = 0; n < 8; n++) await Promise.resolve(); };
-  const row = (p, game) => ({ section: "convert", to: "exfat", path: p, game: Object.assign({ Name: "Copper Vale", TitleID: "PPSA01234", Path: p, Packed: false }, game),
+  const row = (p, game) => ({ section: "convert", to: "exfat", path: p, game: Object.assign({ Name: "Copper Vale", TitleID: "PPSA01234", Path: p, Packed: false, Destinations: ["exfat", "p5z", "folder"] }, game),
     warnings: [], state: "", detail: "", error: "", tr: document.createElement("tr"), estimates: {}, names: [] });
   const dump = row("D:/Copper Vale", { Kind: "folder", OriginalSize: 10 * GB });
   const pkg = row("D:/Iron Harbor.pkg", { Kind: "fpkg", OriginalSize: 9 * GB, ImageSize: 6.9 * GB, Compressed: true });
@@ -304,7 +305,8 @@ vm.runInContext(` + "`" + `(async () => {
   const dlc = row("D:/Copper Vale DLC", { Kind: "folder", Content: "dlc", OriginalSize: GB });
   const packed = row("D:/Copper Vale.exfat", { Kind: "exfat", Packs: "zstd", Packed: true, OriginalSize: 8 * GB, ImageSize: 8.2 * GB, MaxpackImage: true });
   state.lists.convert = [dump, pkg, packed, odd, dlc];
-  state.settings = Object.assign({}, state.settings, { Mode: "exfat", Level: 19 });
+  state.settings = Object.assign({}, state.settings, { Mode: "folder", Level: 19 });
+  const toAll = to => { for (const r of state.lists.convert) r.to = to; };
   state.setup = { builtInRuntime: "B" };
   state.section = "convert";
   state.busy = false;
@@ -349,16 +351,16 @@ vm.runInContext(` + "`" + `(async () => {
   finish.resolve([]);
   await running;
   if ($("estimate").textContent !== t("estimateGo")) say("the button after: " + $("estimate").textContent);
-  // kept per level and Settings' Mode: another says nothing until estimated, and comes back
-  state.settings.Mode = "p5z";
+  // kept per level and To: another says nothing until estimated, and comes back (Settings' Mode is not what it reads)
+  toAll("p5z");
   if (estimateLineText(dump) || estimateWarning(pkg)) say("the .exfat figures said for a .p5z: " + estimateLineText(dump));
-  state.settings.Mode = "exfat";
+  toAll("exfat");
   state.settings.Level = 12;
   if (estimateLineText(dump)) say("the level 19 figures said at 12: " + estimateLineText(dump));
   state.settings.Level = 19;
   if (estimateLineText(dump) !== want) say("back at 19: " + estimateLineText(dump));
   // the same for a .p5z: its own figures and time
-  state.settings.Mode = "p5z";
+  toAll("p5z");
   calls.length = 0;
   const again = estimateAll();
   await settle();
@@ -372,7 +374,7 @@ vm.runInContext(` + "`" + `(async () => {
   await again;
   if (pkg.estimates["19:p5z"] !== undefined || estimateLineText(pkg)) say("what it did not reach: " + JSON.stringify(pkg.estimates["19:p5z"]));
   // Start is never stopped by it: a run at work is stopped and the queue goes, with the rows it has figures of
-  state.settings.Mode = "exfat";
+  toAll("exfat");
   calls.length = 0;
   const third = estimateAll();
   await settle();
@@ -412,11 +414,11 @@ func runPageChecks(t *testing.T, script string) {
 // end card and its Compare levels.
 func TestPageExfatCompress(t *testing.T) { runPageChecks(t, exfatChecks) }
 
-// TestPageEstimateWarning: a file compressed already is said before Start, when the estimate says what Settings' Mode
+// TestPageEstimateWarning: a file compressed already is said before Start, when the estimate says what the row's To
 // makes would not be smaller, and never blocks it.
 func TestPageEstimateWarning(t *testing.T) { runPageChecks(t, estimateChecks) }
 
-// TestPageEstimateButton: the Estimate button beside Start says what each game would give, per level and Settings' Mode.
+// TestPageEstimateButton: the Estimate button beside Start says what each game would give, per level and To.
 func TestPageEstimateButton(t *testing.T) { runPageChecks(t, buttonChecks) }
 
 // verifyChecks runs in node over the folder of the page, as exfatChecks does, and prints one line for each thing

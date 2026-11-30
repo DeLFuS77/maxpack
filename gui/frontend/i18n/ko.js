@@ -45,7 +45,7 @@ texts.ko = {
   added: n => "게임 " + n + "개를 추가했습니다",
   dropNothing: "여기에는 새로 추가할 항목이 없습니다.",
 
-  convertAll: "모두 변환",
+  convertAll: "모두 변환할 형식",
   toInsideGame: "해당 게임 안으로",
   toNone: "변환할 수 있는 형식이 없습니다",
   toKept: (to, kept) => to + "(으)로 바꿀 수 없습니다: " + kept + "(으)로 남습니다.",
@@ -610,7 +610,7 @@ texts.ko = {
   detail_watch_dates_only: "압축 후 파일의 날짜만 바뀌었습니다(같은 파일, 같은 크기): 다시 압축하지 않습니다",
   detail_watch_redo_limit: "두 번 더 압축한 뒤에도 다시 바뀌었습니다: 감시 폴더는 더 이상 스스로 압축하지 않습니다. 사본이 다 되면 직접 압축하세요(변환, 바꾸기)",
   detail_no_destination: "그렇게 바꿀 수 없습니다: ‘변환 후’에서 다른 것을 고르세요",
-  detail_watch_not_destination: "감시 폴더는 ‘용도’에서 고른 것만 만들며, 이 게임은 그렇게 바꿀 수 없습니다: 그대로 둡니다",
+  detail_watch_not_destination: "감시 폴더는 ‘모두 변환할 형식’에서 고른 것만 만들며, 이 게임은 그렇게 바꿀 수 없습니다: 그대로 둡니다",
   detail_watch_never_unpacks: "감시 폴더는 게임의 압축을 풀지 않습니다: 그대로 둡니다",
   detail_watch_redo_refused: "대상의 .p5z가 더 이상 감시 폴더가 만든 것이 아닙니다(또는 감시 폴더가 꺼져 있습니다): 그대로 두고 아무것도 바꾸지 않았습니다",
   detail_watch_redo_changed: "차례가 오기 전에 다시 바뀌었습니다: 지금은 압축하지 않습니다. 사본이 다 되면 다시 옵니다",

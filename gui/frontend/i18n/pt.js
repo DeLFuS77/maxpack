@@ -610,7 +610,7 @@ texts.pt = {
   detail_watch_dates_only: "depois de comprimido só mudaram as datas dos arquivos (os mesmos arquivos, o mesmo tamanho): não é comprimido de novo",
   detail_watch_redo_limit: "mudou de novo depois de comprimido mais duas vezes: a pasta vigiada não o comprime mais sozinha; quando a cópia estiver inteira, comprima-o à mão (Converter, Substituir)",
   detail_no_destination: "não pode virar isso: escolha outro em Para",
-  detail_watch_not_destination: "a pasta vigiada só faz o que diz Feito para, e este jogo não pode virar isso: fica como está",
+  detail_watch_not_destination: "a pasta vigiada só faz o que diz “Converter tudo para”, e este jogo não pode virar isso: fica como está",
   detail_watch_never_unpacks: "a pasta vigiada nunca descomprime um jogo: fica como está",
   detail_watch_redo_refused: "o .p5z do destino já não é o que a pasta vigiada fez dele (ou a pasta vigiada está desligada): ele fica, e nada foi substituído",
   detail_watch_redo_changed: "mudou de novo antes da sua vez: não é comprimido agora; volta quando a cópia estiver inteira",

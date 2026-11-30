@@ -15,7 +15,7 @@ const watchRedoChecks = `
   toast = () => {};
   const game = (name, version) => ({ Name: name, Kind: "folder", TitleID: "PPSA10001", Version: version, OriginalSize: 9000 });
   const row = (name, version) => ({ path: "D:/w/" + name, section: "convert", to: "p5z", game: game(name, version), error: "", state: "", detail: "", warnings: [], watched: true });
-  const view = (name, more) => Object.assign({ Item: { Name: name }, Out: "D:/d/" + name + ".p5z", Replace: ["D:/d/" + name + ".p5z"], Warnings: [], Block: "" }, more);
+  const view = (name, more) => Object.assign({ Item: { Name: name }, Mode: "p5z", Out: "D:/d/" + name + ".p5z", Replace: ["D:/d/" + name + ".p5z"], Warnings: [], Block: "" }, more);
   const views = [view("A", { WatchRedo: true }), view("B", { WatchSkip: "watch_other_version: 01.000.000 01.002.000" }), view("C", { WatchSkip: "watch_older_version: 01.002.000 01.000.000" })];
   state.settings.LastDest = "D:/d";
   // a queue started by the watched folder

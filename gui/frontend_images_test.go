@@ -79,7 +79,7 @@ console.log(vm.runInContext(` + "`" + `(() => {
     if (sizeBefore(game) !== want) say("sizeBefore(" + JSON.stringify(game) + ") is " + sizeBefore(game) + ", not " + want);
   }
   // the end card is against what each took before: the image's file for an image
-  const made = (game, outSize) => Object.assign(row("convert", game), { state: "ok", outSize });
+  const made = (game, outSize) => Object.assign(row("convert", game), { state: "ok", mode: "p5z", outSize });
   const card = doneSizes({ section: "convert", rows: [made({ Kind: "pfsc", OriginalSize: 100, ImageSize: 70 }, 60), made({ Kind: "folder", OriginalSize: 50 }, 20)] });
   if (!card || card.before !== 120 || card.after !== 80) say("the end card: " + JSON.stringify(card));
   if (doneSizes({ section: "convert", rows: [made({ Kind: "pfsc", OriginalSize: 100 }, 60)] }) !== null) say("the end card claims a saving against an image of unknown size");

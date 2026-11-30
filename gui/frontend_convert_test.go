@@ -133,6 +133,20 @@ func TestPageConvertTo(t *testing.T) {
   if ((pick.children || []).map(o => o.value).join() !== "exfat,folder,original") say("the choices of a .p5z: " + (pick.children || []).map(o => o.value));
   if ((pick.children || []).map(o => o.textContent).join("|") !== [toLabel("exfat"), toLabel("folder"), toLabel("original")].join("|")) say("the labels of the choices");
   if (pick.value !== "folder" || pick.hidden || !text.hidden) say("the select of a .p5z: " + pick.value + " " + pick.hidden);
+  // its name for a screen reader says whose To it is
+  if (pick.attributes["aria-label"] !== t("colTo") + ": " + p5z.game.Name) say("the select's label: " + pick.attributes["aria-label"]);
+  // it waits while the queue is planned (from Plan to Start), and on a game made
+  if (pick.disabled) say("the select is locked with nothing at work");
+  state.busy = true;
+  paintRow(p5z);
+  if (!pick.disabled) say("the select is not locked while the queue is planned");
+  setTo(p5z, "exfat");
+  if (p5z.to !== "folder") say("setTo while the queue is planned: " + p5z.to);
+  state.busy = false;
+  p5z.state = "ok";
+  paintRow(p5z);
+  if (!pick.disabled) say("the select of a game made is not locked");
+  p5z.state = "";
   paintRow(dlc);
   if (!dlc.tr.cells[".to-pick"].hidden || dlc.tr.cells[".to-text"].textContent !== t("toInsideGame") || dlc.tr.cells[".to-text"].hidden) say("a DLC's To: " + dlc.tr.cells[".to-text"].textContent);
   paintRow(old);
@@ -187,7 +201,7 @@ func TestPageConvertAll(t *testing.T) {
   if (dump.to !== "folder" || dump.toKept || dump.state || dump.detail) say("setTo: " + JSON.stringify([dump.to, dump.toKept, dump.state, dump.detail]));
   Object.assign(pkg, { state: "ok" });
   setTo(pkg, "exfat");
-  if (pkg.to !== "exfat" || pkg.state !== "ok") say("setTo of a row done: " + pkg.state);
+  if (pkg.to !== "p5z" || pkg.state !== "ok") say("setTo of a row done: " + pkg.to + " " + pkg.state);
   // while it is in the queue that runs, its To stays
   state.busy = true;
   state.job = { section: "convert", mode: "per_row", rows: [mine], running: true };
@@ -307,5 +321,232 @@ func TestPageConvertCard(t *testing.T) {
   state.section = "details";
   tr.handlers[".to-convert click"]();
   if (state.section !== "convert" || !state.lists.convert.some(r => r.path === "D:/g/p5z")) say("Convert of the card: " + state.section);
+`)
+}
+
+// TestPageConvertEstimate: Estimate, the automatic estimate, the already-compressed warning and Compare levels are of
+// what each row packs to (its To), never of Settings' Mode (Ruling 14); a row that packs nothing is not estimated.
+func TestPageConvertEstimate(t *testing.T) {
+	runPage(t, convertFixture+`
+  state.settings = Object.assign({}, state.settings, { Level: 19, Mode: "folder", KeepPacks: false });
+  state.busy = false;
+  const asked = [];
+  let answer = null;
+  window.go = { main: { App: {
+    Estimate: (item, level) => { asked.push(item.Path + " " + level); return new Promise(resolve => { answer = resolve; }); },
+    CancelEstimate: path => { asked.push("cancel " + path); return Promise.resolve(); },
+  } } };
+  const figures = { Level: 19, P5zSize: 79, FolderSize: 30, P5zSeconds: 1, FolderSeconds: 1 };
+  // a package to an .exfat: estimated on its own, kept by its level and its To
+  const pkg = row("pkg", { to: "exfat" });
+  state.lists.convert = [pkg];
+  if (estimateKey(19, "exfat") !== "19:exfat") say("estimateKey: " + estimateKey(19, "exfat"));
+  if (!estimable(pkg) || !wantsEstimate(pkg)) say("a package to an .exfat is not estimated: " + estimable(pkg) + " " + wantsEstimate(pkg));
+  askEstimates();
+  if (asked.join() !== "D:/g/pkg 19") say("asked: " + asked);
+  answer(figures);
+  await settle();
+  if (!pkg.estimates["19:exfat"] || typeof pkg.estimates["19:exfat"] !== "object") say("the estimate is not kept as 19:exfat: " + JSON.stringify(pkg.estimates));
+  if (estimateOf(pkg) !== pkg.estimates["19:exfat"]) say("estimateOf of a package to an .exfat");
+  const image = levelMade(figures, "exfat", pkg.game.Files).made;
+  if (estimateWarning(pkg) !== t("notSmaller")(isolate(".exfat"), size(image))) say("the .exfat's warning: " + estimateWarning(pkg));
+  // another To: nothing said of it until it is estimated for that one, which is asked
+  asked.length = 0;
+  setTo(pkg, "p5z");
+  if (estimateOf(pkg) !== undefined) say("the .exfat's estimate is said for a .p5z: " + JSON.stringify(estimateOf(pkg)));
+  if (!wantsEstimate(row("pkg", { to: "p5z" }))) say("a package to a .p5z is not estimated");
+  await settle();
+  if (asked.join() !== "D:/g/pkg 19") say("a To changed does not ask its estimate again: " + asked);
+  answer(figures);
+  await settle();
+  // not smaller than its file (98 %): said with the .p5z's own figures
+  if (estimateWarning(pkg) !== t("notSmaller")(isolate(".p5z"), size(79))) say("a .p5z no smaller than its package: " + estimateWarning(pkg));
+  // a folder is never estimated on its own, and warns of nothing
+  setTo(pkg, "folder");
+  if (wantsEstimate(pkg) || estimateWarning(pkg)) say("a package to a folder is estimated or warns");
+  // a .p5z to an .exfat and a MaxPack .exfat to its original dump pack nothing: no estimate, no warning, no levels
+  const p5z = row("p5z", { to: "exfat" }), mine = row("mine", { to: "original" });
+  p5z.estimates = { "19:exfat": { Level: 19, P5zSize: 500, FolderSize: 500 } };
+  for (const r of [p5z, mine]) {
+    if (estimable(r) || wantsEstimate(r)) say(r.path + " is estimable");
+    if (estimateWarning(r) !== "") say(r.path + " warns: " + estimateWarning(r));
+    if (canCompare(r)) say(r.path + " can compare levels");
+  }
+  // an .exfat of another tool, packed with zstd, to a .p5z with Keep packs: about what its file takes, as a .p5z
+  state.settings.KeepPacks = true;
+  const zstd = row("other", { to: "p5z" });
+  Object.assign(zstd.game, { Packs: "zstd", Packed: true });
+  if (estimateWarning(zstd) !== t("packedSame")(isolate(".p5z"), size(sizeBefore(zstd.game)))) say("a packed .exfat to a .p5z: " + estimateWarning(zstd));
+  zstd.to = "folder";
+  if (estimateWarning(zstd)) say("a packed .exfat to a folder warns: " + estimateWarning(zstd));
+  state.settings.KeepPacks = false;
+  // the Estimate button: each row kept by its own To
+  const dump = row("dump", { to: "p5z" }), box = row("pkg", { to: "exfat" });
+  state.lists.convert = [dump, box, p5z];
+  let finish = null;
+  window.go.main.App.EstimateGames = items => { asked.push("games " + items.map(item => item.Path).join()); return new Promise(resolve => { finish = resolve; }); };
+  window.go.main.App.StopEstimates = () => Promise.resolve();
+  asked.length = 0;
+  const run = estimateAll();
+  await settle();
+  if (asked.join() !== "games D:/g/dump,D:/g/pkg") say("the button asked: " + asked);
+  onEstimateRow({ I: 0, Row: { Level: 19, P5zSize: 40, FolderSize: 50 } });
+  onEstimateRow({ I: 1, Row: { Level: 19, P5zSize: 40, FolderSize: 50 } });
+  if (finish) finish([]);
+  await run;
+  if (!dump.estimates["19:p5z"] || !box.estimates["19:exfat"] || dump.estimates["19:exfat"] || box.estimates["19:p5z"]) say("the button's keys: " + JSON.stringify([dump.estimates, box.estimates]));
+  // Compare levels: of a game that packs, by its To
+  if (!canCompare(row("dump", { to: "folder" }))) say("a dump to a folder cannot compare levels");
+  paintLevels({ row: row("dump", { to: "p5z" }), rows: [], running: false, result: null, error: "" });
+  if ($("levels-for").textContent !== t("colTo") + ": " + toLabel("p5z")) say("the levels of a dump to a .p5z: " + $("levels-for").textContent);
+`)
+}
+
+// TestPageConvertSteps: the bar of each game of a Convert queue has the steps of its own pair (Ruling 16), a game that
+// joins the queue too.
+func TestPageConvertSteps(t *testing.T) {
+	runPage(t, convertFixture+`
+  const job = { section: "convert", mode: "per_row", repair: 5, rows: [] };
+  for (const [r, want] of [[{ mode: "exfat", repair: 5 }, "packing,reading_back,verifying,protecting"], [{ mode: "convert", repair: 0 }, "converting,reading_back,verifying"],
+    [{ mode: "console" }, "unpacking,verifying"], [{ mode: "original" }, "unpacking"], [{ mode: "p5z", repair: 0 }, "packing,verifying"]])
+    if (rowSteps(r, job).join() !== want) say("rowSteps of " + JSON.stringify(r) + ": " + rowSteps(r, job));
+  // a queue of one mode: its own
+  if (rowSteps({}, { mode: "exfat", repair: 0 }).join() !== "packing,reading_back,verifying") say("rowSteps of an .exfat queue: " + rowSteps({}, { mode: "exfat" }));
+  // how far a game is, by its own steps
+  const at = { mode: "exfat", repair: 0, state: "verifying", step: "verifying", total: 0, offset: 0, done: 0 };
+  if (Math.abs(rowShare(at, job) - 2 / 3) > 1e-9) say("rowShare: " + rowShare(at, job));
+  const going = Object.assign({}, job, { rows: [at, Object.assign({}, at, { mode: "original", state: "unpacking", step: "unpacking" })] });
+  if (Math.abs(progressOf(going).share - 0.5) > 1e-9) say("progressOf: " + progressOf(going).share);
+  // a .p5z to a folder joins the queue that runs: it unpacks, with no repair data
+  const p5z = row("p5z", { to: "folder" });
+  state.lists.convert = [p5z];
+  state.busy = true;
+  state.job = Object.assign({}, job, { rows: [], running: true, early: {}, opts: { Mode: "per_row" }, deletes: false });
+  window.answers = { Append: 0, Space: [] };
+  toJoin.push(p5z);
+  await joinQueue();
+  if (p5z.mode !== "console" || p5z.repair !== 0) say("the .p5z joined: " + p5z.mode + " " + p5z.repair);
+  if (rowSteps(p5z, state.job).join() !== "unpacking,verifying") say("the steps of the .p5z joined: " + rowSteps(p5z, state.job));
+`)
+}
+
+// TestPageConvertDone: the end card of a Convert queue says the next step of each mode made, in order, sends what can
+// be sent, and counts its sizes and speed by each game's mode (Ruling 16); the report says each game's To.
+func TestPageConvertDone(t *testing.T) {
+	runPage(t, convertFixture+`
+  const done = (name, to, mode, out, more) => Object.assign(row(name, { to, state: "ok", mode, out }), more || {});
+  const job = { section: "convert", mode: "per_row", dest: "D:/out", rows: [
+    done("mine", "original", "original", "D:/out/Copper Vale mine"),
+    done("dump", "exfat", "exfat", "D:/out/dump.exfat", { outSize: 60 }),
+    done("p5z", "exfat", "convert", "D:/out/p5z.exfat", { outSize: 50 }),
+    row("pkg", { to: "p5z", state: "error", mode: "p5z", out: "" }) ] };
+  const want = [t("nextExfat"), t("nextConvert"), t("nextOriginal")("D:/out")].join(" ");
+  if (nextStep(job) !== want) say("nextStep: " + nextStep(job) + ", not " + want);
+  if (nextStep(Object.assign({}, job, { rows: [job.rows[1]] })) !== t("nextExfat")) say("nextStep of an .exfat alone: " + nextStep(Object.assign({}, job, { rows: [job.rows[1]] })));
+  if (nextStep(Object.assign({}, job, { rows: [done("dump", "p5z", "p5z", "D:/out/a.p5z")] })) !== t("nextP5z")) say("nextStep of a .p5z alone");
+  const folder = done("p5z", "folder", "console", "D:/elsewhere/Game", { homebrew: false });
+  if (nextStep(Object.assign({}, job, { rows: [folder] })) !== t("nextMove")("D:/elsewhere")) say("nextStep of a folder: " + nextStep(Object.assign({}, job, { rows: [folder] })));
+  // the queues of one mode say what they said
+  if (nextStep({ mode: "exfat", rows: [] }) !== t("nextExfat") || nextStep({ mode: "send", rows: [] }) !== t("nextSend")) say("nextStep of a queue of one mode");
+  // Send: the .exfat made and converted, not the dump
+  if (madeSendable(job).join() !== "D:/out/dump.exfat,D:/out/p5z.exfat") say("madeSendable: " + madeSendable(job));
+  // the sizes: only what was packed (the dump unpacked would say it grew)
+  const sizes = doneSizes(job);
+  if (!sizes || sizes.before !== beforeOf(job.rows[1]) || sizes.after !== 60) say("doneSizes: " + JSON.stringify(sizes));
+  // the speed: a conversion goes through what it made, the others through the game
+  showDone(job, { Done: 3, Duration: 1e9, Saved: 0 });
+  const through = job.rows[0].game.OriginalSize + job.rows[1].game.OriginalSize + 50;
+  if ($("done-tile-speed").textContent !== t("speed")(size(through))) say("the speed: " + $("done-tile-speed").textContent + ", not " + t("speed")(size(through)));
+  if ($("done-next").textContent !== want) say("the next step said: " + $("done-next").textContent);
+  // the report: each game's To, and the queue's Convert all to as its Mode
+  state.convertAll = "exfat";
+  calls.length = 0;
+  copyReport(inQueue(job), job.section, job.mode);
+  const sent = calls.find(call => call.startsWith("CopyReport "));
+  const report = sent && JSON.parse(sent.slice("CopyReport ".length))[0];
+  if (!report || report.Mode !== "exfat" || report.Games.map(g => g.To).join() !== "original,exfat,exfat,p5z") say("the report: " + sent);
+  calls.length = 0;
+  copyReport([row("dump", { to: "folder", section: "verify" })], "verify");
+  if (!calls[0] || JSON.parse(calls[0].slice("CopyReport ".length))[0].Games[0].To) say("a row of Verify says a To: " + calls[0]);
+`)
+}
+
+// TestPageConvertFat32: the FAT32 dialog speaks of what the big games make (Ruling 15), and "Use a folder" makes those
+// games folders this time, planning again, with nothing kept in Settings.
+func TestPageConvertFat32(t *testing.T) {
+	runPage(t, convertFixture+`
+  if (fat32Texts(["convert", "convert"]).join() !== "fat32TextConvert,fat32AnywayExfat") say("all converted: " + fat32Texts(["convert", "convert"]));
+  if (fat32Texts(["exfat", "p5z"]).join() !== "fat32TextExfat,fat32AnywayExfat") say("an .exfat and a .p5z: " + fat32Texts(["exfat", "p5z"]));
+  if (fat32Texts(["p5z", "convert"]).join() !== "fat32TextExfat,fat32AnywayExfat") say("a .p5z and a conversion: " + fat32Texts(["p5z", "convert"]));
+  if (fat32Texts(["p5z"]).join() !== "fat32Text,fat32Anyway") say("all .p5z: " + fat32Texts(["p5z"]));
+  const lines = [];
+  line = (name, text) => { lines.push(name + " " + text); return {}; };
+  const dump = row("dump", { to: "exfat" }), pkg = row("pkg", { to: "p5z" }), small = row("other", { to: "p5z" });
+  const rows = [dump, pkg, small];
+  state.lists.convert = rows;
+  state.busy = true;
+  const planned = [];
+  window.go = { main: { App: {
+    Plan: async (section, items, opts) => { planned.push(items.map(item => item.To).join()); return items.map((item, n) => ({ Item: { Name: "Copper Vale " + n, OriginalSize: 100 }, Mode: item.To, Warnings: [],
+      Block: n < 2 && item.To !== "folder" ? (item.To === "exfat" ? "fat32_too_big_exfat" : "fat32_too_big") : "" })); },
+    SetSettings: async () => { planned.push("SetSettings"); },
+  } } };
+  let text = "", folderHidden = null;
+  ask = () => { text = $("fat32-text").textContent; folderHidden = $("fat32-folder").hidden; return Promise.resolve("folder"); };
+  const plans = await plan("convert", rows, { Mode: "per_row", Runtime: "" });
+  if (text !== t("fat32TextExfat") || folderHidden !== false) say("the words of an .exfat and a .p5z: " + text + " " + folderHidden);
+  if (planned.join("|") !== "exfat,p5z,p5z|folder,folder,p5z") say("planned: " + planned.join("|"));
+  if (dump.to !== "folder" || pkg.to !== "folder" || small.to !== "p5z") say("the To after Use a folder: " + [dump.to, pkg.to, small.to]);
+  if (calls.some(call => call.startsWith("SetSettings")) || planned.includes("SetSettings")) say("Use a folder kept something in Settings");
+  if (!plans || plans.length !== 3) say("the plans after Use a folder: " + JSON.stringify(plans));
+  // all converted: their own words, the size of the image, no folder offered
+  const p5z = row("p5z", { to: "exfat" });
+  window.go.main.App.Plan = async (section, items) => items.map(() => ({ Item: { Name: "Copper Vale", OriginalSize: 10 }, Mode: "convert", Need: 5368709120, Warnings: [], Block: "fat32_too_big_exfat" }));
+  lines.length = 0;
+  ask = () => { text = $("fat32-text").textContent; folderHidden = $("fat32-folder").hidden; return Promise.resolve("cancel"); };
+  await plan("convert", [p5z], { Mode: "per_row", Runtime: "" });
+  if (text !== t("fat32TextConvert")(size(5368709120)) || $("fat32-anyway").textContent !== t("fat32AnywayExfat")) say("the words of a conversion: " + text);
+  if (lines.join() !== "Copper Vale " + size(5368709120)) say("the size of a conversion: " + lines);
+  if (folderHidden !== true) say("a conversion is offered a folder");
+`)
+}
+
+// TestPageConvertOriginals: with Delete originals on, the originals dialog lists only the games whose pair packs
+// (Ruling 15): a .p5z converted and an .exfat unpacked keep theirs and are not listed, nor asked about when they join.
+func TestPageConvertOriginals(t *testing.T) {
+	runPage(t, convertFixture+`
+  const dump = row("dump", { to: "exfat" }), p5z = row("p5z", { to: "exfat" }), mine = row("mine", { to: "original" });
+  state.lists.convert = [dump, p5z, mine];
+  state.section = "convert";
+  state.deleteOriginals = true;
+  state.settings = Object.assign({}, state.settings, { LastDest: "D:/out" });
+  window.go = { main: { App: {
+    Plan: async (section, items) => items.map(item => ({ Item: { Name: item.Path, Kind: item.Path === "D:/g/dump" ? "folder" : "p5z", OriginalSize: 100 },
+      Mode: modeOfPair(state.lists.convert.find(r => r.path === item.Path).game, item.To), Block: "", Warnings: [], Replace: [], Out: "D:/out/x" })),
+    Space: async () => [],
+    Start: async () => {},
+  } } };
+  const lines = [];
+  line = name => { lines.push(name); return {}; };
+  let asked = 0;
+  ask = () => { asked++; return Promise.resolve("cancel"); };
+  await startQueue();
+  if (asked !== 1 || lines.join() !== "D:/g/dump") say("the originals listed: " + lines + " (asked " + asked + ")");
+  // no game that packs: nothing is asked
+  lines.length = 0;
+  asked = 0;
+  state.lists.convert = [p5z, mine];
+  await startQueue();
+  if (asked || lines.length) say("asked about originals that do not go: " + lines);
+  // a game that joins the queue: asked only of one that packs
+  state.busy = true;
+  state.job = { section: "convert", mode: "per_row", repair: 0, rows: [], running: true, early: {}, opts: { Mode: "per_row", DeleteOriginals: true }, deletes: true };
+  state.lists.convert = [p5z];
+  p5z.state = "";
+  const appended = [];
+  window.go.main.App.Append = async (...args) => { appended.push(args[4]); return 0; };
+  toJoin.push(p5z);
+  await joinQueue();
+  if (asked || appended.join() !== "false") say("a .p5z converted that joins is asked about its original: " + asked + " " + appended);
 `)
 }

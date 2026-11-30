@@ -610,7 +610,7 @@ texts.fr = {
   detail_watch_dates_only: "seules les dates de ses fichiers ont changé depuis sa compression (les mêmes fichiers, la même taille) : il n'est pas compressé à nouveau",
   detail_watch_redo_limit: "il a encore changé après deux compressions de plus : le dossier surveillé ne le compresse plus de lui-même ; une fois sa copie entière, compressez-le à la main (Convertir, Remplacer)",
   detail_no_destination: "il ne peut pas devenir cela : choisissez-en un autre dans Vers",
-  detail_watch_not_destination: "le dossier surveillé ne fait que ce que dit Destiné à, et ce jeu ne peut pas devenir cela : il reste tel quel",
+  detail_watch_not_destination: "le dossier surveillé ne fait que ce que dit « Tout convertir en », et ce jeu ne peut pas devenir cela : il reste tel quel",
   detail_watch_never_unpacks: "le dossier surveillé ne décompresse jamais un jeu : il reste tel quel",
   detail_watch_redo_refused: "le .p5z de la destination n'est plus celui que le dossier surveillé en a fait (ou le dossier surveillé est désactivé) : il reste, et rien n'a été remplacé",
   detail_watch_redo_changed: "il a encore changé avant son tour : il n'est pas compressé maintenant ; il revient une fois sa copie entière",

@@ -610,7 +610,7 @@ texts.en = {
   detail_watch_dates_only: "only the dates of its files changed after it was compressed (the same files, the same size): not compressed again",
   detail_watch_redo_limit: "it changed again after it was compressed twice more: the watched folder does not compress it again by itself; once its copy is whole, compress it by hand (Convert, Replace)",
   detail_no_destination: "it cannot become that: choose another in To",
-  detail_watch_not_destination: "the watched folder only makes what Made for says, and this game cannot become that: left as it is",
+  detail_watch_not_destination: "the watched folder only makes what \"Convert all to\" says, and this game cannot become that: left as it is",
   detail_watch_never_unpacks: "the watched folder never unpacks a game: left as it is",
   detail_watch_redo_refused: "the .p5z in the destination is no longer the one the watched folder made of it (or the watched folder is off): it stays, and nothing of it was replaced",
   detail_watch_redo_changed: "it changed again before its turn came: not compressed now; it comes again once its copy is whole",

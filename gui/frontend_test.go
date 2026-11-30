@@ -343,25 +343,32 @@ for (const name of ["i18n/base.js", "i18n/en.js", "app.js"]) source += fs.readFi
 vm.runInContext(source, context);
 vm.runInContext(` + "`" + `(async () => {
   const problems = [];
-  const game = { Name: "A", TitleID: "PPSA10001", Kind: "folder", Packed: false, HasZstdRuntime: false, OriginalSize: 10 };
-  const row = () => ({ section: "convert", game, warnings: [], state: "", detail: "" });
+  const game = { Name: "A", TitleID: "PPSA10001", Kind: "folder", Packed: false, HasZstdRuntime: false, OriginalSize: 10, Destinations: ["exfat", "p5z", "folder"] };
+  const p5z = { Name: "B", TitleID: "PPSA10001", Kind: "p5z", Packed: true, HasZstdRuntime: false, OriginalSize: 10, Destinations: ["exfat", "folder", "original"] };
+  // a row of Convert: its To is what it becomes, whatever Settings' Mode says
+  let to = "", of = game;
+  const row = () => ({ section: "convert", game: of, to, warnings: [], state: "", detail: "" });
   let asked = 0;
   ask = () => { asked++; return Promise.resolve("without"); };
   line = () => ({});
   // the plans say needs_runtime whatever the mode: what the page does with them is what is checked
-  window.go = { main: { App: { Plan: async () => [{ Item: { Name: "A", TitleID: "PPSA10001" }, Warnings: ["needs_runtime"], Block: "" }] } } };
-  // mode, the runtime chosen in Settings, the built-in one, and whether the list warns and the dialog opens
+  window.go = { main: { App: { Plan: async (section, items) => items.map(item => ({ Item: { Name: "A", TitleID: "PPSA10001" }, Mode: modeOfPair(of, item.To), Warnings: ["needs_runtime"], Block: "" })) } } };
+  // what it becomes, the runtime chosen in Settings, the built-in one, and whether the list warns and the dialog opens;
+  // a .p5z converted to an .exfat (convert) as a folder or an .exfat packed
   for (const [mode, chosen, builtIn, want] of [
     ["p5z", "", "", false], ["p5z", "", "B", false], ["p5z", "C", "", false],
     ["folder", "", "", true], ["folder", "", "B", false], ["folder", "C", "", false], ["folder", "C", "B", false],
     ["exfat", "", "", true], ["exfat", "", "B", false], ["exfat", "C", "", false],
+    ["convert", "", "", true], ["convert", "", "B", false], ["convert", "C", "", false],
   ]) {
-    state.settings = Object.assign({}, state.settings, { Mode: mode, Runtime: chosen });
+    to = mode === "convert" ? "exfat" : mode;
+    of = mode === "convert" ? p5z : game;
+    state.settings = Object.assign({}, state.settings, { Mode: mode === "p5z" ? "folder" : "p5z", Runtime: chosen });
     state.setup = { builtInRuntime: builtIn, builtInRuntimeVersion: builtIn ? "v0.5.1-maxpack.2" : "" };
     state.askedRuntime = false;
     const warned = rowWarnings(row()).includes(t("warn_needs_runtime"));
     asked = 0;
-    await plan("convert", [row()], { Mode: mode, Runtime: chosen });
+    await plan("convert", [row()], { Mode: "per_row", Runtime: chosen });
     const say = "mode " + mode + ", chosen " + JSON.stringify(chosen) + ", built-in " + JSON.stringify(builtIn) + ": ";
     if (warned !== want) problems.push(say + (warned ? "the list warns of the runtime" : "the list does not warn of the runtime"));
     if ((asked > 0) !== want) problems.push(say + (asked ? "the dialog asks for ampr-emu-ng" : "the dialog does not ask for ampr-emu-ng"));

@@ -610,7 +610,7 @@ texts.it = {
   detail_watch_dates_only: "dopo la compressione sono cambiate solo le date dei suoi file (gli stessi file, la stessa dimensione): non viene compresso di nuovo",
   detail_watch_redo_limit: "è cambiato di nuovo dopo altre due compressioni: la cartella sorvegliata non lo comprime più da sola; quando la sua copia è intera, comprimilo a mano (Converti, Sostituisci)",
   detail_no_destination: "non può diventare quello: scegline un altro in A",
-  detail_watch_not_destination: "la cartella sorvegliata fa solo ciò che dice Creato per, e questo gioco non può diventare quello: resta com'è",
+  detail_watch_not_destination: "la cartella sorvegliata fa solo ciò che dice «Converti tutto in», e questo gioco non può diventare quello: resta com'è",
   detail_watch_never_unpacks: "la cartella sorvegliata non decomprime mai un gioco: resta com'è",
   detail_watch_redo_refused: "il .p5z nella destinazione non è più quello che la cartella sorvegliata ne aveva fatto (o la cartella sorvegliata è spenta): resta, e non è stato sostituito nulla",
   detail_watch_redo_changed: "è cambiato di nuovo prima del suo turno: non viene compresso ora; torna quando la sua copia è intera",

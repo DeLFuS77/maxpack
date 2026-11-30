@@ -610,7 +610,7 @@ texts.zh = {
   detail_watch_dates_only: "压缩后只有其文件的日期变了（文件相同、大小相同）：不再压缩",
   detail_watch_redo_limit: "再压缩两次之后它又变了：监视文件夹不再自动压缩它；待其副本完整后，请手动压缩（转换、替换）",
   detail_no_destination: "无法转换为该格式：请在“转换为”中另选一个",
-  detail_watch_not_destination: "监视文件夹只制作“用途”所选的格式，而此游戏无法转换为该格式：保持原样",
+  detail_watch_not_destination: "监视文件夹只制作“全部转换为”所选的格式，而此游戏无法转换为该格式：保持原样",
   detail_watch_never_unpacks: "监视文件夹从不解压游戏：保持原样",
   detail_watch_redo_refused: "目标位置的 .p5z 已不是监视文件夹用它生成的那个（或监视文件夹已关闭）：保留原样，未替换任何内容",
   detail_watch_redo_changed: "轮到它之前又变了：现在不压缩；待其副本完整后会再来",

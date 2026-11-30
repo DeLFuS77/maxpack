@@ -146,3 +146,62 @@ func TestToolsOneAtATime(t *testing.T) {
 	}
 	a.queue = nil
 }
+
+// The estimate before Start: it writes nothing, answers at the level asked with the threads of Settings, and is
+// stopped by a queue that starts, a comparison or a measure; none starts while a queue runs.
+func TestEstimateBeforeStart(t *testing.T) {
+	useSettings(t, t.TempDir())
+	t.Setenv(fakecore.Env, "levels")
+	folder := t.TempDir()
+	pkg := touch(t, folder, "Copper Vale.pkg", 10)
+	a := &App{core: os.Args[0], emit: (&toolPage{}).emit, fs: realFS{}}
+	got, err := a.Estimate(jobs.Item{Path: pkg, Kind: "fpkg", ImageSize: 10}, 3)
+	if err != nil || got.Level != 3 || got.P5zSize != 520 {
+		t.Errorf("%+v %v", got, err)
+	}
+	if entries, _ := os.ReadDir(folder); len(entries) != 1 {
+		t.Errorf("written next to it: %v", entries)
+	}
+	t.Setenv(fakecore.Env, "waits")
+	for name, stop := range map[string]func(){
+		"a queue": func() {
+			it := jobs.Item{Path: t.TempDir(), TitleID: "PPSA01234", Name: "Copper Vale", Kind: "folder", OriginalSize: 10, HasZstdRuntime: true}
+			if err := a.Start("compress", []jobs.Item{it}, Choices{Options: jobs.Options{Mode: jobs.ModeP5z, Dest: t.TempDir()}}); err != nil {
+				t.Errorf("a queue during an estimate: %v", err)
+			}
+		},
+		"a comparison": func() { go a.CompareLevels(jobs.Item{Path: t.TempDir(), Kind: "folder"}) },
+		"Cancel":       a.CancelEstimate,
+	} {
+		ended := make(chan error, 1)
+		go func() { _, err := a.Estimate(jobs.Item{Path: pkg, Kind: "fpkg"}, 19); ended <- err }()
+		for start := time.Now(); !a.estimating(); time.Sleep(10 * time.Millisecond) {
+			if time.Since(start) > 10*time.Second {
+				t.Fatalf("%s: the estimate did not start", name)
+			}
+		}
+		stop()
+		select {
+		case err := <-ended:
+			if !errors.Is(err, jobs.ErrCancelled) {
+				t.Errorf("%s: %v", name, err)
+			}
+		case <-time.After(30 * time.Second):
+			t.Fatalf("%s did not stop the estimate", name)
+		}
+		// what was started meanwhile ends before the next one
+		a.CancelTool()
+		a.Cancel()
+		busy := func() bool { a.mutex.Lock(); defer a.mutex.Unlock(); return a.queue != nil || a.toolCancel != nil }
+		for start := time.Now(); busy(); time.Sleep(10 * time.Millisecond) {
+			if time.Since(start) > 30*time.Second {
+				t.Fatalf("%s: still at work", name)
+			}
+		}
+	}
+	a.queue = &queue{section: "compress"}
+	if _, err := a.Estimate(jobs.Item{Path: pkg, Kind: "fpkg"}, 19); err == nil {
+		t.Error("an estimate during a queue")
+	}
+	a.queue = nil
+}

@@ -484,6 +484,10 @@ func (a *App) Start(section string, items []jobs.Item, opts Choices) error {
 		}
 		return errors.New("a job is already running")
 	}
+	// the estimate of a row (Estimate) gives way to the queue
+	if a.estimateCancel != nil {
+		a.estimateCancel(nil)
+	}
 	a.queue = q
 	a.mutex.Unlock()
 	go func() {

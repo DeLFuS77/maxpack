@@ -43,7 +43,7 @@ import (
 //     path, and icon takes it before the path too. When CallsEnv names a file, each call of info or
 //     icon adds a line to it: its arguments, separated by tabs.
 //   - "levels": analyze --levels tells two levels (3 and 19) as it goes and in its result, with the
-//     threads it was given (8 without --threads).
+//     threads it was given (8 without --threads); given a list after --levels, only the ones of them in it.
 //   - "measure": measure tries 2, 4, 6 and 8 threads of 8, recommends 6 (8 is the fastest) at the
 //     level given, and says the disk of the folder given (none without one).
 //   - "waits": tells some progress and waits for cancel (the line "cancel", or its input closed),
@@ -197,20 +197,30 @@ func run(mode string, args []string) int {
 		time.Sleep(time.Minute)
 		return 0
 	case "levels":
-		threads := "8"
+		threads, list := "8", ""
 		for i := 0; i+1 < len(args); i++ {
 			if args[i] == "--threads" {
 				threads = args[i+1]
 			}
+			if args[i] == "--levels" && args[i+1] != "" && strings.Trim(args[i+1], "0123456789,") == "" {
+				list = "," + args[i+1] + ","
+			}
 		}
-		const low = `"level":3,"packed":500,"p5z_size":520,"folder_size":530,"rate":400,"p5z_seconds":2,"folder_seconds":2`
-		const high = `"level":19,"packed":380,"p5z_size":400,"folder_size":410,"rate":50,"p5z_seconds":9,"folder_seconds":8`
-		fmt.Println(`{"event":"progress","phase":"working","done":1,"total":2}`)
-		fmt.Println(`{"event":"level",` + low + `}`)
-		fmt.Println(`{"event":"progress","phase":"working","done":2,"total":2}`)
-		fmt.Println(`{"event":"level",` + high + `}`)
+		levels := [][2]string{
+			{"3", `"level":3,"packed":500,"p5z_size":520,"folder_size":530,"rate":400,"p5z_seconds":2,"folder_seconds":2`},
+			{"19", `"level":19,"packed":380,"p5z_size":400,"folder_size":410,"rate":50,"p5z_seconds":9,"folder_seconds":8`},
+		}
+		var told []string
+		for n, level := range levels {
+			if list != "" && !strings.Contains(list, ","+level[0]+",") {
+				continue
+			}
+			fmt.Printf("{\"event\":\"progress\",\"phase\":\"working\",\"done\":%d,\"total\":2}\n", n+1)
+			fmt.Println(`{"event":"level",` + level[1] + `}`)
+			told = append(told, "{"+level[1]+"}")
+		}
 		fmt.Printf("{\"event\":\"result\",\"ok\":true,\"threads\":%s,\"original_size\":1000,\"sample_bytes\":700,\"sample_rate\":1,"+
-			"\"levels\":[{%s},{%s}]}\n", threads, low, high)
+			"\"levels\":[%s]}\n", threads, strings.Join(told, ","))
 		return 0
 	case "measure":
 		level, disk := "19", "null"

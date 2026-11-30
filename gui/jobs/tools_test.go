@@ -91,6 +91,42 @@ func TestMeasureFake(t *testing.T) {
 	}
 }
 
+// The estimate before Start: the same sample as Compare levels, at the one level asked (19 for one out of range),
+// with the threads given; a level the engine does not tell is an error, not a size.
+func TestEstimateFake(t *testing.T) {
+	t.Setenv(fakecore.Env, "levels")
+	it := Item{Path: filepath.Join(t.TempDir(), "Copper Vale.pkg"), Kind: "fpkg", OriginalSize: 1000, ImageSize: 900}
+	for level, want := range map[int]uint64{3: 520, 19: 400, 0: 400, 23: 400} {
+		got, err := Estimate(context.Background(), os.Args[0], it, level, 6)
+		if err != nil || got.P5zSize != want || got.FolderSize == 0 {
+			t.Errorf("level %d: %+v %v", level, got, err)
+		}
+	}
+	if got, err := Estimate(context.Background(), os.Args[0], it, 12, 0); err == nil {
+		t.Errorf("a level not told: %+v", got)
+	}
+	t.Setenv(fakecore.Env, "waits")
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(300*time.Millisecond, cancel)
+	if _, err := Estimate(ctx, os.Args[0], it, 19, 0); !errors.Is(err, ErrCancelled) {
+		t.Errorf("cancelled: %v", err)
+	}
+}
+
+// With the real engine: the estimate of a compressed image at one level, and nothing written next to it.
+func TestEstimateWithTheEngine(t *testing.T) {
+	engine, fixtures := needCore(t)
+	before, _ := os.ReadDir(fixtures)
+	it := Item{Path: filepath.Join(fixtures, "basic.exfat.ffpfsc"), Kind: "pfsc"}
+	got, err := Estimate(context.Background(), engine, it, 19, 2)
+	if err != nil || got.Level != 19 || got.P5zSize == 0 || got.FolderSize == 0 {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if after, _ := os.ReadDir(fixtures); len(after) != len(before) {
+		t.Errorf("written: %d files, then %d", len(before), len(after))
+	}
+}
+
 // Cancelled, both stop and say so; an engine that fails says why.
 func TestToolsCancelAndFail(t *testing.T) {
 	t.Setenv(fakecore.Env, "waits")

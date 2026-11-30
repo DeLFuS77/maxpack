@@ -38,6 +38,8 @@ type App struct {
 	queue     *queue // the queue running (see Start), nil when there is none
 	// stops the comparison of levels or the measure at work (see tools.go), nil when none is
 	toolCancel context.CancelCauseFunc
+	// stops the estimate of a row of Compress at work (see Estimate), nil when none is
+	estimateCancel context.CancelCauseFunc
 
 	// closing while a queue runs (see closing.go): the words the page told for the question,
 	// and whether the user said to cancel and close

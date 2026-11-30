@@ -3,7 +3,8 @@
 package main
 
 // Compare the levels on this PC (Compress) and Measure this PC (Settings): one at a time, never
-// while a queue runs, told to the page as they go and cancelled with CancelTool.
+// while a queue runs, told to the page as they go and cancelled with CancelTool. And the estimate of a
+// row of Compress before Start, which gives way to any of them.
 
 import (
 	"context"
@@ -34,6 +35,10 @@ func (a *App) startTool() (context.Context, func(), error) {
 	defer a.mutex.Unlock()
 	if a.queue != nil || a.toolCancel != nil {
 		return nil, nil, errBusy
+	}
+	// the user's comparison or measure goes before the estimate of a row, which the page asks again later
+	if a.estimateCancel != nil {
+		a.estimateCancel(nil)
 	}
 	ctx, cancel := context.WithCancelCause(context.Background())
 	a.toolCancel = cancel
@@ -112,4 +117,51 @@ func (a *App) MeasurePC(folder string) (MeasureResult, error) {
 		return MeasureResult{}, err
 	}
 	return MeasureResult{Measured: m, Threads: saved.Threads}, nil
+}
+
+// Estimate is what Compress would make of a game at level, before it starts (jobs.Estimate): the sample of
+// Compare levels at that level only, with the threads of Settings, and nothing written. The page asks it of a
+// row that is a single file, to say before Start when a file compressed already would come out no smaller. One at
+// a time, never while a queue, a comparison or a measure runs; any of them that starts stops it (ErrCancelled), as
+// CancelEstimate does.
+func (a *App) Estimate(it jobs.Item, level int) (jobs.LevelRow, error) {
+	engine, err := a.engine()
+	if err != nil {
+		return jobs.LevelRow{}, err
+	}
+	a.mutex.Lock()
+	if a.queue != nil || a.toolCancel != nil || a.estimateCancel != nil {
+		a.mutex.Unlock()
+		return jobs.LevelRow{}, errBusy
+	}
+	ctx, cancel := context.WithCancelCause(context.Background())
+	a.estimateCancel = cancel
+	a.mutex.Unlock()
+	defer func() {
+		a.mutex.Lock()
+		a.estimateCancel = nil
+		a.mutex.Unlock()
+		cancel(nil)
+	}()
+	saved, _ := settings.Load()
+	return jobs.Estimate(ctx, engine, it, level, saved.Threads)
+}
+
+// CancelEstimate stops the estimate at work, if any; it ends with the error "cancelled".
+func (a *App) CancelEstimate() { a.stopEstimate(nil) }
+
+// stopEstimate cancels the estimate at work with why (core.ErrClosing as the window closes).
+func (a *App) stopEstimate(why error) {
+	a.mutex.Lock()
+	defer a.mutex.Unlock()
+	if a.estimateCancel != nil {
+		a.estimateCancel(why)
+	}
+}
+
+// estimating tells whether an estimate is at work.
+func (a *App) estimating() bool {
+	a.mutex.Lock()
+	defer a.mutex.Unlock()
+	return a.estimateCancel != nil
 }

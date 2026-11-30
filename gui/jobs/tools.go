@@ -136,7 +136,34 @@ func levelOf(raw map[string]any) LevelRow {
 // to onRow once measured and the progress to onProgress (either may be nil). Cancelled through ctx,
 // it gives ErrCancelled.
 func CompareLevels(ctx context.Context, engine string, it Item, threads int, onRow func(LevelRow), onProgress func(done, total uint64)) (Levels, error) {
+	return compareAt(ctx, engine, it, threads, "", onRow, onProgress)
+}
+
+// Estimate is what Compress would make of a game at one level, before it starts: the engine packs the same sample
+// Compare levels packs, at that level only (19 for one out of range), and writes nothing. The page says from it
+// whether a file compressed already would come out no smaller. Cancelled through ctx, it gives ErrCancelled.
+func Estimate(ctx context.Context, engine string, it Item, level, threads int) (LevelRow, error) {
+	if level < 1 || level > 22 {
+		level = 19
+	}
+	got, err := compareAt(ctx, engine, it, threads, strconv.Itoa(level), nil, nil)
+	if err != nil {
+		return LevelRow{}, err
+	}
+	for _, row := range got.Rows {
+		if row.Level == level {
+			return row, nil
+		}
+	}
+	return LevelRow{}, errors.New("no_estimate")
+}
+
+// compareAt runs analyze --levels on a game, at the levels of list (digits and commas; "" for the engine's own).
+func compareAt(ctx context.Context, engine string, it Item, threads int, list string, onRow func(LevelRow), onProgress func(done, total uint64)) (Levels, error) {
 	args := []string{"analyze", it.Path, "--levels"}
+	if list != "" {
+		args = append(args, list)
+	}
 	if threads > 0 {
 		args = append(args, "--threads", strconv.Itoa(threads))
 	}

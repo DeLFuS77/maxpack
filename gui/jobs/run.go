@@ -41,7 +41,7 @@ const (
 	StateUnpacking = "unpacking"
 	// the engine reads an .exfat back against its maxpack.sums before it ends (the window's verify comes next)
 	StateReadingBack = "reading_back"
-	// a .p5z becoming an .exfat next to it, its packs copied as they are
+	// a .p5z becoming an .exfat, its packs copied as they are
 	StateConverting = "converting"
 	// making the repair data of a .p5z, and repairing one with it (see repair.go)
 	StateProtecting = "protecting"
@@ -306,7 +306,8 @@ func (r *Runner) Run(ctx context.Context, plans []Plan, o Options) Summary {
 }
 
 // RunQueue is Run with a queue that may take more games while it runs (see Queue): each one goes
-// as the ones that were there, and one taken out before its turn is neither done nor counted.
+// as the ones that were there, and one taken out before its turn is neither done nor counted. A plan with a
+// Mode (a Convert queue's, see PlanTo) runs with OptionsFor(o, its Mode), the others with o.
 func (r *Runner) RunQueue(ctx context.Context, q *Queue, o Options) Summary {
 	started := time.Now()
 	var sum Summary
@@ -334,7 +335,12 @@ func (r *Runner) RunQueue(ctx context.Context, q *Queue, o Options) Summary {
 			r.item(i, StateCancelled, "")
 			continue
 		}
-		end := r.one(ctx, i, p, o)
+		// a game of a Convert queue runs with the options of its own pair (Ruling 4)
+		po := o
+		if p.Mode != "" {
+			po = OptionsFor(o, p.Mode)
+		}
+		end := r.one(ctx, i, p, po)
 		r.item(i, end.state, end.detail)
 		switch end.state {
 		case StateOK:
@@ -363,7 +369,7 @@ func (r *Runner) RunQueue(ctx context.Context, q *Queue, o Options) Summary {
 			case end.protect:
 				sum.Unprotected++
 			}
-			if o.Mode == ModeRepair && hasPart(end.detail, "repaired") {
+			if po.Mode == ModeRepair && hasPart(end.detail, "repaired") {
 				sum.Repaired++
 			}
 		case StateCancelled:
@@ -437,7 +443,7 @@ func (r *Runner) one(ctx context.Context, i int, p Plan, o Options) outcome {
 		return r.sendOne(ctx, i, p, o)
 	}
 	// the drive may be gone (a USB taken out): say so instead of making its folders again. A conversion is made
-	// next to its .p5z
+	// where its Out is: the destination, or next to its .p5z when there is none
 	dest := o.Dest
 	if o.Mode == ModeConvert {
 		dest = filepath.Dir(p.Out)

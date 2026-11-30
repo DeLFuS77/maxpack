@@ -208,3 +208,51 @@ func TestSpaceConvert(t *testing.T) {
 		t.Errorf("with 300 files: Need %d", p.Need)
 	}
 }
+
+// askedFS is a fakeFS that keeps every path it was asked of.
+type askedFS struct {
+	fakeFS
+	asked *[]string
+}
+
+func (f askedFS) Free(path string) (uint64, error) {
+	*f.asked = append(*f.asked, path)
+	return f.fakeFS.Free(path)
+}
+
+func (f askedFS) Type(path string) (string, error) {
+	*f.asked = append(*f.asked, path)
+	return f.fakeFS.Type(path)
+}
+
+// With a destination (Convert's), a .p5z becomes its .exfat there, of the same name, and its FAT32 and room are
+// asked of that drive, by the plan and by Space; with none, it goes next to the .p5z as before.
+func TestPlanConvertToDest(t *testing.T) {
+	it := p5zItem(t, "Copper Vale [PPSA01234].p5z", 2<<30)
+	d := t.TempDir()
+	o := Options{Mode: ModeConvert, Dest: d, Threads: 4}
+	var asked []string
+	f := askedFS{fakeFS{free: 1 << 30, typ: "NTFS"}, &asked}
+	p := PlanConvert([]Item{it}, o, f)[0]
+	if want := filepath.Join(d, "Copper Vale [PPSA01234].exfat"); p.Out != want || p.Tmp != want+TmpSuffix || p.Args[3] != p.Tmp {
+		t.Errorf("Out %q, Tmp %q, args %v", p.Out, p.Tmp, p.Args)
+	}
+	if len(asked) < 2 || slices.ContainsFunc(asked, func(path string) bool { return path != d }) {
+		t.Errorf("the plan asked %v", asked)
+	}
+	if !hasWarning(p, "may_not_fit") {
+		t.Errorf("1 GiB free for 2 GiB: %+v", p)
+	}
+	asked = nil
+	if short := Space([]Plan{p}, o, f); len(short) != 1 || short[0].Need != p.Need || !slices.Equal(asked, []string{d}) {
+		t.Errorf("Space: %+v, asked %v", short, asked)
+	}
+	big := p5zItem(t, "Copper Vale [PPSA01234].p5z", 5<<30)
+	if p := PlanConvert([]Item{big}, o, fakeFS{free: 1000 * gib, typ: "FAT32"})[0]; p.Block != "fat32_too_big_exfat" || filepath.Dir(p.Out) != d {
+		t.Errorf("5 GiB to FAT32: %+v", p)
+	}
+	o.Dest = ""
+	if p := PlanConvert([]Item{it}, o, newFS())[0]; filepath.Dir(p.Out) != filepath.Dir(it.Path) {
+		t.Errorf("with no destination: %s", p.Out)
+	}
+}

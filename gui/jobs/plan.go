@@ -27,7 +27,7 @@ const (
 	ModeProtect  Mode = "protect"  // check a .p5z, then add repair data to it
 	ModeAddDLC   Mode = "add_dlc"  // put DLC into a .p5z already made, by appending to it
 	ModeUpdate   Mode = "update"   // a .p5z becomes a new dump of its game: only what it changes is added
-	ModeConvert  Mode = "convert"  // a .p5z made into an .exfat next to it, its packs copied as they are (Details only, never saved)
+	ModeConvert  Mode = "convert"  // a .p5z made into an .exfat, its packs copied as they are, in the destination or next to it (never saved)
 	ModeSend     Mode = "send"     // a .p5z goes to MaxPack for the console, which verifies it when it has it
 )
 
@@ -105,6 +105,9 @@ type Item struct {
 	Files uint64
 	// Watched: the watched folder brought it (see watched.go): its original always stays
 	Watched bool
+	// To is what the game becomes in Convert (a To* value, see to.go), "" for any other section. What it can become
+	// is Destinations (Ruling 1); the mode it runs with, PairMode (Ruling 2); an empty one is DefaultTo (Ruling 3)
+	To string `json:",omitempty"`
 }
 
 // DLC is a DLC a game carries, as info --json says it: its content ID and, when it has files of its
@@ -290,6 +293,9 @@ type Plan struct {
 	// why, as the detail of its row ("watch_exists", "watch_other_version: <there> <dump>", "watch_older_version:
 	// <there> <dump>", "watch_dates_only", "watch_redo_limit")
 	WatchSkip string `json:",omitempty"`
+	// Mode is the mode this game runs with, set by PlanTo for a Convert queue (ModePerRow), whose games each run by
+	// their own pair, with the options of it (OptionsFor, Ruling 4); "" runs with the queue's
+	Mode Mode `json:",omitempty"`
 }
 
 // Fingerprint is a file as its size and date tell it.
@@ -423,7 +429,7 @@ func hasFlag(list []string, w string) bool {
 
 // plan is the work shared by all the plans: the destination, what is in the way, the room. made is what goes
 // into what is made of a game; nil is the game itself (a game packed already, its files unpacked) and its DLC.
-// A conversion (ModeConvert) is made next to each .p5z, an .exfat as one compressed is.
+// A conversion (ModeConvert) is an .exfat as one compressed is, made in o.Dest, or next to each .p5z with none.
 func plan(items []Item, o Options, fs FS, out func(Item) string, args func(it Item, target string) []string, made func(Item) uint64, fat32 bool) []Plan {
 	plans := make([]Plan, len(items))
 	committed := map[string]uint64{}
@@ -440,7 +446,7 @@ func plan(items []Item, o Options, fs FS, out func(Item) string, args func(it It
 			}
 		}
 		dest := o.Dest
-		if o.Mode == ModeConvert {
+		if o.Mode == ModeConvert && o.Dest == "" {
 			dest = filepath.Dir(it.Path)
 		}
 		p := Plan{Item: it, Out: out(it), Need: size}

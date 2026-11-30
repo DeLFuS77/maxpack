@@ -14,13 +14,13 @@ type Drive struct {
 }
 
 // Space adds up, by drive, what the plans that go may take, and gives the drives where that is
-// more than is free: the queue may not fit there, and the user is told before anything starts. A repair,
-// repair data and a conversion are written next to the file they start from.
+// more than is free: the queue may not fit there, and the user is told before anything starts. A repair and
+// repair data are written next to the file they start from, and so is a conversion with no destination.
 // Each game alone is warned of in its plan (may_not_fit); a game that replaces another needs both
 // at once, which its plan already tells (no_space).
 func Space(plans []Plan, o Options, fs FS) []Drive {
 	short := []Drive{}
-	beside := o.Mode == ModeRepair || o.Mode == ModeProtect || o.Mode == ModeConvert
+	beside := o.Mode == ModeRepair || o.Mode == ModeProtect || o.Mode == ModeConvert && o.Dest == ""
 	if o.Mode == ModeVerify || o.Dest == "" && !beside {
 		return short
 	}

@@ -71,11 +71,13 @@ import (
 //     unpack … --original -o OUT writes OUT/eboot.bin and ends well, saying the SkippedEnv files of the dump it
 //     does not hold (not_stored, a list of their names; none by default). Given a source that ends in .p5z, pack
 //     converts it, as the real one does: it tells the progress of copying its packs and then of its read-back, and
-//     its result adds relaid (as RelaidEnv says), bytes and runtime_without_zstd. Each call of it goes to CallsEnv
+//     its result adds relaid (as RelaidEnv says), bytes and runtime_without_zstd. Any other pack or unpack (a .p5z, a
+//     folder) does as "writes" does, so one queue can hold every pair of Convert. Each call of it goes to CallsEnv
 //     when that is set.
 const Env = "MP_FAKE_CORE"
 
-// ExfatFailEnv makes pack --exfat of the mode "exfat" fail as the real one does: "bad_names" says three names an
+// ExfatFailEnv makes pack --exfat of the mode "exfat" fail as the real one does (and "files_bad:<part>" makes only
+// the verify of a file whose name has <part> in it fail as "files_bad" does): "bad_names" says three names an
 // image cannot hold on stderr ("bad name: <path>: <why>") and writes nothing; "not_a_game" writes nothing;
 // "verify_failed" writes its output, tells its read-back and then deletes it. Each ends with that error, exit 1.
 // Two more stand in for what goes wrong around it: "waits" writes its output, tells its read-back and waits for
@@ -465,7 +467,8 @@ func exfat(args []string) int {
 	}
 	if len(args) > 0 && args[0] == "verify" {
 		fmt.Println(`{"event":"progress","phase":"verifying","done":1,"total":1}`)
-		if os.Getenv(ExfatFailEnv) == "files_bad" {
+		if fail := os.Getenv(ExfatFailEnv); fail == "files_bad" ||
+			strings.HasPrefix(fail, "files_bad:") && strings.Contains(filepath.Base(args[1]), strings.TrimPrefix(fail, "files_bad:")) {
 			fmt.Fprintln(os.Stderr, "FAILED: eboot.bin: the SHA-256 does not match")
 			fmt.Println(`{"event":"result","ok":false,"files_ok":2,"files_bad":1,"files_skipped":0}`)
 			return 1
@@ -482,6 +485,16 @@ func exfat(args []string) int {
 		return 0
 	}
 	out := output(args)
+	// a .p5z, a folder, an original dump: as "writes"
+	if len(args) > 1 && (args[0] == "pack" && !hasArg(args, "--exfat") || args[0] == "unpack") && out != "" {
+		if err := writePart(out, hasArg(args, "--p5z")); err != nil {
+			fmt.Fprintln(os.Stderr, "error:", err)
+			return 1
+		}
+		progress()
+		fmt.Println(`{"event":"result","ok":true,"original_size":10,"output_size":8}`)
+		return 0
+	}
 	if len(args) < 2 || args[0] != "pack" || !hasArg(args, "--exfat") || out == "" {
 		fmt.Fprintln(os.Stderr, "error: not pack <source> -o <image> --exfat:", args)
 		return 2

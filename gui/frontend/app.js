@@ -35,7 +35,7 @@ const go = {
 const queues = ["compress", "decompress", "verify"];
 const writes = ["compress", "decompress"];
 const ended = ["ok", "error", "skipped", "cancelled"];
-const working = ["packing", "reading_back", "verifying", "unpacking", "protecting", "repairing", "growing", "sending"];
+const working = ["packing", "reading_back", "verifying", "unpacking", "protecting", "repairing", "growing", "sending", "converting"];
 // what the card of a .p5z in Details does to it: DLC added, or a new dump of its game (see growRow)
 const grows = ["add_dlc", "update"];
 // the states of a game of a queue that did not start: there from the start, or added while it runs
@@ -216,6 +216,7 @@ function newRow(path, section) {
   tr.querySelector(".repair").addEventListener("click", () => startQueue("repair", [row]));
   tr.querySelector(".to-add-dlc").addEventListener("click", () => growRow(row, "add_dlc"));
   tr.querySelector(".to-update").addEventListener("click", () => growRow(row, "update"));
+  tr.querySelector(".to-convert").addEventListener("click", () => convertRow(row));
   tr.querySelector(".grow-anyway").addEventListener("click", () => growAnyway(row));
   // Send to the console opens the Console section with the .p5z marked
   tr.querySelector(".to-send").addEventListener("click", () => openConsoleWith([row.path]));
@@ -404,6 +405,8 @@ function stepsOf(job) {
   const mode = job.mode;
   if (mode === "p5z") return job.repair ? ["packing", "verifying", "protecting"] : ["packing", "verifying"];
   if (mode === "exfat") return job.repair ? ["packing", "reading_back", "verifying", "protecting"] : ["packing", "reading_back", "verifying"];
+  // a .p5z converted to an .exfat: its packs copied as they are, read back by the engine, then verified
+  if (mode === "convert") return ["converting", "reading_back", "verifying"];
   if (mode === "folder" || mode === "console") return [mode === "console" ? "unpacking" : "packing", "verifying"];
   if (mode === "verify") return ["verifying"];
   if (mode === "protect") return ["verifying", "protecting"];
@@ -773,6 +776,28 @@ function growAnyway(row) {
   row.force = true;
   startQueue("update", [row]);
 }
+// a .p5z of Details made into an .exfat next to it, its packs copied as they are; the .p5z stays as it was. An
+// .exfat of that name already there is asked to be replaced, as Compress asks
+function convertRow(row) {
+  if (state.busy || !row.game || row.game.Kind !== "p5z") return;
+  startQueue("convert", [row]);
+}
+// the buttons of the card of Details, by what the game is: a .p5z does everything; an .exfat MaxPack made is
+// verified, decompressed and sent; one of another tool cannot be verified, and is only sent
+function cardButtons(game) {
+  if (!game) return [];
+  if (game.Kind === "p5z") return ["to-verify", "to-decompress", "to-add-dlc", "to-update", "to-convert", "to-send"];
+  if (game.Kind === "exfat") return game.MaxpackImage ? ["to-verify", "to-decompress", "to-send"] : ["to-send"];
+  return [];
+}
+// the facts of Details of an .exfat: who made it, and the files of its dump it does not keep (a .p5z keeps them)
+function exfatFacts(game) {
+  if (!game || game.Kind !== "exfat") return [];
+  const facts = [[t("factMadeBy"), t(game.MaxpackImage ? "exfatByMaxpack" : "exfatByOther")]];
+  const notStored = Number(game.NotStored) || 0;
+  if (notStored > 0) facts.push([t("factNotStored"), t("notStoredFact")(notStored)]);
+  return facts;
+}
 // the facts of Details of a .p5z that grew: how many times, and the room it does not use
 function growFacts(game) {
   if (!game || game.Kind !== "p5z" || !game.Grown) return [];
@@ -783,7 +808,7 @@ function growFacts(game) {
 // said (only a .p5z keeps them)
 function goodNote(row) {
   if (row.state !== "ok") return false;
-  if (/^(repaired|repair_not_needed|sent|send_discarded|from_packed|from_packed_kept:\d+|files_skipped:\d+|not_stored:\d+)$/.test(row.detail)) return true;
+  if (/^(repaired|repair_not_needed|sent|send_discarded|from_packed|from_packed_kept:\d+|files_skipped:\d+|not_stored:\d+|relaid)$/.test(row.detail)) return true;
   return /^(grown|nothing_to_do)(; repair_redone)?$/.test(row.detail);
 }
 
@@ -814,6 +839,7 @@ function paintFacts(row) {
   for (const [name, value] of completenessFacts(game)) fact(facts, name, value);
   for (const [name, value] of dlcFacts(game)) fact(facts, name, value);
   for (const [name, value] of growFacts(game)) fact(facts, name, value);
+  for (const [name, value] of exfatFacts(game)) fact(facts, name, value);
   fact(facts, t("factOriginal"), size(game.OriginalSize));
   // an image: what its file takes, less than the game when it is PFSC-compressed; a package, its
   // file, Kraken-compressed or not
@@ -918,7 +944,8 @@ function paintRow(row) {
   const badCount = /^bad_names:(\d+)$/.exec(row.detail || "");
   badNames.hidden = !names.length;
   if (names.length) {
-    const lines = [...badNameLines(names, badCount ? +badCount[1] : names.length), t("badNamesHint")];
+    // a .p5z converted stays a .p5z, which holds them; Compress can make a .p5z of the game instead
+    const lines = [...badNameLines(names, badCount ? +badCount[1] : names.length), t(row.section === "details" ? "badNamesHintConvert" : "badNamesHint")];
     badNames.replaceChildren(...lines.map((text, n) => {
       const item = document.createElement("li");
       item.textContent = text;
@@ -929,17 +956,18 @@ function paintRow(row) {
   const report = tr.querySelector(".report");
   report.hidden = row.section !== "details" || !game;
   report.textContent = t("copyReport");
-  // the card of a .p5z in Details (as a double click on one opens it): Verify and Decompress
-  const card = tr.querySelector(".card-actions");
-  card.hidden = !(row.section === "details" && game && game.Kind === "p5z");
-  card.querySelector(".to-verify").textContent = t("verify");
-  card.querySelector(".to-decompress").textContent = t("decompress");
-  // and what makes it grow: DLC added to it, or a new dump of its game; Send to the console opens the Console
-  // section with it marked, also while a queue runs (Send there then waits for that queue)
-  for (const [cls, key] of [[".to-add-dlc", "addDlcCard"], [".to-update", "updateCard"], [".to-send", "sendCard"]]) {
-    const button = card.querySelector(cls);
+  // the card of a .p5z or an .exfat in Details (as a double click on one opens it): the buttons of what it is
+  // (cardButtons). Verify and Decompress take it to that section; DLC added to a .p5z, or a new dump of its game,
+  // make it grow; Convert to .exfat makes an image of it next to it; Send to the console opens the Console section
+  // with it marked, also while a queue runs (Send there then waits for that queue)
+  const card = tr.querySelector(".card-actions"), shown = row.section === "details" ? cardButtons(game) : [];
+  card.hidden = !shown.length;
+  for (const [cls, key] of [["to-verify", "verify"], ["to-decompress", "decompress"], ["to-add-dlc", "addDlcCard"], ["to-update", "updateCard"],
+    ["to-convert", "convertCard"], ["to-send", "sendCard"]]) {
+    const button = card.querySelector("." + cls);
+    button.hidden = !shown.includes(cls);
     button.textContent = t(key);
-    button.disabled = state.busy && cls !== ".to-send";
+    if (["to-add-dlc", "to-update", "to-convert"].includes(cls)) button.disabled = state.busy;
   }
   // what a send that did not end left on the console can be deleted from there, once asked
   const discard = tr.querySelector(".send-discard");
@@ -1662,12 +1690,22 @@ async function plan(section, rows, opts, auto) {
   }
 }
 
+// the section a queue of a kind runs in: a send is the Console section's; a .p5z that grows or is converted
+// ("convert") is one of Details; another kind (repair, protect) is Verify's; else the watched folder's is
+// Compress (auto), and the section open's
+function queueSection(kind, auto) {
+  if (kind === "send") return "console";
+  if (grows.includes(kind) || kind === "convert") return "details";
+  if (kind) return "verify";
+  return auto ? "compress" : state.section;
+}
+
 // startQueue starts the queue of the section open; kind "protect" adds repair data to the .p5z of
 // Verify, and "repair" repairs the damaged ones with theirs (the ones given, or all that can be); a .p5z
-// that grows is one of Details, and one sent ("send") a row of the Console section
+// that grows or is converted is one of Details, and one sent ("send") a row of the Console section
 async function startQueue(kind, only, extra, auto) {
-  const section = kind === "send" ? "console" : grows.includes(kind) ? "details" : kind ? "verify" : auto ? "compress" : state.section;
-  if (state.busy || !(queues.includes(section) || grows.includes(kind) || kind === "send")) return;
+  const section = queueSection(kind, auto);
+  if (state.busy || !(queues.includes(section) || section === "details" && !!kind || kind === "send")) return;
   // a DLC still being read would be left out of its game
   if (section === "compress" && readingRows(section).length) {
     if (auto) watchSoon(); else toast(t("readingWait")(readingRows(section).length));
@@ -1923,9 +1961,11 @@ function sendErrorText(code, words) {
   const key = code === "no_console" ? "detail_no_console" : "detail_send_" + code;
   return typeof texts.en[key] === "string" ? t(key) : t("detail_other") + ": " + (words || code || "");
 }
-// the .p5z and .exfat a queue of Compress made well, which its end card can send
+// the .p5z and .exfat a queue of Compress made well, and the .exfat of a conversion of Details, which its end card
+// can send
 function madeSendable(job) {
-  if (!job || job.section !== "compress" || (job.mode !== "p5z" && job.mode !== "exfat")) return [];
+  const compressed = !!job && job.section === "compress" && (job.mode === "p5z" || job.mode === "exfat");
+  if (!compressed && !(job && job.section === "details" && job.mode === "convert")) return [];
   return inQueue(job).filter(row => row.state === "ok" && sendable(row.out)).map(row => row.out);
 }
 
@@ -2744,7 +2784,7 @@ function onDone(summary) {
   if (!job) { render(); sendWaiting(); return; }
   job.summary = summary;
   render();
-  if ((writes.includes(job.section) || grows.includes(job.mode) || job.mode === "send") && summary.Done + summary.Failed > 0) showDone(job, summary);
+  if ((writes.includes(job.section) || grows.includes(job.mode) || job.mode === "send" || job.mode === "convert") && summary.Done + summary.Failed > 0) showDone(job, summary);
   // a .p5z that grew is read again: its version, its DLC, how many times it grew, its repair data
   if (grows.includes(job.mode)) for (const row of job.rows) if (row && row.state === "ok" && state.lists.details.includes(row)) describe(row);
   if (job.mode === "repair") toast(t("repairedCount")(summary.Repaired || 0));
@@ -2772,7 +2812,9 @@ function showDone(job, summary) {
   $("done-stats").textContent = summaryLine(summary);
   // the time it took, the games done, and how fast it went through them on average
   // (a .p5z that grew went through what was added to it, not the whole game: no speed is claimed)
-  const through = grows.includes(job.mode) ? 0 : inQueue(job).filter(row => row.state === "ok" && row.game).reduce((sum, row) => sum + (job.mode === "send" ? sendSize(row) : row.game.OriginalSize), 0);
+  // (a conversion went through the image it made, not the game unpacked)
+  const through = grows.includes(job.mode) ? 0 : inQueue(job).filter(row => row.state === "ok" && row.game)
+    .reduce((sum, row) => sum + (job.mode === "send" ? sendSize(row) : job.mode === "convert" ? row.outSize || 0 : row.game.OriginalSize), 0);
   $("done-tile-time").textContent = time(seconds);
   $("done-tile-games").textContent = String(summary.Done || 0);
   $("done-tile-speed").textContent = seconds > 0 && through ? t("speed")(size(through / seconds)) : "—";
@@ -2803,7 +2845,7 @@ function showDone(job, summary) {
   // the folders made without a runtime that reads zstd are said again, at the end: none was given
   // (the dump has none, Settings neither and the built-in one was missing), or the one of Settings
   // does not read zstd; a .p5z is never one
-  const lacking = job.section === "compress" ? summary.NoZstdRuntime || 0 : 0;
+  const lacking = job.section === "compress" || job.mode === "convert" ? summary.NoZstdRuntime || 0 : 0;
   $("done-runtime").hidden = !lacking;
   $("done-runtime").textContent = lacking ? (job.runtime ? t("doneRuntimeWrong")(lacking) : t("doneNoRuntime")(lacking)) : "";
   // the .p5z or .exfat made can go to the console from here
@@ -2879,6 +2921,7 @@ function burst() {
 function nextStep(job) {
   if (job.mode === "p5z") return t("nextP5z");
   if (job.mode === "exfat") return t("nextExfat");
+  if (job.mode === "convert") return t("nextConvert");
   if (grows.includes(job.mode)) return t("nextGrow");
   if (job.mode === "send") return t("nextSend");
   if (job.mode === "original") return t("nextOriginal")(job.dest);

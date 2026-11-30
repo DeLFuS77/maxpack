@@ -448,3 +448,59 @@ try { console.log(vm.runInContext(` + "`" + `(() => {
 // TestPageExfatVerify: Verify, Decompress and the repair data take an .exfat MaxPack made; one of another tool says
 // it cannot be verified; and the files of the dump an image does not keep are a good note.
 func TestPageExfatVerify(t *testing.T) { runPageChecks(t, verifyChecks) }
+
+// detailsChecks runs in node over the folder of the page, as verifyChecks does, and prints one line for each thing
+// Details does not do or say as it should of an .exfat and of a .p5z converted to one: the buttons of its card, the
+// facts of an image, where a queue of each kind runs, the steps of a conversion and its end. argv: the folder.
+const detailsChecks = `
+"use strict";
+const fs = require("fs"), path = require("path"), vm = require("vm");
+const dir = process.argv[1];
+const element = () => ({ replaceChildren() {}, append() {}, classList: { toggle() {}, add() {}, remove() {}, contains: () => false }, style: {},
+  dataset: {}, setAttribute() {}, removeAttribute() {}, addEventListener() {}, content: { firstElementChild: { cloneNode: () => element() } }, querySelector: () => element() });
+const context = { navigator: {}, console, Promise, setTimeout: () => 0, clearTimeout() {} };
+context.window = context;
+context.document = { readyState: "loading", addEventListener() {}, getElementById: () => element(), querySelectorAll: () => [],
+  querySelector: () => element(), createElement: () => element(), body: element(), documentElement: element() };
+vm.createContext(context);
+let source = "";
+for (const name of ["i18n/base.js", "i18n/en.js", "app.js"]) source += fs.readFileSync(path.join(dir, name), "utf8") + "\n;\n";
+vm.runInContext(source, context);
+try { console.log(vm.runInContext(` + "`" + `(() => {
+  const problems = [];
+  const say = text => problems.push(text);
+  // the buttons of the card: a .p5z does everything, MaxPack's .exfat is verified, decompressed and sent, another
+  // tool's only sent
+  if (cardButtons({ Kind: "p5z" }).join() !== "to-verify,to-decompress,to-add-dlc,to-update,to-convert,to-send") say("a .p5z: " + cardButtons({ Kind: "p5z" }));
+  if (cardButtons({ Kind: "exfat", MaxpackImage: true }).join() !== "to-verify,to-decompress,to-send") say("MaxPack's .exfat: " + cardButtons({ Kind: "exfat", MaxpackImage: true }));
+  if (cardButtons({ Kind: "exfat" }).join() !== "to-send") say("another tool's .exfat: " + cardButtons({ Kind: "exfat" }));
+  if (cardButtons({ Kind: "folder" }).length || cardButtons(null).length) say("a folder: " + cardButtons({ Kind: "folder" }));
+  // the facts of an image: who made it, and what of the dump it does not keep
+  const mine = exfatFacts({ Kind: "exfat", MaxpackImage: true, NotStored: 2 });
+  if (mine.length !== 2 || mine[0][0] !== t("factMadeBy") || mine[0][1] !== t("exfatByMaxpack") || mine[1][0] !== t("factNotStored") || mine[1][1] !== t("notStoredFact")(2))
+    say("MaxPack's .exfat facts: " + JSON.stringify(mine));
+  if (exfatFacts({ Kind: "exfat" }).length !== 1 || exfatFacts({ Kind: "exfat" })[0][1] !== t("exfatByOther")) say("another tool's facts: " + JSON.stringify(exfatFacts({ Kind: "exfat" })));
+  if (exfatFacts({ Kind: "p5z" }).length) say("a .p5z has image facts");
+  if (t("notStoredFact")(1).indexOf("1 file ") !== 0) say("notStoredFact(1): " + t("notStoredFact")(1));
+  // where each kind of queue runs
+  if (queueSection("convert") !== "details" || queueSection("send") !== "console" || queueSection("update") !== "details" || queueSection("add_dlc") !== "details")
+    say("queueSection: " + [queueSection("convert"), queueSection("send"), queueSection("update"), queueSection("add_dlc")]);
+  if (queueSection("repair") !== "verify" || queueSection("", true) !== "compress") say("queueSection of repair and the watched folder");
+  state.section = "decompress";
+  if (queueSection("") !== "decompress") say("queueSection of the open section: " + queueSection(""));
+  // a conversion: its steps, its state at work, what its end sends and says
+  if (JSON.stringify(stepsOf({ mode: "convert" })) !== '["converting","reading_back","verifying"]') say("the steps: " + JSON.stringify(stepsOf({ mode: "convert" })));
+  if (JSON.stringify(stepsOf({ mode: "convert", repair: 5 })) !== '["converting","reading_back","verifying"]') say("the steps with a repair share");
+  if (!working.includes("converting") || t("state_converting") !== "Converting") say("converting is not a state at work");
+  if (madeSendable({ section: "details", mode: "convert", rows: [{ state: "ok", out: "D:/a.exfat" }] }).join() !== "D:/a.exfat") say("madeSendable of a conversion");
+  if (madeSendable({ section: "details", mode: "update", rows: [{ state: "ok", out: "D:/a.p5z" }] }).length) say("madeSendable of an update");
+  if (nextStep({ mode: "convert", rows: [] }) !== t("nextConvert")) say("nextStep: " + nextStep({ mode: "convert", rows: [] }));
+  if (!goodNote({ state: "ok", detail: "relaid" }) || partText("relaid") !== t("detail_relaid")) say("relaid: " + partText("relaid"));
+  if (t("convertCard") !== "Convert to .exfat" || typeof t("badNamesHintConvert") !== "string") say("the texts of the card");
+  return problems.join("\\n");
+})()` + "`" + `, context)); } catch (error) { console.log("fails: " + error.stack); }
+`
+
+// TestPageExfatDetails: the card of an .exfat in Details shows what can be done with it and who made it, and a .p5z
+// converts to an .exfat from its card.
+func TestPageExfatDetails(t *testing.T) { runPageChecks(t, detailsChecks) }

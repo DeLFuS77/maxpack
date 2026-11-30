@@ -69,7 +69,10 @@ import (
 //     files of the dump skipped (0 by default): the ones only a .p5z keeps; of a file whose name starts with
 //     "foreign" (an .exfat another tool made, with no maxpack.sums) it fails with not_maxpack, exit 1.
 //     unpack … --original -o OUT writes OUT/eboot.bin and ends well, saying the SkippedEnv files of the dump it
-//     does not hold (not_stored, a list of their names; none by default).
+//     does not hold (not_stored, a list of their names; none by default). Given a source that ends in .p5z, pack
+//     converts it, as the real one does: it tells the progress of copying its packs and then of its read-back, and
+//     its result adds relaid (as RelaidEnv says), bytes and runtime_without_zstd. Each call of it goes to CallsEnv
+//     when that is set.
 const Env = "MP_FAKE_CORE"
 
 // ExfatFailEnv makes pack --exfat of the mode "exfat" fail as the real one does: "bad_names" says three names an
@@ -84,10 +87,15 @@ const ExfatFailEnv = "MP_FAKE_EXFAT_FAIL"
 // 0 by default, "none" leaves it out, and any other value goes as it is ("-1", "1.5", "\"2\"", "null"...).
 const SkippedEnv = "MP_FAKE_SKIPPED"
 
+// RelaidEnv, "1", makes the mode "exfat" say of a .p5z it converts that its packs were laid out again (relaid), as
+// the real one says of a .p5z that grew.
+const RelaidEnv = "MP_FAKE_RELAID"
+
 // LinesEnv is the file where "pauses" keeps each line of its input.
 const LinesEnv = "MP_FAKE_LINES"
 
-// CallsEnv is the file where "info" keeps each call of info and icon, and "sends" each call of send --drives, one line of tab-separated arguments.
+// CallsEnv is the file where "info" keeps each call of info and icon, "sends" each call of send --drives, and "exfat" each
+// of its calls, one line of tab-separated arguments.
 const CallsEnv = "MP_FAKE_CALLS"
 
 // InfoEnv is the file of what "info" says of each game: {"<name>": {<info --json>}, ...}.
@@ -422,6 +430,12 @@ func waitCancel() {
 
 // exfat is the mode "exfat" (see Env and ExfatFailEnv).
 func exfat(args []string) int {
+	if path := os.Getenv(CallsEnv); path != "" {
+		if f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
+			fmt.Fprintln(f, strings.Join(args, "	"))
+			f.Close()
+		}
+	}
 	if len(args) > 1 && args[0] == "verify" && strings.HasPrefix(filepath.Base(args[1]), "foreign") {
 		fmt.Fprintln(os.Stderr, "error:", args[1], "cannot be verified: it was not made by MaxPack (it has no maxpack.sums)")
 		fmt.Println(`{"event":"result","ok":false,"error":"not_maxpack"}`)
@@ -489,6 +503,14 @@ func exfat(args []string) int {
 	if err := os.WriteFile(out, []byte("\xEB\x76\x90EXFAT   an image"), 0o644); err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		return 1
+	}
+	// a .p5z is converted: its packs copied as they are, then the image read back
+	if strings.EqualFold(filepath.Ext(args[1]), ".p5z") {
+		fmt.Println(`{"event":"progress","phase":"copying","done":1,"total":2}`)
+		fmt.Println(`{"event":"progress","phase":"verifying","done":1,"total":1}`)
+		fmt.Printf("{\"event\":\"result\",\"ok\":true,\"original_size\":10,\"output_size\":8,\"bytes\":8,\"relaid\":%v,\"runtime_without_zstd\":false}\n",
+			os.Getenv(RelaidEnv) == "1")
+		return 0
 	}
 	// as the real one, it also tells its progress in words on stderr, each line written over the one before
 	fmt.Println(`{"event":"progress","phase":"packing","done":1,"total":2}`)

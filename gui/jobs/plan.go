@@ -414,20 +414,32 @@ func hasFlag(list []string, w string) bool {
 	return false
 }
 
-// plan is the work shared by all the plans: the destination, what is in the way, the room.
-func plan(items []Item, o Options, fs FS, out func(Item) string, args func(it Item, target string) []string, fat32 bool) []Plan {
+// plan is the work shared by all the plans: the destination, what is in the way, the room. made is what goes
+// into what is made of a game; nil is the game itself (a game packed already, its files unpacked) and its DLC.
+// A conversion (ModeConvert) is made next to each .p5z, an .exfat as one compressed is.
+func plan(items []Item, o Options, fs FS, out func(Item) string, args func(it Item, target string) []string, made func(Item) uint64, fat32 bool) []Plan {
 	plans := make([]Plan, len(items))
 	committed := map[string]uint64{}
+	image := o.Mode == ModeExfat || o.Mode == ModeConvert
 	for i, it := range items {
-		// what is compressed into it: the game (a game packed already, its files unpacked), and its DLC
-		made := max(it.OriginalSize, it.UnpackedSize)
-		if o.Mode == ModeP5z || o.Mode == ModeFolder || o.Mode == ModeExfat {
-			made += it.AddDLCSize
+		var size uint64
+		if made != nil {
+			size = made(it)
+		} else {
+			// what is compressed into it: the game (a game packed already, its files unpacked), and its DLC
+			size = max(it.OriginalSize, it.UnpackedSize)
+			if o.Mode == ModeP5z || o.Mode == ModeFolder || o.Mode == ModeExfat {
+				size += it.AddDLCSize
+			}
 		}
-		p := Plan{Item: it, Out: out(it), Need: made}
+		dest := o.Dest
+		if o.Mode == ModeConvert {
+			dest = filepath.Dir(it.Path)
+		}
+		p := Plan{Item: it, Out: out(it), Need: size}
 		// an image takes its free clusters and its FAT beyond the game
-		if o.Mode == ModeExfat {
-			p.Need += exfatRoom(made)
+		if image {
+			p.Need += exfatRoom(size)
 		}
 		if (o.Mode == ModeP5z || o.Mode == ModeExfat) && o.Repair > 0 {
 			p.Need += par2.SetSize(p.Need, o.Repair)
@@ -446,16 +458,16 @@ func plan(items []Item, o Options, fs FS, out func(Item) string, args func(it It
 		if fat32 {
 			// the most the file takes: a .p5z, what goes into it; an image, that and its room (the repair
 			// data is a file of its own)
-			file, warning, block := made, "fat32", "fat32_too_big"
-			if o.Mode == ModeExfat {
-				file, warning, block = made+exfatRoom(made), "fat32_exfat", "fat32_too_big_exfat"
+			file, warning, block := size, "fat32", "fat32_too_big"
+			if image {
+				file, warning, block = size+exfatRoom(size), "fat32_exfat", "fat32_too_big_exfat"
 			}
-			if kind, err := fs.Type(o.Dest); err == nil && strings.EqualFold(kind, "fat32") && file > fat32Max {
+			if kind, err := fs.Type(dest); err == nil && strings.EqualFold(kind, "fat32") && file > fat32Max {
 				p.Warnings = append(p.Warnings, warning)
 				switch {
 				case !o.ContinueFat32:
 					p.Block = block
-				case o.Mode != ModeExfat:
+				case !image:
 					// the engine stops a .p5z that passes 4 GiB; it takes no such cap with --exfat, where
 					// the drive refuses the write past 4 GiB and the engine deletes the image
 					p.Args = append(p.Args, "--max-file-size", strconv.FormatUint(fat32Max, 10))
@@ -463,8 +475,8 @@ func plan(items []Item, o Options, fs FS, out func(Item) string, args func(it It
 			}
 		}
 		if p.Block == "" {
-			root := fs.Root(o.Dest)
-			if free, err := fs.Free(o.Dest); err == nil {
+			root := fs.Root(dest)
+			if free, err := fs.Free(dest); err == nil {
 				left := uint64(0)
 				if free > committed[root] {
 					left = free - committed[root]
@@ -533,7 +545,7 @@ func PlanCompress(items []Item, o Options, fs FS) []Plan {
 		}
 		return a
 	}
-	plans := plan(items, o, fs, out, args, o.Mode == ModeP5z || o.Mode == ModeExfat)
+	plans := plan(items, o, fs, out, args, nil, o.Mode == ModeP5z || o.Mode == ModeExfat)
 	for i := range plans {
 		// a folder and an .exfat play with the runtime in their fakelib/; a .p5z is given ampr-emu-ng
 		// by MaxPack for the console when it plays it, so it never needs one
@@ -588,7 +600,7 @@ func PlanDecompress(items []Item, o Options, fs FS) []Plan {
 			going, at = append(going, it), append(at, i)
 		}
 	}
-	for n, p := range plan(going, o, fs, out, args, false) {
+	for n, p := range plan(going, o, fs, out, args, nil, false) {
 		plans[at[n]] = p
 	}
 	return plans

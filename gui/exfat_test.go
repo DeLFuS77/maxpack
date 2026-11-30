@@ -169,3 +169,45 @@ func TestPageDoneKeptNeutral(t *testing.T) {
 		}
 	}
 }
+
+// Details converts a .p5z to an .exfat, as it adds DLC to one, updates one and sends one.
+func TestSectionDetailsConverts(t *testing.T) {
+	for _, mode := range []jobs.Mode{jobs.ModeConvert, jobs.ModeAddDLC, jobs.ModeUpdate, jobs.ModeSend} {
+		if o, err := sectionOptions("details", jobs.Options{Mode: mode}); err != nil || o.Mode != mode {
+			t.Errorf("%q: %q %v", mode, o.Mode, err)
+		}
+	}
+	if _, err := sectionOptions("details", jobs.Options{Mode: jobs.ModeExfat}); err == nil {
+		t.Error("Details compresses")
+	}
+}
+
+// A .p5z is converted, read back by the engine, then verified: no repair data, whatever the share asked.
+func TestStepsOfConvert(t *testing.T) {
+	for _, repair := range []int{0, 5} {
+		if got := strings.Join(stepsOf(jobs.ModeConvert, repair), ","); got != "converting,reading_back,verifying" {
+			t.Errorf("repair %d: %s", repair, got)
+		}
+	}
+}
+
+// A conversion takes the threads of Settings and, for a .p5z without a runtime that reads zstd, the one of Settings or
+// else the built-in one, as Compress does; never repair data.
+func TestPlansConvert(t *testing.T) {
+	useSettings(t, t.TempDir())
+	saveSettings(t, func(s *settings.Settings) { s.Threads = 6 })
+	a := &App{fs: realFS{}}
+	a.runtimeOnce.Do(func() {})
+	a.runtimePath = "B"
+	p5z := jobs.Item{Path: touchFile(t, "Copper Vale [PPSA01234].p5z"), TitleID: "PPSA01234", Name: "Copper Vale", Kind: "p5z", OriginalSize: 10}
+	plans, o, err := a.plans("details", []jobs.Item{p5z}, Choices{Options: jobs.Options{Mode: jobs.ModeConvert, Repair: 5, Threads: 2}})
+	if err != nil || o.Repair != 0 || o.Threads != 6 || o.Runtime != "B" {
+		t.Fatalf("%v, %+v", err, o)
+	}
+	if args := strings.Join(plans[0].Args, " "); !strings.Contains(args, "--exfat --threads 6 --runtime B") {
+		t.Errorf("%q", plans[0].Args)
+	}
+	if _, o, _ = a.plans("details", []jobs.Item{p5z}, Choices{Options: jobs.Options{Mode: jobs.ModeConvert, Runtime: "R"}}); o.Runtime != "R" {
+		t.Errorf("the runtime of Settings: %q", o.Runtime)
+	}
+}

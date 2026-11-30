@@ -198,7 +198,8 @@ type shareRow struct {
 
 // stepsOf are the steps of a game in a queue of a mode, as the Runner does them: what is made is
 // verified before it takes its name, but the original dump, which the engine checks file by file
-// as it writes it; an .exfat is read back by the engine before that; a .p5z or an .exfat with repair
+// as it writes it; an .exfat, compressed or converted, is read back by the engine before that (a
+// conversion gets no repair data); a .p5z or an .exfat with repair
 // data gets it once it is in its place; a .p5z is verified before it gets repair data, and after it is
 // repaired.
 func stepsOf(mode jobs.Mode, repair int) []string {
@@ -213,6 +214,8 @@ func stepsOf(mode jobs.Mode, repair int) []string {
 			return []string{jobs.StatePacking, jobs.StateReadingBack, jobs.StateVerifying, jobs.StateProtecting}
 		}
 		return []string{jobs.StatePacking, jobs.StateReadingBack, jobs.StateVerifying}
+	case jobs.ModeConvert:
+		return []string{jobs.StateConverting, jobs.StateReadingBack, jobs.StateVerifying}
 	case jobs.ModeFolder:
 		return []string{jobs.StatePacking, jobs.StateVerifying}
 	case jobs.ModeVerify:

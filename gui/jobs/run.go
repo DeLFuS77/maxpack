@@ -436,8 +436,13 @@ func (r *Runner) one(ctx context.Context, i int, p Plan, o Options) outcome {
 	case ModeSend:
 		return r.sendOne(ctx, i, p, o)
 	}
-	// the drive may be gone (a USB taken out): say so instead of making its folders again
-	if info, err := os.Stat(o.Dest); err != nil || !info.IsDir() {
+	// the drive may be gone (a USB taken out): say so instead of making its folders again. A conversion is made
+	// next to its .p5z
+	dest := o.Dest
+	if o.Mode == ModeConvert {
+		dest = filepath.Dir(p.Out)
+	}
+	if info, err := os.Stat(dest); err != nil || !info.IsDir() {
 		return fail(StateError, "dest_missing")
 	}
 	// the .p5z the watched folder made of it, made again: only while the window's record still says so (fail
@@ -493,8 +498,13 @@ func (r *Runner) one(ctx context.Context, i int, p Plan, o Options) outcome {
 	}
 
 	working, compress := StateUnpacking, o.Mode == ModeP5z || o.Mode == ModeFolder || o.Mode == ModeExfat
-	if compress {
+	// what makes an image: compressed, or a .p5z's packs copied into one
+	image := o.Mode == ModeExfat || o.Mode == ModeConvert
+	switch {
+	case compress:
 		working = StatePacking
+	case o.Mode == ModeConvert:
+		working = StateConverting
 	}
 	r.item(i, working, "")
 	// what the watched folder brought: as it is now, to tell whether it changed while it was compressed
@@ -506,12 +516,12 @@ func (r *Runner) one(ctx context.Context, i int, p Plan, o Options) outcome {
 	// only on the engine's stderr
 	onPack, said := hide, &bytes.Buffer{}
 	var stderr io.Writer
-	if o.Mode == ModeExfat {
+	if image {
 		onPack, stderr = r.readingBack(i, hide), said
 	}
 	result, ok, failure := r.engineStderr(ctx, i, p.Args, o, onPack, stderr)
 	if !ok {
-		if o.Mode == ModeExfat {
+		if image {
 			failure = r.imageFailure(i, failure, said.String())
 		}
 		return fail(endState(false, failure), discard(failure))
@@ -519,7 +529,12 @@ func (r *Runner) one(ctx context.Context, i int, p Plan, o Options) outcome {
 	// a folder or an .exfat made with a runtime that does not read zstd will not start: said, and it goes on.
 	// A .p5z is not: MaxPack for the console puts its own ampr-emu-ng in when it plays one
 	var notes []string
-	if bad, _ := result.Raw["runtime_without_zstd"].(bool); bad && (o.Mode == ModeFolder || o.Mode == ModeExfat) {
+	// a .p5z that grew has its packs laid out again in the image, in the order of a .p5z made at once (nothing is
+	// compressed again): said
+	if relaid, _ := result.Raw["relaid"].(bool); relaid && o.Mode == ModeConvert {
+		notes = append(notes, "relaid")
+	}
+	if bad, _ := result.Raw["runtime_without_zstd"].(bool); bad && (o.Mode == ModeFolder || image) {
 		notes = append(notes, "runtime_without_zstd")
 	}
 	// made from a game packed already: compressed again, or with its packs kept at their level
@@ -604,7 +619,7 @@ func (r *Runner) one(ctx context.Context, i int, p Plan, o Options) outcome {
 	}
 	if len(p.Replace) > 0 {
 		// the repair data of the old .p5z or .exfat goes with it: it protected that one
-		oldSet := (o.Mode == ModeP5z || o.Mode == ModeExfat) && par2.Inspect(p.Out).State == par2.StateMatch
+		oldSet := (o.Mode == ModeP5z || image) && par2.Inspect(p.Out).State == par2.StateMatch
 		// the old one is in the journal while it is apart: a cut between the renames puts it back (Clean)
 		r.keep(p.Out + OldSuffix)
 		var leftover bool

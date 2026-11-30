@@ -303,10 +303,10 @@ func sectionOptions(section string, o jobs.Options) (jobs.Options, error) {
 			o.Mode = jobs.ModeVerify
 		}
 	case "details":
-		// the card of a .p5z adds DLC to it, makes it a new dump of its game, or sends it to the console:
-		// nothing else
-		if o.Mode != jobs.ModeAddDLC && o.Mode != jobs.ModeUpdate && o.Mode != jobs.ModeSend {
-			return o, fmt.Errorf("the section %q only adds DLC to a .p5z, updates one and sends one", section)
+		// the card of a .p5z adds DLC to it, makes it a new dump of its game, converts it to an .exfat next to it,
+		// or sends it to the console: nothing else
+		if o.Mode != jobs.ModeAddDLC && o.Mode != jobs.ModeUpdate && o.Mode != jobs.ModeConvert && o.Mode != jobs.ModeSend {
+			return o, fmt.Errorf("the section %q only adds DLC to a .p5z, updates one, converts one and sends one", section)
 		}
 	case "console":
 		// the Console section sends .p5z to the console: nothing else
@@ -335,17 +335,17 @@ func inHomebrew(out string, drives jobs.FS) bool {
 	return strings.EqualFold(filepath.Base(parent), "homebrew") && pathKey(filepath.Dir(parent)) == pathKey(drives.Root(out))
 }
 
-// plans are the plans of a queue of a section. To compress, a game that does not carry a runtime
-// that reads zstd is given the one chosen in Settings (o.Runtime) or, when none was chosen, the
-// ampr-emu-ng that comes with MaxPack. The names of the files, the priority of the engine and the
-// threads it compresses with are the ones of Settings; the originals go only when compressing and
+// plans are the plans of a queue of a section. To compress, or to convert a .p5z to an .exfat, a game that
+// does not carry a runtime that reads zstd is given the one chosen in Settings (o.Runtime) or, when none was
+// chosen, the ampr-emu-ng that comes with MaxPack. The names of the files, the priority of the engine and the
+// threads it compresses (or converts) with are the ones of Settings; the originals go only when compressing and
 // when the page asked: to the recycle bin, or for good when Settings says so.
 func (a *App) plans(section string, items []jobs.Item, choices Choices) ([]jobs.Plan, jobs.Options, error) {
 	o, err := sectionOptions(section, choices.Options)
 	if err != nil {
 		return nil, o, err
 	}
-	if section == "compress" && o.Runtime == "" {
+	if (section == "compress" || o.Mode == jobs.ModeConvert) && o.Runtime == "" {
 		o.Runtime = a.builtInRuntime()
 	}
 	saved, _ := settings.Load()
@@ -358,7 +358,7 @@ func (a *App) plans(section string, items []jobs.Item, choices Choices) ([]jobs.
 	// the threads a measure of this PC found, to compress and for par2 (0: all the CPU's)
 	o.Threads = 0
 	grows := o.Mode == jobs.ModeAddDLC || o.Mode == jobs.ModeUpdate
-	if section == "compress" || o.Mode == jobs.ModeRepair || o.Mode == jobs.ModeProtect || grows {
+	if section == "compress" || o.Mode == jobs.ModeRepair || o.Mode == jobs.ModeProtect || o.Mode == jobs.ModeConvert || grows {
 		o.Threads = saved.Threads
 	}
 	// repair data only for a .p5z and an .exfat, of a percentage the window offers
@@ -404,6 +404,8 @@ func planWith(items []jobs.Item, o jobs.Options, drives jobs.FS) []jobs.Plan {
 		return jobs.PlanGrow(items, o, drives)
 	case jobs.ModeSend:
 		return jobs.PlanSend(items, o)
+	case jobs.ModeConvert:
+		return jobs.PlanConvert(items, o, drives)
 	}
 	return jobs.PlanCompress(items, o, drives)
 }

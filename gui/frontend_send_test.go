@@ -53,8 +53,8 @@ console.log(vm.runInContext(` + "`" + `(() => {
   if (nextStep({ mode: "send", rows: [] }) !== t("nextSend")) say("next step: " + nextStep({ mode: "send", rows: [] }));
   // the end card of Compress sends the .p5z it made, and nothing else
   const job = { section: "compress", mode: "p5z", rows: [{ state: "ok", out: "D:/a.p5z" }, { state: "error", out: "" }, { state: "ok", out: "D:/b.p5z", unqueued: true }] };
-  if (madeP5z(job).join() !== "D:/a.p5z") say("the .p5z made: " + madeP5z(job));
-  if (madeP5z(Object.assign({}, job, { mode: "folder" })).length || madeP5z(Object.assign({}, job, { section: "details" })).length) say("folders or Details are sent");
+  if (madeSendable(job).join() !== "D:/a.p5z") say("the .p5z made: " + madeSendable(job));
+  if (madeSendable(Object.assign({}, job, { mode: "folder" })).length || madeSendable(Object.assign({}, job, { section: "details" })).length) say("folders or Details are sent");
   // what a send that did not end leaves on the console can be deleted there, and only that
   const left = d => ({ section: "console", game: { Kind: "p5z" }, detail: d });
   for (const d of ["send_kept", "send_console_stopped", "send_stalled", "send_write_error", "send_unreachable", "send_verify_failed: ampr_zstd-001.pak"])

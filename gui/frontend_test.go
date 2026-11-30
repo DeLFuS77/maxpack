@@ -53,14 +53,16 @@ func textKeys(t *testing.T, lang string) map[string]bool {
 // failed or was skipped), with the ones the page gives itself.
 func pageCodes() []string {
 	states := []string{jobs.StateWaiting, jobs.StateQueued, jobs.StatePacking, jobs.StateVerifying, jobs.StateUnpacking,
-		jobs.StateProtecting, jobs.StateRepairing, jobs.StateGrowing, jobs.StateSending, jobs.StateOK, jobs.StateError, jobs.StateSkipped, jobs.StateCancelled}
-	warnings := []string{"fat32", "needs_runtime", "may_not_fit", "duplicate_target", "no_title_id"}
+		jobs.StateProtecting, jobs.StateRepairing, jobs.StateGrowing, jobs.StateSending, jobs.StateReadingBack, jobs.StateOK, jobs.StateError, jobs.StateSkipped, jobs.StateCancelled}
+	warnings := []string{"fat32", "fat32_exfat", "needs_runtime", "may_not_fit", "duplicate_target", "no_title_id"}
 	details := []string{
 		// blocks of a plan, which the Runner gives as the detail of a skip
-		"same_as_source", "no_space", "fat32_too_big", "exists",
+		"same_as_source", "no_space", "fat32_too_big", "fat32_too_big_exfat", "exists",
 		// the Runner
 		"dest_missing", "tmp_not_deleted", "partial_not_deleted", "old_not_deleted", "swap_failed",
 		"runtime_without_zstd",
+		// an .exfat image: names it cannot hold, not a game, and the files of the dump it leaves out
+		"bad_names", "exfat_not_a_game", "files_skipped", "original_kept_not_stored",
 		"verify_failed", "files_bad", "exit", "cancelled", "io",
 		// what became of an original once checked
 		"original_trashed", "original_deleted", "original_kept_no_bin", "original_kept_too_big",
@@ -347,6 +349,7 @@ vm.runInContext(` + "`" + `(async () => {
   for (const [mode, chosen, builtIn, want] of [
     ["p5z", "", "", false], ["p5z", "", "B", false], ["p5z", "C", "", false],
     ["folder", "", "", true], ["folder", "", "B", false], ["folder", "C", "", false], ["folder", "C", "B", false],
+    ["exfat", "", "", true], ["exfat", "", "B", false], ["exfat", "C", "", false],
   ]) {
     state.settings = Object.assign({}, state.settings, { Mode: mode, Runtime: chosen });
     state.setup = { builtInRuntime: builtIn, builtInRuntimeVersion: builtIn ? "v0.5.1-maxpack.2" : "" };
@@ -363,7 +366,7 @@ vm.runInContext(` + "`" + `(async () => {
 `
 
 // TestPageRuntimeWarnings: the list warns that a game lacks ampr-emu-ng, and the dialog asks for it,
-// only for a folder ("Play from the USB") with no runtime at all: never for a .p5z, which MaxPack for
+// only for a folder or an .exfat image with no runtime at all: never for a .p5z, which MaxPack for
 // the console gives its own when it plays it, and never while the built-in one or one chosen in
 // Settings is there.
 func TestPageRuntimeWarnings(t *testing.T) {
@@ -475,8 +478,8 @@ func walk(node *html.Node, visit func(*html.Node)) {
 }
 
 // TestPageSections: the page has the sections compress, decompress, verify, details and
-// settings; "Made for" with the installer (p5z) chosen by default and the folder as the other
-// choice; and the button cancel. Every dialog hangs from the body (one inside another opens
+// settings; "Made for" with the .exfat image chosen by default, then the .p5z and the folder;
+// and the button cancel. Every dialog hangs from the body (one inside another opens
 // hidden in it, as NXPress learnt), and the scripts load in their order.
 func TestPageSections(t *testing.T) {
 	page, err := html.Parse(strings.NewReader(readPage(t, "index.html")))
@@ -486,6 +489,7 @@ func TestPageSections(t *testing.T) {
 	sections := map[string]bool{}
 	ids := map[string]*html.Node{}
 	madeFor := map[string]bool{} // value: checked
+	var madeForOrder []string
 	var scripts []string
 	dialogs := 0
 	walk(page, func(node *html.Node) {
@@ -508,6 +512,7 @@ func TestPageSections(t *testing.T) {
 			value, _ := attr(node, "value")
 			_, checked := attr(node, "checked")
 			madeFor[value] = checked
+			madeForOrder = append(madeForOrder, value)
 		}
 		if node.Data == "script" {
 			src, _ := attr(node, "src")
@@ -526,11 +531,11 @@ func TestPageSections(t *testing.T) {
 			t.Errorf("the section %s is missing", section)
 		}
 	}
-	if len(madeFor) != 2 || !madeFor["p5z"] {
-		t.Errorf("Made for: %v (p5z checked by default, and folder)", madeFor)
+	if strings.Join(madeForOrder, ",") != "exfat,p5z,folder" || len(madeFor) != 3 {
+		t.Errorf("Made for: %v (exfat, p5z and folder, in this order)", madeForOrder)
 	}
-	if checked, ok := madeFor["folder"]; !ok || checked {
-		t.Errorf("Made for without the folder, or checked: %v", madeFor)
+	if !madeFor["exfat"] || madeFor["p5z"] || madeFor["folder"] {
+		t.Errorf("Made for checked: %v (only exfat)", madeFor)
 	}
 	if cancel := ids["cancel"]; cancel == nil || cancel.Data != "button" {
 		t.Error("the cancel button is missing")

@@ -26,6 +26,8 @@ vm.runInContext(source, context);
 console.log(vm.runInContext(` + "`" + `(() => {
   const problems = [];
   const say = text => problems.push(text);
+  // the built-in ampr-emu-ng is there, as it is in MaxPack: an .exfat (Made for's default) wants one as a folder does
+  state.setup = { builtInRuntime: "B", builtInRuntimeVersion: "v0.5.1-maxpack.2" };
   if (kindName({ Kind: "fpkg" }) !== "PS5 package (FPKG)") say("kindName of a package: " + kindName({ Kind: "fpkg" }));
   for (const section of ["compress", "details", "rename"]) {
     if (!takes[section].some(([type]) => type === ".pkg")) say(section + " does not take a .pkg");

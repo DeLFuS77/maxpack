@@ -65,7 +65,7 @@ console.log(vm.runInContext(` + "`" + `(() => {
   if (leftOnConsole(left("send_kept", "details")) || leftOnConsole(left("sent"))) say("a row of Details, or one sent");
   // the end card of Compress sends what it made, as before
   const job = { section: "compress", mode: "p5z", rows: [{ state: "ok", out: "D:/a.p5z" }, { state: "error", out: "" }, { state: "ok", out: "D:/b.p5z", unqueued: true }] };
-  if (madeP5z(job).join() !== "D:/a.p5z" || madeP5z(Object.assign({}, job, { mode: "folder" })).length) say("the .p5z made: " + madeP5z(job));
+  if (madeSendable(job).join() !== "D:/a.p5z" || madeSendable(Object.assign({}, job, { mode: "folder" })).length) say("the .p5z made: " + madeSendable(job));
   // a send left on the console: its drive from where it is there, and its name without .maxpack-recv
   if (leftDrive("/data/homebrew/g.p5z.maxpack-recv") !== "internal" || leftDrive("/mnt/usb1/homebrew/g.p5z.maxpack-recv") !== "usb1") say("leftDrive");
   if (leftDrive("/mnt/ext0/homebrew/g.p5z") !== "ext0" || leftDrive("/mnt/ext1") !== "ext1") say("leftDrive of extended storage: " + leftDrive("/mnt/ext0/homebrew/g.p5z"));

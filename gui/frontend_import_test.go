@@ -32,6 +32,8 @@ console.log(vm.runInContext(` + "`" + `(() => {
   const problems = [];
   const choices = () => document.querySelectorAll('input[name="packed-games"]');
   const say = text => problems.push(text);
+  // the built-in ampr-emu-ng is there, as it is in MaxPack: an .exfat (Made for's default) wants one as a folder does
+  state.setup = { builtInRuntime: "B", builtInRuntimeVersion: "v0.5.1-maxpack.2" };
   const row = (section, game) => ({ section, game: Object.assign({ Name: "A", TitleID: "PPSA01234", OriginalSize: 10 }, game), warnings: [], state: "", detail: "" });
   const zstd = { Kind: "folder", Packed: true, Packs: "zstd", PackedLevel: 5, OriginalSize: 100, UnpackedSize: 300, HasZstdRuntime: true, Path: "D:/games/Starfall" };
   const image = { Kind: "exfat", Packed: true, Packs: "zstd", PackedLevel: 19, OriginalSize: 100, ImageSize: 120, Path: "D:/games/Starfall.zstd" };

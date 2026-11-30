@@ -27,6 +27,8 @@ vm.runInContext(source, context);
 console.log(vm.runInContext(` + "`" + `(() => {
   const problems = [];
   const say = text => problems.push(text);
+  // the built-in ampr-emu-ng is there, as it is in MaxPack: an .exfat (Made for's default) wants one as a folder does
+  state.setup = { builtInRuntime: "B", builtInRuntimeVersion: "v0.5.1-maxpack.2" };
   // what each kind is called: by the kind the engine gives, not by the extension
   for (const [game, want] of [
     [{ Kind: "folder" }, "dump folder"], [{ Kind: "folder", Packed: true }, "compressed folder"], [{ Kind: "p5z", Packed: true }, ".p5z"],

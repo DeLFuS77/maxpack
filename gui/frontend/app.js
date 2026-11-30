@@ -35,7 +35,7 @@ const go = {
 const queues = ["compress", "decompress", "verify"];
 const writes = ["compress", "decompress"];
 const ended = ["ok", "error", "skipped", "cancelled"];
-const working = ["packing", "verifying", "unpacking", "protecting", "repairing", "growing", "sending"];
+const working = ["packing", "reading_back", "verifying", "unpacking", "protecting", "repairing", "growing", "sending"];
 // what the card of a .p5z in Details does to it: DLC added, or a new dump of its game (see growRow)
 const grows = ["add_dlc", "update"];
 // the states of a game of a queue that did not start: there from the start, or added while it runs
@@ -59,11 +59,15 @@ const takes = {
 // what the Console section takes, dropped or given: a .p5z or an .exfat, by its extension in any case
 const sendable = path => /\.(p5z|exfat)$/i.test(path || "");
 const defaultTemplate = "{title} [{id}]";
-const defaults = { Lang: "", Theme: "system", Runtime: "", LastDest: "", Mode: "p5z", Level: 19, DeleteOriginals: false, DeletePermanently: false, LowPriority: false, NameTemplate: defaultTemplate, Threads: 0,
+const defaults = { Lang: "", Theme: "system", Runtime: "", LastDest: "", Mode: "exfat", Level: 19, DeleteOriginals: false, DeletePermanently: false, LowPriority: false, NameTemplate: defaultTemplate, Threads: 0,
   RepairData: false, RepairPercent: 5, Passcode: "", KeepLeftovers: false, KeepPacks: false, ConsoleIP: "", ConsoleCode: "",
   WatchOn: false, WatchFolder: "", WatchSend: false, QuietEnd: false, UpdateCheck: false, LibraryFolder: "" };
-// the shares of repair data the window offers (a PAR2 set next to each .p5z)
+// the shares of repair data the window offers (a PAR2 set next to each .p5z or .exfat)
 const percents = [1, 5, 10];
+// what an .exfat takes beyond the game it holds (made), as jobs.exfatRoom counts it: its free clusters, 0.5 % of it
+// from 64 MiB to 512 MiB; its FAT, 4 bytes a cluster of 64 KiB; and 1 MiB for the rest
+const mib = 1048576;
+const exfatRoom = bytes => Math.min(Math.max(Math.ceil(bytes / 200), 64 * mib), 512 * mib) + Math.floor(bytes / 16384) + mib;
 
 const $ = id => document.getElementById(id);
 const windows = /win/i.test(navigator.platform || navigator.userAgent || "");
@@ -138,10 +142,13 @@ const canPause = () => running() && queues.includes(state.job.section) && !state
 // else that one (the window puts it in, see plans in page.go)
 const builtInRuntime = () => (state.setup && state.setup.builtInRuntime) || "";
 const runtimeInUse = () => state.settings.Runtime || builtInRuntime();
+// what Compress makes that plays with ampr-emu-ng in its fakelib/: a folder and an .exfat (a .p5z is given its own
+// by MaxPack for the console when it plays it)
+const needsRuntime = mode => mode === "folder" || mode === "exfat";
 // maxpack-par2, which makes and uses the repair data, as Setup tells it: without it (a build of the
 // window alone) the page offers no repair data, and says why
 const hasPar2 = () => !!(state.setup && state.setup.par2);
-// the share of repair data Compress gives each .p5z, 0 for none
+// the share of repair data Compress gives each .p5z or .exfat, 0 for none
 const repairOf = () => (state.settings.RepairData && hasPar2() && percents.includes(Number(state.settings.RepairPercent)) ? Number(state.settings.RepairPercent) : 0);
 
 // a text of the language chosen, else the English one
@@ -190,7 +197,7 @@ const pathKey = path => (windows ? String(path).toLowerCase() : String(path));
 function newRow(path, section) {
   const tr = $("row-template").content.firstElementChild.cloneNode(true);
   const row = { path, section, game: null, error: "", state: "", detail: "", step: "", phase: "", offset: 0, done: 0, total: 0, out: "", outSize: 0, homebrew: false, warnings: [], renameTo: "", renameBlock: "",
-    repair: null, repairSize: 0, tr };
+    repair: null, repairSize: 0, names: [], tr };
   tr.querySelector(".remove button").addEventListener("click", () => removeRow(row));
   tr.querySelector(".report").addEventListener("click", () => copyReport([row], row.section));
   tr.querySelector(".compare").addEventListener("click", () => compareLevels(row));
@@ -366,11 +373,13 @@ function dropRow(row) {
   const list = state.lists[row.section];
   const at = list.indexOf(row);
   if (at >= 0) list.splice(at, 1);
+  if (estimating === row) stopEstimate();
   render();
 }
 
 function clearList() {
   if (state.busy) return;
+  if (estimating && estimating.section === state.section) stopEstimate();
   state.lists[state.section] = [];
   if (state.job && state.job.section === state.section && !running()) state.job = null;
   render();
@@ -380,11 +389,12 @@ function clearList() {
 
 // the steps of a game in a queue, each a part of its bar (stepsOf in progress.go): what is made is
 // verified before it takes its name, but the original dump, which the engine checks as it writes
-// it; a .p5z with repair data gets it once in its place; a .p5z is verified before it gets repair
-// data, and after it is repaired
+// it; an .exfat is read back by the engine first; a .p5z or an .exfat with repair data gets it once
+// in its place; a .p5z is verified before it gets repair data, and after it is repaired
 function stepsOf(job) {
   const mode = job.mode;
   if (mode === "p5z") return job.repair ? ["packing", "verifying", "protecting"] : ["packing", "verifying"];
+  if (mode === "exfat") return job.repair ? ["packing", "reading_back", "verifying", "protecting"] : ["packing", "reading_back", "verifying"];
   if (mode === "folder" || mode === "console") return [mode === "console" ? "unpacking" : "packing", "verifying"];
   if (mode === "verify") return ["verifying"];
   if (mode === "protect") return ["verifying", "protecting"];
@@ -520,6 +530,9 @@ function rowWarnings(row) {
   // a game packed already in a way Compress does not take; one with zstd or LZ4 packs is no warning (its line
   // says it)
   if (row.section === "compress" && cannotCompress(game)) list.push(t("detail_already_packed"));
+  // a file compressed already that would come out no smaller, as its estimate says: said, never in the way
+  const notSmaller = estimateWarning(row);
+  if (notSmaller) list.push(notSmaller);
   // a dump that lacks files of the original game makes a backup that lacks them too: said before
   // it is packed, which it still is
   if (row.section === "compress" && !cannotCompress(game)) {
@@ -530,10 +543,10 @@ function rowWarnings(row) {
   // only a .p5z or a compressed folder can be verified: what the engine says is neither (a dump, or
   // an image named as a .p5z) has nothing to verify
   if (row.section === "verify" && !game.Packed) list.push(t("detail_not_packed"));
-  // only a folder needs ampr-emu-ng in its fakelib/: MaxPack for the console puts its own in when it
-  // plays a .p5z. A folder that lacks one is given the one in use, when there is one
+  // only a folder or an .exfat needs ampr-emu-ng in its fakelib/: MaxPack for the console puts its own in
+  // when it plays a .p5z. One that lacks it is given the one in use, when there is one
   // (a game packed already loses the runtime the other tool gave it)
-  const lacks = row.section === "compress" && modeOf("compress") === "folder" && !cannotCompress(game) && (packedAlready(game) || !game.HasZstdRuntime) && !runtimeInUse();
+  const lacks = row.section === "compress" && needsRuntime(modeOf("compress")) && !cannotCompress(game) && (packedAlready(game) || !game.HasZstdRuntime) && !runtimeInUse();
   // made without a runtime that reads zstd: its note says it already
   const told = row.state === "ok" && /(^|; )runtime_without_zstd($|; )/.test(row.detail);
   if ((lacks || row.warnings.includes("needs_runtime")) && !told) list.push(t("warn_needs_runtime"));
@@ -558,6 +571,11 @@ function partText(part) {
   if (found) return t("detail_exit")(+found[1]);
   found = /^from_packed_kept:(\d+)$/.exec(part);
   if (found) return t("detail_from_packed_kept")(+found[1]);
+  // an .exfat: how many names it cannot hold (listed on the row), and how many files of the dump it lacks
+  found = /^bad_names:(\d+)$/.exec(part);
+  if (found) return t("detail_bad_names")(+found[1]);
+  found = /^files_skipped:(\d+)$/.exec(part);
+  if (found) return t("detail_files_skipped")(+found[1]);
   found = /^send_letting_go: (\d+)$/.exec(part);
   if (found) return t("detail_send_letting_go")(+found[1]);
   found = /^watch_(other|older)_version: (\S+) (\S+)$/.exec(part);
@@ -569,6 +587,14 @@ function partText(part) {
     return t("detail_" + found[1]) + (rest ? ": " + rest : "");
   }
   return t("detail_other") + ": " + part;
+}
+
+// the names an .exfat cannot hold, as the row lists them: each "path — why" (its reason in the language, else its
+// code), then how many more there are of total, which the window does not give one by one
+function badNameLines(names, total) {
+  const lines = (names || []).map(name => name.path + " — " + (typeof texts.en["badWhy_" + name.why] === "string" ? t("badWhy_" + name.why) : name.why));
+  if (total > lines.length) lines.push(t("badNamesMore")(total - lines.length));
+  return lines;
 }
 
 // ---- whether a game has every file of the original package ---------------------------------------
@@ -870,6 +896,19 @@ function paintRow(row) {
     where.hidden = !to && !now;
     where.textContent = to ? t("renameTo")(to) : now ? t("renamedAs")(now) : "";
   }
+  // the names an .exfat cannot hold, each with why, and that a .p5z holds them
+  const badNames = tr.querySelector(".bad-names"), names = row.names || [];
+  const badCount = /^bad_names:(\d+)$/.exec(row.detail || "");
+  badNames.hidden = !names.length;
+  if (names.length) {
+    const lines = [...badNameLines(names, badCount ? +badCount[1] : names.length), t("badNamesHint")];
+    badNames.replaceChildren(...lines.map((text, n) => {
+      const item = document.createElement("li");
+      item.textContent = text;
+      if (n === lines.length - 1) item.className = "hint";
+      return item;
+    }));
+  } else badNames.replaceChildren();
   const report = tr.querySelector(".report");
   report.hidden = row.section !== "details" || !game;
   report.textContent = t("copyReport");
@@ -936,7 +975,7 @@ function paintState(row) {
     const steps = stepsOf(job), index = steps.indexOf(row.step), share = stepShare(row);
     if (segs.children.length !== steps.length) segs.replaceChildren(...steps.map(() => $("seg-template").content.firstElementChild.cloneNode(true)));
     [...segs.children].forEach((seg, n) => {
-      seg.className = "seg " + (steps[n] === "verifying" || steps[n] === "protecting" ? "tone-check" : "tone-work");
+      seg.className = "seg " + (["reading_back", "verifying", "protecting"].includes(steps[n]) ? "tone-check" : "tone-work");
       seg.firstElementChild.style.transform = "scaleX(" + (n < index ? 1 : n === index ? share : 0) + ")";
     });
     tellBar(segs, rowShare(row, job), t("progressGame")((row.game && row.game.Name) || baseName(row.path)));
@@ -1054,7 +1093,7 @@ function paintOptions() {
   $("delete-originals").checked = state.deleteOriginals;
   $("delete-hint").textContent = state.deleteOriginals ? t(s.DeletePermanently ? "deleteForGood" : "deleteToBin") : "";
   $("rename-template").textContent = s.NameTemplate || defaultTemplate;
-  const mode = s.Mode === "folder" ? "folder" : "p5z";
+  const mode = modeOf("compress");
   for (const input of document.querySelectorAll('input[name="made-for"]')) input.checked = input.value === mode;
   for (const input of document.querySelectorAll('input[name="unpack-to"]')) input.checked = input.value === state.unpackTo;
   paintPackedChoice();
@@ -1064,11 +1103,11 @@ function paintOptions() {
   $("dest").title = s.LastDest || "";
   $("dest-hint").textContent = section === "decompress"
     ? t(state.unpackTo === "console" ? "destFolderHint" : "destOriginalHint")
-    : t(mode === "folder" ? "destFolderHint" : "destP5zHint");
-  // the runtime in use: the one chosen, else the built-in one; with neither, only a folder is at a loss
+    : t(mode === "folder" ? "destFolderHint" : mode === "exfat" ? "destExfatHint" : "destP5zHint");
+  // the runtime in use: the one chosen, else the built-in one; with neither, only a folder or an .exfat is at a loss
   const runtime = $("runtime-state"), builtIn = !s.Runtime && builtInRuntime();
   runtime.classList.toggle("ok", !!runtimeInUse());
-  runtime.classList.toggle("bad", !runtimeInUse() && mode === "folder");
+  runtime.classList.toggle("bad", !runtimeInUse() && needsRuntime(mode));
   runtime.textContent = s.Runtime || (builtIn ? t("runtimeBuiltIn")(state.setup.builtInRuntimeVersion) : t("runtimeUnset"));
   runtime.title = runtimeInUse();
   $("choose-runtime").textContent = s.Runtime ? t("runtimeChange") : builtIn ? t("runtimeChooseOther") : t("runtimeChoose");
@@ -1097,7 +1136,7 @@ function paintPercents(group, enabled) {
   }
 }
 
-// why a section offers no repair data: a folder, Decompress, or no maxpack-par2; "" when it does
+// why a section offers no repair data: a folder, Decompress, or no maxpack-par2; "" when it does (a .p5z or an .exfat)
 function repairWhyNot(section) {
   if (!hasPar2()) return t("repairNoPar2");
   if (section === "decompress") return t("repairNotHere");
@@ -1397,6 +1436,8 @@ function render() {
   paintSettings();
   paintStart();
   paintSummary();
+  // a row of Compress that waits for its estimate gets it once nothing else runs
+  askEstimates();
 }
 
 // what is wrong with maxpack-core, in the language; "" when nothing is
@@ -1450,6 +1491,7 @@ async function previewNames(template) {
   const asked = ++previewAsked;
   const preview = await go.call("NamePreview", template, previewGame()).catch(() => null);
   if (!preview || asked !== previewAsked) return;
+  $("preview-exfat").textContent = preview.Exfat;
   $("preview-p5z").textContent = preview.P5z;
   $("preview-original").textContent = preview.Original;
   $("preview-folder").textContent = preview.Folder;
@@ -1519,8 +1561,10 @@ function itemsOf(rows) {
   return items;
 }
 
+// what a section makes: Compress, an .exfat image unless Made for says a .p5z or a folder (any other
+// mode, an old or a broken one, is the .exfat, as sectionOptions reads it); Decompress, what it unpacks to
 function modeOf(section) {
-  if (section === "compress") return state.settings.Mode === "folder" ? "folder" : "p5z";
+  if (section === "compress") return state.settings.Mode === "folder" || state.settings.Mode === "p5z" ? state.settings.Mode : "exfat";
   if (section === "decompress") return state.unpackTo;
   return "verify";
 }
@@ -1539,6 +1583,9 @@ function readyRows(section, kind) {
   });
 }
 
+// the words of the FAT32 dialog, as [text, anyway]: an .exfat's own, else the .p5z's
+const fat32Texts = mode => (mode === "exfat" ? ["fat32TextExfat", "fat32AnywayExfat"] : ["fat32Text", "fat32Anyway"]);
+
 // plan asks the window what the queue would do, and the user what needs a choice: FAT32, the
 // runtime of ampr-emu-ng, games that cannot go to the destination. It gives the plans, or null
 // when the user stops it.
@@ -1546,21 +1593,24 @@ async function plan(section, rows, opts, auto) {
   for (;;) {
     const plans = await go.call("Plan", section, rows.map(itemOf), opts);
     const names = n => plans[n].Item.Name;
-    // FAT32: a .p5z of more than 4 GiB does not fit; the folder does
-    const big = plans.map((p, n) => n).filter(n => plans[n].Block === "fat32_too_big");
+    // FAT32: a .p5z or an .exfat of more than 4 GiB does not fit; the folder does
+    const big = plans.map((p, n) => n).filter(n => plans[n].Block === "fat32_too_big" || plans[n].Block === "fat32_too_big_exfat");
     // the watched folder asks nothing: what cannot go is left out, with why
     if (big.length && !auto) {
+      const [text, anyway] = fat32Texts(opts.Mode);
+      $("fat32-text").textContent = t(text);
+      $("fat32-anyway").textContent = t(anyway);
       $("fat32-list").replaceChildren(...big.map(n => line(names(n), size(plans[n].Item.OriginalSize))));
       const answer = await ask($("fat32-dialog"));
       if (answer === "folder") { keep({ Mode: "folder" }); opts.Mode = "folder"; render(); continue; }
       if (answer === "anyway") { opts.ContinueFat32 = true; continue; }
       return null;
     }
-    // ampr-emu-ng, once, only for a folder (a .p5z is given it by MaxPack for the console when it
-    // plays) and only without the built-in one: chosen and kept in the settings, or not given, and
-    // then said clearly
+    // ampr-emu-ng, once, only for a folder or an .exfat (a .p5z is given it by MaxPack for the console
+    // when it plays) and only without the built-in one: chosen and kept in the settings, or not given,
+    // and then said clearly
     const lacking = plans.map((p, n) => n).filter(n => (plans[n].Warnings || []).includes("needs_runtime"));
-    if (section === "compress" && opts.Mode === "folder" && lacking.length && !opts.Runtime && !builtInRuntime() && !state.askedRuntime && !auto) {
+    if (section === "compress" && needsRuntime(opts.Mode) && lacking.length && !opts.Runtime && !builtInRuntime() && !state.askedRuntime && !auto) {
       $("runtime-list").replaceChildren(...lacking.map(n => line(names(n), plans[n].Item.TitleID || "")));
       const answer = await ask($("runtime-dialog"));
       if (answer === "choose") {
@@ -1606,7 +1656,7 @@ async function startQueue(kind, only, extra, auto) {
   const mode = kind || modeOf(section);
   // a .p5z that grows gets its repair data made again when it had some of its own: the bar counts that step
   const own = grows.includes(mode) && rows[0].repair && rows[0].repair.state === "match" ? Number(rows[0].repair.percent) || 0 : 0;
-  const repair = mode === "p5z" ? repairOf() : mode === "protect" ? Number(state.settings.RepairPercent) || 5 : own;
+  const repair = mode === "p5z" || mode === "exfat" ? repairOf() : mode === "protect" ? Number(state.settings.RepairPercent) || 5 : own;
   const opts = { Mode: mode, Dest: "", Level: Number(state.settings.Level) || 19, Runtime: state.settings.Runtime || "", ContinueFat32: false, Replace: [], Redo: [],
     // the watched folder never takes an original away (jobs/watched.go)
     DeleteOriginals: section === "compress" && !auto && state.deleteOriginals, DeleteNoBin: false, Repair: repair, Drive: "" };
@@ -1617,8 +1667,9 @@ async function startQueue(kind, only, extra, auto) {
     if (!opts.Dest) { if (auto && watchSayOnce("nodest")) toast(t("watchNoDest")); return; }
   }
   // nothing else starts while the questions are asked; once the window takes the queue, the page
-  // stays busy until job:done (which may even come before Start answers)
+  // stays busy until job:done (which may even come before Start answers). The estimate of a row gives way
   state.busy = true;
+  stopEstimate();
   render();
   let job = null, started = false, again = "";
   try {
@@ -1688,11 +1739,11 @@ async function startQueue(kind, only, extra, auto) {
       if (await ask($("warn-dialog")) !== "go") return;
     }
     // the games left out are said in the list; the others wait for their turn
-    for (const [row, detail] of skipped) { Object.assign(row, { state: "skipped", detail, out: "", outSize: 0, warnings: [] }); watchEnded(row); }
+    for (const [row, detail] of skipped) { Object.assign(row, { state: "skipped", detail, out: "", outSize: 0, warnings: [], names: [] }); watchEnded(row); }
     job = { section, mode: opts.Mode, repair: opts.Repair, dest: opts.Dest, runtime: opts.Runtime || builtInRuntime(), rows: going.map(n => rows[n]), shown: 0, rate: 0,
       opts: Object.assign({}, opts, { Replace: [], Redo: [] }), deletes: opts.DeleteOriginals, early: {}, watched: !!auto };
     for (const n of going) {
-      Object.assign(rows[n], { state: "waiting", detail: "", step: "", phase: "", offset: 0, done: 0, total: 0, out: "", outSize: 0, repairSize: 0,
+      Object.assign(rows[n], { state: "waiting", detail: "", step: "", phase: "", offset: 0, done: 0, total: 0, out: "", outSize: 0, repairSize: 0, names: [],
         warnings: plans[n].Warnings || [] });
     }
     job.running = true;
@@ -1849,10 +1900,10 @@ function sendErrorText(code, words) {
   const key = code === "no_console" ? "detail_no_console" : "detail_send_" + code;
   return typeof texts.en[key] === "string" ? t(key) : t("detail_other") + ": " + (words || code || "");
 }
-// the .p5z a queue of Compress made well, which its end card can send
-function madeP5z(job) {
-  if (!job || job.section !== "compress" || job.mode !== "p5z") return [];
-  return inQueue(job).filter(row => row.state === "ok" && /\.p5z$/i.test(row.out || "")).map(row => row.out);
+// the .p5z and .exfat a queue of Compress made well, which its end card can send
+function madeSendable(job) {
+  if (!job || job.section !== "compress" || (job.mode !== "p5z" && job.mode !== "exfat")) return [];
+  return inQueue(job).filter(row => row.state === "ok" && sendable(row.out)).map(row => row.out);
 }
 
 // a send that did not end with the game on the console, where what arrived stays (stopped here or on the
@@ -1912,9 +1963,9 @@ function onDiscardWaiting(event) {
   }
 }
 
-// the end card of Compress: the .p5z it made open in the Console section, marked to send
+// the end card of Compress: the .p5z or .exfat it made open in the Console section, marked to send
 function sendMade(job) {
-  const paths = madeP5z(job);
+  const paths = madeSendable(job);
   return paths.length ? openConsoleWith(paths) : Promise.resolve();
 }
 
@@ -2587,7 +2638,7 @@ function watchTick() {
 // what the watched folder made, once its queue ended, goes to the console too, to the drive last chosen: through the
 // Console section, where it shows (the section does not open for it), in the one queue
 async function sendWatched(job) {
-  const paths = madeP5z(job).filter(path => job.rows.some(row => row && row.watched && row.out === path));
+  const paths = madeSendable(job).filter(path => job.rows.some(row => row && row.watched && row.out === path));
   if (!paths.length) { watchSoon(); return; }
   if (!consoleSet()) { toast(t("sendNoConsole")); watchSoon(); return; }
   // the .p5z made again of a game that changed: the console may have the older copy
@@ -2617,6 +2668,8 @@ function onItem(event) {
   if (row.redone && row.detail === "send_exists") row.detail = "send_exists_older";
   if (event.out) Object.assign(row, { out: event.out, outSize: event.size || 0, homebrew: !!event.homebrew });
   row.repairSize = event.repair || 0;
+  // the names an .exfat of it cannot hold (the first ones; its detail says how many)
+  row.names = event.names || [];
   watchEnded(row);
   paintRow(row);
   paintSummary();
@@ -2672,7 +2725,7 @@ function onDone(summary) {
   // a .p5z that grew is read again: its version, its DLC, how many times it grew, its repair data
   if (grows.includes(job.mode)) for (const row of job.rows) if (row && row.state === "ok" && state.lists.details.includes(row)) describe(row);
   if (job.mode === "repair") toast(t("repairedCount")(summary.Repaired || 0));
-  if (job.watched && state.settings.WatchSend && madeP5z(job).length) sendWatched(job);
+  if (job.watched && state.settings.WatchSend && madeSendable(job).length) sendWatched(job);
   else watchSoon();
   if (job.mode === "protect") toast(t("protectedCount")(summary.Protected || 0));
   // the sends that waited for this queue go now
@@ -2730,8 +2783,8 @@ function showDone(job, summary) {
   const lacking = job.section === "compress" ? summary.NoZstdRuntime || 0 : 0;
   $("done-runtime").hidden = !lacking;
   $("done-runtime").textContent = lacking ? (job.runtime ? t("doneRuntimeWrong")(lacking) : t("doneNoRuntime")(lacking)) : "";
-  // the .p5z made can go to the console from here
-  $("done-send").hidden = !madeP5z(job).length;
+  // the .p5z or .exfat made can go to the console from here
+  $("done-send").hidden = !madeSendable(job).length;
   const dialog = $("done-dialog");
   dialog.classList.toggle("failed", !summary.Done);
   const sizes = summary.Saved > 0 ? doneSizes(job) : null;
@@ -2802,6 +2855,7 @@ function burst() {
 // (homebrew in job:item); one made elsewhere has to be moved there
 function nextStep(job) {
   if (job.mode === "p5z") return t("nextP5z");
+  if (job.mode === "exfat") return t("nextExfat");
   if (grows.includes(job.mode)) return t("nextGrow");
   if (job.mode === "send") return t("nextSend");
   if (job.mode === "original") return t("nextOriginal")(job.dest);
@@ -2887,6 +2941,7 @@ async function compareLevels(row) {
   if (!row || state.busy || !canCompare(row)) return;
   state.tool = { kind: "levels", row, rows: [], done: 0, total: 0, running: true, cancelling: false, result: null, error: "" };
   state.busy = true;
+  stopEstimate();
   render();
   toolDialog($("levels-dialog"));
   paintTool();
@@ -2901,6 +2956,50 @@ async function compareLevels(row) {
     paintTool();
     render();
   }
+}
+
+// ---- whether compressing a file makes it smaller: the estimate before Start ----------------------
+
+// A file compressed already (a PS5 package, a .ffpfsc...) may make an .exfat or a .p5z about as big as it, or bigger.
+// The row says so before Start, from the sample Compare levels packs, at the level of Settings (Estimate, which writes
+// nothing), and never stops it. Each row is asked once, one at a time and only while nothing else runs (a queue, a
+// comparison or a measure that starts cancels it, and it is asked again later), and only of a single file: a dump
+// folder is not compressed already.
+let estimating = null;
+// what the estimate takes as "about the same size": within 2 % of the file
+const sameSize = 0.98;
+// whether a row of Compress is to be estimated now: a single file Compare levels takes, not in a queue, never asked
+const wantsEstimate = row => canCompare(row) && !!imageKinds[row.game.Kind] && Number(row.game.ImageSize) > 0 && !row.state
+  && row.estimate === undefined && modeOf("compress") !== "folder";
+// what the row says of its estimate: "" unless what Made for makes would not be smaller than the file, before Start
+function estimateWarning(row) {
+  const estimate = row.estimate, mode = modeOf("compress");
+  if (!estimate || typeof estimate !== "object" || mode === "folder" || row.section !== "compress" || row.state || !row.game) return "";
+  const file = Number(row.game.ImageSize) || 0, made = levelMade(estimate, mode).made;
+  if (!file || !made || made < file * sameSize) return "";
+  return t("notSmaller")(isolate("." + mode), size(made));
+}
+// askEstimates asks the window the estimate of the next row that wants one, when none is at work
+function askEstimates() {
+  if (estimating || state.busy || !go.has()) return;
+  const row = state.lists.compress.find(wantsEstimate);
+  if (!row) return;
+  estimating = row;
+  row.estimate = "asking";
+  go.call("Estimate", itemOf(row), Number(state.settings.Level) || 19).then(result => {
+    if (row.estimate === "asking") row.estimate = result;
+  }, error => {
+    // stopped (a queue, a comparison, the row taken away): asked again later; failed: nothing is said of it
+    if (row.estimate === "asking") row.estimate = /^(cancelled|busy)/.test(message(error)) ? undefined : "failed";
+  }).finally(() => {
+    if (estimating === row) estimating = null;
+    if (state.lists.compress.includes(row)) paintRow(row);
+    askEstimates();
+  });
+}
+// stopEstimate cancels the estimate at work, if any
+function stopEstimate() {
+  if (estimating) go.call("CancelEstimate").catch(() => {});
 }
 
 // the level chosen in the table: kept, as the slider keeps it
@@ -2919,6 +3018,7 @@ async function measurePC() {
   const dest = state.settings.LastDest || "";
   state.tool = { kind: "measure", dest, trials: [], done: 0, total: 0, running: true, cancelling: false, result: null, error: "" };
   state.busy = true;
+  stopEstimate();
   render();
   toolDialog($("measure-dialog"));
   paintTool();
@@ -2956,15 +3056,25 @@ function paintTool() {
   else paintMeasure(tool);
 }
 
+// what a level of Compare levels makes for Made for, and how long it takes: the .p5z's figures; the folder's; or
+// for an .exfat the folder's with the room of the image (the engine packs the same and writes it in an image)
+function levelMade(level, mode) {
+  if (mode === "p5z") return { made: Number(level.P5zSize) || 0, seconds: Number(level.P5zSeconds) || 0 };
+  const folder = Number(level.FolderSize) || 0;
+  return { made: mode === "exfat" ? folder + exfatRoom(folder) : folder, seconds: Number(level.FolderSeconds) || 0 };
+}
+// the name of what Made for makes
+const madeForKey = mode => ({ exfat: "forExfat", p5z: "forP5z", folder: "forFolder" })[mode];
+
 function paintLevels(tool) {
-  const game = tool.row.game, folder = modeOf("compress") === "folder";
+  const game = tool.row.game, mode = modeOf("compress");
   const original = (tool.result && tool.result.OriginalSize) || game.OriginalSize || 0;
   $("levels-game").textContent = [game.Name, game.TitleID, size(game.OriginalSize)].filter(Boolean).join(" · ");
-  $("levels-for").textContent = t("madeFor") + ": " + t(folder ? "forUsb" : "forInstaller");
-  $("levels-size-head").textContent = folder ? t("levelsFolder") : ltr(".p5z");
+  $("levels-for").textContent = t("madeFor") + ": " + t(madeForKey(mode));
+  $("levels-size-head").textContent = mode === "folder" ? t("levelsFolder") : ltr("." + mode);
   const rows = tool.rows.slice().sort((a, b) => a.Level - b.Level).map(level => {
     const tr = $("level-row-template").content.firstElementChild.cloneNode(true);
-    const made = folder ? level.FolderSize : level.P5zSize, seconds = folder ? level.FolderSeconds : level.P5zSeconds;
+    const { made, seconds } = levelMade(level, mode);
     const saved = Math.max(0, original - made);
     tr.querySelector(".level").textContent = String(level.Level);
     tr.querySelector(".size-cell").textContent = size(made);

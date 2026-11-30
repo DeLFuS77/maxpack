@@ -140,10 +140,12 @@
     <section class="block" data-for="compress">
       <h2 id="made-for-name" data-t="madeFor"></h2>
       <div role="radiogroup" aria-labelledby="made-for-name">
-        <label class="choice"><input type="radio" name="made-for" value="p5z" checked>
-          <span><b data-t="forInstaller"></b><small data-t="forInstallerHint"></small></span></label>
+        <label class="choice"><input type="radio" name="made-for" value="exfat" checked>
+          <span><b data-t="forExfat"></b><small data-t="forExfatHint"></small></span></label>
+        <label class="choice"><input type="radio" name="made-for" value="p5z">
+          <span><b data-t="forP5z"></b><small data-t="forP5zHint"></small></span></label>
         <label class="choice"><input type="radio" name="made-for" value="folder">
-          <span><b data-t="forUsb"></b><small data-t="forUsbHint"></small></span></label>
+          <span><b data-t="forFolder"></b><small data-t="forFolderHint"></small></span></label>
       </div>
     </section>
 
@@ -190,7 +192,7 @@
       <p class="hint" id="delete-hint"></p>
     </section>
 
-    <!-- the repair data of each .p5z: a PAR2 set next to it, off until it is ticked -->
+    <!-- the repair data of each .p5z or .exfat: a PAR2 set next to it, off until it is ticked -->
     <section class="block" data-for="compress decompress">
       <label class="check top"><input id="repair-data" type="checkbox"><span data-t="repairData"></span></label>
       <div class="segmented" id="repair-percent" role="radiogroup" data-t-label="repairPercentName"></div>
@@ -320,7 +322,7 @@
         <label class="template-field"><span data-t="namesCustom"></span><input id="template" type="text" spellcheck="false" autocomplete="off" maxlength="200"></label>
         <p class="hint" data-t="namesFields"></p>
         <p class="warning" id="template-bad" data-t="namesBad" hidden></p>
-        <dl class="about-list preview" id="name-preview"><dt data-t="forInstaller"></dt><dd id="preview-p5z"></dd><dt data-t="toOriginal"></dt><dd id="preview-original"></dd><dt data-t="toConsole"></dt><dd id="preview-folder"></dd></dl>
+        <dl class="about-list preview" id="name-preview"><dt data-t="forExfat"></dt><dd id="preview-exfat"></dd><dt data-t="forP5z"></dt><dd id="preview-p5z"></dd><dt data-t="toOriginal"></dt><dd id="preview-original"></dd><dt data-t="toConsole"></dt><dd id="preview-folder"></dd></dl>
       </section>
       <!-- MaxPack in the Explorer of Windows: only there, each place off until it is turned on -->
       <section class="pref-group" id="pref-explorer" hidden>
@@ -384,6 +386,7 @@
           <div class="mark-why" hidden></div>
           <div class="sizes" hidden></div>
           <div class="where" hidden></div>
+          <ul class="bad-names" hidden></ul>
           <div class="complete-line" hidden></div>
           <div class="repair-line" hidden></div>
           <div class="list-warn" hidden></div>
@@ -431,9 +434,9 @@
 
 <dialog id="fat32-dialog" class="warn-dialog" aria-labelledby="fat32-title">
   <h2 id="fat32-title"><svg class="warn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 2.8 19.5h18.4z"/><path d="M12 9.5v4.5M12 16.8v.2"/></svg><span data-t="fat32Title"></span></h2>
-  <p class="muted" data-t="fat32Text"></p>
+  <p class="muted" id="fat32-text"></p>
   <ul class="space-list" id="fat32-list"></ul>
-  <p class="hint" data-t="fat32Anyway"></p>
+  <p class="hint" id="fat32-anyway"></p>
   <form method="dialog" class="dialog-actions"><button value="cancel" class="quiet" data-t="cancel"></button><button value="anyway" data-t="fat32Continue"></button><button value="folder" class="primary" data-t="fat32UseFolder" autofocus></button></form>
 </dialog>
 

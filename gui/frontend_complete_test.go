@@ -27,6 +27,8 @@ vm.runInContext(source, context);
 console.log(vm.runInContext(` + "`" + `(() => {
   const problems = [];
   const say = text => problems.push(text);
+  // the built-in ampr-emu-ng is there, as it is in MaxPack: an .exfat (Made for's default) wants one as a folder does
+  state.setup = { builtInRuntime: "B", builtInRuntimeVersion: "v0.5.1-maxpack.2" };
   const complete = { Checkable: true, Reason: "", Listed: 1234, Present: 1234, Missing: 0, ExtraCount: 0, ExtraBytes: 0, LeftoverCount: 0, LeftoverBytes: 0 };
   const missing = Object.assign({}, complete, { Present: 1231, Missing: 3, ExtraCount: 2, ExtraBytes: 3000000000, LeftoverCount: 1, LeftoverBytes: 2000000000 });
   const one = Object.assign({}, complete, { Present: 1233, Missing: 1 });

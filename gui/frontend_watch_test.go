@@ -67,7 +67,7 @@ console.log(vm.runInContext(` + "`" + `(() => {
   for (const code of ["original_kept_watched", "source_changed"]) if (detailText(code) !== t("detail_" + code)) say("the detail " + code);
   // a game that failed (it changed while it was compressed) is never sent
   const made = { section: "compress", mode: "p5z", rows: [{ state: "error", detail: "source_changed", out: "D:/a.p5z", watched: true }, { state: "ok", out: "D:/b.p5z", watched: true }] };
-  if (madeP5z(made).join() !== "D:/b.p5z") say("sent what failed: " + madeP5z(made));
+  if (madeSendable(made).join() !== "D:/b.p5z") say("sent what failed: " + madeSendable(made));
   // the wait for a destination or for room is said once, not on every try
   state.watchSaid = "";
   if (!watchSayOnce("nodest") || watchSayOnce("nodest") || !watchSayOnce("nospace")) say("said once");

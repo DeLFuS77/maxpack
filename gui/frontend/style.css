@@ -194,6 +194,12 @@ td.remove button { padding: 2px 8px; }
 .game .sizes { color: var(--text); font-variant-numeric: tabular-nums; margin-top: 2px; }
 .game .where { overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 .game .list-warn { font-size: 12px; color: var(--warn); margin-top: 2px; }
+/* the names an .exfat cannot hold: up to 100 of them, scrolled within the row, and the hint last */
+.game .bad-names { font-size: 12px; color: var(--muted); margin: 3px 0 0; padding: 0 0 0 16px; max-height: 120px; overflow-y: auto;
+  overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.game .bad-names li.hint { list-style: none; margin-left: -16px; margin-top: 2px; color: var(--text); }
+[dir="rtl"] .game .bad-names { padding: 0 16px 0 0; }
+[dir="rtl"] .game .bad-names li.hint { margin-left: 0; margin-right: -16px; }
 .game .repair-line { font-size: 12px; color: var(--muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
 .game .repair-line.other { color: var(--warn); }
 .game .complete-line { font-size: 12px; color: var(--muted); margin-top: 2px; font-variant-numeric: tabular-nums; }

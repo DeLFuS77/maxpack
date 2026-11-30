@@ -85,6 +85,10 @@ class Console:
         # with verify_bad as what it lists (none: its check found no item wrong); verify_null, its status has no verify
         self.verify_error = None
         self.verify_null = False
+        # the console hashes a second time (after a mismatch or a read retry): its verify.bytes goes back, and the
+        # second pass stays below the first's mark for longer than the stall
+        self.second_pass = False
+        self.verify_began = 0.0
 
     def have(self):
         return len(self.partial.get(self.key, b""))
@@ -252,7 +256,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         C.verify_bad = [{"path": C.key[1], "why": "sha256", "expected": want, "found": found}]
                         C.verify_error = ("the whole file's SHA-256 is not the one the PC sent (expected %s, found %s)"
                                           % (want, found))
-                C.state, C.verify_polls = "verifying", 0
+                C.state, C.verify_polls, C.verify_began = "verifying", 0, time.time()
                 self.send_response(202)
                 self.send_header("Content-Length", "0")
                 self.end_headers()
@@ -272,6 +276,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     C.state, C.pause_reason, C.pause_in_verify = "paused", C.pause_in_verify, None
                     return self.answer(200, {"have": C.have(), "size": C.size, "state": "paused", "reason": C.pause_reason,
                                              "verify": verify})
+                if C.state == "verifying" and C.second_pass:
+                    t = time.time() - C.verify_began
+                    if t < 1.2:     # the first pass, up to 90 % (seen by two polls at least)
+                        verify["bytes"] = C.size * 9 // 10
+                    elif t < 5.2:   # the second, from 0, never past 80 % in the 4 s it takes
+                        verify["bytes"] = int(C.size * 0.8 * (t - 1.2) / 4)
+                    else:
+                        C.state = "done"
+                        C.done[C.key] = bytes(C.partial.pop(C.key))
+                        verify["bytes"] = C.size
+                    return self.answer(200, {"have": C.size if C.state == "done" else C.have(), "size": C.size,
+                                             "state": C.state, "verify": verify, "error": None})
                 if C.state == "verifying" and C.verify_stuck:
                     return self.answer(200, {"have": C.have(), "size": C.size, "state": "verifying", "verify": verify})
                 if C.state == "verifying":
@@ -587,6 +603,13 @@ check("v2_stalled", rc == 16 and result(events(so)).get("error") == "stalled" an
       and "nothing moved" in err and not C.cancelled and time.time() - t0 < 30,
       "rc=%d %s %s" % (rc, so[-200:], err[-300:]))
 check("v31_a_stall_says_it_left", len(C.leaves) == 1, str(C.leaves))
+# the console's verify goes back (it hashes a second time) and the second pass outlasts the stall below the first
+# pass's mark: it moves all the while, so it is no stall
+C.reset()
+C.second_pass = True
+rc, so, err = run("send", P5Z, ADDR, "--code", CODE, "--json", "--stall", "2", *SMALL)
+check("verify_second_pass_is_no_stall", rc == 0 and C.done.get(("internal", NAME)) == DATA,
+      "rc=%d %s %s" % (rc, so[-200:], err[-300:]))
 # the .p5z cannot be read here any more halfway (a USB disk pulled out): the console is told the PC left
 C.reset()
 C.slow_put = 0.2

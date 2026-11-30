@@ -194,11 +194,15 @@ static const char *str_of(const mp_json *j, const char *key) {
 
 static int u64_of(const mp_json *j, const char *key, uint64_t *v) { return mp_json_u64(mp_json_get(j, key), v); }
 
-// Something moved (what the console has, or its verify): the stall begins again.
-static void moved(sender *s, uint64_t have, uint64_t verify) {
-    if (have > s->best_have || verify > s->best_verify || !s->stall.moved) mp_send_stall_moved(&s->stall, mp_now_with_sleep_ns());
+// Something moved (what the console has, or its verify): the stall begins again. A verify that went back while
+// the console verifies (it hashes a second time, after a mismatch or a read retry) moved too, and its new pass is
+// what later ones are measured against.
+static void moved(sender *s, uint64_t have, int verifying, uint64_t verify) {
+    int again = verifying && verify < s->best_verify;
+    if (have > s->best_have || verify > s->best_verify || again || !s->stall.moved)
+        mp_send_stall_moved(&s->stall, mp_now_with_sleep_ns());
     if (have > s->best_have) s->best_have = have;
-    if (verify > s->best_verify) s->best_verify = verify;
+    if (verify > s->best_verify || again) s->best_verify = verify;
 }
 
 static void have_text(sender *s, char *out, size_t cap) {
@@ -472,7 +476,7 @@ static int start(sender *s, char *id, size_t cap, uint64_t *have) {
         rc = fail(s, "console_error", "the console's answer to a new receive cannot be read%s", NULL);
     } else {
         snprintf(id, cap, "%s", str_of(j, "id"));
-        moved(s, *have, 0);
+        moved(s, *have, 0, 0);
     }
     mp_json_free(j);
     return rc;
@@ -536,7 +540,7 @@ static int status(sender *s, const char *id, uint64_t have_here, uint64_t *have,
            : !strcmp(state, "cancelled") ? AT_CANCELLED : !strcmp(state, "paused") ? AT_PAUSED : -1;
         if (u64_of(j, "have", have) != 0 || *have > s->r->size) at = -1;
         if (at < 0) fail(s, "console_error", "the console's status of the receive cannot be read%s", NULL);
-        else moved(s, *have, at == AT_VERIFYING ? *vdone : 0);
+        else moved(s, *have, at == AT_VERIFYING, at == AT_VERIFYING ? *vdone : 0);
     }
     if (keep && at >= 0) *keep = j;
     else mp_json_free(j);
@@ -668,7 +672,7 @@ static int send_bytes(sender *s, mp_file *f, uint8_t *buf, size_t chunk, char *i
                 same++;
             }
             *have = now;
-            moved(s, now, 0);
+            moved(s, now, 0, 0);
             if (took && s->h && s->h->sending) s->h->sending(s->h->ctx, *have, s->r->size, s->r->sent);
         } else if (st == 409 && !strcmp(err, "offset") && u64_of(j, "have", &now) == 0 && now <= s->r->size) {
             same += now == *have;   // from what it has (it may have less than it said)

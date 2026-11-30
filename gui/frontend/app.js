@@ -1767,13 +1767,15 @@ async function plan(section, rows, opts, auto) {
       $("fat32-anyway").textContent = t(anyway);
       // a conversion is told by the image it makes (the .p5z and the room of the image)
       $("fat32-list").replaceChildren(...big.map(n => line(names(n), size(modeAt(n) === "convert" ? plans[n].Need : plans[n].Item.OriginalSize))));
-      // only Convert can make a folder instead, and not of conversions alone (their words say where the .p5z can go)
-      const folder = section === "convert" && text !== "fat32TextConvert";
+      // only Convert can make a folder instead, of the games too big that pack (a .p5z converted is never turned into
+      // an unpack: its words say where the .p5z can go, and it is asked about again)
+      const packing = big.filter(n => packs(modeAt(n)));
+      const folder = section === "convert" && packing.length > 0;
       $("fat32-folder").hidden = !folder;
       const answer = await ask($("fat32-dialog"));
       if (answer === "folder" && !folder) return null;
-      // the games too big become folders, this time (nothing is kept in Settings)
-      if (answer === "folder") { for (const n of big) setTo(rows[n], "folder", true); render(); continue; }
+      // the games too big that pack become folders, this time (nothing is kept in Settings)
+      if (answer === "folder") { for (const n of packing) setTo(rows[n], "folder", true); render(); continue; }
       if (answer === "anyway") { opts.ContinueFat32 = true; continue; }
       return null;
     }

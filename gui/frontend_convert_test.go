@@ -508,6 +508,21 @@ func TestPageConvertFat32(t *testing.T) {
   if (text !== t("fat32TextConvert")(size(5368709120)) || $("fat32-anyway").textContent !== t("fat32AnywayExfat")) say("the words of a conversion: " + text);
   if (lines.join() !== "Copper Vale " + size(5368709120)) say("the size of a conversion: " + lines);
   if (folderHidden !== true) say("a conversion is offered a folder");
+  // a mixed queue: Use a folder makes a folder of the big game that packs only; the big .p5z converted keeps its To
+  // (never turned into an unpack), and FAT32 asks of it again, in a conversion's words
+  const dump2 = row("dump", { to: "exfat" }), p5z2 = row("p5z", { to: "exfat" });
+  const pairs = [dump2, p5z2];
+  state.lists.convert = pairs;
+  window.go.main.App.Plan = async (section, items) => items.map((item, n) => {
+    const mode = modeOfPair(pairs[n].game, item.To);
+    return { Item: { Name: "Copper Vale " + n, OriginalSize: 10 }, Mode: mode, Need: 5368709120, Warnings: [], Block: mode === "folder" ? "" : "fat32_too_big_exfat" };
+  });
+  const said = [];
+  ask = () => { said.push([$("fat32-text").textContent, $("fat32-folder").hidden]); return Promise.resolve(said.length === 1 ? "folder" : "cancel"); };
+  await plan("convert", pairs, { Mode: "per_row", Runtime: "" });
+  if (dump2.to !== "folder" || p5z2.to !== "exfat") say("Use a folder in a mixed queue: " + dump2.to + " " + p5z2.to);
+  if (said.length !== 2 || said[0][0] !== t("fat32TextExfat") || said[0][1] !== false || said[1][0] !== t("fat32TextConvert")(size(5368709120)) || said[1][1] !== true)
+    say("the FAT32 dialogs of a mixed queue: " + JSON.stringify(said));
 `)
 }
 

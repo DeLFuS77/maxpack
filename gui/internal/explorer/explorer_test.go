@@ -71,7 +71,7 @@ func TestAddFilesOps(t *testing.T) {
 		{Do: SetValue, Key: classes + `\MaxPack.p5z\shell\open\command`, Data: `"` + testExe + `" --open "%1"`},
 		{Do: SetValue, Key: classes + `\.p5z\OpenWithProgids`, Name: "MaxPack.p5z"},
 		{Do: SetValue, Key: `Software\MaxPack\Capabilities`, Name: "ApplicationName", Data: "MaxPack"},
-		{Do: SetValue, Key: `Software\MaxPack\Capabilities`, Name: "ApplicationDescription", Data: "Compress PS5 games into .p5z files, verify them and unpack them"},
+		{Do: SetValue, Key: `Software\MaxPack\Capabilities`, Name: "ApplicationDescription", Data: "Convert PS5 games to .exfat images, .p5z files or folders, verify them and unpack them"},
 		{Do: SetValue, Key: `Software\MaxPack\Capabilities\FileAssociations`, Name: ".p5z", Data: "MaxPack.p5z"},
 		{Do: SetValue, Key: `Software\RegisteredApplications`, Name: "MaxPack", Data: `Software\MaxPack\Capabilities`},
 		{Do: SetValue, Key: classes + `\CLSID\{266D6364-17C0-4B3E-BB33-7EEB90C91837}`, Data: "MaxPack .p5z thumbnails"},

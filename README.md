@@ -659,7 +659,7 @@ its builder changed a little (it fake-signs the executables, adds a few `sce_sys
 everything when it built the package). Retail packages need keys MaxPack does not have, and PS4
 packages and patches are refused: only a full PS5 game
 ([source-images.md](docs/source-images.md#ps5-packages-fpkg-pkg)). A DLC goes inside its game, as a
-package or a dumped folder, with `pack --dlc` or next to the game in Compress
+package or a dumped folder, with `pack --dlc` or next to the game in Convert
 ([guide](docs/guide.md#dlc-inside-the-p5z)).
 </details>
 

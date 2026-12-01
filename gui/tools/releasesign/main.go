@@ -49,8 +49,8 @@ const (
 	signatureName   = sumsName + ".minisig"
 )
 
-// a version as the tags give it, without their v
-var versionOf = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
+// a version as the tags give it, without their v: X.Y.Z or a pre-release of it (X.Y.Z-beta.1)
+var versionOf = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$`)
 
 // tools are the programs and the questions releasesign uses; variables, for the tests.
 type tools struct {
@@ -144,7 +144,7 @@ type release struct {
 func run(t tools, o options, keys []minisign.PublicKey) error {
 	version := strings.TrimPrefix(o.version, "v")
 	if !versionOf.MatchString(version) {
-		return fmt.Errorf("%q is not a version (1.2.3, of the tag v1.2.3)", o.version)
+		return fmt.Errorf("%q is not a version (1.2.3 or 1.2.3-beta.1, of the tag v1.2.3)", o.version)
 	}
 	if len(keys) == 0 {
 		return errors.New("MaxPack has no release key (internal/update/release.pub)")

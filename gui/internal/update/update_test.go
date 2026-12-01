@@ -154,6 +154,25 @@ func TestNewerSignedRelease(t *testing.T) {
 	}
 }
 
+// A pre-release (a beta someone installed by hand) is offered its final version and anything newer, and never
+// an older release.
+func TestPreReleaseGetsTheFinal(t *testing.T) {
+	for _, c := range []struct {
+		tag, current string
+		offered      bool
+	}{{"v1.3.0", "1.3.0-beta.1", true}, {"v1.3.1", "1.3.0-beta.2", true}, {"v1.2.0", "1.3.0-beta.1", false}} {
+		server := httptest.NewTLSServer(signed(c.tag))
+		offer, err := Check(context.Background(), config(t, server, c.current))
+		server.Close()
+		if err != nil || (offer.Version != "") != c.offered {
+			t.Errorf("%s over %s: %+v, %v", c.tag, c.current, offer, err)
+		}
+	}
+	if !newer("1.3.0", "1.3.0-beta.1") || newer("1.3.0-beta.2", "1.3.0") || newer("1.2.9", "1.3.0-beta.1") {
+		t.Error("a pre-release comes before its final version")
+	}
+}
+
 // macOS, Linux and the portable version download nothing but the signed list: Update opens the page.
 func TestOnlyTheListWithoutDownload(t *testing.T) {
 	r := signed("v1.1.0")

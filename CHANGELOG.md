@@ -6,6 +6,11 @@ All notable changes to MaxPack are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0-beta.1] - 2026-12-01
+
+A pre-release: everything below works on the PC, and the `.exfat` images have not been tried on a
+console yet.
+
 ### Added
 
 - **Convert makes an `.exfat`** (**To**: ".exfat image (any loader)"): one image per game, named
@@ -82,6 +87,9 @@ All notable changes to MaxPack are listed here. The format follows
 - The default of **Convert all to** is `.exfat`, and a saved `.p5z` choice moves to it once (the first save of
   any setting marks it done, so a `.p5z` picked afterwards stays). The window needs an engine that says
   `exfat` and `send_exfat` in `--capabilities`.
+- A pre-release installed by hand (1.3.0-beta.1) is offered its final version and anything newer, never an
+  older release; `releasesign` signs pre-releases too.
+- The Windows description of MaxPack (Default apps) says it converts games to `.exfat`, `.p5z` or folders.
 
 ### Fixed
 
@@ -907,7 +915,8 @@ risk. The authors are not responsible for data loss, lost saves, damage to the c
 bans or any other problem. MaxPack is not affiliated with or endorsed by Sony Interactive
 Entertainment. Full text: [Legal and disclaimer](README.md#legal-and-disclaimer).
 
-[Unreleased]: https://github.com/DeLFuS77/maxpack/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/DeLFuS77/maxpack/compare/v1.3.0-beta.1...HEAD
+[1.3.0-beta.1]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.3.0-beta.1
 [1.2.0]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.2.0
 [1.1.0]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.1.0
 [1.0.7]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.0.7

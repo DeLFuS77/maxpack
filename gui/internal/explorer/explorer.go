@@ -48,7 +48,7 @@ const ProgID = "MaxPack.p5z"
 // the name of MaxPack in Default apps, and what it says of itself there
 const (
 	appName        = "MaxPack"
-	appDescription = "Compress PS5 games into .p5z files, verify them and unpack them"
+	appDescription = "Convert PS5 games to .exfat images, .p5z files or folders, verify them and unpack them"
 	typeName       = "MaxPack game"
 )
 

@@ -321,3 +321,12 @@ func TestTheKeysOfTheWindow(t *testing.T) {
 		t.Fatalf("%v, not %v", keys, want)
 	}
 }
+
+// A pre-release (v1.3.0-beta.1) is signed like a release; what is not a version is refused.
+func TestPreReleaseVersion(t *testing.T) {
+	for v, ok := range map[string]bool{"1.3.0": true, "1.3.0-beta.1": true, "1.3.0-": false, "1.3": false, "1.3.0 beta": false} {
+		if versionOf.MatchString(v) != ok {
+			t.Errorf("%q: %v", v, !ok)
+		}
+	}
+}

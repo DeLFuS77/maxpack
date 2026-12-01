@@ -120,10 +120,11 @@ type Offer struct {
 
 var (
 	releaseTag = regexp.MustCompile(`^v(\d+)\.(\d+)\.(\d+)$`)
-	versionOf  = regexp.MustCompile(`^(\d+)\.(\d+)\.(\d+)$`)
+	// a version of this program: X.Y.Z, or a pre-release of it (X.Y.Z-beta.1), which comes before X.Y.Z
+	versionOf = regexp.MustCompile(`^(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?$`)
 )
 
-// newer tells whether version a (X.Y.Z) is newer than b.
+// newer tells whether version a is newer than b (each X.Y.Z or a pre-release X.Y.Z-...).
 func newer(a, b string) bool {
 	pa, pb := versionOf.FindStringSubmatch(a), versionOf.FindStringSubmatch(b)
 	if pa == nil || pb == nil {
@@ -136,7 +137,8 @@ func newer(a, b string) bool {
 			return x > y
 		}
 	}
-	return false
+	// the same numbers: the final version is newer than its pre-releases
+	return pa[4] == "" && pb[4] != ""
 }
 
 // Check looks for a newer release, as the package says. An empty Offer and no error: nothing newer.

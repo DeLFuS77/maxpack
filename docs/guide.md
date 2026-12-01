@@ -800,7 +800,7 @@ maxpack pack "D:\dumps\MyGame.exfat" -o "E:\images\PPSA00000.exfat" --exfat --ru
 
 `--exfat` writes the game as a single `.exfat` file: the same tree `--folder` makes (the loose files, the
 packs, both indexes, `fakelib/`, and with `--dlc` the `addcontN/` folders and `dlc_emu.ini`), laid out
-inside an exFAT volume that ShadowMountPlus and Kraken Mount mount as any other `.exfat` image. It also
+inside an exFAT volume, made to be mounted like any other `.exfat` image by ShadowMountPlus and Kraken Mount. It also
 holds `maxpack.sums`, hidden at its root: the SHA-256 of every file the image holds and of every file of
 the dump, the list MaxPack checks the image against. The format is in [exfat-image.md](exfat-image.md).
 

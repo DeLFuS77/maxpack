@@ -582,12 +582,15 @@ const packs = mode => mode === "exfat" || mode === "p5z" || mode === "folder";
 // what a row packs to: its To when its pair packs, else ""
 const packTo = row => (row && packs(modeOfPair(row.game, row.to)) ? row.to : "");
 // a row whose To cannot change now: a game made; any while a queue is planned and asked about (from Plan to Start), or a
-// comparison is at work; one in the queue that runs that has not ended
-const toLocked = row => row.state === "ok" || (state.busy && !running()) || (running() && state.job.rows.includes(row) && !ended.includes(row.state));
+// comparison is at work; one in the queue that runs that has started and not ended (one of Convert that waits its
+// turn can change it: requeue)
+const waitsInQueue = row => running() && state.job.section === "convert" && state.job.rows.includes(row) && notStarted.includes(row.state) && !row.requeuing;
+const toLocked = row => row.state === "ok" || (state.busy && !running()) || (running() && state.job.rows.includes(row) && !ended.includes(row.state) && !waitsInQueue(row));
 // a row's To chosen by hand: what Convert all to said of it goes, and a row that ended without being made starts again.
 // planning: the queue being planned changes it (FAT32's Use a folder), which nothing else may do then
 function setTo(row, to, planning) {
   if ((planning ? row.state === "ok" : toLocked(row)) || !destinationsOf(row).includes(to)) return;
+  if (!planning && waitsInQueue(row)) return requeue(row, to);
   row.to = to;
   row.toKept = "";
   if (ended.includes(row.state) && row.state !== "ok") Object.assign(row, { state: "", detail: "", out: "", outSize: 0, warnings: [], names: [] });
@@ -596,6 +599,29 @@ function setTo(row, to, planning) {
   paintSummary();
   // what it would give is of its new To: asked once this change is done and nothing else runs
   Promise.resolve().then(askEstimates);
+}
+// a game that waits in the queue and gets another To: out of the queue (its place keeps a mark, as the window's
+// places do), then in again at its end with the new To. When it started meanwhile, it keeps its To
+function requeue(row, to) {
+  if (row.to === to) return;
+  const job = state.job, at = job.rows.indexOf(row);
+  row.requeuing = true;
+  paintRow(row);
+  go.call("Unqueue", job.section, at).then(out => {
+    row.requeuing = false;
+    if (out && state.job === job && job.rows[at] === row) {
+      job.rows[at] = { unqueued: true, state: "", game: row.game, path: row.path };
+      Object.assign(row, { to, toKept: "", state: "" });
+      join(row);
+    }
+    paintRow(row);
+    paintStart();
+    paintSummary();
+  }, error => {
+    row.requeuing = false;
+    paintRow(row);
+    toast(message(error));
+  });
 }
 // Convert all to: every row that can become it does; the others keep theirs, each saying why, with one toast. It is
 // kept in Settings unless it is the original dump (the watched folder never unpacks), and the rows the watched folder

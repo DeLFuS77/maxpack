@@ -6,6 +6,13 @@ All notable changes to MaxPack are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Convert**: the **To** choices are named by what they make, without notes: ".exfat", ".p5z", "Folder for
+  the PS5" and "Original dump".
+- **Convert**: a game that waits its turn in the queue that runs can still change its **To**; it leaves the
+  queue and joins it again, at its end, with the new one. A game that started keeps its **To**.
+
 ## [1.3.0-beta.2] - 2026-12-01
 
 A pre-release, with the fixes below to 1.3.0-beta.1; the `.exfat` images now start on a console with

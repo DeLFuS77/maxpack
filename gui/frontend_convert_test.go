@@ -565,3 +565,33 @@ func TestPageConvertOriginals(t *testing.T) {
   if (asked || appended.join() !== "false") say("a .p5z converted that joins is asked about its original: " + asked + " " + appended);
 `)
 }
+
+// TestPageConvertToWhileQueued: a game that waits its turn in the queue that runs can still change its To: it leaves
+// the queue and joins it again with its new To. One that started, or ended well, cannot.
+func TestPageConvertToWhileQueued(t *testing.T) {
+	runPage(t, convertFixture+`
+  const going = row("dump", { to: "exfat", state: "packing", mode: "exfat" });
+  const waits = row("pkg", { to: "exfat", state: "queued", mode: "exfat" });
+  state.lists.convert = [going, waits];
+  state.busy = true;
+  state.job = { section: "convert", mode: "per_row", repair: 0, rows: [going, waits], running: true, early: {}, opts: { Mode: "per_row" }, deletes: false };
+  if (toLocked(waits)) say("the To of a game that waits is locked");
+  if (!toLocked(going)) say("the To of a game at work is not locked");
+  window.answers = { Unqueue: true, Append: 2, Space: [] };
+  setTo(waits, "p5z");
+  await Promise.resolve(); await Promise.resolve();
+  if (!calls.includes('Unqueue ["convert",1]')) say("not taken out of the queue: " + calls);
+  if (waits.to !== "p5z") say("its To: " + waits.to);
+  if (state.job.rows[1] === waits || !state.job.rows[1].unqueued) say("its old place still holds it");
+  await joinQueue();
+  if (state.job.rows[2] !== waits || waits.state !== "queued" || waits.mode !== "p5z") say("not queued again as a .p5z: " + state.job.rows.indexOf(waits) + " " + waits.state + " " + waits.mode);
+  // the window says it started meanwhile: it keeps its To
+  const late = row("dump", { to: "exfat", state: "queued", mode: "exfat" });
+  state.lists.convert.push(late);
+  state.job.rows[3] = late;
+  window.answers = { Unqueue: false };
+  setTo(late, "p5z");
+  await Promise.resolve(); await Promise.resolve();
+  if (late.to !== "exfat" || state.job.rows[3] !== late) say("a game that started changed its To: " + late.to);
+`)
+}

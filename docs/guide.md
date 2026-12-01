@@ -52,18 +52,17 @@ v0.5.1-maxpack.2 inside.
 
 In the window, each game of **Convert** says what it becomes in its **To**, and **Convert all to** sets
 them all at once:
-- **.exfat image (any loader)**: one `.exfat` file per game, the default. It holds the folder for the
+- **.exfat**: one `.exfat` file per game, the default. It holds the folder for the
   console inside an exFAT volume, with the SHA-256 of every file, so MaxPack can verify, repair and
   unpack it. It is made to be mounted like any `.exfat` image by MaxPack for the console,
   ShadowMountPlus or Kraken Mount. It has been tried on a console with MaxPack for the console, not yet
   with the other two (see [section 8](#8-what-is-tested-and-what-is-missing)).
-- **.p5z (for keeping)**: one `.p5z` file per game. It is the smallest, takes DLC and updates later, and
+- **.p5z**: one `.p5z` file per game. It is the smallest, takes DLC and updates later, and
   keeps well on the PC or on a USB drive. A `.p5z` can become an `.exfat` afterwards: drop it on
   **Convert**, or press **Convert** on its card in Details.
 - **Folder for the PS5**: one folder per game, ready to mount with ShadowMountPlus or Kraken Mount.
 
-From a `.p5z`, or an `.exfat` MaxPack made, **Convert** also gives back the **Original dump (bit for
-bit)**.
+From a `.p5z`, or an `.exfat` MaxPack made, **Convert** also gives back the **Original dump**.
 
 ### What you need
 
@@ -112,7 +111,7 @@ is made for, not as something tested yet.
    loader you will use: `maxpack.elf` for MaxPack for the console (1.2.0 or later), or ShadowMountPlus or
    Kraken Mount.
 2. Open MaxPack on the PC and drop your games on **Convert**.
-3. In **Convert all to**, leave **.exfat image (any loader)** (each row says it in its **To**).
+3. In **Convert all to**, leave **.exfat** (each row says it in its **To**).
 4. Pick the **Destination**: the root of an exFAT USB drive, or a folder on the PC. A game whose image
    would pass 4 GiB cannot go to a FAT32 drive ([why](#fat32-and-the-4-gib-limit)).
 5. If you want, press **Estimate**, beside **Start**: it says what each game would give, and warns of a
@@ -136,7 +135,7 @@ The `.p5z` stays on its USB drive or its disk. It is not installed.
 1. Download MaxPack for your system and `maxpack.elf`
    ([section 3](#3-download-and-install)).
 2. Open MaxPack on the PC and drop your games on **Convert**.
-3. In **Convert all to**, choose **.p5z (for keeping)**.
+3. In **Convert all to**, choose **.p5z**.
 4. Pick the **Destination**: the root of an exFAT USB drive, or a folder on the PC.
 5. If you want the originals gone once their copy is checked, tick **Delete the originals once
    checked** (to the recycle bin; Settings can make it for good).
@@ -253,11 +252,11 @@ at the last `.exfat`, `.p5z` or folder you chose.
    A game's DLC (their `.pkg`, or dumped DLC folders) can come along: drop them with it, or use
    **Add DLC** under the game. Each one goes inside every game of the list with its title ID, and the
    game's row says how many ("with 2 DLC"); see [DLC inside the `.p5z`](#dlc-inside-the-p5z).
-2. Check each row's **To**, or choose **Convert all to**: ".exfat image (any loader)" (one `.exfat`, the
-   first time), ".p5z (for keeping)" (one `.p5z`), "Folder for the PS5" (a folder in `homebrew/`) or
-   "Original dump (bit for bit)" (from a `.p5z` or a MaxPack `.exfat`). A `.p5z` converted to `.exfat`
+2. Check each row's **To**, or choose **Convert all to**: ".exfat" (one `.exfat`, the
+   first time), ".p5z" (one `.p5z`), "Folder for the PS5" (a folder in `homebrew/`) or
+   "Original dump" (from a `.p5z` or a MaxPack `.exfat`). A `.p5z` converted to `.exfat`
    copies its packs, and nothing is compressed again. See
-   [To: .exfat image](pc-window.md#to-exfat-image-any-loader).
+   [To: .exfat](pc-window.md#to-exfat).
 3. Pick the **Destination**.
 4. For the games that pack, change the **Compression level** if you want: 1 to 22, 19 by default, with the shortcuts
    **Light**, **Medium** and **Maximum**. 20 to 22 use a lot of memory and take much longer, to save
@@ -324,7 +323,7 @@ What it does by itself:
   starts nothing new; **Resume** goes on from there. It is in Verify too. A paused queue
   cannot be resumed after MaxPack closes.
 
-**Unpacking** is a **To** too. A `.p5z` becomes the **Original dump (bit for bit)**, with every file
+**Unpacking** is a **To** too. A `.p5z` becomes the **Original dump**, with every file
 checked against its SHA-256, or the **Folder for the PS5**. An `.exfat` MaxPack made becomes the
 **Original dump** too (every file checked against its `maxpack.sums`); the files MaxPack replaced with its
 own are not in the image, so they are not rebuilt, and the row says how many. An `.exfat` of another tool
@@ -1640,7 +1639,7 @@ the first 100 with why each one is refused (a character exFAT does not take, a n
 UTF-8, two names that differ only in case, a path that is too long or too deep...) and "and N more". Or
 "an .exfat needs eboot.bin and sce_sys/param.json at the root of the game, and this one lacks them".
 
-What to do: a `.p5z` holds any name: choose **.p5z (for keeping)** as the **To** of that game (a `.p5z`
+What to do: a `.p5z` holds any name: choose **.p5z** as the **To** of that game (a `.p5z`
 converted to `.exfat` says the same and leaves it a `.p5z`). Or rename the files
 listed in the dump and compress it again. Nothing was written, and the original is as it was.
 
@@ -1686,7 +1685,7 @@ What to do:
    `libSceAmpr.sprx` from the [ampr-emu-ng Releases](https://github.com/DeLFuS77/ampr-emu-ng/releases)
    and choose it there.
 2. Compress the game again.
-3. If you no longer have the dump, convert the `.p5z` to "Original dump (bit for bit)" to get it
+3. If you no longer have the dump, convert the `.p5z` to "Original dump" to get it
    back.
 
 ### A `.p5z` without TITLE_ID

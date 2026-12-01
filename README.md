@@ -309,13 +309,11 @@ line does is there, without typing a command.
   folders), **Details** (title, ID, version, sizes, files, packs) and
   **Rename** (names `.p5z` files, dump folders and images by what each holds, shown before anything
   changes).
-- **Four things a game becomes**, chosen in **To** (or for all at once in **Convert all to**): **.exfat
-  image (any loader)**, the default (one `.exfat` per
+- **Four things a game becomes**, chosen in **To** (or for all at once in **Convert all to**): **.exfat**, the default (one `.exfat` per
   game, with the SHA-256 of every file so MaxPack can verify and repair it; made to be mounted by MaxPack
-  for the console, ShadowMountPlus or Kraken Mount, and not yet tried on a console), **.p5z (for
-  keeping)** (one `.p5z` per game, the smallest), **Folder for the PS5** (a folder in
+  for the console, ShadowMountPlus or Kraken Mount, and tried on a console with MaxPack for the console), **.p5z** (one `.p5z` per game, the smallest), **Folder for the PS5** (a folder in
   `homebrew/<TITLE_ID>`, ready for ShadowMountPlus or Kraken Mount) and, from a `.p5z` or a MaxPack
-  `.exfat`, its **Original dump (bit for bit)**. A `.p5z` becomes an `.exfat` later by Converting it
+  `.exfat`, its **Original dump**. A `.p5z` becomes an `.exfat` later by Converting it
   (nothing compressed again), and the **Console** section sends either.
 - **Compression level** 1 to 22 (19 by default), with the shortcuts Light, Medium and Maximum.
   **Compare the levels on this PC** compresses a sample of a game at levels 3, 9, 15 and 19 and shows
@@ -599,7 +597,7 @@ Open its sheet on the console page and change **Fakelib** (new in 1.0.0): try **
 <details>
 <summary><b>Can I get my original dump back?</b></summary>
 
-Yes. **Convert** a `.p5z` (or an `.exfat` MaxPack made) to "Original dump (bit for bit)", or run
+Yes. **Convert** a `.p5z` (or an `.exfat` MaxPack made) to "Original dump", or run
 `maxpack unpack game.p5z --original -o <folder>`. Every file is checked against the SHA-256 recorded
 when it was packed. An image (`.exfat`, `.ffpkg`, `.ffpfs`, `.ffpfsc`) comes back as a folder with its
 files, not as an image.

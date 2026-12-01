@@ -84,10 +84,10 @@ queue now, each row run as its own pair.
 
 | From | To (in this order) |
 |---|---|
-| A dump folder, or an image or package MaxPack reads (`.ffpkg`, `.ffpfs`, `.ffpfsc`, `.pkg`, `.zstd`) | **.exfat image (any loader)**, **.p5z (for keeping)**, **Folder for the PS5** |
+| A dump folder, or an image or package MaxPack reads (`.ffpkg`, `.ffpfs`, `.ffpfsc`, `.pkg`, `.zstd`) | **.exfat**, **.p5z**, **Folder for the PS5** |
 | An `.exfat` another tool made | **.exfat**, **.p5z**, **Folder for the PS5** |
-| An `.exfat` MaxPack made | **.p5z**, **Folder for the PS5**, **Original dump (bit for bit)** (it is an `.exfat` already) |
-| A `.p5z` | **.exfat** (its packs copied, nothing compressed again), **Folder for the PS5**, **Original dump (bit for bit)** |
+| An `.exfat` MaxPack made | **.p5z**, **Folder for the PS5**, **Original dump** (it is an `.exfat` already) |
+| A `.p5z` | **.exfat** (its packs copied, nothing compressed again), **Folder for the PS5**, **Original dump** |
 | A DLC | **Inside its game** (see [DLC](#dlc)); a row that has nowhere to go says "Nothing to convert it to" and stays out of the queue |
 
 An `.exfat` another tool made has no **Original dump**: it has nothing of MaxPack's to check it against
@@ -127,9 +127,9 @@ How to use it:
    ampr_emu, exFAT2AMPR, Dump Forge's LZ4 option) "already packed (LZ4)", and both are compressed from the
    files they were made of (see [Games packed already](#games-packed-already)).
    A game's DLC can come along (see [DLC](#dlc) below).
-2. Check **From** and **To** of each row, or choose **Convert all to**: **.exfat image (any loader)**,
-   **.p5z (for keeping)**, **Folder for the PS5** or **Original dump (bit for bit)** (see
-   [To: .exfat image](#to-exfat-image-any-loader) and the three after it, below).
+2. Check **From** and **To** of each row, or choose **Convert all to**: **.exfat**,
+   **.p5z**, **Folder for the PS5** or **Original dump** (see
+   [To: .exfat](#to-exfat) and the three after it, below).
 3. For the rows that pack, choose the compression **level**, 1 to 22 (19 by default), or one of the shortcuts **Light**,
    **Medium** and **Maximum**. 20 to 22 use a lot of memory and take much longer to gain little.
    **Compare the levels on this PC** (under the level, for the first game of the list) or **Compare
@@ -350,7 +350,7 @@ everywhere it takes a dump folder
   or a package.
 - **Verify** does not take images or packages of other tools: there is nothing of MaxPack's in them to
   check. What is made of them is verified. The one image it takes is an `.exfat` MaxPack made, which
-  carries its own list of checksums (see [To: .exfat image](#to-exfat-image-any-loader)).
+  carries its own list of checksums (see [To: .exfat](#to-exfat)).
 - **PS5 packages (`.pkg`).** A debug package (FPKG, a "fake PKG") is read like an image: `maxpack-core`
   decrypts and decompresses it as it reads it, with nothing installed or written. It needs the passcode
   it was made with: the default (32 zeros, what fake packages use) unless Settings › **FPKG passcode**
@@ -404,7 +404,7 @@ there with nothing installed (`maxpack pack --dlc`, see the
 A DLC goes inside a game whose **To** packs (`.exfat`, `.p5z` or folder) and whose source is not a
 `.p5z`; the other rows get no DLC, and a DLC with no such game says what it says without one.
 
-### To: .exfat image (any loader)
+### To: .exfat
 
 It is where **Convert all to** starts the first time. Each game is saved in **one `.exfat` file**, named `<Title> [<TITLE_ID>].exfat`
 by the template of Settings: an image of the folder for the console, with the loose files, the zstd
@@ -453,7 +453,7 @@ console; with the other two, take that as what it is made for, not as something 
   the words of a conversion (the `.p5z` can stay, or be converted on an exFAT or NTFS drive).
 
 A saved choice of `.p5z` from before (MaxPack 1.2.0 or earlier, when it was **Made for**) becomes
-`.exfat` once, the first time this version reads it; choose **.p5z (for keeping)** in **Convert all to**
+`.exfat` once, the first time this version reads it; choose **.p5z** in **Convert all to**
 afterwards and it stays so. Settings only keeps `.exfat`, `.p5z` and folder: any other value an older
 window saved (an original dump, the console, verify) reads as `.exfat`, and nothing is written to Settings
 for this until you change a setting.
@@ -464,7 +464,7 @@ Afterwards:
 2. MaxPack for the console, ShadowMountPlus or Kraken Mount mounts them, with nothing installed. With
    ShadowMountPlus, see [test-on-ps5.md](test-on-ps5.md) for its fakelib mode.
 
-### To: .p5z (for keeping)
+### To: .p5z
 
 Each game is saved in **one `.p5z` file** named `<Title> [<TITLE_ID>].p5z`. It is the smallest, takes
 DLC and updates later, and keeps well on the PC or on a USB drive. It needs no runtime from you: MaxPack
@@ -971,7 +971,7 @@ why.
   source game, it asks for another.
 - **Two games with the same ID** going to the same destination are flagged before starting.
 - **Names an `.exfat` cannot hold,** and **not a game.** The `.exfat` is not made, nothing is written,
-  and the row says so (see [To: .exfat image](#to-exfat-image-any-loader)); a `.p5z` holds any name.
+  and the row says so (see [To: .exfat](#to-exfat)); a `.p5z` holds any name.
 - **A file compressed already.** Before **Start**, a row says when MaxPack's `.exfat` or `.p5z` would be
   about the same size as the file or bigger, and a game packed already that it would take about the same;
   it never blocks (see [Convert](#2-convert)).

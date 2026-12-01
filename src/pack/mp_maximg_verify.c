@@ -56,12 +56,11 @@ static void add_bad(qv *q, const mp_sums_stored *s, const uint8_t *found, const 
     snprintf(b->why, sizeof b->why, "%s", why);
 }
 
-// A volume's 64-byte header: AMPRZDT1, version 1, size 64, its own number, the volume count of the image,
-// the archive_id of maxpack.sums, its size less the header and the CRC (as mp_p5z_verify_quick checks it).
-static int header_ok(const qv *q, const uint8_t h[64], uint32_t id, uint64_t size) {
+int mp_maximg_vol_header_ok(const uint8_t h[64], uint32_t id, uint32_t nvol, const uint8_t archive_id[16],
+                            uint64_t size) {
     int ok = memcmp(h, "AMPRZDT1", 8) == 0 && rd32(h + 8) == 1 && rd32(h + 12) == 64 && rd32(h + 16) == id &&
-             rd32(h + 20) == q->nvol && memcmp(h + 24, q->sums->man.archive_id, 16) == 0 &&
-             size >= MP_ZPK_VOL_HEADER && rd64(h + 40) == size - MP_ZPK_VOL_HEADER;
+             rd32(h + 20) == nvol && memcmp(h + 24, archive_id, 16) == 0 && size >= MP_ZPK_VOL_HEADER &&
+             rd64(h + 40) == size - MP_ZPK_VOL_HEADER;
     for (int i = 48; i < 60 && ok; i++) ok = h[i] == 0;
     uint8_t hz[64];
     memcpy(hz, h, 64);
@@ -96,7 +95,7 @@ static int check_record(qv *q, const mp_sums_stored *s) {
             return 0;
         }
         if (is_volume && off == 0 && k >= MP_ZPK_VOL_HEADER) {   // the header is outside the SHA-256
-            header_bad = !header_ok(q, q->buf, id, s->size);
+            header_bad = !mp_maximg_vol_header_ok(q->buf, id, q->nvol, q->sums->man.archive_id, s->size);
             mp_sha256_update(&h, q->buf + MP_ZPK_VOL_HEADER, k - MP_ZPK_VOL_HEADER);
         } else {
             mp_sha256_update(&h, q->buf, k);

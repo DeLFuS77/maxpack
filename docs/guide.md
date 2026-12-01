@@ -708,7 +708,8 @@ maxpack analyze <folder|image|package> --levels [L,L,...] [options]
 maxpack pack <folder|image|package> -o <output> [options]
 maxpack pack <folder|image|package> -o <game.exfat> --exfat [options]
 maxpack pack <folder|image|package> -o <game.ffpkg> --ffpkg [options]
-maxpack pack <game.p5z> -o <game.exfat> --exfat [--runtime FILE]
+maxpack pack <game.p5z> -o <image> --exfat|--ffpkg [--runtime FILE]
+maxpack pack <game.exfat|game.ffpkg> -o <image> --ffpkg|--exfat
 maxpack unpack <game.p5z|game.exfat> --folder|--original -o <folder> [--threads N]
 maxpack add <game.p5z> --dlc <DLC> [--dlc ...] [options]
 maxpack update <game.p5z> <new dump> [options]
@@ -835,15 +836,17 @@ ends with 0.5 % of its data free (64 MiB to 512 MiB).
   `ampr_emu.index`, a `fakelib/libSceAmpr.sprx` that `--runtime` replaces): only a `.p5z` keeps those, and
   `maxpack.sums` lists them as `replaced`.
 
-#### From a `.p5z`
+#### From a `.p5z` or another MaxPack image
 
 ```
 maxpack pack "D:\games\MyGame [PPSA00000].p5z" -o "E:\images\PPSA00000.exfat" --exfat
+maxpack pack "D:\games\MyGame [PPSA00000].p5z" -o "E:\images\PPSA00000.ffpkg" --ffpkg
+maxpack pack "E:\images\PPSA00000.exfat" -o "E:\images\PPSA00000.ffpkg" --ffpkg
 ```
 
-A `.p5z` is packed already, so its image is made without compressing anything again: it holds the folder
-`unpack --folder` would write (the same files, byte for byte), with `maxpack.sums`, and nothing goes
-through a folder in between. The `.p5z` is only read, except that a change of it that was interrupted
+A `.p5z` is packed already, so its image (an `.exfat` with `--exfat`, an `.ffpkg` with `--ffpkg`) is made
+without compressing anything again: it holds the folder `unpack --folder` would write (the same files,
+byte for byte), with `maxpack.sums`, and nothing goes through a folder in between. The `.p5z` is only read, except that a change of it that was interrupted
 (`add`, `update`) is undone first, as every command that opens a `.p5z` does.
 
 - **The packs:** the volumes of a `.p5z` as packed are copied as they are, byte for byte. Those of a `.p5z`
@@ -860,9 +863,9 @@ through a folder in between. The `.p5z` is only read, except that a change of it
 - **Options:** `-o`, `--runtime`, `--threads`, `--volume-limit` (for the volumes laid out again) and
   `--progress json` and `--control stdin` go with it. `--level`, `--keep-packs`, `--keep-loose`, `--dlc`,
   `--leave-out-leftovers` and `--max-file-size` stop it with exit code 2 ("does not go with a .p5z: its
-  packs are copied as they are"), and so does a `.p5z` given without `--exfat` ("a .p5z is packed already:
-  pack --exfat makes an .exfat of it; unpack --folder, the folder"). A `.p5z` is told by its first bytes,
-  not by its name.
+  packs are copied as they are"), and so does a `.p5z` given without `--exfat` or `--ffpkg` ("a .p5z is
+  packed already: pack --exfat or --ffpkg makes an image of it; unpack --folder, the folder"). A `.p5z` is
+  told by its first bytes, not by its name.
 - **The DLC** a `.p5z` carries (`addcontN/` and `dlc_emu.ini`) go into the image with the game.
 - Everything else is as above: the names checked first (`bad_names`, `not_a_game`), the read-back
   (`verify_failed`), a cancel (130) that leaves nothing, the same bytes from the same `.p5z`. The progress
@@ -870,6 +873,26 @@ through a folder in between. The `.p5z` is only read, except that a change of it
   `original_size` (the dump's, as `pack` gives it: the files of the dump the image holds, loose or packed,
   without the ones `maxpack.sums` says `replaced`), `output_size` (the image's), `bytes` (what the image's
   files take), `relaid` and `runtime_without_zstd`.
+
+An `.exfat` or `.ffpkg` MaxPack made (one with `maxpack.sums`) goes into the **other** kind the same way,
+with nothing compressed again: `--ffpkg` for an `.exfat`, `--exfat` for an `.ffpkg`.
+
+- **What it holds:** the same files, byte for byte, the volumes too, and the same `maxpack.sums`, byte for
+  byte: the new image is what packing the game into that kind would have made, without packing it again.
+- **Each file is checked on the way:** it is hashed as it is copied (a volume from byte 64, its header by its
+  fields) against the source's `maxpack.sums`. One that is missing, of another size or another SHA-256 stops
+  it ("the source image does not match its maxpack.sums: <path>: verify it", the code `bad_input`, exit code
+  1), and no image is left: a damaged file is never vouched for by the new image's `maxpack.sums`. A
+  damaged `maxpack.sums` stops it the same way.
+- **Options:** `-o`, `--threads`, `--progress json` and `--control stdin` go with it. `--level`,
+  `--keep-packs`, `--keep-loose`, `--dlc`, `--leave-out-leftovers`, `--max-file-size`, `--runtime` and
+  `--volume-limit` stop it with exit code 2 ("does not go with a MaxPack image: its files are copied as
+  they are").
+- Everything else is as for a `.p5z`: the names checked first, the read-back, a cancel that leaves nothing,
+  the same bytes from the same image. The text says `Converted to <image> (N s): its files copied as they
+  are`, and the result line has `original_size`, `output_size`, `bytes` and `"copied":true`.
+- A MaxPack image into its own kind, and an image of another tool (one without `maxpack.sums`) into either,
+  are packed as any image is: its files compressed again, and no `copied` in the result line.
 
 ### `pack --ffpkg`: one UFS2 image
 

@@ -141,6 +141,49 @@ check("capabilities_ffpkg", caps.get("ffpkg") is True and caps.get("exfat") is T
 rc, so, _ = run("--help")
 check("help_ffpkg", "--ffpkg" in so and "UFS2 image (.ffpkg)" in so, so[:3000])
 
+# Conversions with nothing compressed again: a .p5z into an .ffpkg, and a MaxPack image into the other kind
+gp = fresh(os.path.join(TMP, "g.p5z"))
+gx = fresh(os.path.join(TMP, "g.exfat"))
+rc1, _, err1 = run("pack", BASIC, "--p5z", "-o", gp, "--level", "3")
+rc2, _, err2 = run("pack", BASIC, "--exfat", "-o", gx, "--level", "3")
+check("convert_sources", rc1 == 0 and rc2 == 0, "rc=%d %d %s %s" % (rc1, rc2, err1[-300:], err2[-300:]))
+cf = fresh(os.path.join(TMP, "c.ffpkg"))
+rc, so, err = run("pack", gp, "--ffpkg", "-o", cf)
+check("p5z_to_ffpkg", rc == 0 and os.path.isfile(cf) and "Converted to" in so and "  .ffpkg: " in so,
+      "rc=%d %s %s" % (rc, so[-300:], err[-300:]))
+nf = fresh(os.path.join(TMP, "n.ffpkg"))
+rc, so, err = run("pack", gp, "-o", nf)
+check("p5z_needs_image", rc == 2 and "a .p5z is packed already: pack --exfat or --ffpkg makes an image of it" in err
+      and "unpack --folder" in err and not os.path.exists(nf), "rc=%d %s" % (rc, err[-300:]))
+df = fresh(os.path.join(TMP, "d.ffpkg"))
+rc, so, err = run("pack", gx, "--ffpkg", "-o", df, "--threads", "2", "--progress", "json")
+res = result_of(so)
+check("exfat_to_ffpkg", rc == 0 and res.get("ok") is True and res.get("copied") is True and os.path.isfile(df)
+      and res.get("output_size") == os.path.getsize(df) and res.get("bytes", 0) > 0 and res.get("original_size", 0) > 0
+      and "Converted to" in err and "its files copied as they are" in err,
+      "rc=%d %s %s" % (rc, so[-400:], err[-300:]))
+ex = fresh(os.path.join(TMP, "e.exfat"))
+rc, so, err = run("pack", df, "--exfat", "-o", ex)
+check("ffpkg_to_exfat", rc == 0 and os.path.isfile(ex) and "its files copied as they are" in so,
+      "rc=%d %s %s" % (rc, so[-300:], err[-300:]))
+rc, so, err = run("info", "--json", ex)
+try:
+    info = json.loads(so) if rc == 0 else {}
+except ValueError:
+    info = {}
+check("ffpkg_to_exfat_maxpack", info.get("maxpack_image") is True, "rc=%d %s %s" % (rc, so[-300:], err[-300:]))
+lv = fresh(os.path.join(TMP, "lv.ffpkg"))
+rc, so, err = run("pack", gx, "--ffpkg", "-o", lv, "--level", "3")
+check("copy_refuses_level", rc == 2 and "--level does not go with a MaxPack image: its files are copied as they are"
+      in err and not os.path.exists(lv), "rc=%d %s" % (rc, err[-300:]))
+ff = fresh(os.path.join(TMP, "f.exfat"))
+rc, so, err = run("pack", os.path.join(FX, "basic.ffpkg"), "--exfat", "-o", ff, "--level", "3", "--progress", "json")
+res = result_of(so)
+check("foreign_compressed", rc == 0 and res.get("ok") is True and "copied" not in res and os.path.isfile(ff),
+      "rc=%d %s %s" % (rc, so[-300:], err[-300:]))
+for p in (gp, gx, cf, df, ex, ff):
+    fresh(p)
+
 fresh(g)
-print("test_ffpkg_cli: %d failures" % len(failures))
+print("test_ffpkg_cli:%d failures" % len(failures))
 sys.exit(1 if failures else 0)

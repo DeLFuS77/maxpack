@@ -215,6 +215,10 @@ if(MAXPACK_BUILD_TESTS)
   # a .p5z converted into an .exfat image, its packs copied as they are (the DLC fixtures are packages)
   mp_add_test(test_exfat_convert FPKG)
   set_tests_properties(test_exfat_convert PROPERTIES TIMEOUT 600)
+  # a .p5z into an .ffpkg, and a MaxPack .exfat into an .ffpkg and back, nothing compressed again (another tool's
+  # .ffpkg is a fixture of the images)
+  mp_add_test(test_ffpkg_convert FPKG)
+  set_tests_properties(test_ffpkg_convert PROPERTIES TIMEOUT 600 FIXTURES_REQUIRED "exfat;images;fpkg")
   # verify, unpack --original and info of an .exfat image, through its maxpack.sums
   mp_add_test(test_exfat_read FIXTURES)
   set_tests_properties(test_exfat_read PROPERTIES TIMEOUT 600)

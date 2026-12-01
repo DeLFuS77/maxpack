@@ -7,6 +7,7 @@
 #define MP_MAXIMG_H
 
 #include <stddef.h>
+#include <stdint.h>
 
 #include "mp_err.h"
 #include "mp_exfat_fmt.h"
@@ -55,5 +56,39 @@ int mp_maximg_verify_source(mp_source *src, const char *path, const mp_qv_progre
 // .ffpkg. MP_QV_ERROR with "<path> is not an .exfat or .ffpkg image" for any other file.
 int mp_maximg_verify_quick(const char *path, const mp_qv_progress *progress, const mp_qv_cancel *cancel,
                            mp_qv_report *report, mp_err *e);
+
+// 1 when h is the 64-byte header of volume id of an image whose maxpack.sums lists nvol volumes with that
+// archive_id, for a volume of size bytes: AMPRZDT1, version 1, size 64, its number, the count, the archive_id,
+// its size less the header, zeros and the CRC (as mp_p5z_verify_quick checks it); else 0.
+int mp_maximg_vol_header_ok(const uint8_t h[64], uint32_t id, uint32_t nvol, const uint8_t archive_id[16],
+                            uint64_t size);
+
+// ---- a MaxPack image into the other kind, nothing compressed again (mp_maximg_copy.c) -----------------------
+// The PC's only: it uses mp_cancel_check and mp_progress, so the console does not build it.
+
+// progress: on stderr (the hook gets it anyway), as phase (NULL: "Copying into the image").
+typedef struct {
+    int progress;
+    const char *phase;
+} mp_maximg_copy_opts;
+
+// What it wrote: bytes, of every stored file (each volume with its header); original_bytes, the dump's size as
+// pack gives it (the originals of maxpack.sums but the replaced ones).
+typedef struct {
+    uint64_t bytes, original_bytes;
+} mp_maximg_copy_result;
+
+// The MaxPack image src (an .exfat or an .ffpkg) into out, its files copied as they are. In order: out->plan with
+// every record of its maxpack.sums (ampr_emu.index, ampr_zstd.index, fakelib/libSceAmpr.sprx and the volumes by
+// their roles, the others loose; gen_mtime the volumes' date, or with none the newest record's); every record but
+// the volumes in strcmp order of its path, dated as maxpack.sums dates it; out->packs_begin; each volume's bytes
+// from 64 on through out->zpk; each volume's own header through vol_header; out->finish with the manifest of
+// maxpack.sums. Each file is hashed as it is copied (a volume from byte 64, its header checked by its fields):
+// one that is missing, of another size or another SHA-256 stops it. 0; MP_VERIFY_NOT_MAXPACK (no maxpack.sums);
+// MP_VERIFY_INVALID (an image it cannot read, a damaged maxpack.sums, or "the source image does not match its
+// maxpack.sums: <path>: verify it"); or -1 with e set (out of memory, the output's errors, a cancel). It does not
+// destroy out.
+int mp_maximg_copy(const char *src, mp_pack_out *out, const mp_maximg_copy_opts *o, mp_maximg_copy_result *r,
+                   mp_err *e);
 
 #endif

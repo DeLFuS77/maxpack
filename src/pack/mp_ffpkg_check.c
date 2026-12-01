@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "mp_ffpkg.h"
+#include "mp_maximg.h"
 #include "mp_platform.h"
 #include "mp_ufs2_fmt.h"
 
@@ -89,28 +90,7 @@ static uint64_t rd64(const uint8_t *p) { return (uint64_t)rd32(p) | (uint64_t)rd
 static int32_t s32(const uint8_t *p) { return (int32_t)rd32(p); }
 static int64_t s64(const uint8_t *p) { return (int64_t)rd64(p); }
 
-static int ends_with(const char *s, size_t n, const char *suffix, int fold) {
-    size_t k = strlen(suffix);
-    if (n < k) return 0;
-    for (size_t i = 0; i < k; i++) {
-        int a = (unsigned char)s[n - k + i], b = (unsigned char)suffix[i];
-        if (fold && a >= 'A' && a <= 'Z') a += 32;
-        if (a != b) return 0;
-    }
-    return 1;
-}
-
-int mp_ffpkg_image_name_ok(const char *path) {
-    if (!path) return 0;
-    const char *base = path;
-    for (const char *p = path; *p; p++)
-        if (*p == '/' || *p == '\\') base = p + 1;
-    size_t n = strlen(base);
-    if (ends_with(base, n, ".maxpack-tmp", 0)) n -= strlen(".maxpack-tmp");   // the window's temporary name
-    if (!ends_with(base, n, ".ffpkg", 1)) return 0;
-    n -= strlen(".ffpkg");
-    return n >= 1 && n <= MP_FFPKG_STEM_MAX;
-}
+int mp_ffpkg_image_name_ok(const char *path) { return mp_maximg_name_ok(path, ".ffpkg", MP_FFPKG_STEM_MAX); }
 
 static int bad(mp_err *e, const char *path, const char *why) {
     mp_err_set(e, "%s: invalid UFS2 layout (%s)", path, why);

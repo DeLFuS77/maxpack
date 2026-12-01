@@ -107,7 +107,8 @@ growing, where ncg and dblkno are those of the geometry for U and D is the sum o
 
 - the summary blocks (`howmany(ncg_max·16, 65536)` for U) and every folder's blocks, `.snap`'s included;
 - for each file, `ceil(size_max/65536)` blocks and their indirect blocks;
-- `ceil(volume_bytes_max/65536)` blocks, plus volumes_max × the indirect blocks of a volume that large;
+- `ceil(volume_bytes_max/65536)` blocks, plus volumes_max × (1 + the indirect blocks of a volume that large):
+  each volume may end a block later than their sum says;
 - the blocks of `maxpack.sums` at its largest, and their indirect blocks;
 - 8192 spare blocks (512 MiB), and 2 (frags 0 and 1).
 

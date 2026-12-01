@@ -22,9 +22,9 @@ typedef mp_exfat_opts mp_ffpkg_opts;
 
 // The planned bound U of an image, in 64 KiB frags: the least U with U >= D + ncg(U) x dblkno(U), where D is
 // the summary blocks, every folder's blocks, each file at its largest with its indirect blocks, the volumes'
-// bytes (and the indirect blocks of each one as large as all of them), maxpack.sums at its largest, 8192 spare
-// blocks and frags 0-1; ncg and dblkno are those mp_ufs2_geometry gives U. The geometry of the image is
-// mp_ufs2_geometry(U). 0, or -1 with e set (out of memory, too large).
+// bytes (and for each one, a block more and the indirect blocks of one as large as all of them), maxpack.sums
+// at its largest, 8192 spare blocks and frags 0-1; ncg and dblkno are those mp_ufs2_geometry gives U. The
+// geometry of the image is mp_ufs2_geometry(U). 0, or -1 with e set (out of memory, too large).
 int mp_ffpkg_bound(const mp_pack_plan *p, uint64_t *frags, mp_err *e);
 
 // The image at path as a packing output, with the life cycle of mp_pack_out_exfat: o NULL is no progress and no

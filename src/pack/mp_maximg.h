@@ -6,9 +6,27 @@
 #ifndef MP_MAXIMG_H
 #define MP_MAXIMG_H
 
+#include <stddef.h>
+
 #include "mp_err.h"
+#include "mp_exfat_fmt.h"
+#include "mp_pack.h"
 #include "mp_source.h"
 #include "mp_verify_quick.h"
+
+// ---- what both writers and name rules share (mp_maximg_names.c) --------------------------------------------
+
+// 1 when the file name of path is <stem><ext> (ext lowercase, as ".exfat"; matched ASCII case-insensitive) or
+// <stem><ext>.maxpack-tmp, with a stem of 1 to stem_max bytes; else 0.
+int mp_maximg_name_ok(const char *path, const char *ext, size_t stem_max);
+
+// 0 when an image can take the plan p: every file with a path and of a role an image holds (loose, the indexes,
+// the runtime), and at most MP_ZPK_MAX_VOLUMES volumes; else -1 with e saying which.
+int mp_maximg_plan_ok(const mp_pack_plan *p, mp_err *e);
+
+// Refuses the names bad[0..nbad): sorts them by path, says each on stderr as "bad name: <path>: <why>", and all of
+// them in e as "<n> name(s) <kind> image cannot hold: <list>" (as many as fit, kind "an exFAT" or "a UFS2"). -1.
+int mp_maximg_refuse_names(mp_exfat_bad *bad, size_t nbad, const char *kind, mp_err *e);
 
 enum { MP_MAXIMG_NONE = 0, MP_MAXIMG_EXFAT = 1, MP_MAXIMG_FFPKG = 2 };
 

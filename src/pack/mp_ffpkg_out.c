@@ -15,6 +15,7 @@
 
 #include "mp_ffpkg.h"
 #include "mp_hash.h"
+#include "mp_maximg.h"
 #include "mp_platform.h"
 #include "mp_sums.h"
 #include "mp_ufs2_fmt.h"
@@ -249,33 +250,10 @@ static int stream(xout *x, fmap *m, uint64_t pos, const uint8_t *p, size_t n, mp
 
 // ---- plan ---------------------------------------------------------------------------------------------------
 
-static int cmp_bad(const void *a, const void *b) {
-    return strcmp(((const mp_exfat_bad *)a)->path, ((const mp_exfat_bad *)b)->path);
-}
-
 // Says each refused name on stderr and all of them in e (as many as fit).
 static int refuse_names(xout *x, mp_exfat_bad *bad, size_t nbad, mp_err *e) {
-    if (nbad > 1) qsort(bad, nbad, sizeof *bad, cmp_bad);
-    for (size_t i = 0; i < nbad; i++) fprintf(stderr, "bad name: %s: %s\n", bad[i].path, bad[i].why);
-    char list[400];
-    size_t at = 0, shown = 0;
-    list[0] = 0;
-    for (; shown < nbad; shown++) {
-        size_t k = strlen(bad[shown].path);
-        if (at + 2 + k >= sizeof list) break;
-        at += (size_t)snprintf(list + at, sizeof list - at, "%s%s", shown ? ", " : "", bad[shown].path);
-    }
-    if (shown == 0) {   // the first name alone is too long for the list: show its start, cut between characters
-        size_t k = sizeof list - 4;
-        while (k > 0 && ((unsigned char)bad[0].path[k] & 0xC0) == 0x80) k--;
-        snprintf(list, sizeof list, "%.*s...", (int)k, bad[0].path);
-        shown = 1;
-    }
-    char more[48] = "";
-    if (shown < nbad) snprintf(more, sizeof more, " and %zu more", nbad - shown);
-    mp_err_set(e, "%zu name%s a UFS2 image cannot hold: %s%s", nbad, nbad == 1 ? "" : "s", list, more);
     x->code = "bad_names";
-    return -1;
+    return mp_maximg_refuse_names(bad, nbad, "a UFS2", e);
 }
 
 // 1. The names: those of the plan's files and of every volume it may have, all at once.
@@ -355,22 +333,7 @@ static ffile *find_file(const xout *x, const char *path) {
 
 // The basics of the plan: the volumes and their names.
 static int take_plan(xout *x, const mp_pack_plan *p, mp_err *e) {
-    if (p->nfiles && !p->files) {
-        mp_err_set(e, "the image's plan has no files");
-        return -1;
-    }
-    for (size_t i = 0; i < p->nfiles; i++) {
-        int r = p->files[i].role;
-        if (!p->files[i].path ||
-            (r != MP_ROLE_LOOSE && r != MP_ROLE_ZPK_INDEX && r != MP_ROLE_IDX3 && r != MP_ROLE_RUNTIME)) {
-            mp_err_set(e, "the image's plan has a file without a path or of a role it cannot hold");
-            return -1;
-        }
-    }
-    if (p->volumes_max > MP_ZPK_MAX_VOLUMES) {
-        mp_err_set(e, "the image's plan has more than %u volumes", MP_ZPK_MAX_VOLUMES);
-        return -1;
-    }
+    if (mp_maximg_plan_ok(p, e) != 0) return -1;
     x->volumes_max = p->volumes_max;
     x->volume_bytes_max = p->volume_bytes_max;
     x->gen_mtime = p->gen_mtime;
@@ -562,8 +525,9 @@ static int bound_of(const xout *x, uint64_t *u, mp_err *e) {
         uint64_t b = howmany(x->files[i].size_max, BS);
         d = sat_add(d, b > FRAGS_MAX ? b : b + mp_ufs2_indirect_total(b));
     }
+    // the volumes (each may end a block later than their sum says) and the indirect blocks of each one
     uint64_t vb = howmany(x->volume_bytes_max, BS);
-    d = sat_add(d, vb > FRAGS_MAX ? vb : vb + (uint64_t)x->volumes_max * mp_ufs2_indirect_total(vb));
+    d = sat_add(d, vb > FRAGS_MAX ? vb : vb + (uint64_t)x->volumes_max * (1 + mp_ufs2_indirect_total(vb)));
     uint64_t sb = howmany(x->sums_max, BS);
     d = sat_add(d, sb + mp_ufs2_indirect_total(sb));
     uint64_t at = d;

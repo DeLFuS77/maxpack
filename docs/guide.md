@@ -707,6 +707,7 @@ maxpack analyze <folder|image|package> [options]
 maxpack analyze <folder|image|package> --levels [L,L,...] [options]
 maxpack pack <folder|image|package> -o <output> [options]
 maxpack pack <folder|image|package> -o <game.exfat> --exfat [options]
+maxpack pack <folder|image|package> -o <game.ffpkg> --ffpkg [options]
 maxpack pack <game.p5z> -o <game.exfat> --exfat [--runtime FILE]
 maxpack unpack <game.p5z|game.exfat> --folder|--original -o <folder> [--threads N]
 maxpack add <game.p5z> --dlc <DLC> [--dlc ...] [options]
@@ -741,10 +742,11 @@ maxpack pack "D:\dumps\MyGame.exfat" -o "D:\games\MyGame [PPSA00000].p5z" --p5z 
 
 | Option | What it does | Example |
 |---|---|---|
-| `-o OUTPUT` | Where to put the result: with `--folder`, a new or empty folder; with `--p5z` or `--exfat`, a file that does not exist, in a folder that does. | `-o "E:\homebrew\PPSA00000"` |
+| `-o OUTPUT` | Where to put the result: with `--folder`, a new or empty folder; with `--p5z`, `--exfat` or `--ffpkg`, a file that does not exist, in a folder that does. | `-o "E:\homebrew\PPSA00000"` |
 | `--folder` | Folder output, ready for the console. It is what you get if you say nothing. | `--folder` |
 | `--p5z` | Output in a single `.p5z` file. | `--p5z` |
 | `--exfat` | Output in a single `.exfat` image that any loader of exFAT images mounts. See [`pack --exfat`](#pack---exfat-one-image-for-any-loader). | `--exfat` |
+| `--ffpkg` | Output in a single `.ffpkg` image, a UFS2 file system in the format of ShadowMountPlus's `mkufs2.sh`. See [`pack --ffpkg`](#pack---ffpkg-one-ufs2-image). | `--ffpkg` |
 | `--level N` | zstd level, 1 to 22 (19 by default). | `--level 22` |
 | `--threads N` | Threads (by default, all the CPU's). The result is the same with any number. | `--threads 8` |
 | `--passcode P` | The 32-character passcode of a package, when it is not the default (32 zeros). | `--passcode MyPasscode-0123456789abcdefghijk` |
@@ -760,7 +762,7 @@ maxpack pack "D:\dumps\MyGame.exfat" -o "D:\games\MyGame [PPSA00000].p5z" --p5z 
 
 What it guarantees:
 - It never writes to the source, and the output cannot be the game or inside it.
-- It does not accept an output that is not empty, or a `.p5z` or `.exfat` that already exists.
+- It does not accept an output that is not empty, or a `.p5z`, `.exfat` or `.ffpkg` that already exists.
 - A game packed already with zstd or LZ4 packs is packed from the files it was made of (below); one with
   damaged packs or a file missing is refused. It refuses paths that differ only in letter case.
 - An interrupted pack does not mount, and an interrupted or damaged `.p5z` is detected when opened.
@@ -868,6 +870,43 @@ through a folder in between. The `.p5z` is only read, except that a change of it
   `original_size` (the dump's, as `pack` gives it: the files of the dump the image holds, loose or packed,
   without the ones `maxpack.sums` says `replaced`), `output_size` (the image's), `bytes` (what the image's
   files take), `relaid` and `runtime_without_zstd`.
+
+### `pack --ffpkg`: one UFS2 image
+
+```
+maxpack pack "D:\dumps\MyGame.exfat" -o "E:\images\PPSA00000.ffpkg" --ffpkg --runtime "D:\ampr-emu-ng\libSceAmpr.sprx"
+```
+
+`--ffpkg` writes the game as a single `.ffpkg` file: the same tree `--folder` makes, inside a UFS2 file
+system laid out as FreeBSD's `newfs` lays it out, the format of ShadowMountPlus's `mkufs2.sh`. It holds
+`maxpack.sums` at its root too, the same file, byte for byte, as an `.exfat` of the same pack; there it is
+visible, as UFS2 has no hidden files. The format is in [ffpkg-image.md](ffpkg-image.md).
+
+It is made in one pass, straight from the dump, as `--exfat` is: the file system is laid out first for the
+most the packs can take, then each file is appended as it is made, and the folders, the inodes, the
+cylinder groups and the superblocks are written at the end. The image ends with 0.5 % of its data free
+(64 MiB to 512 MiB).
+
+- `-o` must be `<name>.ffpkg`, with a name of 1 to 63 bytes (`bad_name`, exit code 2: "the image's name
+  without .ffpkg must be 1 to 63 bytes", or "the image's name must end in .ffpkg"), a file that does not
+  exist (`exists`) in a folder that does. Without `--ffpkg`, an `-o` that ends in `.ffpkg` stops with
+  "add --ffpkg (or --folder for a folder of that name)".
+- It takes the other pack options but `--max-file-size`.
+- Before anything is written, it refuses a game whose loose files have names a UFS2 image cannot hold, all
+  of them at once: each one on stderr as `bad name: <path>: <why>`, with the code `bad_names`. Those are a
+  name of more than 255 bytes (exFAT and NTFS count 255 characters, so a name of accented or CJK letters
+  can pass it), a `\`, a control character (a tab, a line feed) or invalid UTF-8, which a Linux folder can
+  hold, and `.snap` at the root, which `newfs` makes. A source without `eboot.bin` and
+  `sce_sys/param.json` at its root is refused too (`not_a_game`).
+- Once written, the image is read back as a quick verify reads it ("Verifying the image", the phase
+  `verifying` with `--progress json`): its layout first, then every file it holds against `maxpack.sums`.
+  One that does not read back as it was written is deleted (`verify_failed`). A cancel, also during that
+  read, deletes it and exits with 130.
+- The same dump and options give the same bytes, whatever `--threads` is: nothing in it comes from the
+  clock or chance. The text result says `.ffpkg: <size>`, and the result line's `output_size` is the
+  image's size.
+- `maxpack.sums` is never in `ampr_emu.index`, and an image packed again (into a `.p5z`, say) leaves it
+  out, whether the image has packs or not, as for an `.exfat`.
 
 ### A game packed already
 

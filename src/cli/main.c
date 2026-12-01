@@ -21,9 +21,11 @@
 #include "mp_describe.h"
 #include "mp_exfat.h"
 #include "mp_exfat_fmt.h"
+#include "mp_ffpkg.h"
 #include "mp_grow.h"
 #include "mp_hash.h"
 #include "mp_levels.h"
+#include "mp_maximg.h"
 #include "mp_p5z.h"
 #include "mp_parallel.h"
 #include "mp_pack.h"
@@ -89,10 +91,11 @@ static void usage(FILE *out) {
             "\n"
             "Pack options:\n"
             "  -o OUTPUT          new or empty folder (--folder) to copy to the console, or a new file\n"
-            "                     (--p5z, --exfat) in a folder that exists\n"
+            "                     (--p5z, --exfat, --ffpkg) in a folder that exists\n"
             "  --folder           output as a folder (default)\n"
             "  --p5z              output as a single .p5z file to keep on the PC\n"
             "  --exfat            output as one exFAT image for any loader (.exfat)\n"
+            "  --ffpkg            output as one UFS2 image (.ffpkg), the format of ShadowMountPlus's mkufs2.sh\n"
             "  --level N          zstd level, 1 to 22 (default 19)\n"
             "  --threads N        threads (default: all the CPU's)\n"
             "  --runtime FILE     ampr-emu-ng's libSceAmpr.sprx for fakelib/\n"
@@ -896,7 +899,7 @@ static char *verify_completeness(const char *target, FILE *hum) {
 
 static int quick_cancelled(void *ctx);
 
-// The read-back of pack --exfat: the phase "Verifying the image" (verifying in JSON), said once at its end.
+// The read-back of pack --exfat or --ffpkg: the phase "Verifying the image" (verifying in JSON), said once at its end.
 typedef struct {
     uint64_t print_ns, json_ns;
     int ended;
@@ -1005,7 +1008,8 @@ static int run_pack(int argc, char **argv) {
     mp_pack_opts o;
     mp_pack_opts_default(&o);
     const char *src = NULL, *dst = NULL;
-    int p5z = 0, exfat = 0, kind_given = 0;   // the output: a folder, a .p5z or an .exfat; said with a flag
+    // the output: a folder, a .p5z or an image (MP_MAXIMG_EXFAT or MP_MAXIMG_FFPKG); said with a flag
+    int p5z = 0, image = 0, kind_given = 0;
     uint64_t max_size = 0;
     const char *not_for_p5z = NULL;   // the first option given that a .p5z to convert does not take
     const char **keep = calloc((size_t)argc + 1, sizeof *keep), **dlc = calloc((size_t)argc + 1, sizeof *dlc);
@@ -1025,9 +1029,9 @@ static int run_pack(int argc, char **argv) {
         }
         if (common) {
             continue;
-        } else if (!strcmp(a, "--folder") || !strcmp(a, "--p5z") || !strcmp(a, "--exfat")) {
+        } else if (!strcmp(a, "--folder") || !strcmp(a, "--p5z") || !strcmp(a, "--exfat") || !strcmp(a, "--ffpkg")) {
             p5z = !strcmp(a, "--p5z");
-            exfat = !strcmp(a, "--exfat");
+            image = !strcmp(a, "--exfat") ? MP_MAXIMG_EXFAT : !strcmp(a, "--ffpkg") ? MP_MAXIMG_FFPKG : 0;
             kind_given = 1;
         } else if (!strcmp(a, "--leave-out-leftovers")) {
             o.leave_out_leftovers = 1;
@@ -1083,7 +1087,7 @@ static int run_pack(int argc, char **argv) {
     if (!dst) return bad_usage("missing the output (-o)", NULL);
     // a .p5z is packed already: only an image is made of it, its packs as they are
     int from_p5z = is_p5z_file(src);
-    if (from_p5z && !exfat)
+    if (from_p5z && image != MP_MAXIMG_EXFAT)
         return bad_usage("a .p5z is packed already: pack --exfat makes an .exfat of it; unpack --folder, the folder",
                          src);
     if (from_p5z && not_for_p5z) {
@@ -1094,6 +1098,8 @@ static int run_pack(int argc, char **argv) {
     if (max_size && !p5z) return bad_usage("--max-file-size only works with --p5z", NULL);
     if (!kind_given && ends_with_ci(dst, ".exfat"))
         return bad_usage("add --exfat (or --folder for a folder of that name)", dst);
+    if (!kind_given && ends_with_ci(dst, ".ffpkg"))
+        return bad_usage("add --ffpkg (or --folder for a folder of that name)", dst);
     o.keep_loose = keep;
     o.dlc = dlc;
     if (mp_path_kind(src) == 0) {
@@ -1106,15 +1112,18 @@ static int run_pack(int argc, char **argv) {
     for (size_t k = 0; k < o.ndlc; k++)
         if (mp_same_file(dst, dlc[k]) || (mp_path_kind(dlc[k]) == 2 && mp_path_is_inside(dst, dlc[k])))
             return bad_usage("the output cannot be a DLC or be inside one", dst);
-    if (exfat && !mp_exfat_image_name_ok(dst)) {
+    const char *ext = p5z ? ".p5z" : mp_maximg_ext(image);   // "" for a folder
+    if (image && !(image == MP_MAXIMG_FFPKG ? mp_ffpkg_image_name_ok(dst) : mp_exfat_image_name_ok(dst))) {
+        char tmp_ext[32], msg[96];
+        snprintf(tmp_ext, sizeof tmp_ext, "%s.maxpack-tmp", ext);
+        if (ends_with_ci(dst, ext) || ends_with_ci(dst, tmp_ext))
+            snprintf(msg, sizeof msg, "the image's name without %s must be 1 to 63 bytes", ext);
+        else
+            snprintf(msg, sizeof msg, "the image's name must end in %s", ext);
         g_err_code = "bad_name";
-        return bad_usage(ends_with_ci(dst, ".exfat") || ends_with_ci(dst, ".exfat.maxpack-tmp")
-                             ? "the image's name without .exfat must be 1 to 63 bytes"
-                             : "the image's name must end in .exfat",
-                         dst);
+        return bad_usage(msg, dst);
     }
-    if (p5z || exfat) {
-        const char *ext = p5z ? ".p5z" : ".exfat";
+    if (p5z || image) {
         char msg[64];
         if (mp_path_kind(dst) != 0) {
             g_err_code = "exists";
@@ -1149,9 +1158,10 @@ static int run_pack(int argc, char **argv) {
         free(dlc);
         return convert_p5z(src, dst, &o, &xo);
     }
-    int made = p5z     ? mp_pack_out_p5z_ex(dst, o.threads, max_size, &out, &e)
-               : exfat ? mp_pack_out_exfat(dst, &xo, &out, &e)
-                       : mp_pack_out_dir(dst, &out, &e);
+    int made = p5z                        ? mp_pack_out_p5z_ex(dst, o.threads, max_size, &out, &e)
+               : image == MP_MAXIMG_EXFAT ? mp_pack_out_exfat(dst, &xo, &out, &e)
+               : image == MP_MAXIMG_FFPKG ? mp_pack_out_ffpkg(dst, &xo, &out, &e)
+                                          : mp_pack_out_dir(dst, &out, &e);
     if (made != 0) {
         fprintf(stderr, "error: %s\n", e.msg);
         free(keep);
@@ -1162,7 +1172,9 @@ static int run_pack(int argc, char **argv) {
     uint64_t t0 = mp_now_ns();
     int rc = mp_pack_run(src, &out, &o, &r, &e);
     int too_big = rc != 0 && p5z && mp_pack_out_p5z_too_big(&out);
-    const char *image_code = rc != 0 && exfat ? mp_pack_out_exfat_code(&out) : NULL;
+    const char *image_code = rc == 0 || !image             ? NULL
+                             : image == MP_MAXIMG_FFPKG ? mp_pack_out_ffpkg_code(&out)
+                                                        : mp_pack_out_exfat_code(&out);
     out.destroy(out.ctx);
     free(keep);
     free(dlc);
@@ -1174,7 +1186,7 @@ static int run_pack(int argc, char **argv) {
         passcode_code(e.msg);
         mp_err why = {{0}};
         int left;
-        if (p5z || exfat)
+        if (p5z || image)
             left = mp_path_kind(dst) != 0;   // the half-written file is deleted by the writer when it is destroyed
         else
             left = clean_output(dst, existed, &why) != 0;
@@ -1197,8 +1209,8 @@ static int run_pack(int argc, char **argv) {
     }
     fprintf(hum, "\n");
     uint64_t psize = 0;   // a .p5z's or an image's size
-    if ((p5z || exfat) && mp_stat(dst, &psize, NULL) == 0) {
-        fprintf(hum, "  %s: ", p5z ? ".p5z" : ".exfat");
+    if ((p5z || image) && mp_stat(dst, &psize, NULL) == 0) {
+        fprintf(hum, "  %s: ", ext);
         print_size(hum, psize);
         fprintf(hum, "\n");
     }
@@ -1234,7 +1246,7 @@ static int run_pack(int argc, char **argv) {
                  "\"left_out_bytes\":%llu,\"dlc_data\":%u,\"dlc_license\":%u,\"dlc_bytes\":%llu,\"from_packed\":%s,"
                  "\"packs\":\"%s\",\"packed_level\":%d,\"kept_packs\":%s,\"completeness\":",
                  (unsigned long long)(r.loose_bytes + r.packed_bytes),
-                 (unsigned long long)(p5z || exfat ? psize : folder_bytes(dst)), (unsigned long long)r.loose_bytes,
+                 (unsigned long long)(p5z || image ? psize : folder_bytes(dst)), (unsigned long long)r.loose_bytes,
                  (unsigned long long)r.packed_bytes, (unsigned long long)r.stored_bytes,
                  (unsigned long long)r.volumes, r.runtime_without_zstd ? "true" : "false",
                  (unsigned long long)r.left_out_files, (unsigned long long)r.left_out_bytes, r.dlc_data, r.dlc_license,
@@ -2780,7 +2792,8 @@ int main(int argc, char **argv) {
         printf("{\"progress_json\":true,\"control_stdin\":true,\"max_file_size\":true,\"info_json\":true,\"read_only_info\":true,"
                "\"icon\":true,\"packs\":true,\"content_id\":true,\"levels\":true,\"measure\":true,"
                "\"images\":true,\"fpkg\":true,\"passcode\":true,\"completeness\":true,\"dlc\":true,\"grow\":true,"
-               "\"verify_quick\":true,\"send\":true,\"pause\":true,\"import\":true,\"exfat\":true,\"send_exfat\":true}\n");
+               "\"verify_quick\":true,\"send\":true,\"pause\":true,\"import\":true,\"exfat\":true,\"send_exfat\":true,"
+               "\"ffpkg\":true}\n");
         return 0;
     }
     if (argc >= 2 && (!strcmp(argv[1], "--help") || !strcmp(argv[1], "-h") || !strcmp(argv[1], "help"))) {

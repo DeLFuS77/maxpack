@@ -5,7 +5,7 @@
 Usage: make_exfat.py --out <folder>
 
 Writes basic.exfat (+ basic.manifest.tsv and basic.dirs.tsv), truncated_head.exfat,
-truncated_tail.exfat, fatloop.exfat, cid.exfat, badnames.exfat and fake.pkg. Everything is
+truncated_tail.exfat, fatloop.exfat, cid.exfat, badnames.exfat, ufs2names.exfat and fake.pkg. Everything is
 deterministic.
 """
 import argparse
@@ -388,6 +388,12 @@ def main():
     # is only in the indexes, never in the image's folders).
     w("badnames.exfat", build(basic_files() + [("a:b.bin", b"", None), ("q?.bin", b"", None),
                                                ("x/Ä.bin", b"", None), ("x/ä.bin", b"", None)])[0])
+    # Names exFAT holds but a UFS2 image cannot (.snap, which newfs makes; an LF; a name of 262 bytes and one of
+    # 256 in UTF-8, both under 255 UTF-16 units): pack --ffpkg must list the four at once. Empty, as in
+    # badnames.exfat, so they stay loose and reach the image's name check.
+    w("ufs2names.exfat", build(basic_files() + [(".snap/x.bin", b"", None), ("z\n.bin", b"", None),
+                                                ("日" * 86 + ".bin", b"", None),
+                                                ("é" * 126 + ".bin", b"", None)])[0])
     print("fixtures: %d files, %d folders, image of %d bytes in %s"
           % (len(files), len(dirs), len(img), args.out))
 

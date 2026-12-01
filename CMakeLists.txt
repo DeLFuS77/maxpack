@@ -206,6 +206,9 @@ if(MAXPACK_BUILD_TESTS)
   mp_add_test(test_maximg IMAGES)
   # the quick verify of a .ffpkg and the read-back after writing it (the images of other tools are fixtures)
   mp_add_test(test_ffpkg_verify IMAGES)
+  # pack into an .ffpkg image, from a dump, with its DLC and packed again (the DLC fixtures are packages)
+  mp_add_test(test_ffpkg_pack FPKG)
+  set_tests_properties(test_ffpkg_pack PROPERTIES TIMEOUT 600)
   # pack into an .exfat image, from a dump, with its DLC and from an image (the DLC fixtures are packages)
   mp_add_test(test_exfat_pack FPKG)
   set_tests_properties(test_exfat_pack PROPERTIES TIMEOUT 600)
@@ -313,6 +316,11 @@ if(MAXPACK_BUILD_TESTS)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_exfat_cli.py $<TARGET_FILE:maxpack> ${MP_FIXTURES_DIR}
     ${MP_TEST_TMP}/exfat_cli)
   set_tests_properties(test_exfat_cli PROPERTIES FIXTURES_REQUIRED exfat TIMEOUT 300)
+  # pack --ffpkg from the command line (tests/tools/test_ffpkg_cli.py)
+  add_test(NAME test_ffpkg_cli COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_ffpkg_cli.py $<TARGET_FILE:maxpack> ${MP_FIXTURES_DIR}
+    ${MP_TEST_TMP}/ffpkg_cli)
+  set_tests_properties(test_ffpkg_cli PROPERTIES FIXTURES_REQUIRED "exfat;images" TIMEOUT 300)
   # the exFAT images through fsck.exfat -n (Linux) or fsck_exfat -n (macOS), and with MP_MOUNT_EXFAT=1
   # a read-only kernel mount; skipped without the tool unless MP_REQUIRE_FSCK=1 (tests/tools/test_exfat_fsck.py)
   add_test(NAME test_exfat_fsck COMMAND ${Python3_EXECUTABLE} -I

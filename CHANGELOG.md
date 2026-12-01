@@ -6,6 +6,12 @@ All notable changes to MaxPack are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **Console** tab, while a game is sent: the time left counts only what is still to go over the network (it
+  counted the console's check at the network's speed, and said about twice the real time); the covers no
+  longer flicker at each tick of the bar; and the row of the game being sent shows its box ticked.
+
 ## [1.3.0-beta.1] - 2026-12-01
 
 A pre-release: everything below works on the PC, and the `.exfat` images have not been tried on a

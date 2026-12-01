@@ -456,7 +456,18 @@ function progressOf(job) {
     done += rowShare(row, job) * weight;
   }
   job.shown = Math.max(job.shown || 0, whole ? done / whole : 0);
-  return { share: job.shown, left: job.rate > 0 ? (whole - done) / job.rate : 0 };
+  const rest = job.mode === "send" ? sendLeft(job) : whole - done;
+  return { share: job.shown, left: job.rate > 0 ? rest / job.rate : 0 };
+}
+// the bytes of a send still to go over the network: the speed is the network's, and the console verifies what it
+// got at its own drive's, so that step is left out
+function sendLeft(job) {
+  let rest = 0;
+  for (const row of inQueue(job)) {
+    if (ended.includes(row.state) || row.step === "verifying") continue;
+    rest += sendSize(row) * (row.step === "sending" ? 1 - stepShare(row) : 1);
+  }
+  return rest;
 }
 
 // ---- what a game says ----------------------------------------------------------------------------
@@ -1233,7 +1244,7 @@ function paintList() {
   $("files").classList.toggle("no-state", !list.some(row => row.state));
   $("files").classList.toggle("convert", state.section === "convert");
   for (const row of list) paintRow(row);
-  $("rows").replaceChildren(...list.map(row => row.tr));
+  placeChildren($("rows"), list.map(row => row.tr));
 }
 
 // what becomes of the packs of a game packed already: shown when Convert has one
@@ -2624,9 +2635,9 @@ function paintLibrary() {
   $("library-empty").hidden = !view || !!view.error || mine.length > 0;
   $("library-empty").textContent = t("libraryEmpty");
   for (const row of rows) paintRow(row);
-  $("console-rows").replaceChildren(...mine.map(row => row.tr));
+  placeChildren($("console-rows"), mine.map(row => row.tr));
   $("console-other-block").hidden = !other.length;
-  $("console-other-rows").replaceChildren(...other.map(row => row.tr));
+  placeChildren($("console-other-rows"), other.map(row => row.tr));
   // the column of the state shows once a row has one, as in the list
   $("console-table").classList.toggle("no-state", !mine.some(row => row.state));
   $("console-other-table").classList.toggle("no-state", !other.some(row => row.state));
@@ -2638,11 +2649,11 @@ function paintConsoleRow(row) {
   const name = (row.game && row.game.Name) || baseName(row.path);
   const sendable = !!row.game && canSend(item, games) && !queuedRow(row);
   if (!sendable) row.picked = false;
-  // one that waits to be sent stays ticked, and unticking it takes it back
-  const pick = tr.querySelector(".pick"), waits = !!row.sendWait;
+  // one that waits to be sent stays ticked, and unticking it takes it back; one being sent stays ticked too
+  const pick = tr.querySelector(".pick"), waits = !!row.sendWait, going = !waits && queuedRow(row);
   pick.hidden = false;
   pick.disabled = !sendable && !waits;
-  pick.checked = waits || !!row.picked;
+  pick.checked = waits || going || !!row.picked;
   pick.setAttribute("aria-label", t("pickToSend")(name));
   pick.title = t("pickToSend")(name);
   // what it is on the console, once the console said what it has; one that needs repair, always
@@ -2669,16 +2680,35 @@ function paintConsoleGames() {
     : games.length || images.length ? "" : t("consoleGamesNone");
   $("console-games-why").hidden = !why;
   $("console-games-why").textContent = why;
-  $("console-games").replaceChildren(...games.map(game => consoleGameLine(game, items)));
+  placeChildren($("console-games"), games.map(game => consoleGameLine(game, items)));
+  // the lines of games no longer there go with them
+  const kept = new Set(games.map(consoleLineKey));
+  for (const key of consoleLines.keys()) if (!kept.has(key)) consoleLines.delete(key);
   $("console-images-block").hidden = !images.length;
   $("console-images").replaceChildren(...images.map(image => consoleImageLine(image)));
 }
 // a game of the console: its cover, name, version, what it is, its drive and size (none for a folder), and its marks
+// a list's lines, put in only when they are not already there in that order: a line put in again plays its cover's
+// entrance once more, and every render paints every list
+function placeChildren(parent, nodes) {
+  const now = parent.children || [];
+  if (now.length === nodes.length && nodes.every((node, n) => now[n] === node)) return;
+  parent.replaceChildren(...nodes);
+}
+// a game keeps its line from one paint to the next (by its file on the console), so its cover is not loaded again
+// at every tick of a send
+const consoleLines = new Map();
+const consoleLineKey = game => [game.path || "", game.titleId || "", game.drive || ""].join("|");
 function consoleGameLine(game, items) {
-  const line = $("console-game-template").content.firstElementChild.cloneNode(true);
+  const key = consoleLineKey(game);
+  let line = consoleLines.get(key);
+  if (!line) consoleLines.set(key, line = $("console-game-template").content.firstElementChild.cloneNode(true));
   const cover = consoleCover(game, state.consoleIcons, state.lists.console), icon = line.querySelector("img.icon");
   icon.hidden = !cover;
-  if (cover) icon.src = cover;
+  if (cover && icon.shownIcon !== cover) {
+    icon.src = cover;
+    icon.shownIcon = cover;
+  }
   line.querySelector(".cover").hidden = !!cover;
   line.querySelector(".title").textContent = game.name || game.titleId || "—";
   line.querySelector(".file").textContent = [game.titleId, game.version && t("versionOf")(game.version), consoleKindText(game.kind), mountName(game.drive)].filter(Boolean).join(" · ");

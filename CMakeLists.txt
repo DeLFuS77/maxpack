@@ -193,6 +193,7 @@ if(MAXPACK_BUILD_TESTS)
   mp_add_test(test_source_exfat FIXTURES)
   set_tests_properties(test_source_exfat PROPERTIES TIMEOUT 10)
   mp_add_test(test_exfat_fmt)
+  mp_add_test(test_ufs2_fmt IMAGES)
   mp_add_test(test_sums FIXTURES)
   # the images it writes stay in tmp/exfat_write for the fsck test
   mp_add_test(test_exfat_write)
@@ -329,6 +330,11 @@ if(MAXPACK_BUILD_TESTS)
   add_executable(mp_cat tests/tools/mp_cat.c)
   target_link_libraries(mp_cat PRIVATE maxpack_core)
   mp_warnings(mp_cat)
+
+  # Test tool: the UFS2 geometry the engine gives each size, to compare with FreeBSD's newfs.
+  add_executable(mp_ufs2geom tests/tools/mp_ufs2geom.c)
+  target_link_libraries(mp_ufs2geom PRIVATE maxpack_core)
+  mp_warnings(mp_ufs2geom)
 
   # Test tool for test_import.py: a game's files made into LZ4 packs (tests/mp_lz4pack.h).
   add_executable(mp_lz4pack tests/tools/mp_lz4pack.c)

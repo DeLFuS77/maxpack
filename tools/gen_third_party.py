@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Generates THIRD_PARTY_NOTICES: zstd, zlib and lz4 (from the submodules), the code of ProsperoPkgTool the
-engine adapts (its license, which the header of src/core/mp_playgo.c also keeps), the ampr-emu-ng
-inside the window (gui/bundled/ampr-emu-ng), the Go modules in gui/go.mod and par2cmdline-turbo (the
-submodule built as maxpack-par2).
+engine adapts (its license, which the header of src/core/mp_playgo.c also keeps), the UFS2 sizing and
+checks it ports from FreeBSD, the ampr-emu-ng inside the window (gui/bundled/ampr-emu-ng), the Go
+modules in gui/go.mod and par2cmdline-turbo (the submodule built as maxpack-par2).
 
   python tools/gen_third_party.py            # rewrites THIRD_PARTY_NOTICES
   python tools/gen_third_party.py --check    # fails if it does not match what would come out now
@@ -135,6 +135,51 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE."""
 
 
+# FreeBSD's notices on the UFS files read at releng/14.3 (sbin/newfs/mkfs.c, sys/ufs/ffs/fs.h,
+# ffs_subr.c, sys/ufs/ufs/dinode.h and dir.h): the Regents' BSD-3-Clause and, on mkfs.c and dinode.h,
+# Networks Associates Technology's.
+FREEBSD_BSD = """Copyright (c) 2002 Networks Associates Technology, Inc.
+All rights reserved.
+
+This software was developed for the FreeBSD Project by Marshall
+Kirk McKusick and Network Associates Laboratories, the Security
+Research Division of Network Associates, Inc. under DARPA/SPAWAR
+contract N66001-01-C-8035 ("CBOSS"), as part of the DARPA CHATS
+research program.
+
+Copyright (c) 1980, 1982, 1986, 1989, 1993
+	The Regents of the University of California.  All rights reserved.
+(c) UNIX System Laboratories, Inc.
+All or some portions of this file are derived from material licensed
+to the University of California by American Telephone and Telegraph
+Co. or Unix System Laboratories, Inc. and are reproduced herein with
+the permission of UNIX System Laboratories, Inc.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+3. Neither the name of the University nor the names of its contributors
+   may be used to endorse or promote products derived from this software
+   without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE REGENTS AND CONTRIBUTORS ``AS IS'' AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED.  IN NO EVENT SHALL THE REGENTS OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+SUCH DAMAGE."""
+
+
 def lz4_version():
     """The version lz4.h says (LZ4_VERSION_MAJOR, _MINOR and _RELEASE), as 1.10.0."""
     h = read(os.path.join(ROOT, "third_party", "lz4", "lib", "lz4.h"))
@@ -206,6 +251,8 @@ def build():
     prospero(w)
     w("")
     exfat_images(w)
+    w("")
+    freebsd_ufs(w)
     w("")
     w("")
     w("2. PC window (MaxPack.exe / maxpack)")
@@ -288,6 +335,17 @@ def exfat_images(w):
     w("  (https://github.com/fthdgn-gh/Alembic, GPL-3.0-or-later) and ShadowMountPlus")
     w("  (https://github.com/drakmor/ShadowMountPlus, GPL-3.0) read as references for the layout of the image;")
     w("  no code of theirs is copied.")
+
+
+def freebsd_ufs(w):
+    """The UFS2 (.ffpkg) images the engine writes and checks: arithmetic ported from FreeBSD."""
+    w("FreeBSD - https://github.com/freebsd/freebsd-src (releng/14.3)")
+    w("  License: BSD-3-Clause (sys/ufs/ufs/dinode.h: BSD-2-Clause AND BSD-3-Clause). The cylinder-group")
+    w("  sizing of sbin/newfs/mkfs.c is ported in src/core/mp_ufs2_fmt.c, and the superblock checks of")
+    w("  sys/ufs/ffs/ffs_subr.c (validate_sblock) in src/pack/mp_ffpkg_check.c. The UFS2 images the engine")
+    w("  writes follow the layouts of sys/ufs/ffs/fs.h, sys/ufs/ufs/dinode.h and sys/ufs/ufs/dir.h.")
+    w("")
+    w(FREEBSD_BSD)
 
 
 def par2(w):

@@ -153,6 +153,53 @@ ps5upload - https://github.com/phantomptr/ps5upload
   (https://github.com/drakmor/ShadowMountPlus, GPL-3.0) read as references for the layout of the image;
   no code of theirs is copied.
 
+FreeBSD - https://github.com/freebsd/freebsd-src (releng/14.3)
+  License: BSD-3-Clause (sys/ufs/ufs/dinode.h: BSD-2-Clause AND BSD-3-Clause). The cylinder-group
+  sizing of sbin/newfs/mkfs.c is ported in src/core/mp_ufs2_fmt.c, and the superblock checks of
+  sys/ufs/ffs/ffs_subr.c (validate_sblock) in src/pack/mp_ffpkg_check.c. The UFS2 images the engine
+  writes follow the layouts of sys/ufs/ffs/fs.h, sys/ufs/ufs/dinode.h and sys/ufs/ufs/dir.h.
+
+Copyright (c) 2002 Networks Associates Technology, Inc.
+All rights reserved.
+
+This software was developed for the FreeBSD Project by Marshall
+Kirk McKusick and Network Associates Laboratories, the Security
+Research Division of Network Associates, Inc. under DARPA/SPAWAR
+contract N66001-01-C-8035 ("CBOSS"), as part of the DARPA CHATS
+research program.
+
+Copyright (c) 1980, 1982, 1986, 1989, 1993
+	The Regents of the University of California.  All rights reserved.
+(c) UNIX System Laboratories, Inc.
+All or some portions of this file are derived from material licensed
+to the University of California by American Telephone and Telegraph
+Co. or Unix System Laboratories, Inc. and are reproduced herein with
+the permission of UNIX System Laboratories, Inc.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+3. Neither the name of the University nor the names of its contributors
+   may be used to endorse or promote products derived from this software
+   without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE REGENTS AND CONTRIBUTORS ``AS IS'' AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED.  IN NO EVENT SHALL THE REGENTS OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+SUCH DAMAGE.
+
 
 2. PC window (MaxPack.exe / maxpack)
 -----------------------------------------

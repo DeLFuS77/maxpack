@@ -152,3 +152,33 @@ superblock copy against the superblock, and the summary area and `fs_cstotal` ag
 The same file as in an `.exfat`, version 1, byte for byte as [the `.exfat` page](exfat-image.md#maxpacksums)
 defines it (`mp_sums_write`). In a `.ffpkg` it is an ordinary file at the root. The quick verify reports the same
 `why` values as for an `.exfat`: `sha256`, `header`, `read`, `missing`, `size` and `extra`.
+
+## What the CI checks
+
+`tests/tools/test_ffpkg_fsck.py` (the ctest `test_ffpkg_fsck`) makes images with the CLI: a fixture game, a folder
+game (1000 small files, one of 5 MB, accented names and a name of 255 bytes), the same in volumes of 256 KiB with
+`--volume-limit 262208`, a converted `.p5z` and a copied MaxPack `.exfat`. Each one must pass `maxpack verify`. The
+CI's `linux` job runs it with `--keep ffpkg-ci`, which adds the images `test_ffpkg_write` leaves (`big.ffpkg` among
+them: several cylinder groups and a file that needs a double-indirect block, made in CI by the built engine) and
+`geom.txt`, the geometry `mp_ufs2geom` gives 600, 2048, 8300, 100000 and 1000000 frags, and uploads the folder.
+
+The `ffpkg-freebsd` job checks them in a FreeBSD 14.3 VM with `tests/tools/ffpkg_freebsd.py`, as root. Linux cannot:
+its UFS driver refuses fragments over 4096 bytes, and it has no `fsck_ffs`. For each image, attached read-only with
+`mdconfig -a -t vnode -o readonly -S 4096`:
+
+- `fsck_ffs -n -f` ends with 0, reaches Phase 5 and asks nothing;
+- `dumpfs`: bsize, fsize, frag, minfree, optim, maxcontig, contigsumsize, maxbpg, avgfilesize, avgfpdir, sbsize
+  and nindir are those `newfs -O 2 -b 65536 -f 65536 -m 0 -S 4096` gives a device of the same size; sblkno 2,
+  cblkno 3, iblkno 4, ipg = roundup(ceil(fpg/2), 256), dblkno = 4 + ipg/256, and the size in frags is the file's.
+  Only the geometry is compared: FreeBSD 14.3's `newfs` turns on soft updates and metadata check hashes for UFS2,
+  and a MaxPack image has neither (`fs_flags` 0);
+- a read-only kernel mount (`mount -t ufs -o ro`): the regular files are exactly the ones `maxpack.sums` stores,
+  plus `maxpack.sums`, each with its size and SHA-256 (a volume from byte 64).
+
+At least one image must have several groups and a double-indirect block. For each size of `geom.txt`, `newfs` on a
+sparse file of that size must give the fields `mp_ufs2geom` gives. Last, the job makes `reference.ffpkg`: `newfs`
+(soft updates off with `tunefs -n disable`) of the size of the folder game's image, its files copied in with
+`cp -Rp` from a read-only mount, checked as above, and uploaded for the console's tests.
+
+On a PC without `fsck_ffs` the test makes and verifies the images and says "skipped" for FreeBSD's checks (ends
+with 0); with `MP_REQUIRE_FSCK=1` that is a failure. On FreeBSD, as root, it runs them itself.

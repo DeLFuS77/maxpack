@@ -6,7 +6,7 @@ name: build
 
 on:
   push:
-    branches: [main, "fase*", "interfaz-*", "consola-*", "motor-*", "publicacion*"]
+    branches: [main, "fase*", "interfaz-*", "consola-*", "motor-*", "ffpkg-*", "publicacion*"]
     tags: ["v*"]
     # tags always build; branch pushes skip docs-only changes
     paths-ignore: ["**/*.md", "docs/**", ".github/ISSUE_TEMPLATE/**"]
@@ -43,6 +43,41 @@ jobs:
         env:
           MP_REQUIRE_FSCK: "1"
           MP_MOUNT_EXFAT: "1"
+      # the .ffpkg images for the FreeBSD job: those the CLI makes and those test_ffpkg_write left in build/tmp
+      # (big.ffpkg: several groups, a double-indirect block), each verified, with mp_ufs2geom's geometry
+      - run: python3 -I tests/tools/test_ffpkg_fsck.py build/maxpack build/mp_ufs2geom build/fixtures build/tmp --keep ffpkg-ci
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ffpkg-images
+          path: ffpkg-ci
+          if-no-files-found: error
+          retention-days: 3
+
+  # The .ffpkg images through FreeBSD's own tools in a FreeBSD 14.3 VM: fsck_ffs -n, a read-only kernel
+  # mount with every file's SHA-256 against maxpack.sums, and dumpfs against newfs's geometry. Linux cannot:
+  # its UFS driver refuses fragments over 4096 bytes and it has no fsck_ffs. It also makes reference.ffpkg
+  # (newfs and cp -Rp of a MaxPack image's files) for the console's tests
+  ffpkg-freebsd:
+    needs: linux
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ffpkg-images
+          path: ffpkg-ci
+      - uses: vmactions/freebsd-vm@v1
+        with:
+          release: "14.3"
+          usesh: true
+          prepare: pkg install -y python3
+          run: python3 -I tests/tools/ffpkg_freebsd.py ffpkg-ci
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ffpkg-reference
+          path: ffpkg-ci/reference.ffpkg
+          if-no-files-found: error
+          retention-days: 7
 
   # Windows and macOS only on main, on tags and by hand (to save CI minutes)
   windows:

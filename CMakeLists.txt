@@ -334,6 +334,13 @@ if(MAXPACK_BUILD_TESTS)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_exfat_fsck.py $<TARGET_FILE:maxpack> ${MP_FIXTURES_DIR}
     ${MP_TEST_TMP})
   set_tests_properties(test_exfat_fsck PROPERTIES FIXTURES_REQUIRED "exfat;exfat_write" TIMEOUT 600)
+  # the .ffpkg images made with the CLI, each verified; with fsck_ffs (FreeBSD) also through fsck_ffs -n, a
+  # read-only kernel mount and a newfs geometry compare (tests/tools/ffpkg_freebsd.py); skipped without it
+  # unless MP_REQUIRE_FSCK=1. The CI's linux job keeps them with --keep for its FreeBSD job
+  add_test(NAME test_ffpkg_fsck COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_ffpkg_fsck.py $<TARGET_FILE:maxpack>
+    $<TARGET_FILE:mp_ufs2geom> ${MP_FIXTURES_DIR} ${MP_TEST_TMP})
+  set_tests_properties(test_ffpkg_fsck PROPERTIES FIXTURES_REQUIRED "exfat;images;ffpkg_write" TIMEOUT 600)
   # maxpack send against a fake MaxPack for the console (tests/tools/test_send.py)
   add_test(NAME test_send COMMAND ${Python3_EXECUTABLE} -I
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_send.py $<TARGET_FILE:maxpack> ${MP_FIXTURES_DIR}

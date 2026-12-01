@@ -184,6 +184,125 @@ check("foreign_compressed", rc == 0 and res.get("ok") is True and "copied" not i
 for p in (gp, gx, cf, df, ex, ff):
     fresh(p)
 
+# ---- info, verify and unpack --original of an .ffpkg, through its maxpack.sums ----------------------------
+# srcA: BASIC's dump with a dump tool's list and an old runtime of its own, which the image replaces (not kept)
+bp = fresh(os.path.join(TMP, "basic.p5z"))
+rc, so, err = run("pack", BASIC, "--p5z", "-o", bp, "--level", "3")
+srca = fresh(os.path.join(TMP, "srcA"))
+rc2, so2, err2 = run("unpack", bp, "--original", "-o", srca)
+check("read_source", rc == 0 and rc2 == 0, "rc=%d/%d %s" % (rc, rc2, err[-300:] + err2[-300:]))
+with open(os.path.join(srca, "ampr_emu.index"), "w") as f:
+    f.write("dump tool list")
+os.makedirs(os.path.join(srca, "fakelib"), exist_ok=True)
+with open(os.path.join(srca, "fakelib", "libSceAmpr.sprx"), "w") as f:
+    f.write("old runtime")
+rt = os.path.join(TMP, "runtime.sprx")
+with open(rt, "w") as f:
+    f.write("AMPRZPK1 test runtime")
+fi = fresh(os.path.join(TMP, "a.ffpkg"))
+rc, so, err = run("pack", srca, "--ffpkg", "-o", fi, "--runtime", rt, "--level", "3")
+check("read_image", rc == 0 and os.path.isfile(fi), "rc=%d %s" % (rc, err[-300:]))
+NOT_MP = "cannot be verified: it was not made by MaxPack (it has no maxpack.sums)"
+OTHER = os.path.join(FX, "basic.ffpkg")
+
+rc, so, err = run("info", "--json", fi)
+try:
+    info = json.loads(so) if rc == 0 else {}
+except ValueError:
+    info = {}
+check("info_json_ffpkg", info.get("kind") == "ufs2" and info.get("maxpack_image") is True
+      and info.get("not_stored") == 2, "rc=%d %s %s" % (rc, so[-300:], err[-300:]))
+rc, so, err = run("info", "--json", OTHER)
+try:
+    info = json.loads(so) if rc == 0 else {}
+except ValueError:
+    info = {}
+check("info_json_other", info.get("kind") == "ufs2" and info.get("maxpack_image") is False,
+      "rc=%d %s %s" % (rc, so[-300:], err[-300:]))
+rc, so, err = run("info", fi)
+check("info_ffpkg", rc == 0 and "made by MaxPack" in so and "not made" not in so and ".ffpkg:" in so
+      and "TEST00001" in so, "rc=%d %s %s" % (rc, so[-300:], err[-300:]))
+rc, so, err = run("info", OTHER)
+check("info_other", rc == 0 and "not made by MaxPack" in so and "it cannot be verified" in so,
+      "rc=%d %s %s" % (rc, so[-300:], err[-300:]))
+
+rc, so, err = run("verify", fi, "--progress", "json")
+res = result_of(so)
+check("verify_ffpkg", rc == 0 and res.get("ok") is True and res.get("files_bad") == 0 and res.get("files_skipped") == 2
+      and "skipped: ampr_emu.index: not in the .ffpkg (only a .p5z keeps it)" in err,
+      "rc=%d %s %s" % (rc, so[-300:], err[-300:]))
+rc, so, err = run("verify", "--quick", fi, "--json")
+try:
+    d = json.loads(so.strip().splitlines()[-1]) if so.strip() else {}
+except ValueError:
+    d = {}
+check("verify_quick_ffpkg", rc == 0 and d.get("ok") is True, "rc=%d %s %s" % (rc, so[-300:], err[-300:]))
+# a copy with a byte flipped 200 bytes into volume 0's chunks
+fb = fresh(os.path.join(TMP, "bad.ffpkg"))
+with open(fi, "rb") as f:
+    data = bytearray(f.read())
+at = next(i for i in range(0, len(data), 65536)
+          if data[i:i + 8] == b"AMPRZDT1" and struct.unpack_from("<I", data, i + 16)[0] == 0)
+data[at + 64 + 200] ^= 0x5A
+with open(fb, "wb") as f:
+    f.write(data)
+del data
+rc, so, err = run("verify", "--quick", fb, "--json")
+try:
+    d = json.loads(so.strip().splitlines()[-1]) if so.strip() else {}
+except ValueError:
+    d = {}
+check("verify_quick_ffpkg_damaged", rc == 1 and d.get("ok") is False, "rc=%d %s %s" % (rc, so[-300:], err[-300:]))
+rc, so, err = run("verify", fb, "--progress", "json")
+res = result_of(so)
+check("verify_ffpkg_damaged", rc == 1 and res.get("ok") is False and res.get("files_bad", 0) >= 2,
+      "rc=%d %s %s" % (rc, so[-300:], err[-300:]))
+rc, so, err = run("verify", "--quick", fb, "--progress", "json")
+check("verify_quick_ffpkg_damaged_code", rc == 1 and result_of(so).get("error") == "verify_failed",
+      "rc=%d %s %s" % (rc, so[-300:], err[-300:]))
+fresh(fb)
+rc, so, err = run("verify", OTHER, "--progress", "json")
+check("verify_other_ffpkg", rc == 1 and result_of(so).get("error") == "not_maxpack" and NOT_MP in err,
+      "rc=%d %s %s" % (rc, so[-200:], err[-300:]))
+rc, so, err = run("verify", "--quick", OTHER, "--json")
+try:
+    d = json.loads(so.strip().splitlines()[-1]) if so.strip() else {}
+except ValueError:
+    d = {}
+check("verify_quick_other_ffpkg", rc == 1 and d.get("error") == "not_maxpack", "rc=%d %s %s" % (rc, so, err[-300:]))
+rc, so, err = run("verify", fi, "--against", BASIC)
+check("verify_ffpkg_against", rc == 2 and ".ffpkg" in (err.splitlines() or [""])[0], err[-300:])
+rc, so, err = run("verify", "--quick", fi, "--against", BASIC)
+first = err.splitlines()[0] if err else ""
+check("verify_quick_ffpkg_against", rc == 2 and ".ffpkg" in first and "maxpack.sums" in first, err[-300:])
+
+o = fresh(os.path.join(TMP, "orig"))
+rc, so, err = run("unpack", fi, "--original", "-o", o, "--progress", "json")
+res = result_of(so)
+check("unpack_original_ffpkg", rc == 0 and res.get("ok") is True
+      and res.get("not_stored") == ["ampr_emu.index", "fakelib/libSceAmpr.sprx"]
+      and os.path.isfile(os.path.join(o, "eboot.bin")) and not os.path.exists(os.path.join(o, "ampr_emu.index"))
+      and "warning: ampr_emu.index: not in the .ffpkg (only a .p5z keeps it)" in err,
+      "rc=%d %s %s" % (rc, so[-300:], err[-300:]))
+fresh(o)
+rc, so, err = run("unpack", fi, "--folder", "-o", o)
+check("unpack_folder_ffpkg", rc == 2 and "an .ffpkg is the folder already: copy its files, or play it as it is" in err
+      and not os.path.exists(o), "rc=%d %s" % (rc, err[-300:]))
+rc, so, err = run("unpack", fi, "-o", o)
+first = err.splitlines()[0] if err else ""
+check("unpack_ffpkg_no_mode", rc == 2 and "--original" in first and ".ffpkg" in first and not os.path.exists(o),
+      err[-300:])
+rc, so, err = run("unpack", OTHER, "--original", "-o", o, "--progress", "json")
+check("unpack_other_ffpkg", rc == 1 and result_of(so).get("error") == "not_maxpack" and not os.path.exists(o),
+      "rc=%d %s %s" % (rc, so[-200:], err[-300:]))
+rc, so, _ = run("--help")
+check("help_ffpkg_read", "maxpack unpack <game.p5z|game.exfat|game.ffpkg>" in so
+      and "maxpack verify <game.p5z|game.exfat|game.ffpkg|folder>" in so
+      and "maxpack info <game.p5z|game.exfat|game.ffpkg>" in so
+      and "maxpack verify --quick <game.exfat|game.ffpkg>" in so, so[:3000])
+for p in (bp, srca, fi, o):
+    fresh(p)
+
 fresh(g)
 print("test_ffpkg_cli:%d failures" % len(failures))
 sys.exit(1 if failures else 0)

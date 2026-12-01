@@ -375,8 +375,10 @@ rc, so, err = run("unpack", xi, "--original", "-o", o, "--progress", "json", "--
 check("unpack_exfat_cancel", rc == 130 and result_of(so).get("error") == "cancelled" and not os.path.exists(o),
       "rc=%d %s %s" % (rc, so[-200:], err[-300:]))
 rc, so, _ = run("--help")
-check("help_exfat_read", "maxpack unpack <game.p5z|game.exfat>" in so and "maxpack verify <game.p5z|game.exfat|folder>" in so
-      and "maxpack info <game.p5z|game.exfat>" in so and "maxpack verify --quick <game.exfat>" in so, so[:3000])
+check("help_exfat_read", "maxpack unpack <game.p5z|game.exfat|game.ffpkg>" in so
+      and "maxpack verify <game.p5z|game.exfat|game.ffpkg|folder>" in so
+      and "maxpack info <game.p5z|game.exfat|game.ffpkg>" in so and "maxpack verify --quick <game.exfat|game.ffpkg>" in so,
+      so[:3000])
 fresh(xi)
 fresh(srca)
 fresh(bp)

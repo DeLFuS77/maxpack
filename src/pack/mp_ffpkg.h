@@ -8,6 +8,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 
 #include "mp_err.h"
 #include "mp_exfat.h"
@@ -65,5 +66,23 @@ int mp_ffpkg_check_layout(const char *path, mp_ffpkg_layout *l, mp_err *e);
 // Single-threaded, with no global state, so the console can run it.
 int mp_ffpkg_verify_quick(const char *path, const mp_qv_progress *progress, const mp_qv_cancel *cancel,
                           mp_qv_report *report, mp_err *e);
+
+// ---- reading a MaxPack .ffpkg through its maxpack.sums (mp_exfat_read.c, the PC's: threads, cancel) ----------
+// As for an .exfat (mp_exfat.h): MP_VERIFY_NOT_MAXPACK, MP_VERIFY_INVALID, mp_path_list and mp_exfat_why_text
+// serve both kinds.
+
+// The full verify of a MaxPack .ffpkg, with the signature and the meaning of mp_verify_exfat: the quick verify
+// (mp_ffpkg_verify_quick), then each packed original decoded from the image's packs against its SHA-256. A
+// replaced original is counted in files_skipped and said as "skipped: <path>: not in the .ffpkg (only a .p5z
+// keeps it)". An image of another tool (no maxpack.sums) is MP_VERIFY_NOT_MAXPACK.
+int mp_verify_ffpkg(const char *path, unsigned threads, int progress, mp_verify_result *r, mp_err *e);
+
+// The original dump of a MaxPack .ffpkg into out_dir, as mp_unpack_original_exfat makes it of an .exfat.
+int mp_unpack_original_ffpkg(const char *path, const char *out_dir, unsigned threads, int progress,
+                             mp_path_list *not_stored, mp_err *e);
+
+// What an .ffpkg holds, for people, as mp_exfat_info says it of an .exfat: "made by MaxPack", or for an image of
+// another tool "not made by MaxPack (it has no maxpack.sums): it cannot be verified". 0, or -1 with e set.
+int mp_ffpkg_info(const char *path, FILE *out, mp_err *e);
 
 #endif

@@ -49,23 +49,23 @@ static void usage(FILE *out) {
             "                     packs copied as they are (laid out again for a .p5z that grew)\n"
             "  maxpack pack <game.exfat|game.ffpkg> -o <image> --ffpkg|--exfat   a MaxPack image into the other\n"
             "                     kind, its files copied as they are\n"
-            "  maxpack unpack <game.p5z|game.exfat> --folder|--original -o <folder> [--threads N]   an .exfat:\n"
-            "                     --original only (the dump's files; those only a .p5z keeps are listed)\n"
+            "  maxpack unpack <game.p5z|game.exfat|game.ffpkg> --folder|--original -o <folder> [--threads N]\n"
+            "                     an image: --original only (the dump's files; those only a .p5z keeps are listed)\n"
             "  maxpack add <game.p5z> --dlc <DLC> [--dlc ...] [options]   DLC into a .p5z already made\n"
             "  maxpack update <game.p5z> <new dump> [options]   only what a new version of the game changes\n"
             "  maxpack compact <in.p5z> -o <out.p5z> [--threads N]   a copy without the room they leave\n"
-            "  maxpack info <game.p5z|game.exfat>\n"
+            "  maxpack info <game.p5z|game.exfat|game.ffpkg>\n"
             "  maxpack info --json <folder|image|package|game.p5z>\n"
             "  maxpack info --json --read-only <game.p5z>   never undoes an interrupted change: says interrupted_append\n"
             "  maxpack info --play <game.p5z>   what the console needs to play it without installing (JSON)\n"
             "  maxpack info --sums <game.p5z>   what its index records of its packs: level, archive_id and each\n"
             "                                   volume's size and SHA-256, in the lines the console's pack prints\n"
             "  maxpack icon <folder|image|package|game.p5z> -o <icon.png>   (--read-only: as info's)\n"
-            "  maxpack verify <game.p5z|game.exfat|folder> [--against <source>] [--threads N]\n"
+            "  maxpack verify <game.p5z|game.exfat|game.ffpkg|folder> [--against <source>] [--threads N]\n"
             "  maxpack verify --quick <game.p5z> [--json]   only that its bytes are those it was written\n"
             "                     with (each volume's and stored file's SHA-256), at the speed of the disk\n"
-            "  maxpack verify --quick <game.exfat> [--json]   the same of an image, against its maxpack.sums\n"
-            "                     (an .exfat without it was not made by MaxPack: it cannot be verified)\n"
+            "  maxpack verify --quick <game.exfat|game.ffpkg> [--json]   the same of an image, against its\n"
+            "                     maxpack.sums (an image without it was not made by MaxPack: it cannot be verified)\n"
             "  maxpack measure [<folder>] [options]   measure this PC (and the folder's disk), with no game\n"
             "  maxpack send <game.p5z|game.exfat> <ps5-ip> --code <6 digits> [--drive <id>] [--json]   to\n"
             "                     MaxPack for the console, which verifies it when it arrives (verify --quick;\n"
@@ -1821,11 +1821,14 @@ static int cmd_info(int argc, char **argv) {
     if (argc == 2 && !strcmp(argv[0], "--sums")) return cmd_info_sums(argv[1]);
     if (argc == 2 && !strcmp(argv[1], "--sums")) return cmd_info_sums(argv[0]);
     if (argc != 1 || !strcmp(argv[0], "--json"))
-        return bad_usage("info needs a .p5z or .exfat file (or --json, --play or --sums and a path; --read-only with --json)",
+        return bad_usage("info needs a .p5z, .exfat or .ffpkg file (or --json, --play or --sums and a path; "
+                         "--read-only with --json)",
                          NULL);
     mp_err e = {{0}};
-    if (mp_path_kind(argv[0]) == 1 && mp_exfat_is_image(argv[0])) {
-        if (mp_exfat_info(argv[0], stdout, &e) == 0) return 0;
+    int image = mp_path_kind(argv[0]) == 1 ? mp_maximg_kind_of(argv[0]) : MP_MAXIMG_NONE;
+    if (image) {
+        int rc = image == MP_MAXIMG_FFPKG ? mp_ffpkg_info(argv[0], stdout, &e) : mp_exfat_info(argv[0], stdout, &e);
+        if (rc == 0) return 0;
         fprintf(stderr, "error: %s\n", e.msg);
         return 1;
     }
@@ -1914,11 +1917,20 @@ static int run_unpack(int argc, char **argv) {
             return bad_usage("extra argument", a);
         }
     }
-    if (!src) return bad_usage("missing the .p5z or .exfat file", NULL);
-    int image = mp_path_kind(src) == 1 && mp_exfat_is_image(src);
-    if (!mode && image) return bad_usage("give --original (original dump): an .exfat is the folder for the console already", NULL);
+    if (!src) return bad_usage("missing the .p5z, .exfat or .ffpkg file", NULL);
+    int image = mp_path_kind(src) == 1 ? mp_maximg_kind_of(src) : MP_MAXIMG_NONE;
+    const char *ext = mp_maximg_ext(image);   // the image's kind, for its messages
+    char refusal[128];
+    if (!mode && image) {
+        snprintf(refusal, sizeof refusal, "give --original (original dump): an %s is the folder for the console already",
+                 ext);
+        return bad_usage(refusal, NULL);
+    }
     if (!mode) return bad_usage("give --folder (folder for the console) or --original (original dump)", NULL);
-    if (image && mode == 1) return bad_usage("an .exfat is the folder already: copy its files, or play it as it is", NULL);
+    if (image && mode == 1) {
+        snprintf(refusal, sizeof refusal, "an %s is the folder already: copy its files, or play it as it is", ext);
+        return bad_usage(refusal, NULL);
+    }
     if (!dst) return bad_usage("missing the output folder (-o)", NULL);
     if (mp_path_kind(dst) == 1) {
         g_err_code = "exists";
@@ -1931,11 +1943,12 @@ static int run_unpack(int argc, char **argv) {
     int existed = mp_path_kind(dst) == 2;
     start_json_and_control();
     mp_err e = {{0}};
-    mp_path_list not_stored = {NULL, 0};   // an .exfat: the originals only a .p5z keeps
+    mp_path_list not_stored = {NULL, 0};   // an image: the originals only a .p5z keeps
     uint64_t t0 = mp_now_ns();
     int rc = 0;
     if (image) {
-        rc = mp_unpack_original_exfat(src, dst, threads, 1, &not_stored, &e);
+        rc = image == MP_MAXIMG_FFPKG ? mp_unpack_original_ffpkg(src, dst, threads, 1, &not_stored, &e)
+                                      : mp_unpack_original_exfat(src, dst, threads, 1, &not_stored, &e);
         if (rc == MP_VERIFY_NOT_MAXPACK) {   // nothing was made
             g_err_code = "not_maxpack";
             fprintf(stderr, "error: %s\n", e.msg);
@@ -1960,13 +1973,14 @@ static int run_unpack(int argc, char **argv) {
         return 1;
     }
     for (size_t i = 0; i < not_stored.n; i++)
-        fprintf(stderr, "warning: %s: not in the .exfat (only a .p5z keeps it)\n", not_stored.v[i]);
+        fprintf(stderr, "warning: %s: not in the %s (only a .p5z keeps it)\n", not_stored.v[i], ext);
     FILE *hum = g_json ? stderr : stdout;
     fprintf(hum, "%s to %s (%.0f s)%s", mode == 1 ? "Console folder" : "Original dump rebuilt", dst,
             (double)(mp_now_ns() - t0) / 1e9, mode == 2 ? "; all SHA-256 hashes match" : "");
     if (not_stored.n)
-        fprintf(hum, "; %zu %s of the dump %s not in the .exfat (only a .p5z keeps %s)", not_stored.n,
-                not_stored.n == 1 ? "file" : "files", not_stored.n == 1 ? "is" : "are", not_stored.n == 1 ? "it" : "them");
+        fprintf(hum, "; %zu %s of the dump %s not in the %s (only a .p5z keeps %s)", not_stored.n,
+                not_stored.n == 1 ? "file" : "files", not_stored.n == 1 ? "is" : "are", ext,
+                not_stored.n == 1 ? "it" : "them");
     fprintf(hum, "\n");
     if (g_json) {
         mp_jbuf b = {0};
@@ -2070,7 +2084,7 @@ static const char *not_a_file(const char *path) {
 }
 
 // verify --quick: 0 everything matched, 1 something did not or it could not check, 130 cancelled. A .p5z
-// against its index, an .exfat (told by its first bytes) against its maxpack.sums.
+// against its index, an .exfat or an .ffpkg (told by its first bytes) against its maxpack.sums.
 static int run_verify_quick(const char *target, int json) {
     if (mp_path_kind(target) != 1) {
         g_err_code = "bad_input";
@@ -2078,7 +2092,7 @@ static int run_verify_quick(const char *target, int json) {
         if (json && !g_json) printf("{\"ok\":false,\"error\":\"bad_input\"}\n");
         return 1;
     }
-    int image = mp_exfat_is_image(target);
+    int image = mp_maximg_kind_of(target);
     start_json_and_control();
     if (!image) recover_note(target);
     quick_seen seen = {0, 0};
@@ -2087,7 +2101,7 @@ static int run_verify_quick(const char *target, int json) {
     mp_qv_report r;
     mp_err e = {{0}};
     uint64_t t0 = mp_now_ns();
-    int rc = image ? mp_exfat_verify_quick(target, &pr, &ca, &r, &e) : mp_p5z_verify_quick(target, &pr, &ca, &r, &e);
+    int rc = image ? mp_maximg_verify_quick(target, &pr, &ca, &r, &e) : mp_p5z_verify_quick(target, &pr, &ca, &r, &e);
     if (seen.print_ns) fprintf(stderr, "\n");
     if (rc == MP_QV_CANCELLED) {
         mp_qv_report_free(&r);
@@ -2107,7 +2121,7 @@ static int run_verify_quick(const char *target, int json) {
         }
         return 1;
     }
-    uint64_t extra = 0;   // of an .exfat: files of the image that maxpack.sums does not list, no records of it
+    uint64_t extra = 0;   // of an image: files of it that maxpack.sums does not list, no records of it
     for (size_t i = 0; i < r.nlisted; i++) {
         const mp_qv_bad *x = &r.bad[i];
         char want[65], got[65];
@@ -2181,13 +2195,16 @@ static int run_verify(int argc, char **argv) {
             return bad_usage("extra argument", a);
         }
     }
-    if (!target) return bad_usage("missing the .p5z, the .exfat or the folder to verify", NULL);
+    if (!target) return bad_usage("missing the .p5z, the .exfat, the .ffpkg or the folder to verify", NULL);
     if (json && !quick) return bad_usage("--json goes with --quick (verify --progress json gives its result as JSON)", NULL);
-    if (quick && against)
-        return bad_usage(mp_path_kind(target) == 1 && mp_exfat_is_image(target)
-                             ? "--quick checks an .exfat against its own maxpack.sums, not --against"
-                             : "--quick checks a .p5z against its own SHA-256 hashes, not --against",
-                         NULL);
+    int image = mp_path_kind(target) == 1 ? mp_maximg_kind_of(target) : MP_MAXIMG_NONE;
+    char why[128];
+    if (quick && against) {
+        if (!image) return bad_usage("--quick checks a .p5z against its own SHA-256 hashes, not --against", NULL);
+        snprintf(why, sizeof why, "--quick checks an %s against its own maxpack.sums, not --against",
+                 mp_maximg_ext(image));
+        return bad_usage(why, NULL);
+    }
     if (quick) return run_verify_quick(target, json);
     int kind = mp_path_kind(target);
     if (kind == 0) {
@@ -2195,9 +2212,11 @@ static int run_verify(int argc, char **argv) {
         fprintf(stderr, "error: does not exist: %s\n", target);
         return 1;
     }
-    int image = kind == 1 && mp_exfat_is_image(target);
-    if (image && against)
-        return bad_usage("--against only works for folders (an .exfat carries its SHA-256 hashes in maxpack.sums)", NULL);
+    if (image && against) {
+        snprintf(why, sizeof why, "--against only works for folders (an %s carries its SHA-256 hashes in maxpack.sums)",
+                 mp_maximg_ext(image));
+        return bad_usage(why, NULL);
+    }
     if (kind == 1 && against) return bad_usage("--against only works for folders (the .p5z already carries its SHA-256 hashes)", NULL);
     start_json_and_control();
     if (kind == 1 && !image) recover_note(target);
@@ -2205,7 +2224,7 @@ static int run_verify(int argc, char **argv) {
     mp_verify_result r;
     uint64_t t0 = mp_now_ns();
     int rc = kind == 2 ? mp_verify_folder(target, against, threads, 1, &r, &e)
-             : image   ? mp_verify_exfat(target, threads, 1, &r, &e)
+             : image   ? (image == MP_MAXIMG_FFPKG ? mp_verify_ffpkg : mp_verify_exfat)(target, threads, 1, &r, &e)
                        : mp_verify_p5z(target, threads, 1, &r, &e);
     if (rc != 0) {
         // an image without maxpack.sums was made by another tool: there is nothing to check it against

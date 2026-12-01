@@ -9,6 +9,7 @@
 
 #include "mp_exfat.h"
 #include "mp_exfat_fmt.h"
+#include "mp_ffpkg.h"
 #include "mp_hash.h"
 #include "mp_maximg.h"
 #include "mp_source_impl.h"
@@ -208,9 +209,8 @@ int mp_maximg_verify_quick(const char *path, const mp_qv_progress *progress, con
                            mp_qv_report *report, mp_err *e) {
     int kind = mp_maximg_kind_of(path);
     if (kind == MP_MAXIMG_EXFAT) return mp_exfat_verify_quick(path, progress, cancel, report, e);
+    if (kind == MP_MAXIMG_FFPKG) return mp_ffpkg_verify_quick(path, progress, cancel, report, e);
     memset(report, 0, sizeof *report);
-    // MP_MAXIMG_FFPKG: until mp_ffpkg_verify_quick exists (Task 4) a .ffpkg cannot be verified here
-    if (kind == MP_MAXIMG_FFPKG) mp_err_set(e, "%s: the quick verify of a .ffpkg is not available yet", path);
-    else mp_err_set(e, "%s is not an .exfat or .ffpkg image", path);
+    mp_err_set(e, "%s is not an .exfat or .ffpkg image", path);
     return MP_QV_ERROR;
 }

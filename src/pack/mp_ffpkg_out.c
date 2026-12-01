@@ -1208,12 +1208,30 @@ static int x_finish(void *ctx, const mp_pack_manifest *m, mp_err *e) {
     mp_wfile *f = x->f;
     x->f = NULL;
     if (mp_wfile_close(f, e) != 0) goto done;
-    // 7. The read-back: the image as it lies on disk (its layout, until the quick verify is wired).
+    // 7. The read-back: the image as it lies on disk is checked as verify --quick would, before it is called done.
     {
         mp_ffpkg_layout lay;
+        mp_qv_report rep;
         mp_err ve = {{0}};
-        if (mp_ffpkg_check_layout(x->path, &lay, &ve) != 0) {
-            mp_err_set(e, "the image does not read back as it was written: %s: %s", x->path, ve.msg);
+        char buf[600];
+        int vr = mp_ffpkg_check_layout(x->path, &lay, &ve);
+        if (vr == 0) {
+            vr = mp_ffpkg_verify_quick(x->path, &x->opts.verify_progress, &x->opts.verify_cancel, &rep, &ve);
+            if (vr == MP_QV_CHECKED && !rep.ok && rep.nlisted) {
+                snprintf(buf, sizeof buf, "%s: %s%s", rep.bad[0].path, rep.bad[0].why, rep.nbad > 1 ? " and more" : "");
+                snprintf(ve.msg, sizeof ve.msg, "%s", buf);
+            }
+            int cancelled = vr == MP_QV_CANCELLED;
+            vr = vr == MP_QV_CHECKED && rep.ok ? 0 : -1;
+            mp_qv_report_free(&rep);
+            if (cancelled) {   // a cancel, as any pack's: no image, and no word that it was bad
+                mp_err_set(e, "cancelled");
+                goto done;
+            }
+        }
+        if (vr != 0) {
+            mp_err_set(e, "the image does not read back as it was written: %s: %s", x->path,
+                       ve.msg[0] ? ve.msg : "it does not match maxpack.sums");
             x->code = "verify_failed";
             goto done;
         }

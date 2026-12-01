@@ -58,4 +58,12 @@ typedef struct {
 // ("superblock: ...", "cylinder group N: ...", "backup superblock N", "summary").
 int mp_ffpkg_check_layout(const char *path, mp_ffpkg_layout *l, mp_err *e);
 
+// The quick verify of the image at path, with the signature and the results of mp_exfat_verify_quick: the layout
+// (mp_ffpkg_check_layout), then every file maxpack.sums lists read once and hashed and the files it does not list
+// (mp_maximg_verify_source). A layout that does not match on an image without maxpack.sums is another tool's, not
+// damage: MP_QV_NOT_MAXPACK ("cannot be verified: it was not made by MaxPack (it has no maxpack.sums)").
+// Single-threaded, with no global state, so the console can run it.
+int mp_ffpkg_verify_quick(const char *path, const mp_qv_progress *progress, const mp_qv_cancel *cancel,
+                          mp_qv_report *report, mp_err *e);
+
 #endif

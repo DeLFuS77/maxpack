@@ -7,6 +7,7 @@
 
 #include "mp_exfat.h"
 #include "mp_exfat_fixture.h"
+#include "mp_ffpkg.h"
 #include "mp_fixture.h"
 #include "mp_maximg.h"
 #include "mp_platform.h"
@@ -76,12 +77,15 @@ MP_TEST(dispatch_unknown) {
     mp_qv_report_free(&r);
 }
 
-MP_TEST(dispatch_ffpkg_until_wired) {   // Task 4 wires mp_ffpkg_verify_quick; until then it is an error
-    mp_qv_report r;
-    mp_err e = {{0}};
+MP_TEST(dispatch_ffpkg) {   // a .ffpkg goes to mp_ffpkg_verify_quick: another tool's image is not MaxPack's
+    mp_qv_report r, d;
+    mp_err e = {{0}}, de = {{0}};
     int rc = mp_maximg_verify_quick(FX "/basic.ffpkg", NULL, NULL, &r, &e);
-    MP_CHECK(rc == MP_QV_ERROR || rc == MP_QV_NOT_MAXPACK);
+    MP_CHECK_EQ_U64(rc, MP_QV_NOT_MAXPACK);
+    MP_CHECK_EQ_U64(mp_ffpkg_verify_quick(FX "/basic.ffpkg", NULL, NULL, &d, &de), rc);
+    MP_CHECK_STR(e.msg, de.msg);
     mp_qv_report_free(&r);
+    mp_qv_report_free(&d);
 }
 
 int main(void) {
@@ -91,6 +95,6 @@ int main(void) {
     MP_RUN(open_exfat);
     MP_RUN(dispatch_same_as_exfat);
     MP_RUN(dispatch_unknown);
-    MP_RUN(dispatch_ffpkg_until_wired);
+    MP_RUN(dispatch_ffpkg);
     MP_TEST_MAIN_END();
 }

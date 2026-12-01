@@ -99,9 +99,9 @@ The goal was to make PS5 games take less space and still play them. It went like
 ## Quick start
 
 1. **Download** MaxPack for your PC and `maxpack.elf` for the console (see [Download](#download)).
-2. **Pack your dump.** Open MaxPack, drop the dump on **Compress**, choose **Made for** (an **.exfat
+2. **Pack your dump.** Open MaxPack, drop the dump on **Convert**, choose its **To** (an **.exfat
    image** for any loader, the default; a **.p5z** for keeping, the smallest; or a **folder** for the
-   USB) and press **Compress**. The game is verified when it finishes and ends up as
+   USB) and press **Convert**. The game is verified when it finishes and ends up as
    `<Title> [<TITLE_ID>].exfat` or `.p5z`. The steps below are for a `.p5z`, the way tried on a
    console so far; an `.exfat` is made to be mounted by MaxPack for the console, ShadowMountPlus or
    Kraken Mount, and has not been tried on a console yet.
@@ -112,7 +112,7 @@ The goal was to make PS5 games take less space and still play them. It went like
    Start it there, or press **Play** on `http://<PS5 IP>:8095` from the PS5 browser or your phone.
 
 Step by step, with every screen and the common problems: [the guide](docs/guide.md#2-the-quick-way).
-Using ShadowMountPlus or Kraken Mount instead? Choose **Folder (USB)** in step 2 and follow
+Using ShadowMountPlus or Kraken Mount instead? Choose **Folder for the PS5** as the To in step 2 and follow
 [way D of the guide](docs/guide.md#d-a-folder-for-shadowmountplus-or-kraken-mount-without-maxpack-on-the-console),
 or leave the `.exfat` and follow [way A](docs/guide.md#a-play-an-exfat-image-the-default).
 
@@ -296,23 +296,27 @@ flowchart TD
 
 ### A window anyone can use
 
-Drop your dumps on the window, choose what they are for and press **Compress**. Everything the command
+Drop your games on the window, choose what each one becomes and press **Convert**. Everything the command
 line does is there, without typing a command.
 
 | Light theme | Dark theme |
 |---|---|
-| ![The Compress section with three games in the light theme](docs/img/window-light.jpg) | ![The same window in the dark theme](docs/img/window-dark.jpg) |
+| ![The window with three games in the light theme](docs/img/window-light.jpg) | ![The same window in the dark theme](docs/img/window-dark.jpg) |
 
-- **Five sections:** **Compress** (dumps to `.exfat`, `.p5z` or folder), **Decompress** (`.p5z` or
-  MaxPack `.exfat` back to a dump), **Verify** (`.p5z` files, MaxPack `.exfat` images and folders), **Details** (title, ID, version, sizes, files, packs) and
+- **Four sections:** **Convert** (any game to an `.exfat`, a `.p5z` or a folder, and a `.p5z` or a
+  MaxPack `.exfat` back to its original dump: each row says what it is, **From**, and what it becomes,
+  **To**, and **Convert all to** sets them all), **Verify** (`.p5z` files, MaxPack `.exfat` images and
+  folders), **Details** (title, ID, version, sizes, files, packs) and
   **Rename** (names `.p5z` files, dump folders and images by what each holds, shown before anything
   changes).
-- **Three outputs**, chosen in **Made for**: **.exfat image (any loader)**, the default (one `.exfat` per
+- **Four things a game becomes**, chosen in **To** (or for all at once in **Convert all to**): **.exfat
+  image (any loader)**, the default (one `.exfat` per
   game, with the SHA-256 of every file so MaxPack can verify and repair it; made to be mounted by MaxPack
   for the console, ShadowMountPlus or Kraken Mount, and not yet tried on a console), **.p5z (for
-  keeping)** (one `.p5z` per game, the smallest) and **Folder (USB)** (a folder in
-  `homebrew/<TITLE_ID>`, ready for ShadowMountPlus or Kraken Mount). A `.p5z` becomes an `.exfat` later
-  with **Convert to .exfat** in Details, and the **Console** section sends either.
+  keeping)** (one `.p5z` per game, the smallest), **Folder for the PS5** (a folder in
+  `homebrew/<TITLE_ID>`, ready for ShadowMountPlus or Kraken Mount) and, from a `.p5z` or a MaxPack
+  `.exfat`, its **Original dump (bit for bit)**. A `.p5z` becomes an `.exfat` later by Converting it
+  (nothing compressed again), and the **Console** section sends either.
 - **Compression level** 1 to 22 (19 by default), with the shortcuts Light, Medium and Maximum.
   **Compare the levels on this PC** compresses a sample of a game at levels 3, 9, 15 and 19 and shows
   the size, the saving and the time of each here, to choose one from the table. **Estimate**, beside
@@ -327,15 +331,15 @@ line does is there, without typing a command.
   version and the region (`{title} [{id}] [{region}] [v{version}]`), with a preview.
 - **Low priority** (Settings): the engine runs below the other programs, so the PC stays usable.
 - **Measure this PC** (Settings): about half a minute, with no game, to find the fewest threads that
-  compress as fast as all of them, and the speed of the destination's disk; Compress then uses them.
+  compress as fast as all of them, and the speed of the destination's disk; Convert then uses them.
 - **Copy report** (Details, the end of a queue, Settings > About): a text for an issue with the
   versions, the system and the settings, and no game names.
 - **Eleven languages** (English, Russian, Chinese, German, Spanish, French, Japanese, Portuguese,
   Italian, Korean and Arabic, written right to left), starting in your system's language.
 - **In the Windows Explorer**, if you want (Settings or the installer, each off until you turn it on,
-  for you only): **Compress with MaxPack** on a right click of a folder or an image, **Verify with
+  for you only): **Convert with MaxPack** on a right click of a folder, an image or a `.p5z`, **Verify with
   MaxPack** and **Details** on a `.p5z`, **Send to › MaxPack**, and a double click on a `.p5z` that shows
-  its card in Details, with Verify and Decompress. The portable version writes nothing in Windows.
+  its card in Details, with Verify and Convert. The portable version writes nothing in Windows.
 - **Covers in the file manager:** with `.p5z` files opened with MaxPack, the Explorer shows each `.p5z`
   with its game's cover as its thumbnail. On Linux, `install.sh` adds a freedesktop thumbnailer, for
   file managers that run thumbnailers outside a sandbox, such as Thunar; GNOME Files (whose sandbox
@@ -358,9 +362,9 @@ line does is there, without typing a command.
   offered for deletion the next time MaxPack opens.
 - **Originals deleted only once checked**, if you turn it on (off by default): each one goes to the
   recycle bin, or for good if you choose so, only after its new copy is made, verified and in its place,
-  and never when decompressing or verifying. A folder is listed with its size before the queue starts,
+  and never for a `.p5z` converted or unpacked, nor when verifying. A folder is listed with its size before the queue starts,
   and what was removed is written to a log.
-- **Repair data** (Compress, off by default): each `.p5z` or `.exfat` can get a standard PAR2 set next to it, of 1,
+- **Repair data** (Convert, off by default): each `.p5z` or `.exfat` can get a standard PAR2 set next to it, of 1,
   5 or 10 % of its size, made by `maxpack-par2` (par2cmdline-turbo, which comes with MaxPack) once the
   `.p5z` is made, verified and in its place. **Verify** then says how much each one can repair, offers
   **Repair** on a damaged one and repairs it back to the exact bytes it was made with, checks the
@@ -377,7 +381,7 @@ line does is there, without typing a command.
 
 ### Three ways to take a game to the PS5
 
-| | **`.exfat` image** (Made for: .exfat) | **`.p5z` file** (Made for: .p5z) | **Packed folder** (Made for: Folder (USB)) |
+| | **`.exfat` image** (To: .exfat) | **`.p5z` file** (To: .p5z) | **Packed folder** (To: Folder for the PS5) |
 |---|---|---|---|
 | What you get | One file, `<Title> [<TITLE_ID>].exfat` | One file, `<Title> [<TITLE_ID>].p5z` | A folder, `homebrew/<TITLE_ID>` |
 | Size | Slightly larger than the folder: loose files stay as they are, and the image keeps 0.5 % free | The smallest: loose files and indexes are compressed too | Slightly larger: loose files stay as they are |
@@ -595,7 +599,7 @@ Open its sheet on the console page and change **Fakelib** (new in 1.0.0): try **
 <details>
 <summary><b>Can I get my original dump back?</b></summary>
 
-Yes. **Decompress** a `.p5z` to "Original dump (bit for bit)", or run
+Yes. **Convert** a `.p5z` (or an `.exfat` MaxPack made) to "Original dump (bit for bit)", or run
 `maxpack unpack game.p5z --original -o <folder>`. Every file is checked against the SHA-256 recorded
 when it was packed. An image (`.exfat`, `.ffpkg`, `.ffpfs`, `.ffpfsc`) comes back as a folder with its
 files, not as an image.
@@ -613,7 +617,7 @@ or unpacking a game does not change them. Back up your saves anyway: see the
 <details>
 <summary><b>Does it work with ShadowMountPlus or Kraken Mount?</b></summary>
 
-Yes, for **packed folders** ("Folder (USB)"): the game must carry MaxPack's ampr-emu-ng in its
+Yes, for **packed folders** ("Folder for the PS5"): the game must carry MaxPack's ampr-emu-ng in its
 `fakelib/` (the window puts the one that comes with it there by itself), and with ShadowMountPlus you
 leave its `auto_update_ampr` option off ([why](docs/guide.md#shadowmountplus-replaces-ampr-emu-ng-and-the-game-does-not-start)).
 Playing a **`.p5z`** without unpacking it needs MaxPack for the console, which can also run next to

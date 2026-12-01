@@ -410,8 +410,8 @@ It is where **Convert all to** starts the first time. Each game is saved in **on
 by the template of Settings: an image of the folder for the console, with the loose files, the zstd
 packs, both indexes and `fakelib/`, and the DLC with their `dlc_emu.ini` (they go inside it as they go
 inside a `.p5z`). It is made to be mounted like any other `.exfat` image by MaxPack for the console
-(1.2.0 or later), ShadowMountPlus or Kraken Mount. It has not been tried on a console yet, so take that
-as what it is made for, not as something tested. Its format is in [exfat-image.md](exfat-image.md).
+(1.2.0 or later), ShadowMountPlus or Kraken Mount. It has been tried on a console with MaxPack for the
+console; with the other two, take that as what it is made for, not as something tested yet. Its format is in [exfat-image.md](exfat-image.md).
 
 - **`maxpack.sums`.** The image also holds this file, hidden at its root: the SHA-256 of every file it
   holds and of every file of the dump. It is what MaxPack checks the image against, so it can verify,

@@ -6,6 +6,11 @@ All notable changes to MaxPack are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0-beta.2] - 2026-12-01
+
+A pre-release, with the fixes below to 1.3.0-beta.1; the `.exfat` images now start on a console with
+MaxPack for the console (1.2.0-beta.2), tried from its internal storage.
+
 ### Fixed
 
 - **Console** tab, while a game is sent: the time left counts only what is still to go over the network (it
@@ -921,7 +926,8 @@ risk. The authors are not responsible for data loss, lost saves, damage to the c
 bans or any other problem. MaxPack is not affiliated with or endorsed by Sony Interactive
 Entertainment. Full text: [Legal and disclaimer](README.md#legal-and-disclaimer).
 
-[Unreleased]: https://github.com/DeLFuS77/maxpack/compare/v1.3.0-beta.1...HEAD
+[Unreleased]: https://github.com/DeLFuS77/maxpack/compare/v1.3.0-beta.2...HEAD
+[1.3.0-beta.2]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.3.0-beta.2
 [1.3.0-beta.1]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.3.0-beta.1
 [1.2.0]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.2.0
 [1.1.0]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.1.0

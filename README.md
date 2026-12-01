@@ -103,8 +103,8 @@ The goal was to make PS5 games take less space and still play them. It went like
    image** for any loader, the default; a **.p5z** for keeping, the smallest; or a **folder** for the
    USB) and press **Convert**. The game is verified when it finishes and ends up as
    `<Title> [<TITLE_ID>].exfat` or `.p5z`. The steps below are for a `.p5z`, the way tried on a
-   console so far; an `.exfat` is made to be mounted by MaxPack for the console, ShadowMountPlus or
-   Kraken Mount, and has not been tried on a console yet.
+   console the longest; an `.exfat` is made to be mounted by MaxPack for the console, ShadowMountPlus or
+   Kraken Mount, and has been tried with MaxPack for the console, not yet with the other two.
 3. **Copy the `.p5z`** to `homebrew/` on the console's internal SSD (`/data/homebrew`, over FTP in
    [binary mode](docs/guide.md#copy-files-over-ftp)) or on an exFAT SSD that you plug into the PS5.
 4. **Load `maxpack.elf`** on the PS5: with kstuff loaded, send it to your ELF loader on port 9021.
@@ -622,7 +622,8 @@ Yes, for **packed folders** ("Folder for the PS5"): the game must carry MaxPack'
 leave its `auto_update_ampr` option off ([why](docs/guide.md#shadowmountplus-replaces-ampr-emu-ng-and-the-game-does-not-start)).
 Playing a **`.p5z`** without unpacking it needs MaxPack for the console, which can also run next to
 them: it simply waits while another mounter is running. The **`.exfat`** image MaxPack makes is made
-to be mounted by them as any other `.exfat` image, but it has not been tried on a console yet.
+to be mounted by them as any other `.exfat` image, but it has been tried on a console only with MaxPack
+for the console so far.
 </details>
 
 <details>

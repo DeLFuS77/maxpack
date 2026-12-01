@@ -55,8 +55,8 @@ them all at once:
 - **.exfat image (any loader)**: one `.exfat` file per game, the default. It holds the folder for the
   console inside an exFAT volume, with the SHA-256 of every file, so MaxPack can verify, repair and
   unpack it. It is made to be mounted like any `.exfat` image by MaxPack for the console,
-  ShadowMountPlus or Kraken Mount; it has not been tried on a console yet (see
-  [section 8](#8-what-is-tested-and-what-is-missing)).
+  ShadowMountPlus or Kraken Mount. It has been tried on a console with MaxPack for the console, not yet
+  with the other two (see [section 8](#8-what-is-tested-and-what-is-missing)).
 - **.p5z (for keeping)**: one `.p5z` file per game. It is the smallest, takes DLC and updates later, and
   keeps well on the PC or on a USB drive. A `.p5z` can become an `.exfat` afterwards: drop it on
   **Convert**, or press **Convert** on its card in Details.
@@ -104,8 +104,9 @@ Pick one.
 ### A. Play an `.exfat` image (the default)
 
 One file per game, which MaxPack for the console, ShadowMountPlus and Kraken Mount are made to mount as
-it is, with nothing installed. It has not been tried on a console yet: until it has, take this as what
-the image is made for, not as something tested.
+it is, with nothing installed. It has been tried on a console with MaxPack for the console, from the
+internal SSD; with ShadowMountPlus and Kraken Mount, and from a USB drive, take this as what the image
+is made for, not as something tested yet.
 
 1. Download MaxPack for your system ([section 3](#3-download-and-install)) and, for the console, the
    loader you will use: `maxpack.elf` for MaxPack for the console (1.2.0 or later), or ShadowMountPlus or
@@ -1800,6 +1801,11 @@ not by name:
     bundled PlayGo stub it stalled at the add-on check.
 - **A zstd-packed folder** of game A under ShadowMountPlus 1.7beta12: it boots, saves and loads. The
   default fakelib mode ("Default (Full)") keeps the game's `libSceAmpr.sprx` and adds its backport.
+- **An `.exfat` image** (1 Dec 2026, MaxPack 1.3.0-beta.1 and MaxPack for the console 1.2.0-beta.2):
+  game D, a `.p5z` made into a 25.4 GB `.exfat` (with nothing compressed again), sent from the Console
+  tab over Wi-Fi (23 MB/s) and checked by the console as it arrived, on the internal SSD. It plays, saves
+  and loads, **Verify quickly** passes, and it stays mounted when `maxpack.elf` is sent again without a
+  restart. Not tried yet: from a USB drive, or with ShadowMountPlus or Kraken Mount.
 - **The library, launching and cleaning up** from MaxPack for the console worked with those games.
 - **Drives:** reads from the M.2 SSD took about 2 ms each. A mechanical USB hard drive was far too slow
   for a large `.p5z`.

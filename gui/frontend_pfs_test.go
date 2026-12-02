@@ -259,6 +259,9 @@ func TestPagePfsDone(t *testing.T) {
   if (nextStep(job) !== want) say("nextStep: " + nextStep(job) + ", not " + want);
   if (nextStep(Object.assign({}, job, { rows: [job.rows[1]] })) !== t("nextFfpfsc")) say("nextStep of an .ffpfsc alone");
   if (nextStep(Object.assign({}, job, { rows: [job.rows[0]] })) !== t("nextConvert")) say("nextStep of a conversion to .ffpfs alone");
+  // a .p5z made into an .ffpfsc keeps its source: it saves nothing, so its sizes are not squeezed (Ruling 14)
+  const kept = row("p5z", { to: "ffpfsc", state: "ok", mode: "ffpfsc", out: "D:/out/e.ffpfsc", outSize: 100 });
+  if (doneSizes({ section: "convert", mode: "per_row", rows: [kept] }) !== null) say("doneSizes of a .p5z made an .ffpfsc: " + JSON.stringify(doneSizes({ section: "convert", mode: "per_row", rows: [kept] })));
   if (t("nextFfpfsc") === t("nextFfpfs") || !t("nextFfpfsc").includes(".ffpfsc")) say("nextFfpfsc: " + t("nextFfpfsc"));
 `)
 }

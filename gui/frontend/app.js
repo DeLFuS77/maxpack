@@ -1862,7 +1862,8 @@ async function plan(section, rows, opts, auto) {
       // a conversion is told by the image it makes (the .p5z and the room of the image)
       $("fat32-list").replaceChildren(...big.map(n => line(names(n), size(converts(modeAt(n)) ? plans[n].Need : plans[n].Item.OriginalSize))));
       // only Convert can make a folder instead, of the games too big that pack (a .p5z converted is never turned into
-      // an unpack: its words say where the .p5z can go, and it is asked about again)
+      // an unpack: its words say where the .p5z can go, and it is asked about again; a .p5z made an .ffpfsc too big
+      // for FAT32 may be offered "Use a folder")
       const packing = big.filter(n => compresses(modeAt(n)));
       const folder = section === "convert" && packing.length > 0;
       $("fat32-folder").hidden = !folder;
@@ -3107,13 +3108,13 @@ function showDone(job, summary) {
 }
 
 // what the games packed well took before and take now, when every one of them says its size; null otherwise (nothing
-// packed, a size missing). A game of Convert unpacked or converted is not counted: it saves nothing. Before is an
-// image's file, what the disk gets back, as the summary's saved is (sizeBefore)
+// packed, a size missing). A game of Convert unpacked or converted, or a .p5z made an .ffpfsc (it keeps its
+// source), is not counted: it saves nothing. Before is an image's file, what the disk gets back, as the summary's saved is (sizeBefore)
 function doneSizes(job) {
   if (job.section !== "convert") return null;
   let before = 0, after = 0;
   for (const row of job.rows) {
-    if (!row || row.state !== "ok" || !compresses(row.mode || job.mode)) continue;
+    if (!row || row.state !== "ok" || !losesOriginal(row.game, row.mode || job.mode)) continue;
     if (!row.game || !row.outSize || !beforeOf(row)) return null;
     before += beforeOf(row);
     after += row.outSize;

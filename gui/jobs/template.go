@@ -184,7 +184,8 @@ type RenameResult struct {
 // (in its case), a dump folder takes the name of an original, and a folder for the console its
 // TITLE_ID. A file whose extension is not the one of what the engine says it is (an image renamed:
 // MaxPack for the console, for one, finds images by their extension) takes the extension of what
-// it is. An .exfat or a .ffpkg keeps at most ExfatStemMax bytes before its extension, as the engine names one.
+// it is. An image MaxPack writes (.exfat, .ffpkg, .ffpfs, .ffpfsc) keeps at most ExfatStemMax bytes before its
+// extension, as the engine names one.
 func newName(it Item, template string) string {
 	switch {
 	case it.Kind == "folder" && (it.Packed || it.Packs == "lz4"): // one for the console, zstd or LZ4
@@ -197,7 +198,7 @@ func newName(it Item, template string) string {
 		ext = want
 	}
 	room := maxName - len(ext)
-	if it.Kind == "exfat" || it.Kind == "ufs2" {
+	if imageTo[it.Kind] != "" {
 		room = ExfatStemMax
 	}
 	return nameIn(it, template, room) + ext
@@ -226,8 +227,8 @@ func PlanRename(items []Item, template string) []RenamePlan {
 			continue
 		}
 		p.To = filepath.Join(filepath.Dir(p.From), newName(it, template))
-		// a .p5z, an .exfat and a .ffpkg take their repair data with them
-		if it.Kind == "p5z" || it.Kind == "exfat" || it.Kind == "ufs2" {
+		// a .p5z and an image MaxPack writes (.exfat, .ffpkg, .ffpfs, .ffpfsc) take their repair data with them
+		if it.Kind == "p5z" || imageTo[it.Kind] != "" {
 			p.Set = setMoves(p.From, p.To)
 		}
 		switch {

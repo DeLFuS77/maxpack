@@ -191,8 +191,8 @@ func TestRunPfsSteps(t *testing.T) {
 		if data, err := os.ReadFile(p.Out); err != nil || filepath.Ext(p.Out) != imageFormats[mode].ext || !bytes.HasPrefix(data, pfsHead) {
 			t.Errorf("%s: Out %s: %q %v", mode, p.Out, data, err)
 		}
-		if files := par2.Files(p.Out); len(files) != 2 {
-			t.Errorf("%s: the set of the image: %v", mode, files)
+		if set := par2.Inspect(p.Out); set.State != par2.StateMatch {
+			t.Errorf("%s: the set of the image: %+v", mode, set)
 		}
 		if !gone(p.Tmp) {
 			t.Errorf("%s: Tmp is still there: %s", mode, p.Tmp)
@@ -399,5 +399,115 @@ func TestRunPfsKeepsOriginalNotStored(t *testing.T) {
 				t.Errorf("%s, files_skipped %s: %s %q, %+v, %+v", mode, skipped, state, detail, bin, sum)
 			}
 		}
+	}
+}
+
+// An .ffpfs or an .ffpfsc MaxPack made is verified; one of another tool has no maxpack.sums to be verified against
+// (Ruling 6).
+func TestPlanVerifyPfs(t *testing.T) {
+	useImages(t)
+	s := newSources(t)
+	plans := PlanVerify([]Item{s.mineS, s.mineC, s.otherS, s.otherC})
+	for i, it := range []Item{s.mineS, s.mineC} {
+		if p := plans[i]; p.Block != "" || strings.Join(p.Args, " ") != "verify "+it.Path {
+			t.Errorf("%s: %+v", it.Path, p)
+		}
+	}
+	for _, p := range plans[2:] {
+		if p.Block != "not_maxpack" || p.Args != nil {
+			t.Errorf("%s: %+v", p.Item.Path, p)
+		}
+	}
+}
+
+// An .ffpfs or an .ffpfsc MaxPack made unpacks to its original dump; neither makes a folder for the console (an
+// .ffpfs is the console's already, an .ffpfsc holds the game's own files: Ruling 6), and one of another tool is never
+// unpacked.
+func TestPlanDecompressPfs(t *testing.T) {
+	useImages(t)
+	s := newSources(t)
+	o := Options{Mode: ModeOriginal, Dest: t.TempDir()}
+	for _, it := range []Item{s.mineS, s.mineC} {
+		p := PlanDecompress([]Item{it}, o, newFS())[0]
+		if want := "unpack " + it.Path + " --original -o " + p.Tmp; p.Block != "" || p.Tmp == "" || strings.Join(p.Args, " ") != want {
+			t.Errorf("%s to its original: %+v", it.Path, p)
+		}
+	}
+	if p := PlanDecompress([]Item{s.otherC}, o, newFS())[0]; p.Block != "not_maxpack" || p.Args != nil {
+		t.Errorf("otherC: %+v", p)
+	}
+	o.Mode = ModeConsole
+	for _, c := range []struct {
+		it   Item
+		want string
+	}{{s.mineS, "ffpfs_is_folder"}, {s.mineC, "ffpfsc_to_folder"}} {
+		if p := PlanDecompress([]Item{c.it}, o, newFS())[0]; p.Block != c.want || p.Args != nil {
+			t.Errorf("%s to a folder: %+v", c.it.Path, p)
+		}
+	}
+}
+
+// An .ffpfs or an .ffpfsc MaxPack made gets repair data; one of another tool cannot be verified, so it gets none.
+func TestPlanProtectPfs(t *testing.T) {
+	useImages(t)
+	s := newSources(t)
+	plans := PlanProtect([]Item{s.mineS, s.mineC, s.otherS}, Options{Repair: 5}, newFS())
+	for i, it := range []Item{s.mineS, s.mineC} {
+		if p := plans[i]; p.Block != "" || !isProtectable(it) || p.Need == 0 {
+			t.Errorf("%s: %+v", it.Path, p)
+		}
+	}
+	if p := plans[2]; p.Block != "not_p5z" || isProtectable(s.otherS) {
+		t.Errorf("otherS: %+v", p)
+	}
+}
+
+// A MaxPack PFS image whose kind and extension disagree is not sent nor given repair data, and Rename gives it the
+// extension of its kind, its stem at most 63 bytes.
+func TestPfsByKindAndName(t *testing.T) {
+	useImages(t)
+	o := sendOptions()
+	for name, c := range map[string]struct {
+		it  Item
+		ext string
+	}{
+		"pfs named .ffpfsc": {pfsItem(t, "x.ffpfsc", "pfs", "", true), ".ffpfs"},
+		"pfsc named .ffpfs": {pfsItem(t, "x.ffpfs", "pfsc", "pfs", true), ".ffpfsc"},
+		"pfs named .exfat":  {pfsItem(t, "x.exfat", "pfs", "", true), ".ffpfs"},
+	} {
+		it := c.it
+		it.Name = strings.Repeat("c", 100)
+		if isSendable(it) || PlanSend([]Item{it}, o)[0].Block != "not_sendable" {
+			t.Errorf("%s is sent", name)
+		}
+		if isProtectable(it) || PlanProtect([]Item{it}, Options{Repair: 5}, newFS())[0].Block != "not_p5z" {
+			t.Errorf("%s gets repair data", name)
+		}
+		got := newName(it, DefaultTemplate)
+		if stem := strings.TrimSuffix(got, c.ext); stem == got || len(stem) > ExfatStemMax || !strings.HasSuffix(stem, "[PPSA01234]") {
+			t.Errorf("%s renamed: %q", name, got)
+		}
+	}
+}
+
+// Renaming an .ffpfsc takes its repair data with it, as an .exfat's.
+func TestRenamePfsMovesSet(t *testing.T) {
+	d := t.TempDir()
+	path := filepath.Join(d, "x.ffpfsc")
+	for _, name := range []string{"x.ffpfsc", "x.ffpfsc.par2", "x.ffpfsc.vol0+1.par2"} {
+		os.WriteFile(filepath.Join(d, name), []byte(name), 0o644)
+	}
+	it := Item{Kind: "pfsc", Inner: "pfs", Path: path, Name: "Copper Vale", TitleID: "PPSA01234", MaxpackImage: true}
+	plans := PlanRename([]Item{it}, DefaultTemplate)
+	to := filepath.Join(d, "Copper Vale [PPSA01234].ffpfsc")
+	want := []Move{{From: path + ".par2", To: to + ".par2"}, {From: path + ".vol0+1.par2", To: to + ".vol0+1.par2"}}
+	if plans[0].Block != "" || plans[0].To != to || !slices.Equal(plans[0].Set, want) {
+		t.Fatalf("%+v", plans[0])
+	}
+	if results := Rename(plans); results[0].State != StateOK {
+		t.Fatalf("%+v", results[0])
+	}
+	if got := strings.Join(names(t, d), "|"); got != "Copper Vale [PPSA01234].ffpfsc|Copper Vale [PPSA01234].ffpfsc.par2|Copper Vale [PPSA01234].ffpfsc.vol0+1.par2" {
+		t.Errorf("%s", got)
 	}
 }

@@ -117,14 +117,14 @@ func files(p5z string) (index string, volumes []string) {
 	return index, volumes
 }
 
-// safeName tells whether the name of a file in a set is the plain name of a .p5z, an .exfat or a .ffpkg (MaxPack
-// makes repair data for all three): repairing writes it in a folder of the window's, so it may not be in
-// another folder or go up from it, and the engine checks what was repaired as what it is.
+// safeName tells whether the name of a file in a set is the plain name of a .p5z or a MaxPack image (.exfat, .ffpkg,
+// .ffpfs, .ffpfsc: MaxPack makes repair data for each): repairing writes it in a folder of the window's, so it may not
+// be in another folder or go up from it, and the engine checks what was repaired as what it is.
 func safeName(name string) bool {
 	if name == "" || strings.ContainsAny(name, `/\:`) || strings.ContainsRune(name, 0) {
 		return false
 	}
-	for _, ext := range []string{".p5z", ".exfat", ".ffpkg"} {
+	for _, ext := range []string{".p5z", ".exfat", ".ffpkg", ".ffpfs", ".ffpfsc"} {
 		if len(name) > len(ext) && strings.EqualFold(name[len(name)-len(ext):], ext) {
 			return true
 		}

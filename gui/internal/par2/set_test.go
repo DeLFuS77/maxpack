@@ -200,6 +200,22 @@ func TestSafeNameFfpkg(t *testing.T) {
 	}
 }
 
+// A set may name a plain .ffpfs or .ffpfsc, as it does an .exfat: MaxPack makes repair data for those it makes too.
+func TestSafeNamePfs(t *testing.T) {
+	for name, want := range map[string]bool{"Copper Vale.ffpfs": true, "Copper Vale.ffpfsc": true, "a.FFPFSC": true,
+		"a/b.ffpfsc": false, `a\b.ffpfs`: false, "a.ffpfs.tmp": false, ".ffpfsc": false} {
+		if safeName(name) != want {
+			t.Errorf("%q: %v", name, !want)
+		}
+	}
+	for _, name := range []string{"Copper Vale [PPSA01234].ffpfs", "Copper Vale [PPSA01234].ffpfsc"} {
+		image := protected(t, t.TempDir(), name, noise(40_000, 15), 4096, 0, 1)
+		if got := Inspect(image); got.State != StateMatch || got.Name != name {
+			t.Errorf("the set of %s: %+v", name, got)
+		}
+	}
+}
+
 func TestInspectUnreadable(t *testing.T) {
 	dir := t.TempDir()
 	p5z := writeFile(t, filepath.Join(dir, "a.p5z"), noise(10_000, 13))

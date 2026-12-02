@@ -668,10 +668,15 @@ func notMaxpack(it Item) bool {
 // (NotStored), which the engine refuses ("not_whole").
 func wholeDump(it Item) bool { return it.Kind == "p5z" || !maxpackImage(it) || it.NotStored == 0 }
 
+// folderBlock is why an image makes no folder for the console (Ruling 6): an .exfat, a .ffpkg and an .ffpfs are the
+// folder for the console already, and an .ffpfsc holds the game's own files (the engine refuses unpack --folder of it).
+var folderBlock = map[string]string{"exfat": "exfat_is_folder", "ufs2": "ffpkg_is_folder", "pfs": "ffpfs_is_folder",
+	"pfsc": "ffpfsc_to_folder"}
+
 // PlanDecompress plans the unpacking of .p5z files: the original dump (ModeOriginal) or a
-// folder for the console (ModeConsole). An .exfat or a .ffpkg MaxPack made goes to its original dump only, less the
-// files of it the image does not keep (the run says how many): an image is the folder for the console already
-// ("exfat_is_folder", "ffpkg_is_folder"), and one of another tool is never unpacked ("not_maxpack").
+// folder for the console (ModeConsole). A MaxPack image (.exfat, .ffpkg, .ffpfs, .ffpfsc) goes to its original dump
+// only, less the files of it the image does not keep (the run says how many): it makes no folder for the console
+// (folderBlock), and one of another tool is never unpacked ("not_maxpack").
 func PlanDecompress(items []Item, o Options, fs FS) []Plan {
 	out := func(it Item) string {
 		if o.Mode == ModeConsole {
@@ -696,10 +701,8 @@ func PlanDecompress(items []Item, o Options, fs FS) []Plan {
 	var at []int
 	for i, it := range items {
 		switch {
-		case it.Kind == "exfat" && o.Mode == ModeConsole:
-			plans[i] = Plan{Item: it, Block: "exfat_is_folder"}
-		case it.Kind == "ufs2" && o.Mode == ModeConsole:
-			plans[i] = Plan{Item: it, Block: "ffpkg_is_folder"}
+		case o.Mode == ModeConsole && folderBlock[it.Kind] != "":
+			plans[i] = Plan{Item: it, Block: folderBlock[it.Kind]}
 		case notMaxpack(it):
 			plans[i] = Plan{Item: it, Block: "not_maxpack"}
 		default:
@@ -712,9 +715,9 @@ func PlanDecompress(items []Item, o Options, fs FS) []Plan {
 	return plans
 }
 
-// PlanVerify plans the checking of .p5z files, folders and the .exfat or .ffpkg MaxPack made; nothing is written. An
-// image of another tool has no maxpack.sums to be verified against: it is blocked ("not_maxpack"), and the engine
-// never runs.
+// PlanVerify plans the checking of .p5z files, folders and the MaxPack images (.exfat, .ffpkg, .ffpfs, .ffpfsc);
+// nothing is written. An image of another tool has no maxpack.sums to be verified against: it is blocked
+// ("not_maxpack"), and the engine never runs.
 func PlanVerify(items []Item) []Plan {
 	plans := make([]Plan, len(items))
 	for i, it := range items {

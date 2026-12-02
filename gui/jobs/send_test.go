@@ -331,3 +331,59 @@ func TestPlanSendFfpkg(t *testing.T) {
 		}
 	}
 }
+
+// Any .ffpfs or .ffpfsc goes to the console, MaxPack made or another tool's (Ruling 6), hashed first as an .exfat is.
+// What a console refuses of one is said in words of its own (Ruling 7): one that takes no image of its format, or whose
+// name it does not take, says to update MaxPack for the console; one that is no game's image it takes says so. An
+// .exfat's and a .ffpkg's are as they were.
+func TestPlanSendPfs(t *testing.T) {
+	useImages(t)
+	s := newSources(t)
+	o := sendOptions()
+	o.Drive = ""
+	for name, it := range map[string]Item{"mineS": s.mineS, "otherC": s.otherC} {
+		if p := PlanSend([]Item{it}, o)[0]; p.Block != "" || strings.Join(p.Args, " ") != "send "+it.Path+" 192.168.1.20" {
+			t.Errorf("%s: %+v", name, p)
+		}
+	}
+	t.Setenv(fakecore.Env, "sends")
+	t.Setenv(fakecore.SendFailEnv, "")
+	for _, image := range []Item{s.mineS, s.otherC} {
+		os.WriteFile(image.Path, make([]byte, 4096), 0o644)
+		rec := newRecorder()
+		hashing := false
+		onEvent := func(_ int, e core.Event) { hashing = hashing || e.Kind == "progress" && e.Phase == "hashing" }
+		sum := (&Runner{Core: os.Args[0], OnItem: rec.item, OnEvent: onEvent}).Run(context.Background(), PlanSend([]Item{image}, o), o)
+		if state, detail := rec.last(0); state != StateOK || detail != "sent" || sum.Done != 1 || !hashing {
+			t.Errorf("%s sent: %s %q, hashing %v, %+v", image.Kind, state, detail, hashing, sum)
+		}
+	}
+	type refusal struct {
+		code string
+		item Item
+		want string
+	}
+	var cases []refusal
+	for _, it := range []Item{s.mineS, s.otherC} {
+		format := map[string]string{"pfs": "ffpfs", "pfsc": "ffpfsc"}[it.Kind]
+		for _, code := range []string{"bad_name", "exfat_unsupported", "ffpkg_unsupported", format + "_unsupported"} {
+			cases = append(cases, refusal{code, it, "send_" + format + "_unsupported"})
+		}
+		cases = append(cases, refusal{"invalid", it, "send_invalid_" + format})
+	}
+	exfat := Item{Path: filepath.Join(t.TempDir(), "Copper Vale [PPSA01234].exfat"), Name: "Copper Vale", TitleID: "PPSA01234", Kind: "exfat", ImageSize: 4096}
+	os.WriteFile(exfat.Path, make([]byte, 4096), 0o644)
+	os.WriteFile(s.mineF.Path, make([]byte, 4096), 0o644)
+	cases = append(cases, refusal{"bad_name", exfat, "send_bad_name_exfat"}, refusal{"exfat_unsupported", exfat, "send_exfat_unsupported"},
+		refusal{"invalid", exfat, "send_invalid_exfat"}, refusal{"bad_name", s.mineF, "send_ffpkg_unsupported"},
+		refusal{"exfat_unsupported", s.mineF, "send_ffpkg_unsupported"}, refusal{"ffpkg_unsupported", s.mineF, "send_ffpkg_unsupported"},
+		refusal{"invalid", s.mineF, "send_invalid_ffpkg"})
+	for _, c := range cases {
+		t.Setenv(fakecore.SendFailEnv, c.code)
+		rec := newRecorder()
+		sum := (&Runner{Core: os.Args[0], OnItem: rec.item}).Run(context.Background(), PlanSend([]Item{c.item}, o), o)
+		if state, detail := rec.last(0); state != StateError || detail != c.want || sum.Failed != 1 {
+			t.Errorf("%s of a %s: %s %q", c.code, c.item.Kind, state, detail)
+		}
+	}
+}

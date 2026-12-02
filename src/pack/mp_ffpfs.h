@@ -70,8 +70,8 @@ typedef struct {
 // every name at once and the game files as mp_pack_out_ffpfs does, lays out the whole inner image from the exact
 // sizes (the files in mp_pfs_path_cmp order of path, then the blocks of maxpack.sums's largest size), creates the
 // file and feeds the PFSC encoder the inner metadata, every block deflated but the inode block that holds
-// maxpack.sums's inode, kept raw. file_begin takes only the next file of that order with its planned size ("not
-// the planned file: <path>"); its bytes are streamed through the encoder, and file_end refuses one that got fewer
+// maxpack.sums's inode, kept raw. file_begin takes only the next file of that order with its planned size and date
+// ("not the planned file: <path>"); its bytes are streamed through the encoder, and file_end refuses one that got fewer
 // ("smaller than planned"). finish writes maxpack.sums into its blocks, its inode into the raw block, the PFSC
 // header and table and the outer image's blocks 0-5 (the inner file named <TITLE_ID>.ffpfs from the manifest's
 // title_id, game.ffpfs without one), and reads the image back. destroy deletes an image that did not finish. There

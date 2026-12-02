@@ -132,6 +132,26 @@ static int cmp_stored_path(const void *key, const void *rec) {
     return strcmp((const char *)key, ((const mp_sums_stored *)rec)->path);
 }
 
+int mp_maximg_plan_checks(int *planned, const mp_pack_plan *p, mp_maximg_names_fn check, const char *kind, int fold,
+                          const char **code, mp_err *e) {
+    if (*planned) {
+        mp_err_set(e, "the image is planned already");
+        return -1;
+    }
+    *planned = 1;
+    if (mp_maximg_plan_ok(p, e) != 0) return -1;
+    int r = mp_maximg_check_names(p, check, kind, e);
+    if (r != 0) {
+        if (r > 0) *code = "bad_names";
+        return -1;
+    }
+    if (mp_maximg_check_game(p, fold, e) != 0) {
+        *code = "not_a_game";
+        return -1;
+    }
+    return 0;
+}
+
 int mp_maximg_sums_text(const mp_pack_manifest *m, const mp_sums_stored *st, size_t nfiles, size_t nvol,
                         char **text, size_t *len, mp_err *e) {
     *text = NULL;

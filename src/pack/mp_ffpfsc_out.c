@@ -78,26 +78,12 @@ static int zero_blocks(cout *x, uint64_t n, mp_err *e) {
 
 static int x_plan(void *ctx, const mp_pack_plan *p, mp_err *e) {
     cout *x = ctx;
-    if (x->planned) {
-        mp_err_set(e, "the image is planned already");
-        return -1;
-    }
-    x->planned = 1;
-    if (mp_maximg_plan_ok(p, e) != 0) return -1;
+    // 1. Every name at once, then the game; and only the game's own files.
+    if (mp_maximg_plan_checks(&x->planned, p, mp_pfs_check_names, "a PFS", 1, &x->code, e) != 0) return -1;
     int own = p->volumes_max == 0;
     for (size_t i = 0; own && i < p->nfiles; i++) own = p->files[i].role == MP_ROLE_LOOSE;
     if (!own) {
         mp_err_set(e, "a .ffpfsc holds the game's own files only");
-        return -1;
-    }
-    // 1. Every name at once, then the game.
-    int r = mp_maximg_check_names(p, mp_pfs_check_names, "a PFS", e);
-    if (r != 0) {
-        if (r > 0) x->code = "bad_names";
-        return -1;
-    }
-    if (mp_maximg_check_game(p, 1, e) != 0) {
-        x->code = "not_a_game";
         return -1;
     }
     // 2. The files in the image's order, and the tree with maxpack.sums.

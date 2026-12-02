@@ -11,6 +11,7 @@
 #include "mp_ffpfs.h"
 #include "mp_maximg.h"
 #include "mp_pfs_fmt.h"
+#include "mp_pfsc_enc.h"
 #include "mp_platform.h"
 #include "mp_source_impl.h"
 
@@ -675,7 +676,7 @@ static int check_stream(chk *c, uint64_t off, uint64_t stored, uint64_t size2, m
         what = "the block size";
     else if (rd64(h + 0x18) != PFSC_TABLE)
         what = "where the table starts";
-    else if (data < PFSC_TABLE + (n + 1) * 8 || data > stored)
+    else if (data != mp_pfsc_data_start(n) || data > stored)
         what = "where the data starts";
     else if (rd64(h + 0x28) != size2)
         what = "the logical size";
@@ -731,8 +732,10 @@ int mp_ffpfsc_check_layout(const char *path, mp_ffpfsc_layout *l, mp_err *e) {
     chk_free(&c);
     uint64_t size = img->size;
     if (rc == 0) {
-        rc = mp_image_pfsc(img, db0 * BS, stored, size2, path, &in, c.e);   // takes img
+        mp_err pe = {{0}};
+        rc = mp_image_pfsc(img, db0 * BS, stored, size2, path, &in, &pe);   // takes img
         img = NULL;
+        if (rc != 0) mp_err_set(c.e, "%s: invalid PFS layout (pfsc: %s)", path, pe.msg);
         if (rc == 0) rc = check_image(in, path, "inner: ", &l->in, c.e);
     }
     mp_image_close(img);

@@ -252,19 +252,6 @@ static int stream(xout *x, fmap *m, uint64_t pos, const uint8_t *p, size_t n, mp
 
 // 1. The names: those of the plan's files and of every volume it may have, all at once. 2. A game: eboot.bin
 // and sce_sys/param.json at the root (UFS2 names are case-sensitive).
-static int check_plan(xout *x, const mp_pack_plan *p, mp_err *e) {
-    int r = mp_maximg_check_names(p, mp_ufs2_check_names, "a UFS2", e);
-    if (r != 0) {
-        if (r > 0) x->code = "bad_names";
-        return -1;
-    }
-    if (mp_maximg_check_game(p, 0, e) != 0) {
-        x->code = "not_a_game";
-        return -1;
-    }
-    return 0;
-}
-
 typedef struct {
     const char *p;
     size_t len;
@@ -309,7 +296,6 @@ static ffile *find_file(const xout *x, const char *path) {
 
 // The basics of the plan: the volumes and their names.
 static int take_plan(xout *x, const mp_pack_plan *p, mp_err *e) {
-    if (mp_maximg_plan_ok(p, e) != 0) return -1;
     x->volumes_max = p->volumes_max;
     x->volume_bytes_max = p->volume_bytes_max;
     x->gen_mtime = p->gen_mtime;
@@ -548,19 +534,18 @@ int mp_ffpkg_bound(const mp_pack_plan *p, uint64_t *frags, mp_err *e) {
     *frags = 0;
     xout *x = calloc(1, sizeof *x);
     if (!x) return oom(e);
-    int rc = take_plan(x, p, e) == 0 && build_tree(x, p, e) == 0 && bound_of(x, frags, e) == 0 ? 0 : -1;
+    int rc = mp_maximg_plan_ok(p, e) == 0 && take_plan(x, p, e) == 0 && build_tree(x, p, e) == 0 &&
+                     bound_of(x, frags, e) == 0
+                 ? 0
+                 : -1;
     x_free(x);
     return rc;
 }
 
 static int x_plan(void *ctx, const mp_pack_plan *p, mp_err *e) {
     xout *x = ctx;
-    if (x->planned) {
-        mp_err_set(e, "the image is planned already");
-        return -1;
-    }
-    x->planned = 1;
-    if (take_plan(x, p, e) != 0 || check_plan(x, p, e) != 0 || build_tree(x, p, e) != 0)
+    if (mp_maximg_plan_checks(&x->planned, p, mp_ufs2_check_names, "a UFS2", 0, &x->code, e) != 0 ||
+        take_plan(x, p, e) != 0 || build_tree(x, p, e) != 0)
         return -1;
     uint64_t u = 0;
     if (bound_of(x, &u, e) != 0) return -1;

@@ -251,20 +251,6 @@ static int same_bytes(const char *a, const char *b) {
     return same;
 }
 
-MP_TEST(deterministic) {
-    if (!ensure_tiny()) return;
-    const char *again = DMG "/tiny_threads8.ffpfsc";
-    mp_ffpfsc_opts o;
-    memset(&o, 0, sizeof o);
-    o.threads = 8;
-    if (mpt_ffpfsc_tiny(again, &o) != 0) {
-        MP_FAIL_("the tiny image with 8 threads could not be written");
-        return;
-    }
-    MP_CHECK(same_bytes(TINY, again));
-    mpt_clear(again);
-}
-
 // Reads back every item through the container: its size and bytes.
 static void reads_back(const char *path, const mpt_xf_item *it, size_t n) {
     mp_source *s = NULL;
@@ -290,16 +276,18 @@ static void reads_back(const char *path, const mpt_xf_item *it, size_t n) {
     mp_source_close(s);
 }
 
-MP_TEST(edges) {
+// The edges tree: eboot.bin, files of 0, 1, 65535, 65536 and 65537 bytes, 1 MiB of random bytes (index 6) and
+// sce_sys/param.json, in mp_pfs_path_cmp order; its buffers in buf[3] (free them). 0, or -1 when out of memory.
+#define EDGE_ITEMS 8
+#define EDGE_RANDOM 6
+static int edge_items(mpt_xf_item it[EDGE_ITEMS], uint8_t *buf[3]) {
     static const size_t sizes[] = {0, 1, 65535, 65536, 65537};
     static const char *const names[] = {"edge/0.bin", "edge/1.bin", "edge/65535.bin", "edge/65536.bin",
                                         "edge/65537.bin"};
     const size_t rnd = 1u << 20;
-    uint8_t *eboot = mpt_xf_pattern(10000, 17, 9), *big = mpt_xf_pattern(65537, 7, 3), *r = malloc(rnd);
-    if (!eboot || !big || !r) {
-        MP_FAIL_("out of memory");
-        goto done;
-    }
+    uint8_t *eboot = buf[0] = mpt_xf_pattern(10000, 17, 9), *big = buf[1] = mpt_xf_pattern(65537, 7, 3),
+            *r = buf[2] = malloc(rnd);
+    if (!eboot || !big || !r) return -1;
     uint32_t x = 0x9E3779B9u;   // xorshift32: the same bytes on every run
     for (size_t i = 0; i < rnd; i++) {
         x ^= x << 13;
@@ -307,39 +295,58 @@ MP_TEST(edges) {
         x ^= x << 5;
         r[i] = (uint8_t)x;
     }
-    mpt_xf_item it[8];
     size_t k = 0;
     it[k++] = (mpt_xf_item){"eboot.bin", MP_ROLE_LOOSE, eboot, 10000, MPT_XF_MTIME, 0};
     for (size_t i = 0; i < 5; i++) it[k++] = (mpt_xf_item){names[i], MP_ROLE_LOOSE, big, sizes[i], MPT_XF_MTIME, 0};
     it[k++] = (mpt_xf_item){"edge/random.bin", MP_ROLE_LOOSE, r, rnd, MPT_XF_MTIME, 0};
     it[k++] = (mpt_xf_item){"sce_sys/param.json", MP_ROLE_LOOSE, (const uint8_t *)MPT_XF_PARAM,
                             sizeof MPT_XF_PARAM - 1, MPT_XF_MTIME, 0};
-    const char *path = FD "/edges.ffpfsc";
+    return 0;
+}
+
+// The edges tree written to path with that many threads. 0, or -1 after a failure.
+static int edge_image(const char *path, unsigned threads, mpt_xf_item it[EDGE_ITEMS]) {
+    uint8_t *buf[3] = {NULL, NULL, NULL};
     mp_ffpfsc_opts o;
     memset(&o, 0, sizeof o);
-    o.threads = 4;
+    o.threads = threads;
     mp_err e = {{0}};
-    if (mpt_ffpfsc_items(path, &o, it, k, "PPSA01234", &e) != 0) {
-        MP_FAIL_("%s", e.msg);
-        goto done;
-    }
-    reads_back(path, it, k);
+    int rc = edge_items(it, buf) == 0 ? mpt_ffpfsc_items(path, &o, it, EDGE_ITEMS, "PPSA01234", &e) : -1;
+    if (rc != 0)
+        MP_FAIL_("%s: %s", path, e.msg[0] ? e.msg : "out of memory");
+    else
+        reads_back(path, it, EDGE_ITEMS);
+    for (int i = 0; i < 3; i++) free(buf[i]);
+    return rc;
+}
+
+MP_TEST(edges) {
+    const char *path = FD "/edges.ffpfsc";
+    mpt_xf_item it[EDGE_ITEMS];
+    if (edge_image(path, 1, it) != 0) return;
     // the random file's 16 blocks do not deflate shorter: they are stored raw
     mp_ffpfsc_layout l;
-    const char *paths[8];
-    for (size_t i = 0; i < k; i++) paths[i] = it[i].path;
+    const char *paths[EDGE_ITEMS];
+    for (size_t i = 0; i < EDGE_ITEMS; i++) paths[i] = it[i].path;
     uint8_t di[0xA8];
-    if (layout(path, &l) && inner_inode(path, &l, ino_of(paths, k, 6, NULL), di) == 0) {
+    if (layout(path, &l) && inner_inode(path, &l, ino_of(paths, EDGE_ITEMS, EDGE_RANDOM, NULL), di) == 0) {
         uint64_t db0 = rd32(di + 0x64);
         MP_CHECK_EQ_U64(rd32(di + 0x60), 16);
         for (uint64_t b = db0; b < db0 + 16; b++)
             if (span(path, b) != BS) MP_FAIL_("block %llu of the random file is not raw", (unsigned long long)b);
         MP_CHECK(l.raw_blocks >= 17);
+        MP_CHECK(l.raw_blocks < l.nblocks);   // raw and deflated blocks mixed
     }
-done:
-    free(eboot);
-    free(big);
-    free(r);
+}
+
+// The edges image (raw and deflated blocks mixed) with 1 and 8 threads.
+MP_TEST(deterministic) {
+    const char *one = FD "/edges.ffpfsc", *eight = DMG "/edges_threads8.ffpfsc";
+    mpt_xf_item it[EDGE_ITEMS];
+    if (mp_path_kind(one) != 1 && edge_image(one, 1, it) != 0) return;
+    if (edge_image(eight, 8, it) != 0) return;
+    MP_CHECK(same_bytes(one, eight));
+    mpt_clear(eight);
 }
 
 MP_TEST(inner_big_folder) {
@@ -645,6 +652,14 @@ MP_TEST(layout_refuses_damage) {
         write_at(copy, STREAM + TABLE + 8 * 2, v, 8);
         refused(copy, "(pfsc: ");
     }
+    {   // data_start not where the formula puts it for N blocks
+        const char *copy = DMG "/pfsc_data_start.ffpfsc";
+        uint8_t v[8];
+        wr64(v, 0x8000);   // past the table and inside the stream: only the formula refuses it
+        fresh_copy(copy);
+        write_at(copy, STREAM + 0x20, v, 8);
+        refused(copy, "(pfsc: where the data starts)");
+    }
     {   // a record of the inner path table: its hash + 1. Its block is deflated, so it is inflated, changed and
         // deflated again into the room it had (the reader takes a stream followed by zeros).
         const char *copy = DMG "/inner_fpt.ffpfsc";
@@ -681,8 +696,8 @@ int main(void) {
     MP_RUN(tiny_layout);
     MP_RUN(tiny_reads_back);
     MP_RUN(metadata_compressed);
-    MP_RUN(deterministic);
     MP_RUN(edges);
+    MP_RUN(deterministic);
     MP_RUN(inner_big_folder);
     MP_RUN(big_inner);
     MP_RUN(order_and_size);

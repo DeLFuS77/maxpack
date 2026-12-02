@@ -87,22 +87,8 @@ static int meta_blocks(const char **paths, size_t n, uint64_t *blocks, mp_err *e
 
 static int x_plan(void *ctx, const mp_pack_plan *p, mp_err *e) {
     xout *x = ctx;
-    if (x->planned) {
-        mp_err_set(e, "the image is planned already");
-        return -1;
-    }
-    x->planned = 1;
-    if (mp_maximg_plan_ok(p, e) != 0) return -1;
     // 1. Every name, those of every volume it may have too, all at once; then the game.
-    int r = mp_maximg_check_names(p, mp_pfs_check_names, "a PFS", e);
-    if (r != 0) {
-        if (r > 0) x->code = "bad_names";
-        return -1;
-    }
-    if (mp_maximg_check_game(p, 1, e) != 0) {
-        x->code = "not_a_game";
-        return -1;
-    }
+    if (mp_maximg_plan_checks(&x->planned, p, mp_pfs_check_names, "a PFS", 1, &x->code, e) != 0) return -1;
     // 2. The files, sorted, and the volumes.
     x->gen_mtime = p->gen_mtime;
     x->s.volumes_max = p->volumes_max;

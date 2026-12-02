@@ -44,6 +44,12 @@ int mp_maximg_check_names(const mp_pack_plan *p, mp_maximg_names_fn check, const
 // file system that is); else -1 with e saying "not a game: ...".
 int mp_maximg_check_game(const mp_pack_plan *p, int fold, mp_err *e);
 
+// The checks every image writer's plan starts with but the .exfat's: *planned set (a second plan is refused, "the
+// image is planned already"), mp_maximg_plan_ok, every name at once by mp_maximg_check_names with check and kind
+// (*code "bad_names"), and mp_maximg_check_game with fold (*code "not_a_game"). 0, or -1 with e set.
+int mp_maximg_plan_checks(int *planned, const mp_pack_plan *p, mp_maximg_names_fn check, const char *kind, int fold,
+                          const char **code, mp_err *e);
+
 // The text of an image's maxpack.sums (malloc'd, *len bytes) at finish: every loose original of m must be among
 // the files st[0..nfiles) (in strcmp order of path) with its size and SHA-256 ("the image lacks the loose file
 // <path>"); the records are st[0..nfiles + nvol) (the volumes after the files) and the manifest m, with level 0 and

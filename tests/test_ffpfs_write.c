@@ -566,6 +566,26 @@ MP_TEST(kinds) {
         MP_CHECK_EQ_U64(mp_maximg_kind_of(copy), MP_MAXIMG_FFPFS);   // not a container
         mpt_clear(copy);
     }
+    {   // blocks of 4096 (24 inodes each), a table of 2^52 + 1 blocks for 24 x (2^52 + 1) inodes: itab x bs would
+        // wrap to 4096 and inode 1000 be read 41 blocks past it; refused before the product is taken
+        const char *copy = DMG "/wrap.ffpfs";
+        uint8_t v[8];
+        uint64_t itab = (1ull << 52) + 1;
+        mpt_clear(copy);
+        mpt_parent_dirs(copy);
+        mpt_copy_file(TINY, copy);
+        mpt_pfs_wr32(v, 4096);
+        mpt_pfs_write_at(copy, 0x20, v, 4);
+        mpt_pfs_wr64(v, 24 * itab);
+        mpt_pfs_write_at(copy, 0x30, v, 8);
+        mpt_pfs_wr64(v, itab);
+        mpt_pfs_write_at(copy, 0x40, v, 8);
+        mpt_pfs_wr64(v, 1000);
+        mpt_pfs_write_at(copy, 0x48, v, 8);
+        MP_CHECK(mp_pfs_is_image(copy) == 1);                         // still a PFS image by its header
+        MP_CHECK_EQ_U64(mp_maximg_kind_of(copy), MP_MAXIMG_FFPFS);   // not a container
+        mpt_clear(copy);
+    }
     MP_CHECK(strcmp(mp_maximg_ext(MP_MAXIMG_FFPFS), ".ffpfs") == 0);
     MP_CHECK(strcmp(mp_maximg_ext(MP_MAXIMG_FFPFSC), ".ffpfsc") == 0);
     mp_source *s = NULL;

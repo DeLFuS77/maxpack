@@ -227,9 +227,10 @@ static int pfs_container(const char *path) {
     bs = rd32(h + 0x20);   // a power of two from 4096 (mp_pfs_is_image)
     ninodes = rd64(h + 0x30);
     uint64_t itab = rd64(h + 0x40), ipb = bs / PFS_INODE;
-    // The table must hold every inode the header counts: an index is then always inside the bytes read.
-    if (ninodes == 0 || itab < ninodes / ipb + (ninodes % ipb != 0) || itab > ninodes / ipb + 1 || itab * bs > img->size ||
-        itab * bs > (64u << 20))
+    // The table must hold every inode the header counts: an index is then always inside the bytes read. Its blocks
+    // are bounded before itab * bs is taken, so that the product cannot wrap (nor db0 * bs below: 2^32 x 2^20).
+    if (ninodes == 0 || itab > (64u << 20) / bs || itab > img->size / bs ||
+        itab < ninodes / ipb + (ninodes % ipb != 0) || itab > ninodes / ipb + 1)
         goto done;
     if (!(it = malloc((size_t)(itab * bs))) || mp_image_pread(img, it, (size_t)(itab * bs), bs, &got, NULL) != 0 ||
         got != itab * bs)

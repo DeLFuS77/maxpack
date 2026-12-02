@@ -1345,7 +1345,7 @@ the console before 1.3.0 takes no `.ffpkg` and answers `bad_name` to the name: i
 An `.ffpfs` and an `.ffpfsc` go exactly as an `.exfat` too (the same contract v4). An image of another tool can be
 sent, as long as it is at least 1 MiB with `eboot.bin` and `sce_sys/param.json` at the root of the game, and: an
 `.ffpfs`, a PFS image MaxPack reads; an `.ffpfsc`, a PFS container holding one exFAT, UFS2 or PFS image, one level
-deep, as MaxPack for the console is made to mount it (a container inside a container is refused). It is checked
+deep, as a `.ffpfsc` is made to be mounted by MaxPack for the console (a container inside a container is refused). It is checked
 here before any request, and otherwise stops with exit code 1 (`invalid`). A MaxPack for the console before 1.4.0
 takes no PFS image and answers `bad_name` to the name: it ends with exit code 21 for an `.ffpfs`
 (`ffpfs_unsupported`) or 22 for an `.ffpfsc` (`ffpfsc_unsupported`), "update MaxPack for the console to 1.4.0 or

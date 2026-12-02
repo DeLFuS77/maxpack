@@ -19,7 +19,7 @@ All notable changes to MaxPack are listed here. The format follows
 
 ### Changed
 
-- **Convert**: an `.ffpkg` asked to become the folder for the console as it is now says it is already one image for the PS5, made to be mounted as it is (keep it, or choose Original dump), no longer that it plays as it is: an `.ffpkg` made by MaxPack has not been tried on a console yet.
+- **Convert**: an `.ffpkg` asked to become the folder for the console as it is now says it is already one image for the PS5, made to be mounted as it is (keep it, or choose Original dump). An `.ffpkg` made by MaxPack has not been tried on a console yet.
 
 ## [1.4.0-beta.2] - 2026-12-02
 

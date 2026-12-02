@@ -502,8 +502,8 @@ Details.
 ### To: .ffpkg
 
 Each game is saved in **one `.ffpkg` file**, named `<Title> [<TITLE_ID>].ffpkg` by the template of Settings. It
-is an image like the `.exfat` one, in UFS2, FreeBSD's file system, which MaxPack for the console and ShadowMountPlus
-are made to mount as an `.ffpkg`. It holds the `--folder` tree (the loose files, the zstd packs, both indexes, `fakelib/` and the
+is an image like the `.exfat` one, in UFS2, FreeBSD's file system, made to be mounted by MaxPack for the console or
+ShadowMountPlus. It holds the `--folder` tree (the loose files, the zstd packs, both indexes, `fakelib/` and the
 DLC with their `dlc_emu.ini`) and `maxpack.sums` at its root, as an `.exfat` does; in an `.ffpkg` it is visible,
 because UFS2 has no hidden flag. It shows in **To** and **Convert all to** only when the engine
 (`maxpack-core`) writes it; with an older one nothing offers it. Its format is in [ffpkg-image.md](ffpkg-image.md).
@@ -543,8 +543,8 @@ Afterwards: copy the `.ffpkg` files to `homebrew/` on the console's storage, or 
 ### To: .ffpfs
 
 Each game is saved in **one `.ffpfs` file**, named `<Title> [<TITLE_ID>].ffpfs` by the template of Settings. It is
-an image like the `.exfat` one, in PFS, the PlayStation File System (unsigned, in the layout of MkPFS 1.1.0), which
-MaxPack for the console and ShadowMountPlus are made to mount as an `.ffpfs`. It holds the `--folder` tree (the
+an image like the `.exfat` one, in PFS, the PlayStation File System (unsigned, in the layout of MkPFS 1.1.0), made to
+be mounted by MaxPack for the console or ShadowMountPlus. It holds the `--folder` tree (the
 loose files, the zstd packs, both indexes, `fakelib/` and the DLC with their `dlc_emu.ini`) and `maxpack.sums` at
 its root, visible as in an `.ffpkg`. It shows in **To** and **Convert all to** only when the engine
 (`maxpack-core`) writes it. It has not been tried on a console yet. Its format is in [pfs-image.md](pfs-image.md).
@@ -589,8 +589,8 @@ Afterwards: copy the `.ffpfs` files to `homebrew/` on the console's storage, or 
 Each game is saved in **one `.ffpfsc` file**, named `<Title> [<TITLE_ID>].ffpfsc` by the template of Settings: a
 PFS container whose only file is an `.ffpfs` (`<TITLE_ID>.ffpfs`), stored compressed with zlib in 64 KiB
 blocks. That inner image holds **the game's own files**, as the dump has them: no zstd packs, no `fakelib/`
-and no runtime, with `maxpack.sums` at its root. MaxPack for the console and ShadowMountPlus are made to mount it
-as an `.ffpfsc`. It shows in **To** and **Convert all to** only when the engine (`maxpack-core`) writes it. It
+and no runtime, with `maxpack.sums` at its root. It is made to be mounted by MaxPack for the console or
+ShadowMountPlus. It shows in **To** and **Convert all to** only when the engine (`maxpack-core`) writes it. It
 has not been tried on a console yet. Its format is in [pfs-image.md](pfs-image.md#ffpfsc).
 
 - **Compressed its own way.** It takes no level, no packs, no games packed already choice and no runtime (and

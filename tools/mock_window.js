@@ -243,7 +243,7 @@ const mock = `
     // original dump is a folder named by the template
     const out = mode === "folder" || mode === "console" ? "E:\\\\homebrew\\\\" + item.TitleID
       : mode === "convert" || mode === "convert_ffpkg" ? "E:\\\\" + item.Path.replace(/^.*[\\\\/]/, "").replace(/\\.(p5z|exfat|ffpkg)$/i, mode === "convert" ? ".exfat" : ".ffpkg")
-      : mode === "original" ? "E:\\\\" + stem : "E:\\\\" + stem + { p5z: ".p5z", ffpkg: ".ffpkg" }[mode] || ".exfat";
+      : mode === "original" ? "E:\\\\" + stem : "E:\\\\" + stem + ({ p5z: ".p5z", ffpkg: ".ffpkg" }[mode] || ".exfat");
     const del = opts.DeleteOriginals && ["exfat", "ffpkg", "p5z", "folder"].includes(mode);
     const block = opts.Mode === "per_row" && !destinationsOf(games[item.Path] || item).includes(item.To || pairOf(item)) ? "no_destination" : "";
     return { Item: item, Mode: opts.Mode === "per_row" ? mode : "", Out: out, Tmp: out + ".maxpack-tmp", Replace: null, Warnings: [], Block: block, Args: [], ReplaceSize: 0,

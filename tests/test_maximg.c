@@ -20,7 +20,7 @@ MP_TEST(kind_of) {
     MP_CHECK_EQ_U64(mp_maximg_kind_of(MPT_BASIC), MP_MAXIMG_EXFAT);
     MP_CHECK_EQ_U64(mp_maximg_kind_of(FX "/basic.ffpkg"), MP_MAXIMG_FFPKG);
     MP_CHECK_EQ_U64(mp_maximg_kind_of(FX "/profile.ffpkg"), MP_MAXIMG_FFPKG);
-    MP_CHECK_EQ_U64(mp_maximg_kind_of(FX "/basic.ffpfs"), MP_MAXIMG_NONE);
+    MP_CHECK_EQ_U64(mp_maximg_kind_of(FX "/basic.ffpfs"), MP_MAXIMG_FFPFS);
     MP_CHECK_EQ_U64(mp_maximg_kind_of(FX), MP_MAXIMG_NONE);
     MP_CHECK_EQ_U64(mp_maximg_kind_of(FX "/no_such_file"), MP_MAXIMG_NONE);
     MP_CHECK(mpt_pack(MPT_BASIC, TMP "/basic.p5z", 1, NULL) == 0);

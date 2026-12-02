@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The two kinds of MaxPack image, .exfat and .ffpkg, seen through one door: which kind a file is (by its
-// signature, MaxPack-made or not), how to open it, and the quick verify of its maxpack.sums. Built by MaxPack
+// The kinds of MaxPack image, .exfat, .ffpkg, .ffpfs and .ffpfsc, seen through one door: which kind a file is (by
+// its signature, MaxPack-made or not), how to open it, and the quick verify of its maxpack.sums. Built by MaxPack
 // for the console too: no global state (not mp_cancel_check, not mp_parallel) and no OS call outside
 // mp_platform.h.
 #ifndef MP_MAXIMG_H
@@ -13,6 +13,7 @@
 #include "mp_exfat_fmt.h"
 #include "mp_pack.h"
 #include "mp_source.h"
+#include "mp_sums.h"
 #include "mp_verify_quick.h"
 
 // ---- what both writers and name rules share (mp_maximg_names.c) --------------------------------------------
@@ -26,16 +27,46 @@ int mp_maximg_name_ok(const char *path, const char *ext, size_t stem_max);
 int mp_maximg_plan_ok(const mp_pack_plan *p, mp_err *e);
 
 // Refuses the names bad[0..nbad): sorts them by path, says each on stderr as "bad name: <path>: <why>", and all of
-// them in e as "<n> name(s) <kind> image cannot hold: <list>" (as many as fit, kind "an exFAT" or "a UFS2"). -1.
+// them in e as "<n> name(s) <kind> image cannot hold: <list>" (as many as fit, kind "an exFAT", "a UFS2" or "a
+// PFS"). -1.
 int mp_maximg_refuse_names(mp_exfat_bad *bad, size_t nbad, const char *kind, mp_err *e);
 
-enum { MP_MAXIMG_NONE = 0, MP_MAXIMG_EXFAT = 1, MP_MAXIMG_FFPKG = 2 };
+// The names of a plan, those of its files and of every volume it may have (ampr_zstd-NNN.pak for NNN <
+// p->volumes_max), checked all at once by check (mp_ufs2_check_names, mp_pfs_check_names). 0 when every name
+// passes; 1 when some do not, after mp_maximg_refuse_names said them with kind (e set); -1 with e set when out of
+// memory.
+typedef int (*mp_maximg_names_fn)(const char *const *paths, size_t n, mp_exfat_bad **bad, size_t *nbad, mp_err *e);
+int mp_maximg_check_names(const mp_pack_plan *p, mp_maximg_names_fn check, const char *kind, mp_err *e);
 
-// The kind of image at path by its signature (an exFAT boot sector, a UFS2 superblock), whether MaxPack made
-// it or not; MP_MAXIMG_NONE for anything else, a folder or a file that cannot be read included.
+// 0 when the plan is a game's: eboot.bin and sce_sys/param.json at its root (fold: ASCII case-insensitive, for a
+// file system that is); else -1 with e saying "not a game: ...".
+int mp_maximg_check_game(const mp_pack_plan *p, int fold, mp_err *e);
+
+// The text of an image's maxpack.sums (malloc'd, *len bytes) at finish: every loose original of m must be among
+// the files st[0..nfiles) (in strcmp order of path) with its size and SHA-256 ("the image lacks the loose file
+// <path>"); the records are st[0..nfiles + nvol) (the volumes after the files) and the manifest m, with level 0 and
+// an archive_id of zeros for an image without volumes, whatever m says. 0, or -1 with e set.
+int mp_maximg_sums_text(const mp_pack_manifest *m, const mp_sums_stored *st, size_t nfiles, size_t nvol,
+                        char **text, size_t *len, mp_err *e);
+
+// The read-back of an image a writer finished, as verify --quick would: layout (its layout check, 0 or -1 with e),
+// then quick (its quick verify with o's progress and cancel; NULL: the layout alone). 0 when it reads back as it
+// was written; -1 with e "cancelled" when o's cancel stopped it; -1 with e "the image does not read back as it was
+// written: <path>: <why>" and *code "verify_failed" otherwise.
+int mp_maximg_read_back(const char *path, int (*layout)(const char *path, mp_err *e),
+                        int (*quick)(const char *path, const mp_qv_progress *progress, const mp_qv_cancel *cancel,
+                                     mp_qv_report *report, mp_err *e),
+                        const mp_qv_progress *progress, const mp_qv_cancel *cancel, const char **code, mp_err *e);
+
+enum { MP_MAXIMG_NONE = 0, MP_MAXIMG_EXFAT = 1, MP_MAXIMG_FFPKG = 2, MP_MAXIMG_FFPFS = 3, MP_MAXIMG_FFPFSC = 4 };
+
+// The kind of image at path by its signature (an exFAT boot sector, a UFS2 superblock, a PFS header), whether
+// MaxPack made it or not: a PFS image the engine reads as kind "pfsc" (a container) is MP_MAXIMG_FFPFSC, any other
+// PFS image (one it cannot open included) MP_MAXIMG_FFPFS; MP_MAXIMG_NONE for anything else, a folder or a file
+// that cannot be read included.
 int mp_maximg_kind_of(const char *path);
 
-// ".exfat", ".ffpkg", or "" for MP_MAXIMG_NONE.
+// ".exfat", ".ffpkg", ".ffpfs", ".ffpfsc", or "" for MP_MAXIMG_NONE.
 const char *mp_maximg_ext(int kind);
 
 // Opens the image at path of the given kind as a source: the exFAT reader, or the UFS2 reader. 0, or -1 with e

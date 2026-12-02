@@ -15,32 +15,13 @@
 // The image at path (removed first, only inside MP_TEST_TMP): plan p, the items, finish with man.
 static inline int mpt_ff_image(const char *path, const mp_ffpkg_opts *o, const mpt_xf_item *it, size_t n,
                                const mp_pack_plan *p, const mp_pack_manifest *man, mp_err *e) {
-    mpt_clear(path);
-    mpt_parent_dirs(path);
-    mp_pack_out out;
-    if (mp_pack_out_ffpkg(path, o, &out, e) != 0) return -1;
-    int rc = out.plan(out.ctx, p, e) == 0 && mpt_xf_write(&out, it, n, man, e) == 0 ? 0 : -1;
-    out.destroy(out.ctx);
-    return rc;
+    return mpt_image_write(mp_pack_out_ffpkg, path, o, it, n, p, man, e);
 }
 
 // Writes the tiny tree to the image at path (removed first) through mp_pack_out_ffpkg. 0, or -1 with the
 // reason on stderr.
 static inline int mpt_ffpkg_tiny(const char *path, const mp_ffpkg_opts *o, uint64_t zidx_max) {
-    mpt_tiny t;
-    mp_err e = {{0}};
-    if (mpt_tiny_build(&t, zidx_max) != 0) {
-        mpt_tiny_free(&t);
-        fprintf(stderr, "mpt_ffpkg_tiny: out of memory\n");
-        return -1;
-    }
-    mp_plan_file pf[MPT_TINY_ITEMS];
-    mp_pack_plan p;
-    mpt_xf_plan(t.it, t.n, &t.man, MPT_XF_MTIME, pf, &p);
-    int rc = mpt_ff_image(path, o, t.it, t.n, &p, &t.man, &e);
-    if (rc != 0) fprintf(stderr, "mpt_ffpkg_tiny %s: %s\n", path, e.msg);
-    mpt_tiny_free(&t);
-    return rc;
+    return mpt_image_tiny(mp_pack_out_ffpkg, "mpt_ffpkg_tiny", path, o, zidx_max);
 }
 
 static inline uint32_t mpt_ff_rd32(const uint8_t *p) {
@@ -71,34 +52,14 @@ static inline int mpt_ffpkg_inode(const char *img, uint32_t ino, uint8_t out[256
 
 // Packs src with o into the image dst (removed first, only inside MP_TEST_TMP) by mp_pack_run.
 static inline mpt_xpack mpt_pack_ffpkg_with(const char *src, const char *dst, const mp_pack_opts *o) {
-    mpt_xpack k;
-    memset(&k, 0, sizeof k);
-    mpt_clear(dst);
-    mpt_parent_dirs(dst);
-    mp_pack_out out;
-    if (mp_pack_out_ffpkg(dst, NULL, &out, &k.e) != 0) {
-        k.rc = -2;
-        return k;
-    }
-    k.rc = mp_pack_run(src, &out, o, &k.r, &k.e);
-    k.code = mp_pack_out_ffpkg_code(&out);
-    out.destroy(out.ctx);
-    return k;
+    return mpt_pack_image_with(mp_pack_out_ffpkg, mp_pack_out_ffpkg_code, src, dst, o);
 }
 
 // Packs src into the image dst as mpt_pack_exfat does (4 threads, the default level), with the runtime (or
 // NULL), volumes of at most volume_limit bytes and the DLC dlc[0..ndlc).
 static inline mpt_xpack mpt_pack_ffpkg(const char *src, const char *dst, const char *runtime, uint64_t volume_limit,
                                        const char *const *dlc, size_t ndlc) {
-    mp_pack_opts o;
-    mp_pack_opts_default(&o);
-    o.threads = 4;
-    o.progress = 0;
-    o.runtime = runtime;
-    o.volume_limit = volume_limit;
-    o.dlc = dlc;
-    o.ndlc = ndlc;
-    return mpt_pack_ffpkg_with(src, dst, &o);
+    return mpt_pack_image(mp_pack_out_ffpkg, mp_pack_out_ffpkg_code, src, dst, runtime, volume_limit, dlc, ndlc);
 }
 
 #endif

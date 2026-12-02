@@ -101,16 +101,6 @@ static uint64_t clusters_of(uint64_t n) { return n / CS + (n % CS != 0); }
 static uint64_t sat_add(uint64_t a, uint64_t b) { return a > UINT64_MAX - b ? UINT64_MAX : a + b; }
 static uint64_t cluster_off(const xout *x, uint32_t c) { return (uint64_t)x->g.heap_sector * SECTOR + (c - 2ull) * CS; }
 
-static int ieq(const char *a, const char *b) {
-    for (;; a++, b++) {
-        int p = (unsigned char)*a, q = (unsigned char)*b;
-        if (p >= 'A' && p <= 'Z') p += 32;
-        if (q >= 'A' && q <= 'Z') q += 32;
-        if (p != q) return 0;
-        if (!p) return 1;
-    }
-}
-
 // The bytes of the entry set of a name (the names are checked by then).
 static uint64_t set_bytes(const char *name) {
     uint16_t u[255];
@@ -188,16 +178,7 @@ static int check_names(xout *x, const mp_pack_plan *p, mp_err *e) {
 
 // 2. A game: eboot.bin and sce_sys/param.json at the root.
 static int check_game(xout *x, const mp_pack_plan *p, mp_err *e) {
-    int eboot = 0, param = 0;
-    for (size_t i = 0; i < p->nfiles; i++) {
-        eboot |= ieq(p->files[i].path, "eboot.bin");
-        param |= ieq(p->files[i].path, "sce_sys/param.json");
-    }
-    if (eboot && param) return 0;
-    if (!eboot && !param)
-        mp_err_set(e, "not a game: it has neither eboot.bin nor sce_sys/param.json");
-    else
-        mp_err_set(e, "not a game: it has no %s", eboot ? "sce_sys/param.json" : "eboot.bin");
+    if (mp_maximg_check_game(p, 1, e) == 0) return 0;
     x->code = "not_a_game";
     return -1;
 }
@@ -699,6 +680,11 @@ static void make_label(const char *title, char out[12]) {
     out[n] = 0;
 }
 
+static int layout_of(const char *path, mp_err *e) {
+    mp_exfat_layout l;
+    return mp_exfat_check_layout(path, &l, e);
+}
+
 static int x_finish(void *ctx, const mp_pack_manifest *m, mp_err *e) {
     xout *x = ctx;
     if (ready(x, e) != 0) return -1;
@@ -711,17 +697,7 @@ static int x_finish(void *ctx, const mp_pack_manifest *m, mp_err *e) {
             mp_err_set(e, "%s was planned but not written", x->files[i].path);
             return -1;
         }
-    // 1. Every loose original is in the image with its bytes.
-    for (size_t i = 0; i < m->n; i++) {
-        const mp_manifest_entry *o = &m->v[i];
-        if (o->flags & (MP_MANIFEST_PACKED | MP_MANIFEST_REPLACED)) continue;
-        const xfile *f = o->path ? find_file(x, o->path) : NULL;
-        if (!f || f->size != o->size || memcmp(f->sha, o->sha, 32) != 0) {
-            mp_err_set(e, "the image lacks the loose file %s", o->path ? o->path : "");
-            return -1;
-        }
-    }
-    // 2. maxpack.sums, last.
+    // 1 and 2. maxpack.sums of the files and volumes written (every loose original among them), last.
     size_t ns = x->nfiles + x->nvol;
     mp_sums_stored *st = malloc((ns ? ns : 1) * sizeof *st);
     if (!st) return oom(e);
@@ -735,18 +711,9 @@ static int x_finish(void *ctx, const mp_pack_manifest *m, mp_err *e) {
         *r = (mp_sums_stored){x->vols[v].name, x->vols[v].size, x->gen_mtime, {0}, MP_SUMS_VOLUME};
         memcpy(r->sha, x->vols[v].sha, 32);
     }
-    mp_sums s;
-    memset(&s, 0, sizeof s);
-    s.man = *m;
-    if (!x->nvol) {   // an image without packs: level 0 and an archive_id of zeros, whatever the manifest says
-        s.man.level = 0;
-        memset(s.man.archive_id, 0, sizeof s.man.archive_id);
-    }
-    s.stored = st;
-    s.nstored = ns;
     char *text = NULL;
     size_t len = 0;
-    int rc = mp_sums_write(&s, &text, &len, e);
+    int rc = mp_maximg_sums_text(m, st, x->nfiles, x->nvol, &text, &len, e);
     free(st);
     if (rc != 0) return -1;
     uint8_t *fat = NULL, *bm = NULL, *boot = NULL;
@@ -807,34 +774,9 @@ static int x_finish(void *ctx, const mp_pack_manifest *m, mp_err *e) {
     x->f = NULL;
     if (mp_wfile_close(f, e) != 0) goto done;
     // 5. The read-back: the image as it lies on disk is checked as verify --quick would, before it is called done.
-    {
-        mp_exfat_layout lay;
-        mp_qv_report rep;
-        mp_err ve = {{0}};
-        const char *why = NULL;
-        char buf[600];
-        int vr = mp_exfat_check_layout(x->path, &lay, &ve);
-        if (vr == 0) {
-            vr = mp_exfat_verify_quick(x->path, &x->opts.verify_progress, &x->opts.verify_cancel, &rep, &ve);
-            if (vr == MP_QV_CHECKED && !rep.ok && rep.nlisted) {
-                snprintf(buf, sizeof buf, "%s: %s%s", rep.bad[0].path, rep.bad[0].why, rep.nbad > 1 ? " and more" : "");
-                snprintf(ve.msg, sizeof ve.msg, "%s", buf);
-            }
-            int cancelled = vr == MP_QV_CANCELLED;
-            vr = vr == MP_QV_CHECKED && rep.ok ? 0 : -1;
-            mp_qv_report_free(&rep);
-            if (cancelled) {   // a cancel, as any pack's: no image, and no word that it was bad
-                mp_err_set(e, "cancelled");
-                goto done;
-            }
-        }
-        if (vr != 0) {
-            why = ve.msg[0] ? ve.msg : "it does not match maxpack.sums";
-            mp_err_set(e, "the image does not read back as it was written: %s: %s", x->path, why);
-            x->code = "verify_failed";
-            goto done;
-        }
-    }
+    if (mp_maximg_read_back(x->path, layout_of, mp_exfat_verify_quick, &x->opts.verify_progress,
+                            &x->opts.verify_cancel, &x->code, e) != 0)
+        goto done;
     x->finished = 1;
     rc = 0;
 done:

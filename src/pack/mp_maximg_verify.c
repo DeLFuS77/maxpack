@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The quick verify of a MaxPack image against its maxpack.sums (see mp_maximg.h), apart from the layout
 // check of each kind: maxpack.sums read, every file it lists read once and hashed, then the files of the image
-// it does not list. Serves .exfat and .ffpkg images alike. MaxPack for the console builds this file too: no
-// global state (not mp_cancel_check, not mp_parallel) and no OS call outside mp_platform.h.
+// it does not list. Serves .exfat and .ffpkg images alike, and tells every kind of image apart. MaxPack for the
+// console builds this file too: no global state (not mp_cancel_check, not mp_parallel) and no OS call outside
+// mp_platform.h.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,6 +13,7 @@
 #include "mp_ffpkg.h"
 #include "mp_hash.h"
 #include "mp_maximg.h"
+#include "mp_pfs_fmt.h"
 #include "mp_source_impl.h"
 #include "mp_sums.h"
 #include "mp_ufs2_fmt.h"
@@ -174,11 +176,27 @@ int mp_maximg_verify_source(mp_source *src, const char *path, const mp_qv_progre
 int mp_maximg_kind_of(const char *path) {
     if (mp_exfat_is_image(path)) return MP_MAXIMG_EXFAT;
     if (mp_ufs2_is_image(path)) return MP_MAXIMG_FFPKG;
-    return MP_MAXIMG_NONE;
+    if (!mp_pfs_is_image(path)) return MP_MAXIMG_NONE;
+    // a container is told by what the reader finds inside
+    mp_image *img = NULL;
+    mp_source *s = NULL;
+    mp_err e = {{0}};
+    int kind = MP_MAXIMG_FFPFS;
+    if (mp_image_open_file(path, &img, &e) == 0 && mp_pfs_open_image(img, 1, &s, &e) == 0) {   // takes img
+        if (!strcmp(mp_source_kind_name(s), "pfsc")) kind = MP_MAXIMG_FFPFSC;
+        mp_source_close(s);
+    }
+    return kind;
 }
 
 const char *mp_maximg_ext(int kind) {
-    return kind == MP_MAXIMG_EXFAT ? ".exfat" : kind == MP_MAXIMG_FFPKG ? ".ffpkg" : "";
+    switch (kind) {
+    case MP_MAXIMG_EXFAT: return ".exfat";
+    case MP_MAXIMG_FFPKG: return ".ffpkg";
+    case MP_MAXIMG_FFPFS: return ".ffpfs";
+    case MP_MAXIMG_FFPFSC: return ".ffpfsc";
+    default: return "";
+    }
 }
 
 int mp_maximg_open(const char *path, int kind, mp_source **out, mp_err *e) {

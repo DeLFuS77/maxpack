@@ -106,16 +106,27 @@ static inline int mpt_xf_write(mp_pack_out *out, const mpt_xf_item *it, size_t n
     return out->finish(out->ctx, man, e);
 }
 
-// The image at path (removed first, only inside MP_TEST_TMP): plan p, the items, finish with man.
-static inline int mpt_xf_image(const char *path, const mp_exfat_opts *o, const mpt_xf_item *it, size_t n,
-                               const mp_pack_plan *p, const mp_pack_manifest *man, mp_err *e) {
+// A packing output into the image at path, as mp_pack_out_exfat, mp_pack_out_ffpkg and mp_pack_out_ffpfs make one
+// (their options are all mp_exfat_opts), and the code it stopped with.
+typedef int (*mpt_out_open)(const char *path, const mp_exfat_opts *o, mp_pack_out *out, mp_err *e);
+typedef const char *(*mpt_out_code)(const mp_pack_out *out);
+
+// The image at path made by mk (removed first, only inside MP_TEST_TMP): plan p, the items, finish with man.
+static inline int mpt_image_write(mpt_out_open mk, const char *path, const mp_exfat_opts *o, const mpt_xf_item *it,
+                                  size_t n, const mp_pack_plan *p, const mp_pack_manifest *man, mp_err *e) {
     mpt_clear(path);
     mpt_parent_dirs(path);
     mp_pack_out out;
-    if (mp_pack_out_exfat(path, o, &out, e) != 0) return -1;
+    if (mk(path, o, &out, e) != 0) return -1;
     int rc = out.plan(out.ctx, p, e) == 0 && mpt_xf_write(&out, it, n, man, e) == 0 ? 0 : -1;
     out.destroy(out.ctx);
     return rc;
+}
+
+// The image at path (removed first, only inside MP_TEST_TMP): plan p, the items, finish with man.
+static inline int mpt_xf_image(const char *path, const mp_exfat_opts *o, const mpt_xf_item *it, size_t n,
+                               const mp_pack_plan *p, const mp_pack_manifest *man, mp_err *e) {
+    return mpt_image_write(mp_pack_out_exfat, path, o, it, n, p, man, e);
 }
 
 // ---- the tiny tree ----------------------------------------------------------------------------------
@@ -239,23 +250,30 @@ static inline uint8_t *mpt_tiny_bytes(const mpt_tiny *t, const char *path, size_
     return NULL;
 }
 
-// Writes the tiny tree to the image at path (removed first) through mp_pack_out_exfat. 0, or -1 with the
-// reason on stderr.
-static inline int mpt_exfat_tiny(const char *path, const mp_exfat_opts *o, uint64_t zidx_max) {
+// Writes the tiny tree to the image at path (removed first) through the output mk makes. 0, or -1 with the
+// reason on stderr (after what).
+static inline int mpt_image_tiny(mpt_out_open mk, const char *what, const char *path, const mp_exfat_opts *o,
+                                 uint64_t zidx_max) {
     mpt_tiny t;
     mp_err e = {{0}};
     if (mpt_tiny_build(&t, zidx_max) != 0) {
         mpt_tiny_free(&t);
-        fprintf(stderr, "mpt_exfat_tiny: out of memory\n");
+        fprintf(stderr, "%s: out of memory\n", what);
         return -1;
     }
     mp_plan_file pf[MPT_TINY_ITEMS];
     mp_pack_plan p;
     mpt_xf_plan(t.it, t.n, &t.man, MPT_XF_MTIME, pf, &p);
-    int rc = mpt_xf_image(path, o, t.it, t.n, &p, &t.man, &e);
-    if (rc != 0) fprintf(stderr, "mpt_exfat_tiny %s: %s\n", path, e.msg);
+    int rc = mpt_image_write(mk, path, o, t.it, t.n, &p, &t.man, &e);
+    if (rc != 0) fprintf(stderr, "%s %s: %s\n", what, path, e.msg);
     mpt_tiny_free(&t);
     return rc;
+}
+
+// Writes the tiny tree to the image at path (removed first) through mp_pack_out_exfat. 0, or -1 with the
+// reason on stderr.
+static inline int mpt_exfat_tiny(const char *path, const mp_exfat_opts *o, uint64_t zidx_max) {
+    return mpt_image_tiny(mp_pack_out_exfat, "mpt_exfat_tiny", path, o, zidx_max);
 }
 
 // ---- a game packed into an image ----------------------------------------------------------------------
@@ -269,27 +287,31 @@ typedef struct {
     const char *code;
 } mpt_xpack;
 
-// Packs src with o into the image dst (removed first, only inside MP_TEST_TMP) by mp_pack_run.
-static inline mpt_xpack mpt_pack_exfat_with(const char *src, const char *dst, const mp_pack_opts *o) {
+// Packs src with o into the image dst (removed first, only inside MP_TEST_TMP) by mp_pack_run, through the output
+// mk makes.
+static inline mpt_xpack mpt_pack_image_with(mpt_out_open mk, mpt_out_code code, const char *src, const char *dst,
+                                            const mp_pack_opts *o) {
     mpt_xpack k;
     memset(&k, 0, sizeof k);
     mpt_clear(dst);
     mpt_parent_dirs(dst);
     mp_pack_out out;
-    if (mp_pack_out_exfat(dst, NULL, &out, &k.e) != 0) {
+    if (mk(dst, NULL, &out, &k.e) != 0) {
         k.rc = -2;
         return k;
     }
     k.rc = mp_pack_run(src, &out, o, &k.r, &k.e);
-    k.code = mp_pack_out_exfat_code(&out);
+    k.code = code(&out);
     out.destroy(out.ctx);
     return k;
 }
 
 // Packs src (folder, image or package) into the image dst as mpt_pack does into a folder (4 threads, the default
-// level), with the runtime (or NULL), volumes of at most volume_limit bytes and the DLC dlc[0..ndlc).
-static inline mpt_xpack mpt_pack_exfat(const char *src, const char *dst, const char *runtime, uint64_t volume_limit,
-                                       const char *const *dlc, size_t ndlc) {
+// level), with the runtime (or NULL), volumes of at most volume_limit bytes and the DLC dlc[0..ndlc), through the
+// output mk makes.
+static inline mpt_xpack mpt_pack_image(mpt_out_open mk, mpt_out_code code, const char *src, const char *dst,
+                                       const char *runtime, uint64_t volume_limit, const char *const *dlc,
+                                       size_t ndlc) {
     mp_pack_opts o;
     mp_pack_opts_default(&o);
     o.threads = 4;
@@ -298,7 +320,18 @@ static inline mpt_xpack mpt_pack_exfat(const char *src, const char *dst, const c
     o.volume_limit = volume_limit;
     o.dlc = dlc;
     o.ndlc = ndlc;
-    return mpt_pack_exfat_with(src, dst, &o);
+    return mpt_pack_image_with(mk, code, src, dst, &o);
+}
+
+// Packs src with o into the image dst (removed first, only inside MP_TEST_TMP) by mp_pack_run.
+static inline mpt_xpack mpt_pack_exfat_with(const char *src, const char *dst, const mp_pack_opts *o) {
+    return mpt_pack_image_with(mp_pack_out_exfat, mp_pack_out_exfat_code, src, dst, o);
+}
+
+// Packs src into the image dst through mp_pack_out_exfat, as mpt_pack_image does.
+static inline mpt_xpack mpt_pack_exfat(const char *src, const char *dst, const char *runtime, uint64_t volume_limit,
+                                       const char *const *dlc, size_t ndlc) {
+    return mpt_pack_image(mp_pack_out_exfat, mp_pack_out_exfat_code, src, dst, runtime, volume_limit, dlc, ndlc);
 }
 
 // The bytes of the file path of s (malloc'd, at least 1 byte), or NULL.

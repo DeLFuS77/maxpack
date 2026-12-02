@@ -953,6 +953,14 @@ static int is_p5z_file(const char *path) {
     return ok;
 }
 
+// mp_maximg_kind_of for info, unpack, verify and send, which read .exfat and .ffpkg images only for now: a PFS
+// image (.ffpfs, .ffpfsc) is MP_MAXIMG_NONE there, as it was before those kinds had a number. A temporary guard,
+// gone when they read them.
+static int image_kind_read(const char *path) {
+    int kind = mp_maximg_kind_of(path);
+    return kind == MP_MAXIMG_FFPFS || kind == MP_MAXIMG_FFPFSC ? MP_MAXIMG_NONE : kind;
+}
+
 // The image dst of that kind (MP_MAXIMG_EXFAT or MP_MAXIMG_FFPKG) as a packing output.
 static int image_out(int kind, const char *dst, const mp_exfat_opts *xo, mp_pack_out *out, mp_err *e) {
     return kind == MP_MAXIMG_FFPKG ? mp_pack_out_ffpkg(dst, xo, out, e) : mp_pack_out_exfat(dst, xo, out, e);
@@ -1828,7 +1836,7 @@ static int cmd_info(int argc, char **argv) {
                          "--read-only with --json)",
                          NULL);
     mp_err e = {{0}};
-    int image = mp_path_kind(argv[0]) == 1 ? mp_maximg_kind_of(argv[0]) : MP_MAXIMG_NONE;
+    int image = mp_path_kind(argv[0]) == 1 ? image_kind_read(argv[0]) : MP_MAXIMG_NONE;
     if (image) {
         int rc = image == MP_MAXIMG_FFPKG ? mp_ffpkg_info(argv[0], stdout, &e) : mp_exfat_info(argv[0], stdout, &e);
         if (rc == 0) return 0;
@@ -1921,7 +1929,7 @@ static int run_unpack(int argc, char **argv) {
         }
     }
     if (!src) return bad_usage("missing the .p5z, .exfat or .ffpkg file", NULL);
-    int image = mp_path_kind(src) == 1 ? mp_maximg_kind_of(src) : MP_MAXIMG_NONE;
+    int image = mp_path_kind(src) == 1 ? image_kind_read(src) : MP_MAXIMG_NONE;
     const char *ext = mp_maximg_ext(image);   // the image's kind, for its messages
     char refusal[128];
     if (!mode && image) {
@@ -2097,7 +2105,7 @@ static int run_verify_quick(const char *target, int json) {
         if (json && !g_json) printf("{\"ok\":false,\"error\":\"bad_input\"}\n");
         return 1;
     }
-    int image = mp_maximg_kind_of(target);
+    int image = image_kind_read(target);
     start_json_and_control();
     if (!image) recover_note(target);
     quick_seen seen = {0, 0};
@@ -2202,7 +2210,7 @@ static int run_verify(int argc, char **argv) {
     }
     if (!target) return bad_usage("missing the .p5z, the .exfat, the .ffpkg or the folder to verify", NULL);
     if (json && !quick) return bad_usage("--json goes with --quick (verify --progress json gives its result as JSON)", NULL);
-    int image = mp_path_kind(target) == 1 ? mp_maximg_kind_of(target) : MP_MAXIMG_NONE;
+    int image = mp_path_kind(target) == 1 ? image_kind_read(target) : MP_MAXIMG_NONE;
     char why[128];
     if (quick && against) {
         if (!image) return bad_usage("--quick checks a .p5z against its own SHA-256 hashes, not --against", NULL);
@@ -2511,7 +2519,7 @@ static int send_check_image(const char *path, int kind, mp_err *e) {
         mp_err_set(e, "%s is too small to be %s image of a game", path, fs);
         return -1;
     }
-    if (mp_maximg_kind_of(path) != kind) {
+    if (image_kind_read(path) != kind) {
         mp_err_set(e, "%s is not %s image", path, fs);
         return -1;
     }

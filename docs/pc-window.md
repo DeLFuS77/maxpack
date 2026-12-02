@@ -216,9 +216,9 @@ size; **Not now** asks again the next time.
 **Delete the originals once checked** (off by default; Settings has the default, and the box next to
 Convert the choice for this run): each original (the dump folder, or the image) goes to the recycle bin
 (the Recycle Bin of Windows, the Trash of macOS, the trash of Linux), or for good if Settings says so,
-only once its new copy is made, verified and in its place. Only for a game packed to an `.exfat`, a
-`.p5z` or a folder: never a `.p5z` converted or unpacked, an `.exfat` unpacked or a game verified, and
-never when anything failed or was cancelled.
+only once its new copy is made, verified and in its place. Only for a game packed to an `.exfat`, an
+`.ffpkg`, a `.p5z` or a folder: never a `.p5z` converted or unpacked, an `.exfat` or `.ffpkg` unpacked or
+a game verified, and never when anything failed or was cancelled.
 - Before the queue starts, MaxPack lists the originals that go, with their size, when one of them is a
   folder or cannot go to the recycle bin. **Keep the originals** starts the queue without deleting any.
 - Some drives have no recycle bin (network folders, USB drives), and a game can be bigger than the

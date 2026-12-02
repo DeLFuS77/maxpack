@@ -111,6 +111,30 @@ func TestCoreOtherVersionReported(t *testing.T) {
 }
 
 // The page and the jobs learn whether the engine writes .ffpkg; an engine of another version does not.
+func TestSetupCanPfs(t *testing.T) {
+	useSettings(t, t.TempDir())
+	t.Setenv("MAXPACK_CORE", os.Args[0])
+	t.Cleanup(func() { jobs.SetFfpfs(false); jobs.SetFfpfsc(false) })
+	t.Setenv(fakecore.Env, "exfat")
+	if setup := (&App{}).Setup(); !setup.CanFfpfs || !setup.CanFfpfsc || !jobs.CanFfpfs() || !jobs.CanFfpfsc() || setup.CoreError != "" {
+		t.Errorf("exfat: %+v, jobs %v %v", setup, jobs.CanFfpfs(), jobs.CanFfpfsc())
+	}
+	t.Setenv(fakecore.FfpfscEnv, "0")
+	if setup := (&App{}).Setup(); !setup.CanFfpfs || setup.CanFfpfsc || !jobs.CanFfpfs() || jobs.CanFfpfsc() || setup.CoreError != "" {
+		t.Errorf("without ffpfsc: %+v, jobs %v %v", setup, jobs.CanFfpfs(), jobs.CanFfpfsc())
+	}
+	t.Setenv(fakecore.FfpfscEnv, "")
+	t.Setenv(fakecore.FfpfsEnv, "0")
+	if setup := (&App{}).Setup(); setup.CanFfpfs || !setup.CanFfpfsc || jobs.CanFfpfs() || !jobs.CanFfpfsc() {
+		t.Errorf("without ffpfs: %+v, jobs %v %v", setup, jobs.CanFfpfs(), jobs.CanFfpfsc())
+	}
+	t.Setenv(fakecore.FfpfsEnv, "")
+	t.Setenv(fakecore.Env, "partial")
+	if setup := (&App{}).Setup(); setup.CanFfpfs || setup.CanFfpfsc || jobs.CanFfpfs() || jobs.CanFfpfsc() {
+		t.Errorf("partial: %+v, jobs %v %v", setup, jobs.CanFfpfs(), jobs.CanFfpfsc())
+	}
+}
+
 func TestSetupCanFfpkg(t *testing.T) {
 	useSettings(t, t.TempDir())
 	t.Setenv("MAXPACK_CORE", os.Args[0])

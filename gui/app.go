@@ -129,9 +129,12 @@ type Setup struct {
 	// CoreOtherVersion: maxpack-core is there but is of another version (CoreError says so)
 	CoreOtherVersion bool `json:"coreOtherVersion"`
 	// CanFfpkg: the engine writes .ffpkg (it does all the window needs and says "ffpkg")
-	CanFfpkg bool   `json:"canFfpkg"`
-	Lang     string `json:"lang"`
-	Theme    string `json:"theme"`
+	CanFfpkg bool `json:"canFfpkg"`
+	// CanFfpfs, CanFfpfsc: the same for .ffpfs and .ffpfsc, each on its own
+	CanFfpfs  bool   `json:"canFfpfs"`
+	CanFfpfsc bool   `json:"canFfpfsc"`
+	Lang      string `json:"lang"`
+	Theme     string `json:"theme"`
 	// BuiltInRuntime is the libSceAmpr.sprx of the ampr-emu-ng that comes with MaxPack, in the
 	// folder of the settings, and BuiltInRuntimeVersion its release; both "" when it could not be
 	// written there (then a game needs one chosen in Settings, as before)
@@ -174,7 +177,11 @@ func (a *App) startup(ctx context.Context) {
 // of another version (one that does not do all the window needs, as --capabilities says), is
 // reported in CoreError and the window opens all the same.
 func (a *App) Setup() (setup Setup) {
-	defer func() { jobs.SetFfpkg(setup.CanFfpkg) }()
+	defer func() {
+		jobs.SetFfpkg(setup.CanFfpkg)
+		jobs.SetFfpfs(setup.CanFfpfs)
+		jobs.SetFfpfsc(setup.CanFfpfsc)
+	}()
 	saved, _ := settings.Load()
 	core.SetPasscode(saved.Passcode)
 	setup = Setup{Version: version, Lang: saved.EffectiveLang(), Theme: saved.Theme, LogFile: logFile(), Templates: jobs.Templates, CPUThreads: runtime.NumCPU(),
@@ -202,7 +209,7 @@ func (a *App) Setup() (setup Setup) {
 	if can, err := core.Capabilities(path); err != nil || len(core.MissingOf(can)) > 0 {
 		setup.CoreError, setup.CoreOtherVersion = "maxpack-core is of another version", true
 	} else {
-		setup.CanFfpkg = can["ffpkg"]
+		setup.CanFfpkg, setup.CanFfpfs, setup.CanFfpfsc = can["ffpkg"], can["ffpfs"], can["ffpfsc"]
 	}
 	return setup
 }

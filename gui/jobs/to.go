@@ -236,3 +236,18 @@ func SetFfpkg(on bool) { ffpkg.Store(on) }
 
 // CanFfpkg tells whether the engine writes .ffpkg, so Convert may offer it.
 func CanFfpkg() bool { return ffpkg.Load() }
+
+// ffpfs and ffpfsc say whether the engine writes .ffpfs and .ffpfsc, each on its own (Setup sets them like ffpkg).
+var ffpfs, ffpfsc atomic.Bool
+
+// SetFfpfs says whether the engine writes .ffpfs; until then, it does not.
+func SetFfpfs(on bool) { ffpfs.Store(on) }
+
+// CanFfpfs tells whether the engine writes .ffpfs.
+func CanFfpfs() bool { return ffpfs.Load() }
+
+// SetFfpfsc says whether the engine writes .ffpfsc; until then, it does not.
+func SetFfpfsc(on bool) { ffpfsc.Store(on) }
+
+// CanFfpfsc tells whether the engine writes .ffpfsc.
+func CanFfpfsc() bool { return ffpfsc.Load() }

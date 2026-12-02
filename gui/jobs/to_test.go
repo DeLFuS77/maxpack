@@ -649,3 +649,21 @@ func TestSetFfpkg(t *testing.T) {
 		t.Fatal("SetFfpkg(false) did not take")
 	}
 }
+
+// The engine's .ffpfs and .ffpfsc are off until Setup says them, each on its own.
+func TestSetPfs(t *testing.T) {
+	before, beforeC := CanFfpfs(), CanFfpfsc()
+	t.Cleanup(func() { SetFfpfs(before); SetFfpfsc(beforeC) })
+	if CanFfpfs() || CanFfpfsc() {
+		t.Fatalf("default: %v %v", CanFfpfs(), CanFfpfsc())
+	}
+	SetFfpfs(true)
+	if !CanFfpfs() || CanFfpfsc() {
+		t.Errorf("ffpfs only: %v %v", CanFfpfs(), CanFfpfsc())
+	}
+	SetFfpfsc(true)
+	SetFfpfs(false)
+	if CanFfpfs() || !CanFfpfsc() {
+		t.Errorf("ffpfsc only: %v %v", CanFfpfs(), CanFfpfsc())
+	}
+}

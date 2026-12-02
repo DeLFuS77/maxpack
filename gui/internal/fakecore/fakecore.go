@@ -109,17 +109,25 @@ const InfoEnv = "MP_FAKE_INFO"
 // FfpkgEnv, "0", makes the mode "exfat" leave "ffpkg" out of --capabilities, as an engine of before .ffpkg does.
 const FfpkgEnv = "MP_FAKE_FFPKG"
 
+// FfpfsEnv, "0", makes the mode "exfat" leave "ffpfs" and "send_ffpfs" out of --capabilities.
+const FfpfsEnv = "MP_FAKE_FFPFS"
+
+// FfpfscEnv, "0", does the same for "ffpfsc" and "send_ffpfsc".
+const FfpfscEnv = "MP_FAKE_FFPFSC"
+
 // required copies core.Required (this package cannot import core); TestFakeCapabilitiesMatchRequired checks it.
 const required = "progress_json control_stdin max_file_size info_json icon packs content_id levels measure images fpkg passcode completeness dlc grow pause import exfat send_exfat"
 
-// capabilities answers --capabilities of the mode "exfat": every key of core.Required, and "ffpkg" unless FfpkgEnv is "0".
+// capabilities answers --capabilities of the mode "exfat": every key of core.Required, and "ffpkg", "ffpfs"
+// (with "send_ffpfs") and "ffpfsc" (with "send_ffpfsc") unless FfpkgEnv, FfpfsEnv or FfpfscEnv is "0".
 func capabilities() {
 	var b strings.Builder
 	b.WriteString("{")
 	for _, key := range strings.Fields(required) {
 		fmt.Fprintf(&b, "%q:true,", key)
 	}
-	fmt.Fprintf(&b, `"ffpkg":%t}`, os.Getenv(FfpkgEnv) != "0")
+	pfs, pfsc := os.Getenv(FfpfsEnv) != "0", os.Getenv(FfpfscEnv) != "0"
+	fmt.Fprintf(&b, `"ffpkg":%t,"ffpfs":%t,"send_ffpfs":%t,"ffpfsc":%t,"send_ffpfsc":%t}`, os.Getenv(FfpkgEnv) != "0", pfs, pfs, pfsc, pfsc)
 	fmt.Println(b.String())
 }
 

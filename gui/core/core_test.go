@@ -169,6 +169,34 @@ func TestCapabilities(t *testing.T) {
 	if err != nil || !can["ffpkg"] {
 		t.Fatalf("this version's engine does not say ffpkg: %v, %v", can, err)
 	}
+	for _, key := range []string{"ffpfs", "ffpfsc", "send_ffpfs", "send_ffpfsc"} {
+		if !can[key] {
+			t.Errorf("this version's engine does not say %s: %v", key, can)
+		}
+	}
+}
+
+// ffpfs and ffpfsc are optional, each on its own: leaving one out changes only it and misses nothing.
+func TestCapabilitiesPfs(t *testing.T) {
+	t.Setenv(fakecore.Env, "exfat")
+	can, err := Capabilities(os.Args[0])
+	if err != nil || !can["ffpfs"] || !can["ffpfsc"] || len(MissingOf(can)) != 0 {
+		t.Fatalf("%v, %v", can, err)
+	}
+	t.Setenv(fakecore.FfpfsEnv, "0")
+	can, err = Capabilities(os.Args[0])
+	if err != nil || can["ffpfs"] || !can["ffpfsc"] || !can["ffpkg"] || len(MissingOf(can)) != 0 {
+		t.Fatalf("without ffpfs: %v, %v", can, err)
+	}
+	if missing, err := Missing(os.Args[0]); err != nil || len(missing) != 0 {
+		t.Fatalf("missing %v, %v", missing, err)
+	}
+	t.Setenv(fakecore.FfpfsEnv, "")
+	t.Setenv(fakecore.FfpfscEnv, "0")
+	can, err = Capabilities(os.Args[0])
+	if err != nil || !can["ffpfs"] || can["ffpfsc"] || len(MissingOf(can)) != 0 {
+		t.Fatalf("without ffpfsc: %v, %v", can, err)
+	}
 }
 
 // ffpkg is optional: the engine that does not say it is not missing anything, and one of before

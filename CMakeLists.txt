@@ -194,6 +194,7 @@ if(MAXPACK_BUILD_TESTS)
   set_tests_properties(test_source_exfat PROPERTIES TIMEOUT 10)
   mp_add_test(test_exfat_fmt)
   mp_add_test(test_ufs2_fmt IMAGES)
+  mp_add_test(test_pfs_fmt IMAGES)
   mp_add_test(test_sums FIXTURES)
   # the images it writes stay in tmp/exfat_write for the fsck test
   mp_add_test(test_exfat_write)

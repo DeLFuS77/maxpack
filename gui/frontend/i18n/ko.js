@@ -250,7 +250,7 @@ texts.ko = {
   detail_pfs_not_a_game: ".ffpfs나 .ffpfsc에는 게임 루트에 eboot.bin과 sce_sys/param.json이 있어야 하는데, 이 게임에는 없습니다",
   detail_ffpfsc_not_whole: "원본 덤프를 완전히 되살릴 수 없습니다. 일부 파일은 그 .p5z에만 있습니다. .p5z에서 .ffpfsc를 만드세요",
   detail_ffpfsc_source_damaged: "원본이 된 MaxPack 이미지가 maxpack.sums와 일치하지 않습니다. 먼저 검증하세요",
-  detail_ffpkg_is_folder: ".ffpkg는 이미 PS5용 폴더입니다. 그대로 플레이하거나 원본 덤프를 고르세요",
+  detail_ffpkg_is_folder: ".ffpkg는 이미 PS5용 이미지로, 그대로 마운트되도록 만들어졌습니다. 그대로 두거나 원본 덤프를 고르세요",
   detail_ffpfs_is_folder: ".ffpfs는 이미 PS5용 이미지로, 그대로 마운트되도록 만들어졌습니다. 그대로 두거나 원본 덤프를 고르세요",
   detail_ffpfsc_to_folder: ".ffpfsc에는 게임 자체의 파일이 들어 있습니다. 원본 덤프를 고르거나 변환에서 폴더를 만드세요",
   detail_files_skipped: n => "덤프의 파일 " + n + "개는 MaxPack의 파일이 그 자리를 차지해 이미지에 없습니다 (.p5z는 보관합니다): 확인하지 않음",

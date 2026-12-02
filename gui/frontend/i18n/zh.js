@@ -250,7 +250,7 @@ texts.zh = {
   detail_pfs_not_a_game: ".ffpfs 或 .ffpfsc 需要游戏根目录下有 eboot.bin 和 sce_sys/param.json，而这个游戏没有",
   detail_ffpfsc_not_whole: "它的原始转储无法完整还原：它的部分文件只在它的 .p5z 中；请从 .p5z 制作 .ffpfsc",
   detail_ffpfsc_source_damaged: "它所来自的 MaxPack 镜像与其 maxpack.sums 不符：请先校验它",
-  detail_ffpkg_is_folder: ".ffpkg 本身就是 PS5 用文件夹：直接游玩，或选择“原始转储”",
+  detail_ffpkg_is_folder: ".ffpkg 本身就是 PS5 用的镜像，制作出来就是为了原样挂载：保持原样，或选择“原始转储”",
   detail_ffpfs_is_folder: ".ffpfs 本身就是 PS5 用的镜像，制作出来就是为了原样挂载：保持原样，或选择“原始转储”",
   detail_ffpfsc_to_folder: ".ffpfsc 装的是游戏自己的文件：选择“原始转储”，或在“转换”中制作文件夹",
   detail_files_skipped: n => "转储中有 " + n + " 个文件不在镜像中，因为 MaxPack 自己的文件占了它们的位置（.p5z 会保留它们）：未检查",

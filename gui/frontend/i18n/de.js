@@ -250,7 +250,7 @@ texts.de = {
   detail_pfs_not_a_game: "eine .ffpfs oder .ffpfsc braucht eboot.bin und sce_sys/param.json im Stammverzeichnis des Spiels, und diesem fehlen sie",
   detail_ffpfsc_not_whole: "sein Original-Dump lässt sich nicht vollständig wiederherstellen: Einige seiner Dateien sind nur in seiner .p5z; erstellen Sie die .ffpfsc aus der .p5z",
   detail_ffpfsc_source_damaged: "das MaxPack-Abbild, aus dem es stammt, stimmt nicht mit seiner maxpack.sums überein: Überprüfen Sie es zuerst",
-  detail_ffpkg_is_folder: "eine .ffpkg ist bereits der Ordner für die PS5: Spielen Sie sie, wie sie ist, oder wählen Sie Original-Dump",
+  detail_ffpkg_is_folder: "eine .ffpkg ist bereits ein Image für die PS5, dafür gemacht, so eingebunden zu werden, wie es ist: Behalten Sie sie, oder wählen Sie Original-Dump",
   detail_ffpfs_is_folder: "eine .ffpfs ist bereits ein Image für die PS5, dafür gemacht, so eingebunden zu werden, wie es ist: Behalten Sie sie, oder wählen Sie Original-Dump",
   detail_ffpfsc_to_folder: "eine .ffpfsc enthält die eigenen Dateien des Spiels: Wählen Sie Original-Dump, oder erstellen Sie den Ordner in Konvertieren",
   detail_files_skipped: n => (n === 1 ? "1 Datei des Dumps ist" : n + " Dateien des Dumps sind") + " nicht im Abbild, da die von MaxPack ihren Platz einnehmen (eine .p5z behält sie): nicht geprüft",

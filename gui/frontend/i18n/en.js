@@ -250,7 +250,7 @@ texts.en = {
   detail_pfs_not_a_game: "an .ffpfs or .ffpfsc needs eboot.bin and sce_sys/param.json at the root of the game, and this one lacks them",
   detail_ffpfsc_not_whole: "its original dump cannot be made whole: some of its files are only in its .p5z; make the .ffpfsc from the .p5z",
   detail_ffpfsc_source_damaged: "the MaxPack image it comes from does not match its maxpack.sums: verify it first",
-  detail_ffpkg_is_folder: "an .ffpkg is the folder for the PS5 already: play it as it is, or choose Original dump",
+  detail_ffpkg_is_folder: "an .ffpkg is already one image for the PS5, made to be mounted as it is: keep it, or choose Original dump",
   detail_ffpfs_is_folder: "an .ffpfs is already one image for the PS5, made to be mounted as it is: keep it, or choose Original dump",
   detail_ffpfsc_to_folder: "an .ffpfsc holds the game's own files: choose Original dump, or make the folder in Convert",
   detail_files_skipped: n => (n === 1 ? "1 file of the dump is" : n + " files of the dump are") + " not in the image, as MaxPack's own took their place (a .p5z keeps them): not checked",

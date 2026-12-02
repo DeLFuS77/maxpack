@@ -14,6 +14,11 @@ MaxPack also writes an `.ffpkg`: `maxpack pack --ffpkg` makes one from any of th
 `mkufs2.sh`, with `maxpack.sums` at its root ([the format](ffpkg-image.md), [the command](guide.md#pack---ffpkg-one-ufs2-image)).
 It has not been tried on a console yet.
 
+It writes the two PFS images too: `maxpack pack --ffpfs` makes an `.ffpfs`, and `maxpack pack --ffpfsc` an `.ffpfsc`
+holding the game's own files, in the layout of MkPFS 1.1.0, with `maxpack.sums`
+([the format](pfs-image.md), [the commands](guide.md#pack---ffpfs-one-pfs-image)). They are made to be mounted by
+ShadowMountPlus, and have not been tried on a console yet.
+
 | extension | what it is | made by |
 |---|---|---|
 | `.exfat` | exFAT image, the game at its root | `mkexfat.sh`, OSFMount, `mkpfs pack exfat` |

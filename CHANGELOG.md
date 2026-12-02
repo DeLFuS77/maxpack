@@ -6,6 +6,16 @@ All notable changes to MaxPack are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **`pack --ffpfs`** writes a game as a single `.ffpfs` image (an unsigned PFS image, in the layout of MkPFS 1.1.0, made to be mounted by ShadowMountPlus), in one pass from the dump: the same tree `--folder` makes, `maxpack.sums` at its root, and the same bytes for the same dump whatever `--threads` is. Once written, the image is read back (its layout, then every file against `maxpack.sums`) and deleted if it does not read back as written. Not tried on a console yet.
+- **`pack --ffpfsc`** writes the game's original files, none packed and no runtime added, as an `.ffpfs` stored compressed (zlib level 9, 64 KiB blocks) inside a PFS container. A source that cannot give its whole original dump (a MaxPack `.exfat` with `replaced` originals) is refused with `not_whole`. Not tried on a console yet.
+- **A `.p5z` or a MaxPack image to an `.ffpfs`, and an `.ffpfs` to the other kinds**, without compressing again: the packs and the files are copied as they are, each one checked against `maxpack.sums` on the way.
+- **`verify`, `verify --quick`, `unpack --original` and `info` read an `.ffpfs` and an `.ffpfsc`** MaxPack made, through their `maxpack.sums`, as they read an `.exfat`; the quick verify also checks the image's layout. An image of another tool has no `maxpack.sums`: `info` describes it and `verify` says `not_maxpack`.
+- **`--capabilities` says `"ffpfs":true`, `"ffpfsc":true`, `"send_ffpfs":true` and `"send_ffpfsc":true`**, so the window can tell whether its engine writes and sends these images.
+- **`send` takes an `.ffpfs` and an `.ffpfsc`** as it takes an `.exfat` (contract v4). A MaxPack for the console that does not take them makes `send` end with exit code 21 (`ffpfs_unsupported`) or 22 (`ffpfsc_unsupported`), "update MaxPack for the console to 1.4.0 or later". Not tried against a real console yet.
+- **A CI check against MkPFS 1.1.0**: in the linux job, each test image goes through `mkpfs verify` and `mkpfs unpack` and the files are compared with `maxpack.sums`; on every machine an independent Python reader (`tools/pfs_ref.py`) lists the same images.
+
 ## [1.4.0-beta.2] - 2026-12-02
 
 A pre-release, with the changes below to 1.3.0-beta.3 (1.4.0-beta.1 was tagged with the engine still saying 1.3.0, so its build stopped and it was never released). The `.ffpkg` images have passed their tests on the PC and FreeBSD's own checks, but have not been tried on a console yet.

@@ -856,8 +856,9 @@ maxpack pack "E:\images\PPSA00000.ffpkg" -o "E:\images\PPSA00000.ffpfs" --ffpfs
 
 A `.p5z` is packed already, so its image (an `.exfat` with `--exfat`, an `.ffpkg` with `--ffpkg`, an `.ffpfs`
 with `--ffpfs`) is made without compressing anything again: it holds the folder `unpack --folder` would write
-(the same files, byte for byte), with `maxpack.sums`, and nothing goes through a folder in between. The `.p5z` is only read, except that a change of it that was interrupted
-(`add`, `update`) is undone first, as every command that opens a `.p5z` does.
+(the same files, byte for byte), with `maxpack.sums`, and nothing goes through a folder in between. The `.p5z`
+is only read, except that a change of it that was interrupted (`add`, `update`) is undone first, as every
+command that opens a `.p5z` does.
 
 - **The packs:** the volumes of a `.p5z` as packed are copied as they are, byte for byte. Those of a `.p5z`
   that grew (`add`, `update`) hold their chunks in any order and with room between them, so they are laid
@@ -874,9 +875,10 @@ with `--ffpfs`) is made without compressing anything again: it holds the folder 
   `--progress json` and `--control stdin` go with it. `--level`, `--keep-packs`, `--keep-loose`, `--dlc`,
   `--leave-out-leftovers` and `--max-file-size` stop it with exit code 2 ("does not go with a .p5z: its
   packs are copied as they are"), and so does a `.p5z` given without an image flag ("a .p5z is packed
-  already: pack --exfat, --ffpkg, --ffpfs or --ffpfsc makes an image of it; unpack --folder, the folder"). A
-  `.p5z` is told by its first bytes, not by its name. With `--ffpfsc` it is not copied: its original files
-  go into the container (see `pack --ffpfsc`).
+  already: pack --exfat, --ffpkg, --ffpfs or --ffpfsc makes an image of it; unpack --folder, the folder").
+  A `.p5z` is told by its first bytes, not by its name. `--leave-out-leftovers` is refused for `--exfat`,
+  `--ffpkg` and `--ffpfs`, where the packs are copied as they are; with `--ffpfsc` the `.p5z` is not copied
+  (its original files go into the container, see `pack --ffpfsc`) and the flag is taken.
 - **The DLC** a `.p5z` carries (`addcontN/` and `dlc_emu.ini`) go into the image with the game.
 - Everything else is as above: the names checked first (`bad_names`, `not_a_game`), the read-back
   (`verify_failed`), a cancel (130) that leaves nothing, the same bytes from the same `.p5z`. The progress
@@ -1228,18 +1230,19 @@ maxpack compact "D:\games\MyGame [PPSA00000].p5z" -o "D:\games\MyGame compact.p5
 | `--threads N` | Threads. | `--threads 8` |
 | `--progress json`, `--control stdin` | As in `pack`. | `--progress json` |
 
-**From an `.exfat`, an `.ffpkg`, an `.ffpfs` or a `.ffpfsc`** that MaxPack made (`maxpack unpack "E:\images\PPSA00000.exfat" --original
--o "D:\dumps\MyGame"`): `--original` writes every file of the dump that its `maxpack.sums` lists, the loose ones
-copied from the image and the packed ones decoded from its packs, `--threads` at a time, each one checked
-against its SHA-256 and dated as it was. The files of the dump that MaxPack replaced with its own (the dump
-tool's `ampr_emu.index`, a `fakelib/libSceAmpr.sprx` that `--runtime` replaced) are not in the image, so they
-are not rebuilt: only a `.p5z` keeps them. Each one is said on stderr as `warning: <path>: not in the .exfat
-(only a .p5z keeps it)` (of an `.ffpkg`, `not in the .ffpkg`, and so on), the result line's `not_stored` lists them (it is `[]` for a `.p5z`, which keeps
-everything, and for a `.ffpfsc`, which keeps every file of the dump), and the exit code is still 0. An image without `maxpack.sums` was not made by MaxPack: it
-stops with "cannot be verified: it was not made by MaxPack (it has no maxpack.sums)", the code `not_maxpack`
-and exit code 1, and nothing is written. One whose `maxpack.sums` is damaged (or that cannot be read as an
-exFAT, UFS2 or PFS image) stops the same way with what is wrong and the code `invalid`, as `verify --quick` says
-it.
+**From an `.exfat`, an `.ffpkg`, an `.ffpfs` or a `.ffpfsc`** that MaxPack made
+(`maxpack unpack "E:\images\PPSA00000.exfat" --original -o "D:\dumps\MyGame"`): `--original` writes every
+file of the dump that its `maxpack.sums` lists, the loose ones copied from the image and the packed ones
+decoded from its packs, `--threads` at a time, each one checked against its SHA-256 and dated as it was. The
+files of the dump that MaxPack replaced with its own (the dump tool's `ampr_emu.index`, a
+`fakelib/libSceAmpr.sprx` that `--runtime` replaced) are not in the image, so they are not rebuilt: only a
+`.p5z` keeps them. Each one is said on stderr as `warning: <path>: not in the .exfat (only a .p5z keeps it)`
+(of an `.ffpkg`, `not in the .ffpkg`, and so on), the result line's `not_stored` lists them (it is `[]` for a
+`.p5z`, which keeps everything, and for a `.ffpfsc`, which keeps every file of the dump), and the exit code
+is still 0. An image without `maxpack.sums` was not made by MaxPack: it stops with "cannot be verified: it
+was not made by MaxPack (it has no maxpack.sums)", the code `not_maxpack` and exit code 1, and nothing is
+written. One whose `maxpack.sums` is damaged (or that cannot be read as an exFAT, UFS2 or PFS image) stops
+the same way with what is wrong and the code `invalid`, as `verify --quick` says it.
 
 ### `verify`: check
 

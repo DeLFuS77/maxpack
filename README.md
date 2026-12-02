@@ -133,6 +133,12 @@ MaxPack now makes an `.ffpkg` as well as an `.exfat` (`maxpack pack --ffpkg`, or
 with nothing compressed again); the window offers it in **To** when the engine writes it, and verifies,
 repairs, unpacks and sends a MaxPack `.ffpkg` as it does an `.exfat`. It has not been tried on a console yet.
 
+It also makes the two PFS images, `.ffpfs` (`maxpack pack --ffpfs`) and `.ffpfsc` (`maxpack pack --ffpfsc`, the
+game's own files compressed with zlib inside a PFS container), made to be mounted by ShadowMountPlus. A `.p5z`
+and a MaxPack `.exfat` or `.ffpkg` become an `.ffpfs` with nothing compressed again, and `verify`, `unpack
+--original`, `info` and `send` read them as they read an `.exfat`. Neither has been tried on a console yet
+([the format](docs/pfs-image.md)).
+
 A game kept in any of these goes to a `.p5z` in one step: MaxPack packs a dump folder or any image
 ShadowMountPlus mounts (`.exfat`, `.ffpkg`, `.ffpfs` and the compressed `.ffpfsc`), reading it itself,
 with nothing to mount, no other tool and no temporary space, and with no need to dump the game again.

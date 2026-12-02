@@ -231,8 +231,10 @@ at the root of the inner `.ffpfs`.
 ## What the CI checks
 
 The layout check and the quick verify are the engine's own: `mp_pfs_check_image` compares an image with the
-metadata MaxPack's writer would lay for it, so a mistake shared by the two would pass. Two readers that share no
-code with the engine check the same images:
+metadata MaxPack's writer would lay for it, and it rebuilds that expectation with the writer's own `mp_pfs_meta`,
+so a mistake shared by the two would pass. Only `tiny_raw_bytes` (the bytes of a small image written out by hand
+in the test), `tools/pfs_ref.py` and MkPFS check the bytes independently. The last two share no code with the
+engine:
 
 - **Every machine (`test_pfs_ref`):** `tools/pfs_ref.py` (Python's standard library only), `ls <image>` giving
   `size`, SHA-256 and path of every file and `cat <image> <path>` one file's bytes, enters an `.ffpfsc` through its
@@ -245,7 +247,7 @@ code with the engine check the same images:
 - **The linux job (`test_pfs_mkpfs`, with `MP_REQUIRE_MKPFS=1`):** MkPFS 1.1.0, installed with pip in a virtual
   environment of its own (only its `mkpfs` command goes on the job's `PATH`). For each of the same images,
   `mkpfs verify` (header, inode ranges and overlap, the path table and the collision resolver, PFSC decoding,
-  every file read) exits 0 and prints no error, `mkpfs unpack` (MkPFS 1.1.0's extract) exits 0, and the files it
+  every file read) exits 0 and prints no error, `mkpfs unpack` exits 0 (MkPFS 1.1.0 has no `extract`: its command is `unpack`), and the files it
   gives are exactly `maxpack.sums`'s, with their SHA-256; for an `.ffpfsc`, the one file it gives is the inner
   `.ffpfs`, verified and unpacked the same way. Elsewhere the test says `skipped`; MkPFS is never installed or run
   on a developer's PC by the tests.

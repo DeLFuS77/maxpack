@@ -6,6 +6,10 @@ All notable changes to MaxPack are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.4.0-beta.1] - 2026-12-02
+
+A pre-release, with the changes below to 1.3.0-beta.3. The `.ffpkg` images have passed their tests on the PC and FreeBSD's own checks, but have not been tried on a console yet.
+
 ### Added
 
 - **Convert**: **.ffpkg** (a UFS2 image) in **To** and **Convert all to**, when the engine writes it. A game is compressed into it as into an `.exfat`; a `.p5z`, a MaxPack `.exfat` and a MaxPack `.ffpkg` become one another without compressing anything again. A MaxPack `.ffpkg` is verified, repaired and unpacked to its original dump as a MaxPack `.exfat` is, and the **Console** tab lists and sends any `.ffpkg`.
@@ -14,7 +18,11 @@ All notable changes to MaxPack are listed here. The format follows
 - **`verify`, `verify --quick`, `unpack --original` and `info` read a `.ffpkg`** MaxPack made, through its `maxpack.sums`, as they read an `.exfat`; the quick verify also checks the image's layout. An `.ffpkg` of another tool has no `maxpack.sums`: `info` describes it and `verify` says `not_maxpack`.
 - **`--capabilities` says `"ffpkg":true` and `"send_ffpkg":true`**, so the window can tell whether its engine writes and sends `.ffpkg` images.
 - **`send` takes an `.ffpkg`** as it takes an `.exfat` (contract v4: the SHA-256 of the whole file in `finish`). A MaxPack for the console before 1.3.0 does not take it: `send` ends with exit code 20 (`ffpkg_unsupported`, "update MaxPack for the console to 1.3.0 or later"). Not tried against a real console yet.
-- **A FreeBSD CI check for the `.ffpkg` images** (`ffpkg-freebsd`): in a FreeBSD 14.3 VM, each test image goes through `fsck_ffs -n`, a read-only kernel mount whose files are compared with `maxpack.sums`, and a geometry comparison with `newfs`. It is in the workflow but has not run yet.
+- **A FreeBSD CI check for the `.ffpkg` images** (`ffpkg-freebsd`): in a FreeBSD 14.3 VM, each test image goes through `fsck_ffs -n`, a read-only kernel mount whose files are compared with `maxpack.sums`, and a geometry comparison with `newfs`.
+
+### Fixed
+
+- **Arabic**: some texts showed "200E" next to a file extension, as a direction mark had lost its backslash. Each mark is written as an escape again, and a check of the texts refuses one that is not.
 
 ## [1.3.0-beta.3] - 2026-12-01
 
@@ -947,7 +955,8 @@ risk. The authors are not responsible for data loss, lost saves, damage to the c
 bans or any other problem. MaxPack is not affiliated with or endorsed by Sony Interactive
 Entertainment. Full text: [Legal and disclaimer](README.md#legal-and-disclaimer).
 
-[Unreleased]: https://github.com/DeLFuS77/maxpack/compare/v1.3.0-beta.3...HEAD
+[Unreleased]: https://github.com/DeLFuS77/maxpack/compare/v1.4.0-beta.1...HEAD
+[1.4.0-beta.1]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.4.0-beta.1
 [1.3.0-beta.3]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.3.0-beta.3
 [1.3.0-beta.2]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.3.0-beta.2
 [1.3.0-beta.1]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.3.0-beta.1

@@ -251,7 +251,7 @@ texts.ja = {
   detail_ffpfsc_not_whole: "元のダンプを完全には復元できません。一部のファイルはその .p5z にしかありません。.p5z から .ffpfsc を作ってください",
   detail_ffpfsc_source_damaged: "元になった MaxPack のイメージが maxpack.sums と一致しません。先に検証してください",
   detail_ffpkg_is_folder: ".ffpkg はすでに PS5 用のフォルダーです。そのままプレイするか、「元のダンプ」を選んでください",
-  detail_ffpfs_is_folder: ".ffpfs はすでに PS5 用のフォルダーです。そのままプレイするか、「元のダンプ」を選んでください",
+  detail_ffpfs_is_folder: ".ffpfs はすでに PS5 用のイメージで、そのままマウントされるように作られています。そのままにするか、「元のダンプ」を選んでください",
   detail_ffpfsc_to_folder: ".ffpfsc にはゲーム自身のファイルが入っています。「元のダンプ」を選ぶか、「変換」でフォルダーを作ってください",
   detail_files_skipped: n => "ダンプのファイル " + n + " 個は、MaxPack のファイルが代わりに入るため イメージに入っていません（.p5z には残ります）。未確認",
   detail_not_maxpack: "このイメージは MaxPack で作られていません（maxpack.sums がありません）。検証できません",

@@ -251,7 +251,7 @@ texts.it = {
   detail_ffpfsc_not_whole: "il suo dump originale non si può ricostruire per intero: alcuni dei suoi file sono solo nel suo .p5z; crea il .ffpfsc dal .p5z",
   detail_ffpfsc_source_damaged: "l'immagine di MaxPack da cui viene non corrisponde al suo maxpack.sums: verificala prima",
   detail_ffpkg_is_folder: "un .ffpkg è già la cartella per la PS5: giocalo così com'è, o scegli Dump originale",
-  detail_ffpfs_is_folder: "un .ffpfs è già la cartella per la PS5: giocalo così com'è, o scegli Dump originale",
+  detail_ffpfs_is_folder: "un .ffpfs è già un'immagine per la PS5, fatta per essere montata così com'è: tienilo così, o scegli Dump originale",
   detail_ffpfsc_to_folder: "un .ffpfsc contiene i file propri del gioco: scegli Dump originale, o crea la cartella in Converti",
   detail_files_skipped: n => (n === 1 ? "1 file del dump non è" : n + " file del dump non sono") + " nell'immagine, perché quelli di MaxPack ne prendono il posto (un .p5z li conserva): non controllati",
   detail_not_maxpack: "questa immagine non è stata fatta da MaxPack (non ha maxpack.sums): non si può verificare",

@@ -952,11 +952,12 @@ function cardButtons(game) {
   if (gameImage(game)) return maxpackImage(game) ? ["to-verify", "to-convert", "to-send"] : ["to-convert", "to-send"];
   return ["to-convert"];
 }
-// the facts of Details of an image: who made it, and the files of its dump it does not keep (a .p5z keeps them); the
+// the facts of Details of an image: who made it (one MaxPack made that the engine in use cannot verify reads as
+// another tool's, as its card does: maxpackImage), and the files of its dump it does not keep (a .p5z keeps them); the
 // image a container holds is said by paintFacts (Inside)
 function imageFacts(game) {
   if (!gameImage(game)) return [];
-  const facts = [[t("factMadeBy"), t(game.MaxpackImage ? "exfatByMaxpack" : "exfatByOther")]];
+  const facts = [[t("factMadeBy"), t(maxpackImage(game) ? "exfatByMaxpack" : "exfatByOther")]];
   const notStored = Number(game.NotStored) || 0;
   if (notStored > 0) facts.push([t("factNotStored"), t("notStoredFact")(notStored)]);
   return facts;

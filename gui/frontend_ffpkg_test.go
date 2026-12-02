@@ -287,6 +287,7 @@ func TestPageFfpkgVerify(t *testing.T) {
   // without an engine that writes .ffpkg, every .ffpkg is another tool's: no Verify, no repair data, no Original dump
   state.setup = { canFfpkg: false };
   if (maxpackImage(mineF) || verifiable(mineF) || protectable(mineF)) say("a MaxPack .ffpkg without the engine: " + maxpackImage(mineF) + " " + verifiable(mineF) + " " + protectable(mineF));
+  if (cardButtons(mineF).includes("to-verify")) say("the card of a MaxPack .ffpkg without the engine: " + cardButtons(mineF));
   if (!maxpackImage(row("mine").game)) say("an .exfat needs no .ffpkg engine");
   state.setup = { canFfpkg: true };
 `)

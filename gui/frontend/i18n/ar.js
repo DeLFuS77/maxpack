@@ -254,7 +254,7 @@ texts.ar = {
   detail_ffpfsc_not_whole: "لا يمكن إعادة نسخة Dump الأصلية كاملة: بعض ملفاتها موجود في ملف \u200E.p5z\u200E الخاص بها فقط؛ اصنع \u200E.ffpfsc\u200E من \u200E.p5z\u200E",
   detail_ffpfsc_source_damaged: "صورة MaxPack التي يأتي منها لا تطابق \u200Emaxpack.sums\u200E الخاص بها: تحقّق منها أولًا",
   detail_ffpkg_is_folder: "ملف \u200E.ffpkg\u200E هو بالفعل المجلد الخاص بـ PS5: شغّله كما هو، أو اختر «نسخة Dump الأصلية»",
-  detail_ffpfs_is_folder: "ملف \u200E.ffpfs\u200E هو بالفعل المجلد الخاص بـ PS5: شغّله كما هو، أو اختر «نسخة Dump الأصلية»",
+  detail_ffpfs_is_folder: "ملف \u200E.ffpfs\u200E هو بالفعل صورة لـ PS5، صُنعت لتُركَّب كما هي: أبقِه كما هو، أو اختر «نسخة Dump الأصلية»",
   detail_ffpfsc_to_folder: "يحمل ملف \u200E.ffpfsc\u200E ملفات اللعبة نفسها: اختر «نسخة Dump الأصلية»، أو أنشئ المجلد في «تحويل»",
   detail_files_skipped: n => arCount(n, "ملف واحد من الـ Dump ليس", "ملفان من الـ Dump ليسا", "ملفات من الـ Dump ليست", "ملفًا من الـ Dump ليست") + " في الصورة، لأن ملفات MaxPack أخذت مكانها (يحتفظ بها \u200E.p5z\u200E): لم تُفحص",
   detail_not_maxpack: "هذه الصورة لم يصنعها MaxPack (ليس فيها maxpack.sums): لا يمكن التحقق منها",

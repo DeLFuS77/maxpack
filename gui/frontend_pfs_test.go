@@ -368,6 +368,7 @@ func TestPagePfsVerify(t *testing.T) {
   if (verifiable(mineS) || protectable(mineS) || !verifiable(mineC)) say("without ffpfs: " + verifiable(mineS) + " " + protectable(mineS) + " " + verifiable(mineC));
   if (!warnings(mineS).includes(t("detail_not_maxpack"))) say("a MaxPack .ffpfs without the engine: " + warnings(mineS));
   if (cardButtons(mineS).join() !== "to-convert,to-send") say("the card of a MaxPack .ffpfs without the engine: " + cardButtons(mineS));
+  if (imageFacts(mineS)[0][1] !== t("exfatByOther")) say("the facts of a MaxPack .ffpfs without the engine: " + JSON.stringify(imageFacts(mineS)));
   state.setup = { canFfpkg: true, canFfpfs: true, canFfpfsc: false };
   if (verifiable(mineC) || !verifiable(mineS)) say("without ffpfsc: " + verifiable(mineC) + " " + verifiable(mineS));
 `)

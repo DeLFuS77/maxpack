@@ -320,12 +320,12 @@ check("verify_quick_not_maxpack_progress_json", rc == 1 and result_of(so).get("e
       so + err[-300:])
 rc, so, err = run("verify", xi, "--against", BASIC)
 check("verify_exfat_against", rc == 2 and "maxpack.sums" in err, err[-300:])
-# a folder where a .p5z or an .exfat is wanted is said to be a folder
+# a folder where a .p5z, an .exfat or an .ffpkg is wanted is said to be a folder
 rc, so, err = run("verify", "--quick", srca, "--json")
-check("verify_quick_folder", rc == 1 and "is a folder, not a .p5z or .exfat file" in err
+check("verify_quick_folder", rc == 1 and "is a folder, not a .p5z, .exfat or .ffpkg file" in err
       and json_of(so).get("error") == "bad_input", so + err[-300:])
 rc, so, err = run("send", srca, "127.0.0.1:9", "--code", "123456", "--json")
-check("send_folder", rc == 1 and "is a folder, not a .p5z or .exfat file" in err
+check("send_folder", rc == 1 and "is a folder, not a .p5z, .exfat or .ffpkg file" in err
       and result_of(so).get("error") == "bad_input", "rc=%d %s %s" % (rc, so[-200:], err[-300:]))
 rc, so, err = run("send", "--discard", "--drives", "127.0.0.1", "--code", "123456")
 check("send_discard_drives", rc == 2 and "--discard takes a .p5z, an .exfat or an .ffpkg, not --drives" in err, err[-300:])

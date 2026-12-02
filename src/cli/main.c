@@ -1724,7 +1724,7 @@ static int cmd_info_json(const char *path, int read_only) {
     // a game packed already (not a .p5z): with what packs, at what level, and what its files take unpacked
     printf(",\"packs\":\"%s\",\"packed_level\":%d,\"unpacked_size\":%llu", d.packs, d.packed_level,
            (unsigned long long)d.unpacked_size);
-    // an .exfat MaxPack made (its maxpack.sums reads), and the files of the dump it does not keep
+    // an .exfat or .ffpkg MaxPack made (its maxpack.sums reads), and the files of the dump it does not keep
     printf(",\"maxpack_image\":%s,\"not_stored\":%llu", d.maxpack_image ? "true" : "false",
            (unsigned long long)d.not_stored);
     // a game or a DLC (and whether that one has files of its own), and the DLC the game carries
@@ -2079,11 +2079,13 @@ static void quick_fields(const mp_qv_report *r, mp_jbuf *b) {
     mp_jbuf_raw(b, "]");
 }
 
-// What a path that is not a file is, for "error: <this> <path>" where a .p5z or an .exfat is wanted.
+// What a path that is not a file is, for "error: <this> <path>" where a .p5z, an .exfat or an .ffpkg is
+// wanted.
 static const char *not_a_file(const char *path) {
     int kind = mp_path_kind(path);
     if (kind == 0) return "does not exist:";
-    return kind == 2 ? "is a folder, not a .p5z or .exfat file:" : "is not a .p5z or .exfat file:";
+    return kind == 2 ? "is a folder, not a .p5z, .exfat or .ffpkg file:"
+                     : "is not a .p5z, .exfat or .ffpkg file:";
 }
 
 // verify --quick: 0 everything matched, 1 something did not or it could not check, 130 cancelled. A .p5z

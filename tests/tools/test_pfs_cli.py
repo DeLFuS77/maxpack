@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Command-line tests for pack --ffpfs and pack --ffpfsc.
+"""Command-line tests for pack --ffpfs and pack --ffpfsc, and for reading both (info, verify, unpack --original).
 
 Usage: test_pfs_cli.py <maxpack> <fixtures folder> <temporary folder>
 """
@@ -218,6 +218,103 @@ check("capabilities_pfs", caps.get("ffpfs") is True and caps.get("ffpfsc") is Tr
 rc, so, _ = run("--help")
 check("help_pfs", "--ffpfs  " in so and "one PFS image (.ffpfs)" in so and "--ffpfsc  " in so
       and "compressed PFS container (.ffpfsc)" in so, so[:4000])
+
+# Reading both through maxpack.sums: info, verify, verify --quick and unpack --original; --folder is refused
+def last_json(so):
+    try:
+        return json.loads(so.strip().splitlines()[-1]) if so.strip() else {}
+    except ValueError:
+        return {}
+
+
+for img, kind in ((g, "pfs"), (c, "pfsc")):
+    ext = os.path.splitext(img)[1]
+    rc, so, err = run("info", "--json", img)
+    info = last_json(so) if rc == 0 else {}
+    check("info_json" + ext, info.get("kind") == kind and info.get("inner") == ("pfs" if kind == "pfsc" else "")
+          and info.get("maxpack_image") is True and info.get("not_stored") == 0,
+          "rc=%d %s %s" % (rc, so[-300:], err[-300:]))
+    rc, so, err = run("info", img)
+    check("info" + ext, rc == 0 and "\n" + ext + ":" in so and "made by MaxPack" in so and "not made" not in so,
+          "rc=%d %s %s" % (rc, so[-300:], err[-300:]))
+    rc, so, err = run("verify", img, "--progress", "json")
+    res = result_of(so)
+    check("verify" + ext, rc == 0 and res.get("ok") is True and res.get("files_bad") == 0
+          and res.get("files_skipped") == 0 and res.get("files_ok", 0) > 0, "rc=%d %s %s" % (rc, so[-300:], err[-300:]))
+    rc, so, err = run("verify", "--quick", img, "--json")
+    check("verify_quick" + ext, rc == 0 and last_json(so).get("ok") is True,
+          "rc=%d %s %s" % (rc, so[-300:], err[-300:]))
+    o = fresh(os.path.join(TMP, "orig" + ext[1:]))
+    rc, so, err = run("unpack", img, "--original", "-o", o, "--progress", "json")
+    res = result_of(so)
+    check("unpack_original" + ext, rc == 0 and res.get("ok") is True and res.get("not_stored") == []
+          and os.path.isfile(os.path.join(o, "eboot.bin")) and os.path.isfile(os.path.join(o, "sce_sys", "param.json")),
+          "rc=%d %s %s" % (rc, so[-300:], err[-300:]))
+    fresh(o)
+    rc, so, err = run("unpack", img, "--folder", "-o", o)
+    words = ("an .ffpfs is the folder already: copy its files, or play it as it is" if kind == "pfs"
+             else "a .ffpfsc holds the game's own files: pack --folder makes the folder of it")
+    check("unpack_folder" + ext, rc == 2 and words in err and not os.path.exists(o), "rc=%d %s" % (rc, err[-300:]))
+    rc, so, err = run("unpack", img, "-o", o)
+    first = err.splitlines()[0] if err else ""
+    check("unpack_no_mode" + ext, rc == 2 and "--original" in first and ext in first and not os.path.exists(o),
+          err[-300:])
+# the .ffpfsc gives back every file of the game, dated as it was
+o = fresh(os.path.join(TMP, "orig_game"))
+rc, so, err = run("unpack", c, "--original", "-o", o)
+ref = fresh(os.path.join(TMP, "game_ref"))
+gp = fresh(os.path.join(TMP, "g.p5z"))
+rc1, _, _ = run("pack", GAME, "--p5z", "-o", gp, "--level", "1")
+rc2, _, _ = run("unpack", gp, "--original", "-o", ref)
+
+
+def tree(root):
+    out = {}
+    for d, _, files in os.walk(root):
+        for f in files:
+            p = os.path.join(d, f)
+            with open(p, "rb") as fh:
+                out[os.path.relpath(p, root)] = (fh.read(), int(os.path.getmtime(p)))
+    return out
+
+
+check("unpack_original_ffpfsc_whole", rc == rc1 == rc2 == 0 and tree(o) == tree(ref) and len(tree(ref)) > 200,
+      "rc=%d/%d/%d" % (rc, rc1, rc2))
+for p in (o, ref, gp):
+    fresh(p)
+# a copy with a byte flipped in its first file of data: verify_failed
+fb = fresh(os.path.join(TMP, "bad.ffpfs"))
+with open(g, "rb") as f:
+    data = bytearray(f.read())
+at = next(i for i in range(0, len(data), 65536)
+          if data[i:i + 8] == b"AMPRZDT1" and struct.unpack_from("<I", data, i + 16)[0] == 0)
+data[at + 64 + 200] ^= 0x5A
+with open(fb, "wb") as f:
+    f.write(data)
+del data
+rc, so, err = run("verify", "--quick", fb, "--progress", "json")
+check("verify_quick_damaged.ffpfs", rc == 1 and result_of(so).get("error") == "verify_failed",
+      "rc=%d %s %s" % (rc, so[-300:], err[-300:]))
+rc, so, err = run("verify", fb, "--progress", "json")
+res = result_of(so)
+check("verify_damaged.ffpfs", rc == 1 and res.get("ok") is False and res.get("files_bad", 0) >= 2,
+      "rc=%d %s %s" % (rc, so[-300:], err[-300:]))
+fresh(fb)
+# images of another tool: nothing to check them against
+for name in ("mkpfs_plain.ffpfs", "mkpfs_pfs.ffpfsc"):
+    other = os.path.join(FX, name)
+    rc, so, err = run("verify", other, "--progress", "json")
+    check("verify_other_" + name, rc == 1 and result_of(so).get("error") == "not_maxpack"
+          and "it was not made by MaxPack" in err, "rc=%d %s %s" % (rc, so[-200:], err[-300:]))
+    o = fresh(os.path.join(TMP, "orig_other"))
+    rc, so, err = run("unpack", other, "--original", "-o", o, "--progress", "json")
+    check("unpack_other_" + name, rc == 1 and result_of(so).get("error") == "not_maxpack" and not os.path.exists(o),
+          "rc=%d %s %s" % (rc, so[-200:], err[-300:]))
+rc, so, _ = run("--help")
+check("help_pfs_read", "maxpack unpack <game.p5z|game.exfat|game.ffpkg|game.ffpfs|game.ffpfsc>" in so
+      and "maxpack verify <game.p5z|game.exfat|game.ffpkg|game.ffpfs|game.ffpfsc|folder>" in so
+      and "maxpack info <game.p5z|game.exfat|game.ffpkg|game.ffpfs|game.ffpfsc>" in so
+      and "maxpack verify --quick <game.exfat|game.ffpkg|game.ffpfs|game.ffpfsc>" in so, so[:3000])
 
 for p in (g, c):
     fresh(p)

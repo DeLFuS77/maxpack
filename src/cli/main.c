@@ -53,23 +53,26 @@ static void usage(FILE *out) {
             "  maxpack pack <folder|image|package|game.p5z> -o <game.ffpfsc> --ffpfsc [--threads N]\n"
             "                     [--leave-out-leftovers]   the game's own files, none packed, in one PFS container\n"
             "                     compressed with zlib (from a MaxPack image, only one that keeps them all)\n"
-            "  maxpack unpack <game.p5z|game.exfat|game.ffpkg> --folder|--original -o <folder> [--threads N]\n"
+            "  maxpack unpack <game.p5z|game.exfat|game.ffpkg|game.ffpfs|game.ffpfsc> --folder|--original\n"
+            "                     -o <folder> [--threads N]\n"
             "                     an image: --original only (the dump's files; those only a .p5z keeps are listed)\n"
             "  maxpack add <game.p5z> --dlc <DLC> [--dlc ...] [options]   DLC into a .p5z already made\n"
             "  maxpack update <game.p5z> <new dump> [options]   only what a new version of the game changes\n"
             "  maxpack compact <in.p5z> -o <out.p5z> [--threads N]   a copy without the room they leave\n"
-            "  maxpack info <game.p5z|game.exfat|game.ffpkg>\n"
+            "  maxpack info <game.p5z|game.exfat|game.ffpkg|game.ffpfs|game.ffpfsc>\n"
             "  maxpack info --json <folder|image|package|game.p5z>\n"
             "  maxpack info --json --read-only <game.p5z>   never undoes an interrupted change: says interrupted_append\n"
             "  maxpack info --play <game.p5z>   what the console needs to play it without installing (JSON)\n"
             "  maxpack info --sums <game.p5z>   what its index records of its packs: level, archive_id and each\n"
             "                                   volume's size and SHA-256, in the lines the console's pack prints\n"
             "  maxpack icon <folder|image|package|game.p5z> -o <icon.png>   (--read-only: as info's)\n"
-            "  maxpack verify <game.p5z|game.exfat|game.ffpkg|folder> [--against <source>] [--threads N]\n"
+            "  maxpack verify <game.p5z|game.exfat|game.ffpkg|game.ffpfs|game.ffpfsc|folder> [--against <source>]\n"
+            "                     [--threads N]\n"
             "  maxpack verify --quick <game.p5z> [--json]   only that its bytes are those it was written\n"
             "                     with (each volume's and stored file's SHA-256), at the speed of the disk\n"
-            "  maxpack verify --quick <game.exfat|game.ffpkg> [--json]   the same of an image, against its\n"
-            "                     maxpack.sums (an image without it was not made by MaxPack: it cannot be verified)\n"
+            "  maxpack verify --quick <game.exfat|game.ffpkg|game.ffpfs|game.ffpfsc> [--json]   the same of an\n"
+            "                     image, against its maxpack.sums (an image without it was not made by MaxPack:\n"
+            "                     it cannot be verified)\n"
             "  maxpack measure [<folder>] [options]   measure this PC (and the folder's disk), with no game\n"
             "  maxpack send <game.p5z|game.exfat|game.ffpkg> <ps5-ip> --code <6 digits> [--drive <id>] [--json]\n"
             "                     to MaxPack for the console, which verifies it when it arrives (verify\n"
@@ -950,12 +953,29 @@ static int ends_with_ci(const char *s, const char *suffix) {
 
 static int recover_note(const char *path);
 
-// mp_maximg_kind_of for info, unpack, verify and send, which read .exfat and .ffpkg images only for now: a PFS
-// image (.ffpfs, .ffpfsc) is MP_MAXIMG_NONE there, as it was before those kinds had a number. A temporary guard,
-// gone when they read them.
+// mp_maximg_kind_of for send, which sends .exfat and .ffpkg images only for now: a PFS image (.ffpfs, .ffpfsc) is
+// MP_MAXIMG_NONE there, as it was before those kinds had a number. A temporary guard, gone when send takes them.
 static int image_kind_read(const char *path) {
     int kind = mp_maximg_kind_of(path);
     return kind == MP_MAXIMG_FFPFS || kind == MP_MAXIMG_FFPFSC ? MP_MAXIMG_NONE : kind;
+}
+
+// What info, unpack --original and verify call for a MaxPack image of each kind (mp_maximg_kind_of).
+typedef struct {
+    int (*info)(const char *path, FILE *out, mp_err *e);
+    int (*unpack_original)(const char *path, const char *out_dir, unsigned threads, int progress,
+                           mp_path_list *not_stored, mp_err *e);
+    int (*verify)(const char *path, unsigned threads, int progress, mp_verify_result *r, mp_err *e);
+} image_reader;
+
+static const image_reader *image_read(int kind) {
+    static const image_reader readers[] = {
+        [MP_MAXIMG_EXFAT] = {mp_exfat_info, mp_unpack_original_exfat, mp_verify_exfat},
+        [MP_MAXIMG_FFPKG] = {mp_ffpkg_info, mp_unpack_original_ffpkg, mp_verify_ffpkg},
+        [MP_MAXIMG_FFPFS] = {mp_ffpfs_info, mp_unpack_original_ffpfs, mp_verify_ffpfs},
+        [MP_MAXIMG_FFPFSC] = {mp_ffpfsc_info, mp_unpack_original_ffpfsc, mp_verify_ffpfsc},
+    };
+    return kind > MP_MAXIMG_NONE && kind <= MP_MAXIMG_FFPFSC ? &readers[kind] : NULL;
 }
 
 // The image dst of that kind (MP_MAXIMG_EXFAT, MP_MAXIMG_FFPKG or MP_MAXIMG_FFPFS) as a packing output.
@@ -1904,14 +1924,13 @@ static int cmd_info(int argc, char **argv) {
     if (argc == 2 && !strcmp(argv[0], "--sums")) return cmd_info_sums(argv[1]);
     if (argc == 2 && !strcmp(argv[1], "--sums")) return cmd_info_sums(argv[0]);
     if (argc != 1 || !strcmp(argv[0], "--json"))
-        return bad_usage("info needs a .p5z, .exfat or .ffpkg file (or --json, --play or --sums and a path; "
-                         "--read-only with --json)",
+        return bad_usage("info needs a .p5z, .exfat, .ffpkg, .ffpfs or .ffpfsc file (or --json, --play or --sums "
+                         "and a path; --read-only with --json)",
                          NULL);
     mp_err e = {{0}};
-    int image = mp_path_kind(argv[0]) == 1 ? image_kind_read(argv[0]) : MP_MAXIMG_NONE;
+    const image_reader *image = mp_path_kind(argv[0]) == 1 ? image_read(mp_maximg_kind_of(argv[0])) : NULL;
     if (image) {
-        int rc = image == MP_MAXIMG_FFPKG ? mp_ffpkg_info(argv[0], stdout, &e) : mp_exfat_info(argv[0], stdout, &e);
-        if (rc == 0) return 0;
+        if (image->info(argv[0], stdout, &e) == 0) return 0;
         fprintf(stderr, "error: %s\n", e.msg);
         return 1;
     }
@@ -2000,16 +2019,23 @@ static int run_unpack(int argc, char **argv) {
             return bad_usage("extra argument", a);
         }
     }
-    if (!src) return bad_usage("missing the .p5z, .exfat or .ffpkg file", NULL);
-    int image = mp_path_kind(src) == 1 ? image_kind_read(src) : MP_MAXIMG_NONE;
-    const char *ext = mp_maximg_ext(image);   // the image's kind, for its messages
+    if (!src) return bad_usage("missing the .p5z, .exfat, .ffpkg, .ffpfs or .ffpfsc file", NULL);
+    int kind = mp_path_kind(src) == 1 ? mp_maximg_kind_of(src) : MP_MAXIMG_NONE;
+    const image_reader *image = image_read(kind);
+    const char *ext = mp_maximg_ext(kind);   // the image's kind, for its messages
     char refusal[128];
+    // a .ffpfsc holds the dump's own files, not the folder for the console the other images are
+    int own_files = kind == MP_MAXIMG_FFPFSC;
+    if (!mode && own_files)
+        return bad_usage("give --original (original dump): a .ffpfsc holds the game's own files", NULL);
     if (!mode && image) {
         snprintf(refusal, sizeof refusal, "give --original (original dump): an %s is the folder for the console already",
                  ext);
         return bad_usage(refusal, NULL);
     }
     if (!mode) return bad_usage("give --folder (folder for the console) or --original (original dump)", NULL);
+    if (mode == 1 && own_files)
+        return bad_usage("a .ffpfsc holds the game's own files: pack --folder makes the folder of it", NULL);
     if (image && mode == 1) {
         snprintf(refusal, sizeof refusal, "an %s is the folder already: copy its files, or play it as it is", ext);
         return bad_usage(refusal, NULL);
@@ -2030,8 +2056,7 @@ static int run_unpack(int argc, char **argv) {
     uint64_t t0 = mp_now_ns();
     int rc = 0;
     if (image) {
-        rc = image == MP_MAXIMG_FFPKG ? mp_unpack_original_ffpkg(src, dst, threads, 1, &not_stored, &e)
-                                      : mp_unpack_original_exfat(src, dst, threads, 1, &not_stored, &e);
+        rc = image->unpack_original(src, dst, threads, 1, &not_stored, &e);
         if (rc == MP_VERIFY_NOT_MAXPACK) {   // nothing was made
             g_err_code = "not_maxpack";
             fprintf(stderr, "error: %s\n", e.msg);
@@ -2177,7 +2202,7 @@ static int run_verify_quick(const char *target, int json) {
         if (json && !g_json) printf("{\"ok\":false,\"error\":\"bad_input\"}\n");
         return 1;
     }
-    int image = image_kind_read(target);
+    int image = mp_maximg_kind_of(target);
     start_json_and_control();
     if (!image) recover_note(target);
     quick_seen seen = {0, 0};
@@ -2280,9 +2305,10 @@ static int run_verify(int argc, char **argv) {
             return bad_usage("extra argument", a);
         }
     }
-    if (!target) return bad_usage("missing the .p5z, the .exfat, the .ffpkg or the folder to verify", NULL);
+    if (!target)
+        return bad_usage("missing the .p5z, the image (.exfat, .ffpkg, .ffpfs, .ffpfsc) or the folder to verify", NULL);
     if (json && !quick) return bad_usage("--json goes with --quick (verify --progress json gives its result as JSON)", NULL);
-    int image = mp_path_kind(target) == 1 ? image_kind_read(target) : MP_MAXIMG_NONE;
+    int image = mp_path_kind(target) == 1 ? mp_maximg_kind_of(target) : MP_MAXIMG_NONE;
     char why[128];
     if (quick && against) {
         if (!image) return bad_usage("--quick checks a .p5z against its own SHA-256 hashes, not --against", NULL);
@@ -2309,7 +2335,7 @@ static int run_verify(int argc, char **argv) {
     mp_verify_result r;
     uint64_t t0 = mp_now_ns();
     int rc = kind == 2 ? mp_verify_folder(target, against, threads, 1, &r, &e)
-             : image   ? (image == MP_MAXIMG_FFPKG ? mp_verify_ffpkg : mp_verify_exfat)(target, threads, 1, &r, &e)
+             : image   ? image_read(image)->verify(target, threads, 1, &r, &e)
                        : mp_verify_p5z(target, threads, 1, &r, &e);
     if (rc != 0) {
         // an image without maxpack.sums was made by another tool: there is nothing to check it against

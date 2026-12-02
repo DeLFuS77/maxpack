@@ -297,10 +297,10 @@ rc, so, err = run("unpack", OTHER, "--original", "-o", o, "--progress", "json")
 check("unpack_other_ffpkg", rc == 1 and result_of(so).get("error") == "not_maxpack" and not os.path.exists(o),
       "rc=%d %s %s" % (rc, so[-200:], err[-300:]))
 rc, so, _ = run("--help")
-check("help_ffpkg_read", "maxpack unpack <game.p5z|game.exfat|game.ffpkg>" in so
-      and "maxpack verify <game.p5z|game.exfat|game.ffpkg|folder>" in so
-      and "maxpack info <game.p5z|game.exfat|game.ffpkg>" in so
-      and "maxpack verify --quick <game.exfat|game.ffpkg>" in so, so[:3000])
+check("help_ffpkg_read", "maxpack unpack <game.p5z|game.exfat|game.ffpkg|game.ffpfs|game.ffpfsc>" in so
+      and "maxpack verify <game.p5z|game.exfat|game.ffpkg|game.ffpfs|game.ffpfsc|folder>" in so
+      and "maxpack info <game.p5z|game.exfat|game.ffpkg|game.ffpfs|game.ffpfsc>" in so
+      and "maxpack verify --quick <game.exfat|game.ffpkg|game.ffpfs|game.ffpfsc>" in so, so[:3000])
 for p in (bp, srca, fi, o):
     fresh(p)
 

@@ -7,58 +7,20 @@
 #include <string.h>
 
 #include "mp_describe.h"
-#include "mp_exfat_fixture.h"
-#include "mp_p5z.h"
-#include "mp_test.h"
+#include "mp_read_fixture.h"
 
 #define TMP MP_TEST_TMP "/exfat_read"
 #define SRC_A TMP "/srcA"          // MPT_BASIC's dump, with a dump tool's list and an old runtime of its own
 #define SRC_LESS TMP "/basic_orig" // the same without those two: what the image keeps of it
 #define IMG TMP "/a.exfat"
 #define BAD TMP "/bad.exfat"       // IMG with a byte of volume 0's chunks flipped
-#define RUNTIME TMP "/libSceAmpr.sprx"
 
 static int g_ready;   // srcA was packed into IMG and BAD made from it
-// what the image's maxpack.sums lists: its stored files, and the dump's files, packed or replaced
-static size_t g_stored, g_originals, g_packed, g_replaced;
+static mpt_sums_counts g_n;
 
 static int ready(void) {
     if (!g_ready) MP_FAIL_("the image of srcA was not made");
     return g_ready;
-}
-
-// The original dump of the .p5z rebuilt in dir.
-static int original_of(const char *p5z, const char *dir) {
-    mp_err e = {{0}};
-    mp_p5z *p = NULL;
-    if (mp_p5z_open(p5z, &p, &e) != 0 || mp_unpack_original(p, dir, 2, 0, &e) != 0) {
-        MP_FAIL_("%s: %s", p5z, e.msg);
-        mp_p5z_close(p);
-        return -1;
-    }
-    mp_p5z_close(p);
-    return 0;
-}
-
-static uint32_t rd32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
-
-// A copy of IMG with the byte 200 bytes into volume 0's chunks flipped (the volume starts with its header).
-static int damaged_copy(const char *dst) {
-    size_t n = 0;
-    uint8_t *b = mpt_slurp(IMG, &n);
-    size_t at = n;
-    for (size_t i = 0; b && i + MP_ZPK_VOL_HEADER + 201 <= n && at == n; i += 512)   // files start on clusters
-        if (!memcmp(b + i, "AMPRZDT1", 8) && rd32(b + i + 16) == 0) at = i;
-    if (at == n) {
-        MP_FAIL_("volume 0 is not in %s", IMG);
-        free(b);
-        return -1;
-    }
-    b[at + MP_ZPK_VOL_HEADER + 200] ^= 0x5A;
-    mpt_clear(dst);
-    mpt_put(dst, b, n);
-    free(b);
-    return 0;
 }
 
 // A line of maxpack.sums, without its LF.
@@ -168,39 +130,8 @@ static int renamed_copy(const char *dst, const char *from, const char *to) {
     return rc;
 }
 
-MP_TEST(make_image) {
-    mpt_clear(TMP);
-    if (mpt_pack(MPT_BASIC, TMP "/basic.p5z", 1, NULL) != 0) return;
-    if (original_of(TMP "/basic.p5z", SRC_A) != 0 || original_of(TMP "/basic.p5z", SRC_LESS) != 0) return;
-    mpt_put_text(SRC_A "/ampr_emu.index", "dump tool list");
-    mpt_put_text(SRC_A "/fakelib/libSceAmpr.sprx", "old runtime");
-    mpt_put_text(RUNTIME, "AMPRZPK1 test runtime");
-    mpt_xpack k = mpt_pack_exfat(SRC_A, IMG, RUNTIME, MP_ZPK_VOLUME_LIMIT, NULL, 0);
-    if (k.rc != 0) {
-        MP_FAIL_("pack --exfat: rc %d: %s", k.rc, k.e.msg);
-        return;
-    }
-    mp_err e = {{0}};
-    mp_source *s = NULL;
-    mp_sums sums;
-    memset(&sums, 0, sizeof sums);
-    if (mp_source_open(IMG, &s, &e) != 0 || mp_sums_read(s, &sums, &e) != 0) {
-        MP_FAIL_("%s: %s", IMG, e.msg);
-        mp_source_close(s);
-        return;
-    }
-    g_stored = sums.nstored;
-    g_originals = sums.man.n;
-    for (size_t i = 0; i < sums.man.n; i++) {
-        g_packed += (sums.man.v[i].flags & MP_MANIFEST_PACKED) != 0;
-        g_replaced += (sums.man.v[i].flags & MP_MANIFEST_REPLACED) != 0;
-    }
-    mp_sums_free(&sums);
-    mp_source_close(s);
-    MP_CHECK_EQ_U64(g_replaced, 2);   // the dump tool's list and the old runtime
-    MP_CHECK(g_packed > 100);
-    g_ready = damaged_copy(BAD) == 0;
-}
+// srcA packed into IMG, and BAD (the image's files start on 512-byte clusters)
+MP_TEST(make_image) { g_ready = mpt_read_image(TMP, mpt_pack_exfat, IMG, BAD, 512, &g_n); }
 
 // The packs read through the image's files: volume k is its entry ampr_zstd-NNN.pak.
 MP_TEST(volsrc_source) {
@@ -232,7 +163,7 @@ MP_TEST(volsrc_source) {
         MP_CHECK(vs.read(vs.ctx, 7, 0, h, 8, &none) != 0);
         MP_CHECK_CONTAINS(none.msg, "ampr_zstd-007.pak");
         MP_CHECK(mp_zpk_open(idx, n, &vs, &z, &e) == 0);
-        MP_CHECK_EQ_U64(z ? mp_zpk_count(z) : 0, g_packed);
+        MP_CHECK_EQ_U64(z ? mp_zpk_count(z) : 0, g_n.packed);
     }
     mp_zpk_close(z);
     mp_zpk_volsrc_free(&vs);
@@ -250,7 +181,7 @@ MP_TEST(verify_ok) {
     if (e.msg[0]) fprintf(stderr, "  %s\n", e.msg);
     MP_CHECK_EQ_U64(r.files_bad, 0);
     MP_CHECK_EQ_U64(r.files_skipped, 2);
-    MP_CHECK_EQ_U64(r.files_ok, g_stored + g_packed);
+    MP_CHECK_EQ_U64(r.files_ok, g_n.stored + g_n.packed);
     MP_CHECK(r.bytes_checked > 0);
     // the same with one thread
     mp_verify_result one;
@@ -265,7 +196,7 @@ MP_TEST(verify_packed_damage) {
     mp_verify_result r;
     MP_CHECK(mp_verify_exfat(BAD, 4, 0, &r, &e) == 0);
     MP_CHECK(r.files_bad >= 2);
-    MP_CHECK_EQ_U64(r.files_ok + r.files_bad, g_stored + g_packed);
+    MP_CHECK_EQ_U64(r.files_ok + r.files_bad, g_n.stored + g_n.packed);
     MP_CHECK_EQ_U64(r.files_skipped, 2);
 }
 
@@ -409,8 +340,8 @@ MP_TEST(describe_maxpack) {
     MP_CHECK_EQ_U64(d.maxpack_image, 1);
     MP_CHECK_STR(d.title_id, "TEST00001");
     MP_CHECK_STR(d.version, "01.000.000");
-    MP_CHECK_EQ_U64(d.files, g_originals);
-    MP_CHECK_EQ_U64(d.packed_files, g_packed);
+    MP_CHECK_EQ_U64(d.files, g_n.originals);
+    MP_CHECK_EQ_U64(d.packed_files, g_n.packed);
     MP_CHECK_EQ_U64(d.not_stored, 2);
     MP_CHECK_EQ_U64(d.packed_level, 19);
     MP_CHECK_EQ_U64(d.original_size, mpt_dir_size(SRC_A));
@@ -428,30 +359,17 @@ MP_TEST(describe_other) {
 }
 
 // The text of info, of a MaxPack image and of another.
-static void info_text(const char *path, char *buf, size_t n, int *rc) {
-    mp_err e = {{0}};
-    FILE *f = tmpfile();
-    buf[0] = 0;
-    *rc = f ? mp_exfat_info(path, f, &e) : -1;
-    if (*rc != 0) MP_FAIL_("info %s: %s", path, e.msg);
-    if (!f) return;
-    rewind(f);
-    size_t k = fread(buf, 1, n - 1, f);
-    buf[k] = 0;
-    fclose(f);
-}
-
 MP_TEST(info) {
     if (!ready()) return;
     char buf[4096];
     int rc = -1;
-    info_text(IMG, buf, sizeof buf, &rc);
+    mpt_info_text(mp_exfat_info, IMG, buf, sizeof buf, &rc);
     MP_CHECK(rc == 0);
     MP_CHECK_CONTAINS(buf, "TEST00001");
     MP_CHECK_CONTAINS(buf, "made by MaxPack");
     MP_CHECK(strstr(buf, "not made by MaxPack") == NULL);
     MP_CHECK_CONTAINS(buf, "ampr_emu.index");
-    info_text(MPT_BASIC, buf, sizeof buf, &rc);
+    mpt_info_text(mp_exfat_info, MPT_BASIC, buf, sizeof buf, &rc);
     MP_CHECK(rc == 0);
     MP_CHECK_CONTAINS(buf, "TEST00001");
     MP_CHECK_CONTAINS(buf, "not made by MaxPack");

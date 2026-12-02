@@ -5,24 +5,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#ifdef _WIN32
-#include <io.h>
-#define mpt_dup _dup
-#define mpt_dup2 _dup2
-#define mpt_close _close
-#define mpt_fileno _fileno
-#else
-#include <unistd.h>
-#define mpt_dup dup
-#define mpt_dup2 dup2
-#define mpt_close close
-#define mpt_fileno fileno
-#endif
 
 #include "mp_describe.h"
 #include "mp_ffpkg_fixture.h"
-#include "mp_p5z.h"
-#include "mp_test.h"
+#include "mp_read_fixture.h"
 
 #define FX MP_FIXTURES_DIR
 #define TMP MP_TEST_TMP "/ffpkg_read"
@@ -31,114 +17,18 @@
 #define IMG TMP "/a.ffpkg"
 #define BAD TMP "/bad.ffpkg"       // IMG with a byte of volume 0's chunks flipped
 #define XIMG TMP "/a.exfat"        // srcA packed --exfat
-#define RUNTIME TMP "/libSceAmpr.sprx"
+#define RUNTIME TMP "/libSceAmpr.sprx"   // the runtime mpt_read_image packs with
 #define ERRS TMP "/stderr.txt"
 
 static int g_ready;   // srcA was packed into IMG and BAD made from it
-// what the image's maxpack.sums lists: its stored files, and the dump's files, packed or replaced
-static size_t g_stored, g_originals, g_packed, g_replaced;
+static mpt_sums_counts g_n;
 
 static int ready(void) {
     if (!g_ready) MP_FAIL_("the image of srcA was not made");
     return g_ready;
 }
 
-// The original dump of the .p5z rebuilt in dir.
-static int original_of(const char *p5z, const char *dir) {
-    mp_err e = {{0}};
-    mp_p5z *p = NULL;
-    if (mp_p5z_open(p5z, &p, &e) != 0 || mp_unpack_original(p, dir, 2, 0, &e) != 0) {
-        MP_FAIL_("%s: %s", p5z, e.msg);
-        mp_p5z_close(p);
-        return -1;
-    }
-    mp_p5z_close(p);
-    return 0;
-}
-
-// A copy of IMG with the byte 200 bytes into volume 0's chunks flipped (the volume starts with its header, on a
-// 64 KiB block).
-static int damaged_copy(const char *dst) {
-    size_t n = 0;
-    uint8_t *b = mpt_slurp(IMG, &n);
-    size_t at = n;
-    for (size_t i = 0; b && i + MP_ZPK_VOL_HEADER + 201 <= n && at == n; i += 65536)
-        if (!memcmp(b + i, "AMPRZDT1", 8) && mpt_ff_rd32(b + i + 16) == 0) at = i;
-    if (at == n) {
-        MP_FAIL_("volume 0 is not in %s", IMG);
-        free(b);
-        return -1;
-    }
-    b[at + MP_ZPK_VOL_HEADER + 200] ^= 0x5A;
-    mpt_clear(dst);
-    mpt_put(dst, b, n);
-    free(b);
-    return 0;
-}
-
-// The full verify of path with what it says on stderr in out (n bytes at most).
-typedef int (*verify_fn)(const char *path, unsigned threads, int progress, mp_verify_result *r, mp_err *e);
-static int verify_said(verify_fn fn, const char *path, mp_verify_result *r, mp_err *e, char *out, size_t n) {
-    out[0] = 0;
-    fflush(stderr);
-    int saved = mpt_dup(mpt_fileno(stderr));
-    FILE *f = fopen(ERRS, "wb");
-    if (saved < 0 || !f) {
-        MP_FAIL_("cannot redirect stderr");
-        if (f) fclose(f);
-        if (saved >= 0) mpt_close(saved);
-        return -1;
-    }
-    mpt_dup2(mpt_fileno(f), mpt_fileno(stderr));
-    int rc = fn(path, 2, 0, r, e);
-    fflush(stderr);
-    mpt_dup2(saved, mpt_fileno(stderr));
-    mpt_close(saved);
-    fclose(f);
-    size_t k = 0;
-    uint8_t *b = mpt_slurp(ERRS, &k);
-    if (b) {
-        if (k >= n) k = n - 1;
-        memcpy(out, b, k);
-        out[k] = 0;
-        free(b);
-    }
-    return rc;
-}
-
-MP_TEST(make_image) {
-    mpt_clear(TMP);
-    if (mpt_pack(MPT_BASIC, TMP "/basic.p5z", 1, NULL) != 0) return;
-    if (original_of(TMP "/basic.p5z", SRC_A) != 0 || original_of(TMP "/basic.p5z", SRC_LESS) != 0) return;
-    mpt_put_text(SRC_A "/ampr_emu.index", "dump tool list");
-    mpt_put_text(SRC_A "/fakelib/libSceAmpr.sprx", "old runtime");
-    mpt_put_text(RUNTIME, "AMPRZPK1 test runtime");
-    mpt_xpack k = mpt_pack_ffpkg(SRC_A, IMG, RUNTIME, MP_ZPK_VOLUME_LIMIT, NULL, 0);
-    if (k.rc != 0) {
-        MP_FAIL_("pack --ffpkg: rc %d: %s", k.rc, k.e.msg);
-        return;
-    }
-    mp_err e = {{0}};
-    mp_source *s = NULL;
-    mp_sums sums;
-    memset(&sums, 0, sizeof sums);
-    if (mp_source_open(IMG, &s, &e) != 0 || mp_sums_read(s, &sums, &e) != 0) {
-        MP_FAIL_("%s: %s", IMG, e.msg);
-        mp_source_close(s);
-        return;
-    }
-    g_stored = sums.nstored;
-    g_originals = sums.man.n;
-    for (size_t i = 0; i < sums.man.n; i++) {
-        g_packed += (sums.man.v[i].flags & MP_MANIFEST_PACKED) != 0;
-        g_replaced += (sums.man.v[i].flags & MP_MANIFEST_REPLACED) != 0;
-    }
-    mp_sums_free(&sums);
-    mp_source_close(s);
-    MP_CHECK_EQ_U64(g_replaced, 2);   // the dump tool's list and the old runtime
-    MP_CHECK(g_packed > 100);
-    g_ready = damaged_copy(BAD) == 0;
-}
+MP_TEST(make_image) { g_ready = mpt_read_image(TMP, mpt_pack_ffpkg, IMG, BAD, 65536, &g_n); }
 
 // Each stored file and each packed original checked; the two replaced originals skipped, said of the .ffpkg.
 MP_TEST(verify_ok) {
@@ -146,11 +36,11 @@ MP_TEST(verify_ok) {
     mp_err e = {{0}};
     mp_verify_result r;
     char said[8192];
-    MP_CHECK(verify_said(mp_verify_ffpkg, IMG, &r, &e, said, sizeof said) == 0);
+    MP_CHECK(mpt_verify_said(mp_verify_ffpkg, IMG, ERRS, &r, &e, said, sizeof said) == 0);
     if (e.msg[0]) fprintf(stderr, "  %s\n", e.msg);
     MP_CHECK_EQ_U64(r.files_bad, 0);
     MP_CHECK_EQ_U64(r.files_skipped, 2);
-    MP_CHECK_EQ_U64(r.files_ok, g_stored + g_packed);
+    MP_CHECK_EQ_U64(r.files_ok, g_n.stored + g_n.packed);
     MP_CHECK(r.bytes_checked > 0);
     MP_CHECK_CONTAINS(said, "skipped: ampr_emu.index: not in the .ffpkg (only a .p5z keeps it)");
     MP_CHECK_CONTAINS(said, "skipped: fakelib/libSceAmpr.sprx: not in the .ffpkg (only a .p5z keeps it)");
@@ -168,7 +58,7 @@ MP_TEST(verify_packed_damage) {
     mp_verify_result r;
     MP_CHECK(mp_verify_ffpkg(BAD, 4, 0, &r, &e) == 0);
     MP_CHECK(r.files_bad >= 2);
-    MP_CHECK_EQ_U64(r.files_ok + r.files_bad, g_stored + g_packed);
+    MP_CHECK_EQ_U64(r.files_ok + r.files_bad, g_n.stored + g_n.packed);
     MP_CHECK_EQ_U64(r.files_skipped, 2);
 }
 
@@ -220,8 +110,8 @@ MP_TEST(describe_maxpack) {
     MP_CHECK_STR(d.kind, "ufs2");
     MP_CHECK_EQ_U64(d.maxpack_image, 1);
     MP_CHECK_STR(d.title_id, "TEST00001");
-    MP_CHECK_EQ_U64(d.files, g_originals);
-    MP_CHECK_EQ_U64(d.packed_files, g_packed);
+    MP_CHECK_EQ_U64(d.files, g_n.originals);
+    MP_CHECK_EQ_U64(d.packed_files, g_n.packed);
     MP_CHECK_EQ_U64(d.not_stored, 2);
     MP_CHECK_EQ_U64(d.original_size, mpt_dir_size(SRC_A));
 }
@@ -239,24 +129,11 @@ MP_TEST(describe_other) {
 }
 
 // The text of info, of a MaxPack image and of another.
-static void info_text(const char *path, char *buf, size_t n, int *rc) {
-    mp_err e = {{0}};
-    FILE *f = tmpfile();
-    buf[0] = 0;
-    *rc = f ? mp_ffpkg_info(path, f, &e) : -1;
-    if (*rc != 0) MP_FAIL_("info %s: %s", path, e.msg);
-    if (!f) return;
-    rewind(f);
-    size_t k = fread(buf, 1, n - 1, f);
-    buf[k] = 0;
-    fclose(f);
-}
-
 MP_TEST(info) {
     if (!ready()) return;
     char buf[4096];
     int rc = -1;
-    info_text(IMG, buf, sizeof buf, &rc);
+    mpt_info_text(mp_ffpkg_info, IMG, buf, sizeof buf, &rc);
     MP_CHECK(rc == 0);
     MP_CHECK_CONTAINS(buf, "TEST00001");
     MP_CHECK_CONTAINS(buf, ".ffpkg:     ");
@@ -264,7 +141,7 @@ MP_TEST(info) {
     MP_CHECK(strstr(buf, "not made by MaxPack") == NULL);
     MP_CHECK(strstr(buf, ".exfat") == NULL);
     MP_CHECK_CONTAINS(buf, "ampr_emu.index");
-    info_text(FX "/basic.ffpkg", buf, sizeof buf, &rc);
+    mpt_info_text(mp_ffpkg_info, FX "/basic.ffpkg", buf, sizeof buf, &rc);
     MP_CHECK(rc == 0);
     MP_CHECK_CONTAINS(buf, "not made by MaxPack");
     MP_CHECK_CONTAINS(buf, "it cannot be verified");
@@ -281,7 +158,7 @@ MP_TEST(exfat_unchanged) {
     mp_err e = {{0}};
     mp_verify_result r;
     char said[8192];
-    MP_CHECK(verify_said(mp_verify_exfat, XIMG, &r, &e, said, sizeof said) == 0);
+    MP_CHECK(mpt_verify_said(mp_verify_exfat, XIMG, ERRS, &r, &e, said, sizeof said) == 0);
     MP_CHECK_EQ_U64(r.files_bad, 0);
     MP_CHECK_EQ_U64(r.files_skipped, 2);
     MP_CHECK_CONTAINS(said, "skipped: ampr_emu.index: not in the .exfat (only a .p5z keeps it)");

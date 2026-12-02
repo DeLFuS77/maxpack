@@ -718,17 +718,17 @@ maxpack pack <folder|image|package> -o <game.ffpfs> --ffpfs [options]
 maxpack pack <folder|image|package|game.p5z> -o <game.ffpfsc> --ffpfsc [--threads N] [--passcode P] [--leave-out-leftovers] [--progress json]
 maxpack pack <game.p5z> -o <image> --exfat|--ffpkg|--ffpfs [--runtime FILE]
 maxpack pack <game.exfat|game.ffpkg|game.ffpfs> -o <image> --exfat|--ffpkg|--ffpfs
-maxpack unpack <game.p5z|game.exfat|game.ffpkg> --folder|--original -o <folder> [--threads N]
+maxpack unpack <game.p5z|game.exfat|game.ffpkg|game.ffpfs|game.ffpfsc> --folder|--original -o <folder> [--threads N]
 maxpack add <game.p5z> --dlc <DLC> [--dlc ...] [options]
 maxpack update <game.p5z> <new dump> [options]
 maxpack compact <in.p5z> -o <out.p5z> [--threads N]
-maxpack info <game.p5z|game.exfat|game.ffpkg>
+maxpack info <game.p5z|game.exfat|game.ffpkg|game.ffpfs|game.ffpfsc>
 maxpack info --json <folder|image|package|game.p5z>
 maxpack info --play <game.p5z>
 maxpack info --sums <game.p5z>
 maxpack icon <folder|image|package|game.p5z> -o <icon.png>
-maxpack verify <game.p5z|game.exfat|game.ffpkg|folder> [--against <source>] [--threads N]
-maxpack verify --quick <game.p5z|game.exfat|game.ffpkg> [--json]
+maxpack verify <game.p5z|game.exfat|game.ffpkg|game.ffpfs|game.ffpfsc|folder> [--against <source>] [--threads N]
+maxpack verify --quick <game.p5z|game.exfat|game.ffpkg|game.ffpfs|game.ffpfsc> [--json]
 maxpack measure [<folder>] [options]
 maxpack --version
 maxpack --capabilities
@@ -839,7 +839,7 @@ ends with 0.5 % of its data free (64 MiB to 512 MiB).
   out, whether the image has packs or not; with packs, the other files MaxPack adds go too, as for
   [a game packed already](#a-game-packed-already).
 - [`info`](#info-and-icon-what-a-game-says), [`verify`](#verify-check) (`--quick` too) and
-  [`unpack --original`](#unpack-decompress-a-p5z-an-exfat-or-an-ffpkg) read the image through `maxpack.sums`. An
+  [`unpack --original`](#unpack-decompress-a-p5z-or-an-image) read the image through `maxpack.sums`. An
   `.exfat` keeps every file of the dump but those MaxPack replaces with its own (the dump tool's
   `ampr_emu.index`, a `fakelib/libSceAmpr.sprx` that `--runtime` replaces): only a `.p5z` keeps those, and
   `maxpack.sums` lists them as `replaced`.
@@ -944,7 +944,7 @@ cylinder groups and the superblocks are written at the end. The image ends with 
 - `maxpack.sums` is never in `ampr_emu.index`, and an image packed again (into a `.p5z`, say) leaves it
   out, whether the image has packs or not, as for an `.exfat`.
 - [`info`](#info-and-icon-what-a-game-says), [`verify`](#verify-check) (`--quick` too) and
-  [`unpack --original`](#unpack-decompress-a-p5z-an-exfat-or-an-ffpkg) read it through `maxpack.sums`, as
+  [`unpack --original`](#unpack-decompress-a-p5z-or-an-image) read it through `maxpack.sums`, as
   they read an `.exfat`: it keeps the same files of the dump, and says "not in the .ffpkg" of the others. An
   `.ffpkg` of another tool (UFS2Tool's, `mkufs2.sh`'s) has no `maxpack.sums`: `info` describes it, and
   `verify` says `not_maxpack`.
@@ -980,6 +980,10 @@ the path table of the files written go into that room at the end.
   whatever `--threads` is. The text result says `.ffpfs: <size>`, and the result line's `output_size` is the
   image's size.
 - An `.ffpfs` packed again (into a `.p5z`, say) leaves its `maxpack.sums` out, as an `.exfat` does.
+- [`info`](#info-and-icon-what-a-game-says), [`verify`](#verify-check) (`--quick` too) and
+  [`unpack --original`](#unpack-decompress-a-p5z-or-an-image) read it through `maxpack.sums`, as they read an
+  `.exfat`: it keeps the same files of the dump, and says "not in the .ffpfs" of the others. An `.ffpfs` of
+  another tool (MkPFS's) has no `maxpack.sums`: `info` describes it, and `verify` says `not_maxpack`.
 
 ### `pack --ffpfsc`: the original files in a compressed PFS container
 
@@ -1014,6 +1018,11 @@ it is a smaller copy of the dump, not a packed game.
   `.ffpfsc: <size>`; the result line has `output_size`, `original_size` and `files`.
 - A `.ffpfsc` is never copied as it is into another kind, nor another kind into it: packed into an `.exfat`,
   `.ffpkg`, `.ffpfs` or `.p5z`, its files are compressed as any dump's are (its `maxpack.sums` left out).
+- [`info`](#info-and-icon-what-a-game-says), [`verify`](#verify-check) (`--quick` too) and
+  [`unpack --original`](#unpack-decompress-a-p5z-or-an-image) read it through the `maxpack.sums` of the image
+  inside, every block inflated. It keeps every file of the dump loose and has no packs, so its `verify` is its
+  `verify --quick` (nothing skipped) and `unpack --original` gives back the whole dump. A `.ffpfsc` of
+  another tool has no `maxpack.sums`: `info` describes it, and `verify` says `not_maxpack`.
 
 ### A game packed already
 
@@ -1209,27 +1218,27 @@ maxpack compact "D:\games\MyGame [PPSA00000].p5z" -o "D:\games\MyGame compact.p5
   the same `.p5z` packing that dump gives. `info` says how much room a `.p5z` does not use. The format is
   in [p5z-format.md](p5z-format.md#a-p5z-that-grew-index-version-2).
 
-### `unpack`: decompress a `.p5z`, an `.exfat` or an `.ffpkg`
+### `unpack`: decompress a `.p5z` or an image
 
 | Option | What it does | Example |
 |---|---|---|
-| `--folder` | A `.p5z` only: extracts the folder for the console, the same as `pack --folder`. An `.exfat` or an `.ffpkg` is that folder already: it stops with exit code 2 ("an .exfat is the folder already: copy its files, or play it as it is", or "an .ffpkg ..."). | `maxpack unpack "D:\games\MyGame.p5z" --folder -o "E:\homebrew\PPSA00000"` |
+| `--folder` | A `.p5z` only: extracts the folder for the console, the same as `pack --folder`. An `.exfat`, an `.ffpkg` or an `.ffpfs` is that folder already: it stops with exit code 2 ("an .exfat is the folder already: copy its files, or play it as it is", or "an .ffpkg ...", "an .ffpfs ..."). A `.ffpfsc` holds the dump's own files, not that folder: it stops with exit code 2 too ("a .ffpfsc holds the game's own files: pack --folder makes the folder of it"). | `maxpack unpack "D:\games\MyGame.p5z" --folder -o "E:\homebrew\PPSA00000"` |
 | `--original` | Rebuilds the original dump bit for bit and checks every SHA-256. | `maxpack unpack "D:\games\MyGame.p5z" --original -o "D:\dumps\MyGame"` |
 | `-o FOLDER` | A new or empty folder. | `-o "D:\dumps\MyGame"` |
 | `--threads N` | Threads. | `--threads 8` |
 | `--progress json`, `--control stdin` | As in `pack`. | `--progress json` |
 
-**From an `.exfat` or an `.ffpkg`** that MaxPack made (`maxpack unpack "E:\images\PPSA00000.exfat" --original
+**From an `.exfat`, an `.ffpkg`, an `.ffpfs` or a `.ffpfsc`** that MaxPack made (`maxpack unpack "E:\images\PPSA00000.exfat" --original
 -o "D:\dumps\MyGame"`): `--original` writes every file of the dump that its `maxpack.sums` lists, the loose ones
 copied from the image and the packed ones decoded from its packs, `--threads` at a time, each one checked
 against its SHA-256 and dated as it was. The files of the dump that MaxPack replaced with its own (the dump
 tool's `ampr_emu.index`, a `fakelib/libSceAmpr.sprx` that `--runtime` replaced) are not in the image, so they
 are not rebuilt: only a `.p5z` keeps them. Each one is said on stderr as `warning: <path>: not in the .exfat
-(only a .p5z keeps it)` (of an `.ffpkg`, `not in the .ffpkg`), the result line's `not_stored` lists them (it is `[]` for a `.p5z`, which keeps
-everything), and the exit code is still 0. An image without `maxpack.sums` was not made by MaxPack: it
+(only a .p5z keeps it)` (of an `.ffpkg`, `not in the .ffpkg`, and so on), the result line's `not_stored` lists them (it is `[]` for a `.p5z`, which keeps
+everything, and for a `.ffpfsc`, which keeps every file of the dump), and the exit code is still 0. An image without `maxpack.sums` was not made by MaxPack: it
 stops with "cannot be verified: it was not made by MaxPack (it has no maxpack.sums)", the code `not_maxpack`
 and exit code 1, and nothing is written. One whose `maxpack.sums` is damaged (or that cannot be read as an
-exFAT or UFS2 image) stops the same way with what is wrong and the code `invalid`, as `verify --quick` says
+exFAT, UFS2 or PFS image) stops the same way with what is wrong and the code `invalid`, as `verify --quick` says
 it.
 
 ### `verify`: check
@@ -1237,11 +1246,11 @@ it.
 | Use | What it does | Example |
 |---|---|---|
 | With a `.p5z` | Checks every file against its SHA-256. | `maxpack verify "D:\games\MyGame.p5z"` |
-| With an `.exfat` or an `.ffpkg` | One MaxPack made (MaxPack tells an image by its first bytes: an exFAT boot sector, a UFS2 superblock): checks every file it holds against its `maxpack.sums`, as `--quick` does, then decodes every packed file of the dump from its packs and checks it against its SHA-256, in parallel. The files of the dump only a `.p5z` keeps are skipped (below). | `maxpack verify "E:\images\PPSA00000.ffpkg"` |
+| With an `.exfat`, an `.ffpkg`, an `.ffpfs` or a `.ffpfsc` | One MaxPack made (MaxPack tells an image by its first bytes: an exFAT boot sector, a UFS2 superblock, a PFS header): checks every file it holds against its `maxpack.sums`, as `--quick` does, then decodes every packed file of the dump from its packs and checks it against its SHA-256, in parallel. The files of the dump only a `.p5z` keeps are skipped (below). A `.ffpfsc` has no packs and keeps every file: it is checked as `--quick` checks it. | `maxpack verify "E:\images\PPSA00000.ffpkg"` |
 | With a folder | Checks the packs and the indexes. | `maxpack verify "E:\homebrew\PPSA00000"` |
-| `--against SOURCE` | Folders only: also compares it with the original game. The DLC `pack --dlc` put inside (`addcontN/`) are not in it: they are only read from the packs. A `.p5z`, an `.exfat` or an `.ffpkg` carries its own SHA-256 hashes (exit code 2). | `maxpack verify "E:\homebrew\PPSA00000" --against "D:\dumps\MyGame.exfat"` |
+| `--against SOURCE` | Folders only: also compares it with the original game. The DLC `pack --dlc` put inside (`addcontN/`) are not in it: they are only read from the packs. A `.p5z` or an image MaxPack made carries its own SHA-256 hashes (exit code 2). | `maxpack verify "E:\homebrew\PPSA00000" --against "D:\dumps\MyGame.exfat"` |
 | `--threads N` | Threads. | `--threads 8` |
-| `--quick` | A `.p5z`, an `.exfat` or an `.ffpkg`: checks that its bytes are the ones it was written with, without decompressing the packs: at the speed of the disk. Of a `.p5z`, each volume's and each stored file's SHA-256, and each volume's header; it is what MaxPack for the console runs on a `.p5z` sent to it (details in [the format](p5z-format.md#the-quick-verify)). Of an `.exfat`, its layout, each file it holds against `maxpack.sums` (a volume from byte 64, its header by its own fields) and whether it holds a file `maxpack.sums` does not list (details in [the format](exfat-image.md#how-maxpack-reads-it)). Of an `.ffpkg` the same, its layout checked as [the layout check](ffpkg-image.md#the-layout-check) says. | `maxpack verify --quick "D:\games\MyGame.p5z"` |
+| `--quick` | A `.p5z`, an `.exfat`, an `.ffpkg`, an `.ffpfs` or a `.ffpfsc`: checks that its bytes are the ones it was written with, without decompressing the packs: at the speed of the disk. Of a `.p5z`, each volume's and each stored file's SHA-256, and each volume's header; it is what MaxPack for the console runs on a `.p5z` sent to it (details in [the format](p5z-format.md#the-quick-verify)). Of an `.exfat`, its layout, each file it holds against `maxpack.sums` (a volume from byte 64, its header by its own fields) and whether it holds a file `maxpack.sums` does not list (details in [the format](exfat-image.md#how-maxpack-reads-it)). Of an `.ffpkg` the same, its layout checked as [the layout check](ffpkg-image.md#the-layout-check) says, and of an `.ffpfs` or a `.ffpfsc` as [pfs-image.md](pfs-image.md) says (a `.ffpfsc`'s files read through its container, every block inflated). | `maxpack verify --quick "D:\games\MyGame.p5z"` |
 | `--json` | With `--quick`: the result as one JSON object (`ok`, `bytes`, `total`, `bad_count`, `bad`). | `--quick --json` |
 | `--progress json`, `--control stdin` | As in `pack`. | `--control stdin` |
 
@@ -1257,11 +1266,11 @@ made of is complete (`complete: all 1234 files of the original package`, or how 
 it exits with code 1; a dump that was not complete is no failure of the `.p5z`. With `--progress json`, the
 result line has `files_ok`, `files_bad` and `files_skipped`.
 
-**An `.exfat` or an `.ffpkg`:** its OK and failed count the files it holds and the packed files of the dump (a loose file of
+**An image (`.exfat`, `.ffpkg`, `.ffpfs`, `.ffpfsc`):** its OK and failed count the files it holds and the packed files of the dump (a loose file of
 the dump is the file it holds: `maxpack.sums` must give that file the dump's size and SHA-256). The files of
 the dump that MaxPack replaced with its own (the dump tool's `ampr_emu.index`, a runtime that `--runtime`
 replaced) are not in it: each one is said on stderr as `skipped: <path>: not in the .exfat (only a .p5z keeps
-it)` (or `not in the .ffpkg`) and counted as skipped, as in `verify: 217 OK, 0 failed, 2 skipped (0 s)`. An
+it)` (or `not in the .ffpkg`, `not in the .ffpfs`) and counted as skipped, as in `verify: 217 OK, 0 failed, 2 skipped (0 s)`. An
 image without
 `maxpack.sums` was made by another tool, and there is nothing to check it against: `verify` and
 `verify --quick` stop with "<path> cannot be verified: it was not made by MaxPack (it has no maxpack.sums)",
@@ -1382,7 +1391,7 @@ string.
 
 | Command | What it does | Example |
 |---|---|---|
-| `info` | Title, ID, version, files, packs and size of a `.p5z`, an `.exfat` or an `.ffpkg`, for people. Of an image, also whether MaxPack made it (`made by MaxPack`, or `not made by MaxPack (it has no maxpack.sums): it cannot be verified`) and the files of the dump it does not keep (`Not stored:`). | `maxpack info "D:\games\MyGame.p5z"` |
+| `info` | Title, ID, version, files, packs and size of a `.p5z` or an image (`.exfat`, `.ffpkg`, `.ffpfs`, `.ffpfsc`), for people. Of an image, also whether MaxPack made it (`made by MaxPack`, or `not made by MaxPack (it has no maxpack.sums): it cannot be verified`) and the files of the dump it does not keep (`Not stored:`). | `maxpack info "D:\games\MyGame.p5z"` |
 | `info --json` | The same for a `.p5z`, a folder or an image, in one JSON line. It is what the window reads. | `maxpack info --json "D:\dumps\MyGame.exfat"` |
 | `info --play` | What the console needs to play a `.p5z` without installing it, in JSON. It is for development. | `maxpack info --play "D:\games\MyGame.p5z"` |
 | `info --sums` | What the `.p5z`'s index records of its packs: `level N`, `archive_id <hex>` and one `ampr_zstd-NNN.pak <size> <sha256>` line per volume, in the lines MaxPack for the console prints after packing, so that `diff` compares the two. | `maxpack info --sums "D:\games\MyGame.p5z"` |
@@ -1405,8 +1414,8 @@ inside, else `""`), `compressed` (whether reading it decompresses PFSC or Kraken
 and it is `""` when `param.json` gives none), `original_size`, `install_size`, `p5z_size`, `files`,
 `packed_files`, `volumes`, `has_runtime`, `has_zstd_runtime`, `packed`, `packs`, `packed_level`,
 `unpacked_size` (of a game packed already: see [A game packed already](#a-game-packed-already)),
-`maxpack_image` (`true` for an `.exfat` or an `.ffpkg` MaxPack made whose `maxpack.sums` reads; `kind` stays
-`exfat` or `ufs2`, and an image of another tool is `false`: then `title_id`, `version`,
+`maxpack_image` (`true` for an `.exfat`, `.ffpkg`, `.ffpfs` or `.ffpfsc` MaxPack made whose `maxpack.sums`
+reads; `kind` stays `exfat`, `ufs2`, `pfs` or `pfsc` (with `inner` `pfs`), and an image of another tool is `false`: then `title_id`, `version`,
 `name`, `original_size`, `files` and `packed_files` are those of the dump `maxpack.sums` lists, and
 `packed_level` its level; an image whose `maxpack.sums` is damaged is described as any other, and `verify`
 says what is wrong), `not_stored` (of such an image, the files of the dump it does not keep, which only a

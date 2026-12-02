@@ -9,6 +9,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 
 #include "mp_err.h"
 #include "mp_exfat.h"
@@ -109,6 +110,30 @@ int mp_ffpfsc_check_layout(const char *path, mp_ffpfsc_layout *l, mp_err *e);
 // inner image are read through the container, every block of theirs inflated.
 int mp_ffpfsc_verify_quick(const char *path, const mp_qv_progress *progress, const mp_qv_cancel *cancel,
                            mp_qv_report *report, mp_err *e);
+
+// ---- reading a MaxPack .ffpfs and .ffpfsc through maxpack.sums (mp_exfat_read.c, the PC's: threads, cancel) --
+// As for an .exfat (mp_exfat.h): MP_VERIFY_NOT_MAXPACK, MP_VERIFY_INVALID, mp_path_list and mp_exfat_why_text
+// serve these kinds too, and each is the one core of mp_exfat_read.c for every kind.
+
+// The full verify, with the signature and the meaning of mp_verify_ffpkg: the quick verify (mp_ffpfs_verify_quick),
+// then each packed original decoded from the image's packs against its SHA-256; a replaced original is counted in
+// files_skipped and said as "skipped: <path>: not in the .ffpfs (only a .p5z keeps it)". A .ffpfsc keeps every
+// original loose and has no packs: its full verify is its quick one (mp_ffpfsc_verify_quick), files_skipped 0. An
+// image of another tool (no maxpack.sums) is MP_VERIFY_NOT_MAXPACK.
+int mp_verify_ffpfs(const char *path, unsigned threads, int progress, mp_verify_result *r, mp_err *e);
+int mp_verify_ffpfsc(const char *path, unsigned threads, int progress, mp_verify_result *r, mp_err *e);
+
+// The original dump into out_dir, as mp_unpack_original_exfat makes it of an .exfat; of a .ffpfsc, the whole dump
+// (not_stored stays empty).
+int mp_unpack_original_ffpfs(const char *path, const char *out_dir, unsigned threads, int progress,
+                             mp_path_list *not_stored, mp_err *e);
+int mp_unpack_original_ffpfsc(const char *path, const char *out_dir, unsigned threads, int progress,
+                              mp_path_list *not_stored, mp_err *e);
+
+// What the image holds, for people, as mp_exfat_info says it of an .exfat: "made by MaxPack", or for an image of
+// another tool "not made by MaxPack (it has no maxpack.sums): it cannot be verified". 0, or -1 with e set.
+int mp_ffpfs_info(const char *path, FILE *out, mp_err *e);
+int mp_ffpfsc_info(const char *path, FILE *out, mp_err *e);
 
 // ---- pack --ffpfsc: the game's original files into a .ffpfsc (mp_ffpfsc_pack.c, the PC's only) -----------------
 

@@ -237,6 +237,10 @@ if(MAXPACK_BUILD_TESTS)
   # .ffpkg is a fixture of the images)
   mp_add_test(test_ffpkg_convert FPKG)
   set_tests_properties(test_ffpkg_convert PROPERTIES TIMEOUT 600 FIXTURES_REQUIRED "exfat;images;fpkg")
+  # a .p5z into an .ffpfs, and a MaxPack .exfat, .ffpkg or .ffpfs into another of these kinds, nothing compressed
+  # again; a MaxPack .ffpfsc packed from its original files
+  mp_add_test(test_ffpfs_convert FPKG)
+  set_tests_properties(test_ffpfs_convert PROPERTIES TIMEOUT 600)
   # verify, unpack --original and info of an .exfat image, through its maxpack.sums
   mp_add_test(test_exfat_read FIXTURES)
   set_tests_properties(test_exfat_read PROPERTIES TIMEOUT 600)

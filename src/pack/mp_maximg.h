@@ -154,7 +154,7 @@ int mp_maximg_verify_quick(const char *path, const mp_qv_progress *progress, con
 int mp_maximg_vol_header_ok(const uint8_t h[64], uint32_t id, uint32_t nvol, const uint8_t archive_id[16],
                             uint64_t size);
 
-// ---- a MaxPack image into the other kind, nothing compressed again (mp_maximg_copy.c) -----------------------
+// ---- a MaxPack image into another kind, nothing compressed again (mp_maximg_copy.c) -------------------------
 // The PC's only: it uses mp_cancel_check and mp_progress, so the console does not build it.
 
 // progress: on stderr (the hook gets it anyway), as phase (NULL: "Copying into the image").
@@ -169,8 +169,8 @@ typedef struct {
     uint64_t bytes, original_bytes;
 } mp_maximg_copy_result;
 
-// The MaxPack image src (an .exfat or an .ffpkg) into out, its files copied as they are. In order: out->plan with
-// every record of its maxpack.sums (ampr_emu.index, ampr_zstd.index, fakelib/libSceAmpr.sprx and the volumes by
+// The MaxPack image src (an .exfat, an .ffpkg or an .ffpfs) into out, its files copied as they are (a .ffpfsc
+// is not for it: its files are packed as a dump's are). In order: out->plan with every record of its maxpack.sums (ampr_emu.index, ampr_zstd.index, fakelib/libSceAmpr.sprx and the volumes by
 // their roles, the others loose; gen_mtime the volumes' date, or with none the newest record's); every record but
 // the volumes in strcmp order of its path, dated as maxpack.sums dates it; out->packs_begin; each volume's bytes
 // from 64 on through out->zpk; each volume's own header through vol_header; out->finish with the manifest of

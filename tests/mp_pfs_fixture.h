@@ -103,6 +103,23 @@ static inline uint32_t mpt_pfs_lookup(const char *img, uint32_t dir, const char 
     return ino;
 }
 
+// The offset in the .ffpfs img of byte at of the file path (a root file, or one in a folder at the root, of an image
+// without a collision resolver, whose uroot is inode 2), or 0.
+static inline uint64_t mpt_ffpfs_file_at(const char *img, const char *path, uint64_t at) {
+    const char *slash = strchr(path, '/');
+    uint32_t ino = 2;
+    if (slash) {
+        char dir[64];
+        snprintf(dir, sizeof dir, "%.*s", (int)(slash - path), path);
+        ino = mpt_pfs_lookup(img, ino, dir, NULL);
+    }
+    if (ino) ino = mpt_pfs_lookup(img, ino, slash ? slash + 1 : path, NULL);
+    if (!ino) MP_FAIL_("no %s in %s", path, img);
+    uint8_t di[0xA8];
+    if (!ino || mpt_pfs_inode(img, ino, di) != 0) return 0;
+    return (uint64_t)MPT_PFS_DI_DB(di, 0) * 65536 + at;
+}
+
 // The paths of the tiny tree's loose files (those mpt_ffpfsc_tiny writes), in mp_pfs_path_cmp order, as the
 // initializer of an array.
 #define MPT_PFS_TINY_PATHS                                                                                          \

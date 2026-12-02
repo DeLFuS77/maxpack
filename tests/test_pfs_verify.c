@@ -26,22 +26,6 @@ static void flip(const char *path, uint64_t off) {
     free(b);
 }
 
-// The offset in the .ffpfs img of byte at of the file path (a root file, or one in a folder at the root), or 0.
-static uint64_t file_at(const char *img, const char *path, uint64_t at) {
-    const char *slash = strchr(path, '/');
-    uint32_t ino = UROOT;
-    if (slash) {
-        char dir[64];
-        snprintf(dir, sizeof dir, "%.*s", (int)(slash - path), path);
-        ino = mpt_pfs_lookup(img, ino, dir, NULL);
-    }
-    if (ino) ino = mpt_pfs_lookup(img, ino, slash ? slash + 1 : path, NULL);
-    if (!ino) MP_FAIL_("no %s in %s", path, img);
-    uint8_t di[0xA8];
-    if (!ino || mpt_pfs_inode(img, ino, di) != 0) return 0;
-    return (uint64_t)MPT_PFS_DI_DB(di, 0) * BS + at;
-}
-
 // The tiny .ffpfs at FV/<name>.ffpfs, or the tiny .ffpfsc at FV/<name>.ffpfsc.
 static const char *tiny_ffpfs(const char *name, char *buf, size_t n) {
     snprintf(buf, n, FV "/%s.ffpfs", name);
@@ -94,7 +78,7 @@ static void ffpfs_bad_one(const char *name, const char *path, uint64_t at, mp_qv
     char p[512];
     mp_err e = {{0}};
     tiny_ffpfs(name, p, sizeof p);
-    uint64_t off = file_at(p, path, at);
+    uint64_t off = mpt_ffpfs_file_at(p, path, at);
     if (!off) return;
     flip(p, off);
     MP_CHECK_EQ_U64(mp_ffpfs_verify_quick(p, NULL, NULL, r, &e), MP_QV_CHECKED);
@@ -167,7 +151,7 @@ MP_TEST(ffpfs_not_maxpack) {
 MP_TEST(damaged_sums) {
     char p[512];
     tiny_ffpfs("sums", p, sizeof p);
-    uint64_t off = file_at(p, "maxpack.sums", 40);
+    uint64_t off = mpt_ffpfs_file_at(p, "maxpack.sums", 40);
     if (!off) return;
     flip(p, off);
     mp_qv_report r;

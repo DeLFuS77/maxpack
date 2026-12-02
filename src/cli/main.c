@@ -46,10 +46,10 @@ static void usage(FILE *out) {
             "  maxpack analyze <folder|image|package> [options]\n"
             "  maxpack analyze <folder|image|package> --levels [L,L,...] [options]   compare the levels\n"
             "  maxpack pack <folder|image|package> -o <output> [--dlc <DLC> ...] [options]\n"
-            "  maxpack pack <game.p5z> -o <image> --exfat|--ffpkg [--runtime FILE]   the .p5z as one image, its\n"
-            "                     packs copied as they are (laid out again for a .p5z that grew)\n"
-            "  maxpack pack <game.exfat|game.ffpkg> -o <image> --ffpkg|--exfat   a MaxPack image into the other\n"
-            "                     kind, its files copied as they are\n"
+            "  maxpack pack <game.p5z> -o <image> --exfat|--ffpkg|--ffpfs [--runtime FILE]   the .p5z as one image,\n"
+            "                     its packs copied as they are (laid out again for a .p5z that grew)\n"
+            "  maxpack pack <game.exfat|game.ffpkg|game.ffpfs> -o <image> --exfat|--ffpkg|--ffpfs   a MaxPack\n"
+            "                     image into another of these kinds, its files copied as they are\n"
             "  maxpack pack <folder|image|package|game.p5z> -o <game.ffpfsc> --ffpfsc [--threads N]\n"
             "                     [--leave-out-leftovers]   the game's own files, none packed, in one PFS container\n"
             "                     compressed with zlib (from a MaxPack image, only one that keeps them all)\n"
@@ -1015,9 +1015,9 @@ static int pack_ffpfsc(const char *src, const char *dst, const mp_pack_opts *po)
     return 0;
 }
 
-// pack <game.p5z> --exfat|--ffpkg: the folder for the console of the .p5z in one image of that kind, its packs
-// copied as they are (laid out again for one that grew) and nothing compressed again; with --runtime, that
-// runtime and the ampr_emu.index that goes with it. dst has been checked as pack --exfat|--ffpkg checks it.
+// pack <game.p5z> --exfat|--ffpkg|--ffpfs: the folder for the console of the .p5z in one image of that kind, its
+// packs copied as they are (laid out again for one that grew) and nothing compressed again; with --runtime, that
+// runtime and the ampr_emu.index that goes with it. dst has been checked as pack --exfat checks it.
 static int convert_p5z(const char *src, const char *dst, int kind, const mp_pack_opts *po, const mp_exfat_opts *xo) {
     recover_note(src);
     mp_err e = {{0}};
@@ -1071,9 +1071,9 @@ static int convert_p5z(const char *src, const char *dst, int kind, const mp_pack
     return 0;
 }
 
-// pack <image> --exfat|--ffpkg for a MaxPack image of the other kind: its files and packs copied as they are
-// into an image of that kind, each checked against its maxpack.sums on the way, and nothing compressed again.
-// dst has been checked as pack --exfat|--ffpkg checks it.
+// pack <image> --exfat|--ffpkg|--ffpfs for a MaxPack .exfat, .ffpkg or .ffpfs of another kind: its files and
+// packs copied as they are into an image of that kind, each checked against its maxpack.sums on the way, and
+// nothing compressed again. dst has been checked as pack --exfat checks it.
 static int convert_image(const char *src, const char *dst, int kind, const mp_exfat_opts *xo) {
     mp_err e = {{0}};
     mp_pack_out out;
@@ -1118,7 +1118,7 @@ static int run_pack(int argc, char **argv) {
     int p5z = 0, image = 0, kind_given = 0;
     uint64_t max_size = 0;
     const char *not_for_p5z = NULL;   // the first option given that a .p5z to convert does not take
-    const char *not_for_image = NULL;   // the first that a MaxPack image to copy into the other kind does not take
+    const char *not_for_image = NULL;   // the first that a MaxPack image to copy into another kind does not take
     const char *not_for_ffpfsc = NULL;   // the first that a .ffpfsc, the game's own files only, does not take
     const char **keep = calloc((size_t)argc + 1, sizeof *keep), **dlc = calloc((size_t)argc + 1, sizeof *dlc);
     if (!keep || !dlc) {
@@ -1223,7 +1223,7 @@ static int run_pack(int argc, char **argv) {
         snprintf(msg, sizeof msg, "%s does not go with a .p5z: its packs are copied as they are", not_for_p5z);
         return bad_usage(msg, src);
     }
-    // a MaxPack image into the other kind is copied as it is; into its own kind, or another tool's image, it is
+    // a MaxPack image into another kind is copied as it is; into its own kind, or another tool's image, it is
     // packed as any source is. A .ffpfsc is never copied from or into (D13): its originals are compressed.
     int copy_from = image && !from_p5z && !ffpfsc ? mp_maximg_has_sums(src) : 0;
     if (copy_from == MP_MAXIMG_FFPFSC) copy_from = 0;

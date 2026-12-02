@@ -123,7 +123,38 @@ nf = fresh(os.path.join(TMP, "n.ffpfs"))
 rc, so, err = run("pack", gp, "-o", nf)
 check("p5z_needs_image", rc == 2 and "a .p5z is packed already: pack --exfat, --ffpkg, --ffpfs or --ffpfsc makes an "
       "image of it; unpack --folder, the folder" in err and not os.path.exists(nf), "rc=%d %s" % (rc, err[-300:]))
-for p in (gp, cp):
+
+# Conversions with nothing compressed again: a .p5z, or a MaxPack .exfat, .ffpkg or .ffpfs, into another of these
+# kinds, its packs copied as they are
+pf = fresh(os.path.join(TMP, "p.ffpfs"))
+rc, so, err = run("pack", gp, "--ffpfs", "-o", pf, "--progress", "json")
+res = result_of(so)
+check("p5z_to_ffpfs", rc == 0 and res.get("ok") is True and res.get("relaid") is False and os.path.isfile(pf)
+      and "its packs copied as they are" in err, "rc=%d %s %s" % (rc, so[-300:], err[-300:]))
+ge = fresh(os.path.join(TMP, "g.exfat"))
+rc1, _, err1 = run("pack", GAME, "--exfat", "-o", ge, "--threads", "2")
+ef = fresh(os.path.join(TMP, "e.ffpfs"))
+rc, so, err = run("pack", ge, "--ffpfs", "-o", ef, "--progress", "json")
+res = result_of(so)
+check("exfat_to_ffpfs", rc1 == 0 and rc == 0 and res.get("copied") is True and os.path.isfile(ef)
+      and "its files copied as they are" in err, "rc=%d/%d %s %s %s" % (rc1, rc, err1[-200:], so[-300:], err[-300:]))
+for flag, ext in (("--ffpkg", ".ffpkg"), ("--exfat", ".exfat")):
+    out = fresh(os.path.join(TMP, "d" + ext))
+    rc, so, err = run("pack", ef, flag, "-o", out, "--progress", "json")
+    check("ffpfs_to" + ext, rc == 0 and result_of(so).get("copied") is True and os.path.isfile(out),
+          "rc=%d %s %s" % (rc, so[-300:], err[-300:]))
+    fresh(out)
+lv = fresh(os.path.join(TMP, "lv.exfat"))
+rc, so, err = run("pack", ef, "--exfat", "-o", lv, "--level", "3")
+check("ffpfs_refuses_level", rc == 2 and "--level does not go with a MaxPack image: its files are copied as they are"
+      in err and not os.path.exists(lv), "rc=%d %s" % (rc, err[-300:]))
+# a MaxPack .ffpfsc is never copied: its original files are packed as any source's
+ce = fresh(os.path.join(TMP, "c.exfat"))
+rc, so, err = run("pack", c, "--exfat", "-o", ce, "--threads", "2", "--progress", "json")
+res = result_of(so)
+check("ffpfsc_to_exfat", rc == 0 and res.get("ok") is True and "copied" not in res and os.path.isfile(ce)
+      and "Packed to" in err, "rc=%d %s %s" % (rc, so[-300:], err[-300:]))
+for p in (gp, cp, pf, ge, ef, ce):
     fresh(p)
 
 # The image's name: a stem of 1 to 63 bytes

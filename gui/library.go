@@ -18,13 +18,13 @@ import (
 	"github.com/DeLFuS77/maxpack/gui/settings"
 )
 
-// LibraryItem is a .p5z, an .exfat or an .ffpkg of the Console tab's list.
+// LibraryItem is a .p5z, an .exfat, an .ffpkg, an .ffpfs or an .ffpfsc of the Console tab's list.
 type LibraryItem struct {
 	Path        string `json:"path"`
 	Name        string `json:"name"`
 	TitleID     string `json:"titleId"`
 	Version     string `json:"version"`
-	Kind        string `json:"kind"`        // "p5z", "exfat" or "ufs2" (an .ffpkg), by its extension (libraryKind); "" for anything else
+	Kind        string `json:"kind"`        // "p5z", "exfat", "ufs2", "pfs" or "pfsc", by its extension (libraryKind); "" for anything else
 	Size        int64  `json:"size"`        // the file's size on disk; its cover is asked apart (LibraryIcon)
 	Interrupted bool   `json:"interrupted"` // interrupted_append: shown as "needs repair", never sent
 	Other       bool   `json:"other"`       // came from Details, Compress or the watched folder, not the folder
@@ -32,7 +32,7 @@ type LibraryItem struct {
 }
 
 // libraryKind is what the Console tab takes a file for, by its extension in any case: "p5z", "exfat", "ufs2" (an
-// .ffpkg), or "" for anything else, which it never reads nor sends.
+// .ffpkg), "pfs" (an .ffpfs), "pfsc" (an .ffpfsc), or "" for anything else, which it never reads nor sends.
 func libraryKind(name string) string {
 	switch {
 	case strings.EqualFold(filepath.Ext(name), ".p5z"):
@@ -41,11 +41,15 @@ func libraryKind(name string) string {
 		return "exfat"
 	case jobs.IsFfpkgName(name):
 		return "ufs2"
+	case jobs.IsFfpfsName(name):
+		return "pfs"
+	case jobs.IsFfpfscName(name):
+		return "pfsc"
 	}
 	return ""
 }
 
-// LibraryView is the Console tab's list: the library folder's .p5z, .exfat and .ffpkg, then the others asked for.
+// LibraryView is the Console tab's list: the library folder's .p5z and game images (libraryKind), then the others asked for.
 type LibraryView struct {
 	Folder string        `json:"folder"`
 	Items  []LibraryItem `json:"items"`
@@ -71,7 +75,7 @@ type libraryIconEntry struct {
 // libraryReaders is how many files are read by the engine at once.
 const libraryReaders = 4
 
-// readLibraryItem reads a .p5z, an .exfat or an .ffpkg with the engine's read-only calls: nothing of it is written, not even to
+// readLibraryItem reads a .p5z or a game image with the engine's read-only calls: nothing of it is written, not even to
 // undo a change of a .p5z left half done (that is said in Interrupted).
 func readLibraryItem(engine, path string, size int64) LibraryItem {
 	item := LibraryItem{Path: path, Size: size, Kind: libraryKind(path)}
@@ -90,7 +94,7 @@ func readLibraryItem(engine, path string, size int64) LibraryItem {
 	return item
 }
 
-// libraryIcon is the icon of a .p5z, an .exfat or an .ffpkg as a data URL, as iconURL gives it, read without writing the file.
+// libraryIcon is the icon of a .p5z or a game image as a data URL, as iconURL gives it, read without writing the file.
 func libraryIcon(engine, path string) string {
 	folder, err := os.MkdirTemp("", "maxpack-icon-")
 	if err != nil {
@@ -108,8 +112,8 @@ func libraryIcon(engine, path string) string {
 	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(data)
 }
 
-// Library lists the .p5z, .exfat and .ffpkg of the library folder (its first level only), by name, and then the others
-// given that are not in it, marked Other. It writes nothing: each is read with the engine's read-only calls, and
+// Library lists the .p5z and game images (libraryKind) of the library folder (its first level only), by name, and then
+// the others given that are not in it, marked Other. It writes nothing: each is read with the engine's read-only calls, and
 // what was read is kept while its size and time stay the same.
 func (a *App) Library(others []string) LibraryView {
 	saved, _ := settings.Load()
@@ -164,11 +168,11 @@ func (a *App) Library(others []string) LibraryView {
 }
 
 // libraryItem reads one file, or gives what was kept of it when its size and time are the same; one from elsewhere
-// that is not a .p5z, an .exfat or an .ffpkg is never read.
+// that is not a .p5z or a game image (libraryKind) is never read.
 func (a *App) libraryItem(engine string, engineErr error, path string) LibraryItem {
 	kind := libraryKind(path)
 	if kind == "" {
-		return LibraryItem{Path: path, Name: filepath.Base(path), Error: "not a .p5z, an .exfat or an .ffpkg"}
+		return LibraryItem{Path: path, Name: filepath.Base(path), Error: "not a .p5z or a game image MaxPack sends"}
 	}
 	info, err := os.Stat(path)
 	if err != nil || info.IsDir() {
@@ -212,7 +216,7 @@ func (a *App) ForgetLibraryErrors() {
 	}
 }
 
-// LibraryIcon is the cover of a .p5z, an .exfat or an .ffpkg of the Console tab's list as a data URL, "" when it has none or
+// LibraryIcon is the cover of a .p5z or a game image of the Console tab's list as a data URL, "" when it has none or
 // is not one. It is asked apart from Library, which the page reads often, with the engine's read-only icon, and
 // kept (none too) while the file's size and time and the passcode are the same.
 func (a *App) LibraryIcon(path string) string {

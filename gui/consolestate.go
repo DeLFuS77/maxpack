@@ -26,7 +26,7 @@ type ConsoleGame struct {
 	TitleID   string           `json:"titleId"`
 	Name      string           `json:"name"`
 	Version   string           `json:"version"`
-	Kind      string           `json:"kind"` // "p5z", "pkg", "folder", "exfat" or "ffpkg", as the console says
+	Kind      string           `json:"kind"` // "p5z", "pkg", "folder", "exfat", "ffpkg", "ffpfs" or "ffpfsc", as the console says
 	Drive     string           `json:"drive"`
 	Size      int64            `json:"size"`      // 0 for folders
 	Status    string           `json:"status"`    // e.g. "duplicate", or "error"

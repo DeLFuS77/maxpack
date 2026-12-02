@@ -75,3 +75,29 @@ func TestReportFfpkg(t *testing.T) {
 		}
 	}
 }
+
+// A game made as an .ffpfs or an .ffpfsc says its To in a queue of Convert, and the words of the PFS modes are there.
+func TestReportPfs(t *testing.T) {
+	useSettings(t, t.TempDir())
+	t.Setenv(fakecore.Env, "info")
+	t.Setenv(fakecore.InfoEnv, filepath.Join(t.TempDir(), "none.json"))
+	a := &App{core: os.Args[0]}
+	text := a.reportText(ReportRequest{Section: "convert", Mode: "per_row", Games: []ReportGame{
+		{Kind: "folder", OriginalSize: 8 << 30, OutSize: 2 << 30, Volumes: 1, State: "ok", To: "ffpfs"},
+		{Kind: "p5z", OriginalSize: 8 << 30, OutSize: 3 << 30, Volumes: 1, State: "ok", To: "ffpfsc"},
+	}})
+	for _, to := range []string{"ffpfs", "ffpfsc"} {
+		if !strings.Contains(text, "\nTo: "+to+"\n") {
+			t.Errorf("no To: %s:\n%s", to, text)
+		}
+	}
+	for mode, want := range map[string]string{"ffpfs": "PFS image (.ffpfs)", "convert_ffpfs": "to a PFS image (.ffpfs), its packs copied",
+		"ffpfsc": "compressed PFS container (.ffpfsc) of the game's own files"} {
+		if modeWords[mode] != want {
+			t.Errorf("%s: %q, want %q", mode, modeWords[mode], want)
+		}
+		if text := a.reportText(ReportRequest{Section: "convert", Mode: mode}); !strings.Contains(text, "\nSettings: "+want+", level ") {
+			t.Errorf("%s:\n%s", mode, text)
+		}
+	}
+}

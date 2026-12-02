@@ -358,3 +358,31 @@ func TestConsoleClientsStayOnTheConsole(t *testing.T) {
 		}
 	}
 }
+
+// A game the console says is an .ffpfs or an .ffpfsc comes out as it is, with its image, its holder and its drive as an
+// .exfat's.
+func TestConsoleStatePfs(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/state" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Write([]byte(`{"games":[
+ {"title_id":"PPSA01234","title_name":"Copper Vale","version":"01.000.000","path":"/mnt/usb0/homebrew/Copper Vale [PPSA01234].ffpfsc","kind":"ffpfsc","drive":"/mnt/usb0","size":5000,"status":"error","error_code":"image_held","image":"/mnt/usb0/homebrew/Copper Vale [PPSA01234].ffpfsc","held_by":"ShadowMount+","verified":null},
+ {"title_id":"PPSA01234","title_name":"Copper Vale","version":"01.000.000","path":"/mnt/ext0/homebrew/Copper Vale [PPSA01234].ffpfs","kind":"ffpfs","drive":"/mnt/ext0","size":7000,"status":"","verified":null}],
+ "images":[],"drives":[],"receive":null,"receive_left":[],"pairing":{"on":true}}`))
+	}))
+	t.Cleanup(srv.Close)
+	withConsole(t, strings.TrimPrefix(srv.URL, "http://"))
+	v := (&App{}).ConsoleState()
+	if v.State != "connected" || len(v.Games) != 2 {
+		t.Fatalf("%+v", v)
+	}
+	if g := v.Games[0]; g.Kind != "ffpfsc" || g.Image != "/mnt/usb0/homebrew/Copper Vale [PPSA01234].ffpfsc" || g.HeldBy != "ShadowMount+" ||
+		g.ErrorCode != "image_held" || g.Drive != "/mnt/usb0" || g.Size != 5000 {
+		t.Errorf("an .ffpfsc game: %+v", g)
+	}
+	if g := v.Games[1]; g.Kind != "ffpfs" || g.Drive != "/mnt/ext0" || g.Size != 7000 {
+		t.Errorf("an .ffpfs game: %+v", g)
+	}
+}

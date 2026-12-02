@@ -94,3 +94,41 @@ func TestTellerPerRow(t *testing.T) {
 		t.Fatalf("%+v", sent)
 	}
 }
+
+// An .ffpfs and an .ffpfsc have the steps of an .exfat, and an .ffpfs's conversion those of an .exfat's.
+func TestShareStepsPfs(t *testing.T) {
+	plans := []jobs.Plan{{Mode: jobs.ModeFfpfs}, {Mode: jobs.ModeFfpfsc}, {Mode: jobs.ModeConvertFfpfs}}
+	made := []string{jobs.StatePacking, jobs.StateReadingBack, jobs.StateVerifying, jobs.StateProtecting}
+	want := [][]string{made, made, {jobs.StateConverting, jobs.StateReadingBack, jobs.StateVerifying}}
+	s := newShare(plans, jobs.ModePerRow, 5)
+	for i, w := range want {
+		if !reflect.DeepEqual(s.rows[i].steps, w) {
+			t.Errorf("%d (%s): %v, want %v", i, plans[i].Mode, s.rows[i].steps, w)
+		}
+	}
+}
+
+// A game made as an .ffpfs or an .ffpfsc with repair data says what its set takes, as an .exfat's does.
+func TestTellerPfsRepair(t *testing.T) {
+	for mode, name := range map[jobs.Mode]string{jobs.ModeFfpfs: "Copper Vale [PPSA01234].ffpfs", jobs.ModeFfpfsc: "Copper Vale [PPSA01234].ffpfsc"} {
+		root := t.TempDir()
+		out := filepath.Join(root, name)
+		if err := os.WriteFile(out, make([]byte, 100_000), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := par2test.Write(out, filepath.Base(out), 4096, 2); err != nil {
+			t.Fatal(err)
+		}
+		var sent []itemEvent
+		a := &App{emit: func(event string, data any) {
+			if e, ok := data.(itemEvent); ok {
+				sent = append(sent, e)
+			}
+		}}
+		page := &teller{app: a, plans: jobs.NewQueue([]jobs.Plan{{Out: out, Mode: mode}}), mode: jobs.ModePerRow, repair: 5, drives: rootFS{root: root}}
+		page.item(0, jobs.StateOK, "")
+		if len(sent) != 1 || sent[0].Repair == 0 {
+			t.Errorf("%s: %+v", mode, sent)
+		}
+	}
+}

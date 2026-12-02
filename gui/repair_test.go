@@ -108,7 +108,7 @@ func TestRepairViewExfat(t *testing.T) {
 	if got := repairView(image); got.State != "match" || got.Blocks != 2 || got.BlockSize != 4096 {
 		t.Errorf("its own: %+v", got)
 	}
-	if got := repairView(touch(t, dir, "x.ffpfs", 10)); got.State != "" {
+	if got := repairView(touch(t, dir, "x.pkg", 10)); got.State != "" {
 		t.Errorf("another image: %+v", got)
 	}
 }
@@ -205,5 +205,22 @@ func TestReportSaysRepairData(t *testing.T) {
 	got := codesOf("repair_data_failed: E:\\Juego [PPSA10001].p5z: Invalid option; old_repair_data_not_deleted: E:\\x.par2")
 	if got != "repair_data_failed, old_repair_data_not_deleted" {
 		t.Errorf("%q", got)
+	}
+}
+
+// An .ffpfs's and an .ffpfsc's repair data are read as an .exfat's, by RepairInfo.
+func TestRepairViewPfs(t *testing.T) {
+	for _, name := range []string{"Copper Vale [PPSA01234].ffpfs", "Copper Vale [PPSA01234].FFPFSC"} {
+		image := touch(t, t.TempDir(), name, 100_000)
+		a := &App{}
+		if got := a.RepairInfo(image); got.State != "none" {
+			t.Errorf("%s, none: %+v", name, got)
+		}
+		if _, err := par2test.Write(image, filepath.Base(image), 4096, 2); err != nil {
+			t.Fatal(err)
+		}
+		if got := a.RepairInfo(image); got.State != "match" || got.Blocks != 2 || got.BlockSize != 4096 {
+			t.Errorf("%s, its own: %+v", name, got)
+		}
 	}
 }

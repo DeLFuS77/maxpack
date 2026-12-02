@@ -49,7 +49,7 @@ type GameDetails struct {
 	Repair               RepairView
 }
 
-// RepairView is the repair data of a .p5z, an .exfat or an .ffpkg as the page tells it: State is "none" (it has none),
+// RepairView is the repair data of a .p5z or an image MaxPack makes as the page tells it: State is "none" (it has none),
 // "match" (its own), "other" (a set of another file, named as its own: never used) or "unreadable";
 // "" for what is neither. For its own set: the percentage of the .p5z it is, how many blocks it
 // can repair and of what size, what that is in all (Capacity) and what its files take (Bytes).
@@ -62,9 +62,9 @@ type RepairView struct {
 	Bytes     uint64 `json:"bytes"`
 }
 
-// repairView is the repair data next to the .p5z, the .exfat or the .ffpkg at path.
+// repairView is the repair data next to the .p5z or the image MaxPack makes (madeImageName) at path.
 func repairView(path string) RepairView {
-	if !strings.EqualFold(filepath.Ext(path), ".p5z") && !jobs.IsExfatName(path) && !jobs.IsFfpkgName(path) {
+	if !strings.EqualFold(filepath.Ext(path), ".p5z") && !madeImageName(path) {
 		return RepairView{}
 	}
 	info := par2.Inspect(path)
@@ -75,7 +75,7 @@ func repairView(path string) RepairView {
 	return view
 }
 
-// RepairInfo gives the repair data next to a .p5z, an .exfat or an .ffpkg, for Verify and Details.
+// RepairInfo gives the repair data next to a .p5z or an image MaxPack makes, for Verify and Details.
 func (a *App) RepairInfo(path string) RepairView { return repairView(path) }
 
 // Choices are the options of a queue as the page sends them: the ones jobs plans with, the
@@ -110,8 +110,15 @@ type PlanView struct {
 	WatchRedo   bool
 }
 
-// takes are the games a section works on: an .exfat or an .ffpkg is taken by one that takes the images, or by exfat alone (which says both).
+// takes are the games a section works on: an image MaxPack makes (madeImageName) is taken by one that takes the images,
+// or by exfat alone (which says all of them).
 type takes struct{ dumps, images, p5z, exfat bool }
+
+// madeImageName tells whether a name, in any case, is one of the images MaxPack makes, verifies and sends: an .exfat,
+// an .ffpkg, an .ffpfs or an .ffpfsc. Only the name: the engine says whether MaxPack made it once it reads it.
+func madeImageName(name string) bool {
+	return jobs.IsExfatName(name) || jobs.IsFfpkgName(name) || jobs.IsFfpfsName(name) || jobs.IsFfpfscName(name)
+}
 
 // The images are the ones ShadowMountPlus mounts, a package and a .zstd (jobs.TakenExts).
 var sectionTakes = map[string]takes{
@@ -119,8 +126,8 @@ var sectionTakes = map[string]takes{
 	"convert": {dumps: true, images: true, p5z: true, exfat: true},
 	// Rename names .p5z files, dump folders and images by what they are
 	"rename": {dumps: true, images: true, p5z: true},
-	// .p5z, compressed folders, .exfat and .ffpkg; the page tells a folder that is not compressed, and an image that
-	// MaxPack did not make
+	// .p5z, compressed folders, .exfat, .ffpkg, .ffpfs and .ffpfsc; the page tells a folder that is not compressed, and an
+	// image that MaxPack did not make
 	"verify":  {dumps: true, p5z: true, exfat: true},
 	"details": {dumps: true, images: true, p5z: true},
 }
@@ -137,7 +144,7 @@ var imagePatterns = func() string {
 // the files a section takes in the "Add files" dialog (its folders, with "Add folder")
 var sectionPatterns = map[string]string{
 	"convert": imagePatterns + ";*.p5z",
-	"verify":  "*.p5z;*.exfat;*.ffpkg",
+	"verify":  "*.p5z;*.exfat;*.ffpkg;*.ffpfs;*.ffpfsc",
 	"details": imagePatterns + ";*.p5z",
 	"rename":  imagePatterns + ";*.p5z",
 }
@@ -148,7 +155,7 @@ var errNoWindow = errors.New("no window")
 // it reads it.
 func (k takes) file(path string) bool {
 	switch {
-	case jobs.IsExfatName(path), jobs.IsFfpkgName(path):
+	case madeImageName(path):
 		return k.images || k.exfat
 	case jobs.IsImageName(path):
 		return k.images
@@ -270,7 +277,7 @@ func (a *App) Describe(path string) (Game, error) {
 
 // Details gives all the engine says of a game: Describe, and its sizes installed and as a .p5z,
 // its files, its packs and its runtime of ampr-emu-ng; for an image, what its file takes; and for a .p5z or an
-// .exfat, its repair data.
+// .exfat, .ffpkg, .ffpfs or .ffpfsc, its repair data.
 func (a *App) Details(path string) (GameDetails, error) {
 	game, info, err := a.describe(path)
 	if err != nil {
@@ -281,7 +288,7 @@ func (a *App) Details(path string) (GameDetails, error) {
 	details := GameDetails{Game: game, InstallSize: number("install_size"), P5zSize: number("p5z_size"),
 		Files: int(number("files")), PackedFiles: number("packed_files"), Volumes: number("volumes"),
 		HasRuntime: carries}
-	if game.Kind == "p5z" || game.Kind == "exfat" || game.Kind == "ufs2" {
+	if game.Kind == "p5z" || game.Kind == "exfat" || game.Kind == "ufs2" || game.Kind == "pfs" || game.Kind == "pfsc" {
 		details.Repair = repairView(path)
 	}
 	return details, nil
@@ -363,7 +370,7 @@ func (a *App) plans(section string, items []jobs.Item, choices Choices) ([]jobs.
 	if convert || o.Mode == jobs.ModeRepair || o.Mode == jobs.ModeProtect || grows {
 		o.Threads = saved.Threads
 	}
-	// repair data only for a .p5z, an .exfat and an .ffpkg, of a percentage the window offers; in Convert, the share of the
+	// repair data only for a .p5z and an image, of a percentage the window offers; in Convert, the share of the
 	// games packed to one (jobs.OptionsFor gives the others none)
 	if (!convert && o.Mode != jobs.ModeProtect) || !par2.ValidPercent(o.Repair) {
 		o.Repair = 0
@@ -892,10 +899,13 @@ func readsZstd(path string) error {
 	return nil
 }
 
-// effectiveMode is the saved Mode as the window reads it: an "ffpkg" kept while the engine does not write .ffpkg reads
-// as exfat (as the page does); nothing is written back to Settings.
+// effectiveMode is the saved Mode as the window reads it: an "ffpkg", "ffpfs" or "ffpfsc" kept while the engine does
+// not write that format reads as exfat (as the page does), each by its own capability; nothing is written back to
+// Settings.
 func effectiveMode(mode jobs.Mode) jobs.Mode {
-	if mode == jobs.ModeFfpkg && !jobs.CanFfpkg() {
+	switch {
+	case mode == jobs.ModeFfpkg && !jobs.CanFfpkg(), mode == jobs.ModeFfpfs && !jobs.CanFfpfs(),
+		mode == jobs.ModeFfpfsc && !jobs.CanFfpfsc():
 		return jobs.ModeExfat
 	}
 	return mode

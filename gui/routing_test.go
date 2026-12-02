@@ -61,7 +61,8 @@ func TestSpaceOf(t *testing.T) {
 		{"image.ffpfsc", false, "compress", "convert"},
 		{"image.ffpkg", false, "details", "details"},
 		{"image.ffpfs", false, "details", "details"},
-		{"image.ffpfsc", false, "verify", "convert"},
+		{"image.ffpfsc", false, "verify", "verify"},
+		{"image.pkg", false, "verify", "convert"},
 		{"image.ffpfsc.maxpack-tmp", false, "", ""},
 		{"image.ffp", false, "", ""},
 	} {
@@ -88,8 +89,8 @@ func TestRouteFiles(t *testing.T) {
 	}
 	// the space asked for shows only when it took something
 	os.WriteFile(filepath.Join(dir, "x.ffpkg"), []byte("x"), 0o644)
-	os.WriteFile(filepath.Join(dir, "y.ffpfs"), []byte("x"), 0o644)
-	if got := routeFiles(launch{files: []string{filepath.Join(dir, "y.ffpfs")}, section: "verify"}); got.Show != "" || len(got.Convert) != 1 {
+	os.WriteFile(filepath.Join(dir, "y.pkg"), []byte("x"), 0o644)
+	if got := routeFiles(launch{files: []string{filepath.Join(dir, "y.pkg")}, section: "verify"}); got.Show != "" || len(got.Convert) != 1 {
 		t.Fatalf("an image for Verify: %+v", got)
 	}
 	if got := routeFiles(launch{files: []string{filepath.Join(dir, "x.ffpkg")}, section: "verify"}); got.Show != "verify" || len(got.Verify) != 1 {
@@ -160,8 +161,8 @@ func TestRouteImages(t *testing.T) {
 	if got := routeFiles(launch{files: paths, section: "details"}); !reflect.DeepEqual(got, FilesAdd{Details: paths, Show: "details"}) {
 		t.Errorf("details: %+v", got)
 	}
-	// Verify takes the .exfat; the other images go to Convert
-	if got := routeFiles(launch{files: paths, section: "verify"}); !reflect.DeepEqual(got, FilesAdd{Convert: paths[1:4], Verify: []string{paths[0], paths[4]}, Show: "verify"}) {
+	// Verify takes them all: each is an image MaxPack makes (the page tells one it did not make)
+	if got := routeFiles(launch{files: paths, section: "verify"}); !reflect.DeepEqual(got, FilesAdd{Verify: paths, Show: "verify"}) {
 		t.Errorf("verify: %+v", got)
 	}
 }
@@ -174,7 +175,7 @@ func TestSpaceOfExfat(t *testing.T) {
 			t.Errorf("asked %q: %q, want %q", asked, got, want)
 		}
 	}
-	if got := spaceOf("x.ffpfs", false, "verify"); got != "convert" {
+	if got := spaceOf("x.pkg", false, "verify"); got != "convert" {
 		t.Errorf("another image asked for Verify: %q", got)
 	}
 }
@@ -220,5 +221,27 @@ func TestRouteFilesConvert(t *testing.T) {
 	}
 	if got := routeFiles(launch{files: all, section: "compress"}); !reflect.DeepEqual(got, FilesAdd{Convert: all, Show: "convert"}) {
 		t.Errorf("an old menu: %+v", got)
+	}
+}
+
+// An .ffpfs or an .ffpfsc opened or dropped goes to Convert; Verify and Details keep it when they are asked for.
+func TestRouteFilesPfs(t *testing.T) {
+	for _, name := range []string{"x.ffpfs", "X.FFPFSC"} {
+		for asked, want := range map[string]string{"verify": "verify", "details": "details", "convert": "convert", "": "convert", "nowhere": "convert"} {
+			if got := spaceOf(name, false, asked); got != want {
+				t.Errorf("%s asked %q: %q, want %q", name, asked, got, want)
+			}
+		}
+		path := filepath.Join(t.TempDir(), name)
+		os.WriteFile(path, []byte("x"), 0o644)
+		if got := routeFiles(launch{files: []string{path}}); !reflect.DeepEqual(got, FilesAdd{Convert: []string{path}}) {
+			t.Errorf("%s, no section: %+v", name, got)
+		}
+		if got := routeFiles(launch{files: []string{path}, section: "verify"}); !reflect.DeepEqual(got, FilesAdd{Verify: []string{path}, Show: "verify"}) {
+			t.Errorf("%s, verify: %+v", name, got)
+		}
+		if got := routeFiles(launch{files: []string{path}, section: "details"}); !reflect.DeepEqual(got, FilesAdd{Details: []string{path}, Show: "details"}) {
+			t.Errorf("%s, details: %+v", name, got)
+		}
 	}
 }

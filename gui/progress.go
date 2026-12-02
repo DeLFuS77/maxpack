@@ -14,8 +14,8 @@ import (
 
 // itemEvent is "job:item": game i of the queue is in state now, and why when it failed or was
 // skipped. Once done, out is what it made and size what that takes; a folder for the console
-// says whether it is in homebrew/ at the root of its drive, where ShadowMountPlus sees it; a .p5z,
-// an .exfat or an .ffpkg that got repair data (made with it, or added to it), what its set takes. A game whose names
+// says whether it is in homebrew/ at the root of its drive, where ShadowMountPlus sees it; a .p5z or an image (.exfat,
+// .ffpkg, .ffpfs, .ffpfsc) that got repair data (made with it, or added to it), what its set takes. A game whose names
 // an image cannot hold has the first of them (the detail "bad_names:<n>" says how many there are).
 type itemEvent struct {
 	I        int            `json:"i"`
@@ -105,7 +105,7 @@ func writesOut(mode jobs.Mode) bool {
 		mode != jobs.ModeUpdate && mode != jobs.ModeSend
 }
 
-// setSize is what the repair data of a .p5z, an .exfat or an .ffpkg takes, 0 when it has none of its own.
+// setSize is what the repair data of a .p5z or of an image MaxPack made takes, 0 when it has none of its own.
 func setSize(p5z string) uint64 {
 	var size uint64
 	if par2.Inspect(p5z).State == par2.StateMatch {
@@ -145,7 +145,8 @@ func (t *teller) item(i int, state, detail string) {
 			}
 		}
 		switch {
-		case (mode == jobs.ModeP5z || mode == jobs.ModeExfat || mode == jobs.ModeFfpkg) && t.repair > 0:
+		// made with repair data: a .p5z or an image compressed (the mode's own options, jobs.OptionsFor)
+		case jobs.OptionsFor(jobs.Options{Repair: t.repair}, mode).Repair > 0:
 			e.Repair = setSize(p.Out)
 		case mode == jobs.ModeProtect:
 			e.Repair = setSize(p.Item.Path)
@@ -208,8 +209,8 @@ type shareRow struct {
 
 // stepsOf are the steps of a game in a queue of a mode, as the Runner does them: what is made is
 // verified before it takes its name, but the original dump, which the engine checks file by file
-// as it writes it; an .exfat, compressed or converted, is read back by the engine before that (a
-// conversion gets no repair data); a .p5z, .exfat or .ffpkg with repair
+// as it writes it; an image (.exfat, .ffpkg, .ffpfs or .ffpfsc), compressed or converted, is read back by the engine
+// before that (a conversion gets no repair data); a .p5z or an image compressed with repair
 // data gets it once it is in its place; a .p5z is verified before it gets repair data, and after it is
 // repaired.
 func stepsOf(mode jobs.Mode, repair int) []string {
@@ -219,12 +220,12 @@ func stepsOf(mode jobs.Mode, repair int) []string {
 			return []string{jobs.StatePacking, jobs.StateVerifying, jobs.StateProtecting}
 		}
 		return []string{jobs.StatePacking, jobs.StateVerifying}
-	case jobs.ModeExfat, jobs.ModeFfpkg:
+	case jobs.ModeExfat, jobs.ModeFfpkg, jobs.ModeFfpfs, jobs.ModeFfpfsc:
 		if repair > 0 {
 			return []string{jobs.StatePacking, jobs.StateReadingBack, jobs.StateVerifying, jobs.StateProtecting}
 		}
 		return []string{jobs.StatePacking, jobs.StateReadingBack, jobs.StateVerifying}
-	case jobs.ModeConvert, jobs.ModeConvertFfpkg:
+	case jobs.ModeConvert, jobs.ModeConvertFfpkg, jobs.ModeConvertFfpfs:
 		return []string{jobs.StateConverting, jobs.StateReadingBack, jobs.StateVerifying}
 	case jobs.ModeFolder:
 		return []string{jobs.StatePacking, jobs.StateVerifying}
@@ -250,7 +251,7 @@ func stepsOf(mode jobs.Mode, repair int) []string {
 }
 
 // newShare counts the games of a queue of mode, each with the steps of its own mode (planMode: a game of Convert
-// has its pair's); the repair data count only for a game packed to a .p5z, an .exfat or an .ffpkg (stepsOf).
+// has its pair's); the repair data count only for a game packed to a .p5z or an image (stepsOf).
 func newShare(plans []jobs.Plan, mode jobs.Mode, repair int) *share {
 	s := &share{rows: make([]shareRow, len(plans))}
 	for i, p := range plans {

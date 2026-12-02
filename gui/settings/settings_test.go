@@ -457,3 +457,22 @@ func TestSettingsModeFfpkg(t *testing.T) {
 		t.Errorf("Load wrote the file:\n%s", after)
 	}
 }
+
+// Made for (Convert all to, saved) can be an .ffpfs or an .ffpfsc: each loads as it is, and is not written again.
+func TestSettingsModePfs(t *testing.T) {
+	for _, mode := range []string{"ffpfs", "ffpfsc"} {
+		folder := useFolder(t)
+		file := writeSettings(t, folder, `{"Mode":"`+mode+`","ExfatMigrated":true,"Level":7}`)
+		before, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := Load()
+		if err != nil || string(got.Mode) != mode || got.Level != 7 {
+			t.Fatalf("%s: %+v, %v", mode, got, err)
+		}
+		if after, _ := os.ReadFile(file); string(after) != string(before) {
+			t.Errorf("%s: Load wrote the file:\n%s", mode, after)
+		}
+	}
+}

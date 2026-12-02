@@ -659,3 +659,21 @@ func TestWatchedSavedFfpkgWithoutEngine(t *testing.T) {
 		t.Errorf("Settings changed: %q", saved.Mode)
 	}
 }
+
+// The names preview says the .ffpfs and the .ffpfsc of the game as its .exfat's, with the other extension; a long title
+// gives way first, the stem at most 63 bytes.
+func TestNamePreviewPfs(t *testing.T) {
+	a := &App{}
+	p := a.NamePreview("{title} [{id}] [{region}] [v{version}]", nil)
+	stem := strings.TrimSuffix(p.Exfat, ".exfat")
+	if p.Ffpfs != stem+".ffpfs" || p.Ffpfsc != stem+".ffpfsc" {
+		t.Errorf("%+v", p)
+	}
+	long := jobs.Item{Path: "x", Name: strings.Repeat("Long ", 30), TitleID: "PPSA10002", Version: "01.000.000", Kind: "exfat"}
+	p = a.NamePreview("{title} [{id}]", &long)
+	for name, ext := range map[string]string{p.Ffpfs: ".ffpfs", p.Ffpfsc: ".ffpfsc"} {
+		if !strings.HasSuffix(name, ext) || len(strings.TrimSuffix(name, ext)) > jobs.ExfatStemMax || !strings.Contains(name, "PPSA10002") {
+			t.Errorf("a long title: %q", name)
+		}
+	}
+}

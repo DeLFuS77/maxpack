@@ -154,8 +154,8 @@ func TestExpandSections(t *testing.T) {
 		// Compress and Decompress are gone
 		{"compress", []string{root}, []string{}},
 		{"decompress", []string{root}, []string{}},
-		{"verify", []string{root}, []string{upper, dump, image, p5z, ufs2}},
-		{"verify", []string{pfsc, ufs2}, []string{ufs2}},
+		{"verify", []string{root}, []string{upper, dump, image, p5z, ufs2, pfs, pfsc}},
+		{"verify", []string{pfsc, ufs2}, []string{pfsc, ufs2}},
 		{"details", []string{root}, []string{upper, dump, image, p5z, ufs2, pfs, pfsc}},
 		{"rename", []string{root}, []string{upper, dump, image, p5z, ufs2, pfs, pfsc}},
 		{"details", []string{dump + string(filepath.Separator)}, []string{dump}},
@@ -188,7 +188,7 @@ func TestExpandVerifyFfpkg(t *testing.T) {
 	dir := t.TempDir()
 	ufs2 := touch(t, dir, "x.ffpkg", 1)
 	upper := touch(t, dir, "Y.FFPKG", 1)
-	pfs := touch(t, dir, "z.ffpfs", 1)
+	pkg := touch(t, dir, "z.pkg", 1)
 	a := &App{}
 	if got := a.Expand([]string{ufs2}, "verify"); !reflect.DeepEqual(got, []string{ufs2}) {
 		t.Errorf("verify: %v", got)
@@ -196,7 +196,7 @@ func TestExpandVerifyFfpkg(t *testing.T) {
 	if got := a.Expand([]string{dir}, "verify"); !reflect.DeepEqual(got, []string{upper, ufs2}) {
 		t.Errorf("verify, a folder: %v", got)
 	}
-	if got := a.Expand([]string{pfs}, "verify"); len(got) != 0 {
+	if got := a.Expand([]string{pkg}, "verify"); len(got) != 0 {
 		t.Errorf("verify, another image: %v", got)
 	}
 }
@@ -573,7 +573,7 @@ func TestStartOneAtATime(t *testing.T) {
 // wherever a section takes them.
 func TestSectionPatterns(t *testing.T) {
 	images := "*.exfat;*.ffpkg;*.ffpfs;*.ffpfsc;*.pkg;*.zstd"
-	for section, want := range map[string]string{"convert": images + ";*.p5z", "details": images + ";*.p5z", "rename": images + ";*.p5z", "verify": "*.p5z;*.exfat;*.ffpkg",
+	for section, want := range map[string]string{"convert": images + ";*.p5z", "details": images + ";*.p5z", "rename": images + ";*.p5z", "verify": "*.p5z;*.exfat;*.ffpkg;*.ffpfs;*.ffpfsc",
 		"compress": "", "decompress": ""} {
 		if got := sectionPatterns[section]; got != want {
 			t.Errorf("%s: %q, want %q", section, got, want)
@@ -836,6 +836,75 @@ func TestDescribeDestinations(t *testing.T) {
 			if err != nil || !reflect.DeepEqual(game.Destinations, want) {
 				t.Errorf("%s (ffpkg %v): %v %v", name, ffpkg, game.Destinations, err)
 			}
+		}
+	}
+}
+
+// A saved Mode of ffpfs or ffpfsc reads as exfat while the engine does not write it, each by its own capability, and
+// Settings keeps what it had.
+func TestEffectiveModePfs(t *testing.T) {
+	pfs, pfsc := jobs.CanFfpfs(), jobs.CanFfpfsc()
+	t.Cleanup(func() { jobs.SetFfpfs(pfs); jobs.SetFfpfsc(pfsc) })
+	useSettings(t, t.TempDir())
+	saveSettings(t, func(s *settings.Settings) { s.Mode = jobs.ModeFfpfsc })
+	jobs.SetFfpfs(true)
+	jobs.SetFfpfsc(false)
+	if got := effectiveMode(jobs.ModeFfpfsc); got != jobs.ModeExfat {
+		t.Errorf("ffpfsc without the engine: %q", got)
+	}
+	if got := effectiveMode(jobs.ModeFfpfs); got != jobs.ModeFfpfs {
+		t.Errorf("ffpfs with the engine: %q", got)
+	}
+	jobs.SetFfpfs(false)
+	jobs.SetFfpfsc(true)
+	if got := effectiveMode(jobs.ModeFfpfs); got != jobs.ModeExfat {
+		t.Errorf("ffpfs without the engine: %q", got)
+	}
+	if got := effectiveMode(jobs.ModeFfpfsc); got != jobs.ModeFfpfsc {
+		t.Errorf("ffpfsc with the engine: %q", got)
+	}
+	if saved, _ := settings.Load(); saved.Mode != jobs.ModeFfpfsc {
+		t.Errorf("Settings changed: %q", saved.Mode)
+	}
+}
+
+// Verify keeps an .ffpfs and an .ffpfsc, in any case, as it keeps an .exfat; never a .zstd.
+func TestExpandVerifyPfs(t *testing.T) {
+	dir := t.TempDir()
+	pfs := touch(t, dir, "x.ffpfs", 1)
+	pfsc := touch(t, dir, "Y.FFPFSC", 1)
+	touch(t, dir, "z.zstd", 1)
+	a := &App{}
+	if got := a.Expand([]string{pfs, pfsc}, "verify"); !reflect.DeepEqual(got, []string{pfs, pfsc}) {
+		t.Errorf("verify: %v", got)
+	}
+	if got := a.Expand([]string{dir}, "verify"); !reflect.DeepEqual(got, []string{pfsc, pfs}) {
+		t.Errorf("verify, a folder: %v", got)
+	}
+}
+
+// Details of a PFS image and of a PFS container reads its repair data, as an .exfat's.
+func TestDetailsPfsRepair(t *testing.T) {
+	engine, fixtures := needCore(t)
+	useSettings(t, t.TempDir())
+	for fixture, kind := range map[string]string{"basic.ffpfs": "pfs", "basic.exfat.ffpfsc": "pfsc"} {
+		data, err := os.ReadFile(filepath.Join(fixtures, fixture))
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(t.TempDir(), "x"+filepath.Ext(fixture))
+		if err := os.WriteFile(path, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		a := &App{core: engine}
+		if d, err := a.Details(path); err != nil || d.Kind != kind || d.Repair.State != "none" {
+			t.Fatalf("%s, no set: %+v, %v", fixture, d, err)
+		}
+		if _, err := par2test.Write(path, filepath.Base(path), 4096, 2); err != nil {
+			t.Fatal(err)
+		}
+		if d, err := a.Details(path); err != nil || d.Repair.State != "match" || d.Repair.Blocks != 2 {
+			t.Fatalf("%s, its own set: %+v, %v", fixture, d, err)
 		}
 	}
 }

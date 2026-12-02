@@ -48,8 +48,8 @@ func menuSection(section string) string {
 }
 
 // spaceOf tells the space a path goes to, by its name and whether it is a folder: the one asked
-// for when it takes it (Verify takes .p5z files, .exfat, .ffpkg and folders, compressed or not, as the page tells
-// them apart; Details takes them all; Convert takes them all too); else Convert, for a folder, an image (.exfat,
+// for when it takes it (Verify takes .p5z files, the images MaxPack makes (madeImageName) and folders, compressed or
+// not, as the page tells them apart; Details takes them all; Convert takes them all too); else Convert, for a folder, an image (.exfat,
 // .ffpkg, .ffpfs, .ffpfsc, .pkg, .zstd) or a .p5z (any case). Anything else goes nowhere (""). The name is only the
 // quick hint: the list the path goes to asks the engine what it is.
 func spaceOf(name string, folder bool, asked string) string {
@@ -59,19 +59,17 @@ func spaceOf(name string, folder bool, asked string) string {
 		kind = "folder"
 	case strings.HasSuffix(strings.ToLower(name), ".p5z"):
 		kind = "p5z"
-	case jobs.IsExfatName(name):
-		kind = "exfat"
-	case jobs.IsFfpkgName(name):
-		kind = "ffpkg"
+	case madeImageName(name):
+		kind = "made"
 	case jobs.IsImageName(name):
 		kind = "image"
 	default:
 		return ""
 	}
 	takes := map[string]map[string]bool{
-		"convert": {"folder": true, "image": true, "exfat": true, "ffpkg": true, "p5z": true},
-		"verify":  {"folder": true, "p5z": true, "exfat": true, "ffpkg": true},
-		"details": {"folder": true, "image": true, "exfat": true, "ffpkg": true, "p5z": true},
+		"convert": {"folder": true, "image": true, "made": true, "p5z": true},
+		"verify":  {"folder": true, "p5z": true, "made": true},
+		"details": {"folder": true, "image": true, "made": true, "p5z": true},
 	}
 	if asked = menuSection(asked); takes[asked][kind] {
 		return asked

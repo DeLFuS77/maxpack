@@ -416,10 +416,41 @@ func TestLibraryFfpkg(t *testing.T) {
 	if second := view.Items[1]; second.Kind != "ufs2" || second.Size != 20 {
 		t.Errorf("B: %+v", second)
 	}
-	if last := view.Items[2]; !last.Other || last.Error != "not a .p5z, an .exfat or an .ffpkg" {
+	if last := view.Items[2]; !last.Other || last.Error != "not a .p5z or a game image MaxPack sends" {
 		t.Errorf("a text: %+v", last)
 	}
 	for name, want := range map[string]string{"a.ffpkg": "ufs2", "b.FFPKG": "ufs2", "c.FfPkg": "ufs2", "d.ffpkg.tmp": ""} {
+		if got := libraryKind(name); got != want {
+			t.Errorf("libraryKind(%q) = %q, not %q", name, got, want)
+		}
+	}
+}
+
+// An .ffpfs and an .ffpfsc of the library folder are listed with kinds pfs and pfsc, in any case; a text from elsewhere
+// says what the tab takes.
+func TestLibraryPfs(t *testing.T) {
+	a, _, _ := libraryOf(t, map[string]int{"A.ffpfs": 10, "B.FFPFSC": 20},
+		`{"A.ffpfs": {"kind": "pfs", "name": "Copper Vale", "title_id": "PPSA01234", "version": "01.002", "interrupted_append": false, "maxpack_image": true},
+		  "B.FFPFSC": {"kind": "pfsc", "name": "Copper Vale", "title_id": "PPSA01234", "version": "01.002", "interrupted_append": false, "maxpack_image": true}}`)
+	text := filepath.Join(t.TempDir(), "readme.txt")
+	os.WriteFile(text, make([]byte, 3), 0o644)
+	view := a.Library([]string{text})
+	if view.Error != "" {
+		t.Fatalf("%+v", view)
+	}
+	if got := strings.Join(baseNames(view.Items), ","); got != "A.ffpfs,B.FFPFSC,readme.txt" {
+		t.Fatalf("items: %s", got)
+	}
+	if first := view.Items[0]; first.Kind != "pfs" || first.Name != "Copper Vale" || first.Size != 10 || first.Error != "" {
+		t.Errorf("A: %+v", first)
+	}
+	if second := view.Items[1]; second.Kind != "pfsc" || second.Size != 20 || second.Error != "" {
+		t.Errorf("B: %+v", second)
+	}
+	if last := view.Items[2]; !last.Other || last.Error != "not a .p5z or a game image MaxPack sends" {
+		t.Errorf("a text: %+v", last)
+	}
+	for name, want := range map[string]string{"a.ffpfs": "pfs", "b.FFPFS": "pfs", "c.FfPfsC": "pfsc", "d.ffpfsc": "pfsc", "e.ffpfsc.tmp": "", "f.pkg": ""} {
 		if got := libraryKind(name); got != want {
 			t.Errorf("libraryKind(%q) = %q, not %q", name, got, want)
 		}

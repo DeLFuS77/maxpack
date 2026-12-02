@@ -100,8 +100,8 @@ The goal was to make PS5 games take less space and still play them. It went like
 
 1. **Download** MaxPack for your PC and `maxpack.elf` for the console (see [Download](#download)).
 2. **Pack your dump.** Open MaxPack, drop the dump on **Convert**, choose its **To** (an **.exfat
-   image** for any loader, the default; a **.p5z** for keeping, the smallest; an **.ffpkg image** for
-   ShadowMountPlus, when the engine writes it; or a **folder** for the USB) and press **Convert**. The game
+   image** for any loader, the default; a **.p5z** for keeping, the smallest; an **.ffpkg image**, made
+   to be mounted by MaxPack for the console or ShadowMountPlus, when the engine writes it; or a **folder** for the USB) and press **Convert**. The game
    is verified when it finishes and ends up as `<Title> [<TITLE_ID>].exfat`, `.ffpkg` or `.p5z`. The steps below are for a `.p5z`, the way tried on a
    console the longest; an `.exfat` is made to be mounted by MaxPack for the console, ShadowMountPlus or
    Kraken Mount, and has been tried with MaxPack for the console, not yet with the other two. The engine

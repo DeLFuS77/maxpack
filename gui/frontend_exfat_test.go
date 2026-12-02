@@ -449,7 +449,7 @@ try { console.log(vm.runInContext(` + "`" + `(() => {
   if (!(protectable({ Kind: "exfat", MaxpackImage: true }) && !protectable({ Kind: "exfat" }) && !protectable({ Kind: "folder", Packed: true }) && protectable({ Kind: "p5z" })))
     say("protectable: " + [protectable({ Kind: "exfat", MaxpackImage: true }), protectable({ Kind: "exfat" }), protectable({ Kind: "folder", Packed: true })]);
   // what Verify takes, as the empty list says it
-  if (JSON.stringify(takes.verify) !== '[[".p5z",""],[".exfat",""],[".ffpkg",""],["","typePacked"]]') say("takes.verify: " + JSON.stringify(takes.verify));
+  if (JSON.stringify(takes.verify) !== '[[".p5z",""],[".exfat",""],[".ffpkg",""],[".ffpfs",""],[".ffpfsc",""],["","typePacked"]]') say("takes.verify: " + JSON.stringify(takes.verify));
   // an .exfat of another tool says it cannot be verified; MaxPack's says nothing
   const warnings = game => rowWarnings({ section: "verify", game, warnings: [], state: "", detail: "" });
   if (!warnings({ Kind: "exfat" }).includes(t("detail_not_maxpack"))) say("another tool's .exfat: " + warnings({ Kind: "exfat" }));

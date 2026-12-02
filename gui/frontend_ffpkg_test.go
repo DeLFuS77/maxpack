@@ -276,7 +276,7 @@ func TestPageFfpkgVerify(t *testing.T) {
   const warnings = game => rowWarnings({ section: "verify", game, warnings: [], state: "", detail: "" });
   if (!warnings(otherF).includes(t("detail_not_maxpack")) || warnings(otherF).includes(t("detail_not_packed"))) say("another tool's .ffpkg: " + warnings(otherF));
   if (warnings(mineF).length) say("MaxPack's .ffpkg: " + warnings(mineF));
-  if (JSON.stringify(takes.verify) !== '[[".p5z",""],[".exfat",""],[".ffpkg",""],["","typePacked"]]') say("takes.verify: " + JSON.stringify(takes.verify));
+  if (JSON.stringify(takes.verify) !== '[[".p5z",""],[".exfat",""],[".ffpkg",""],[".ffpfs",""],[".ffpfsc",""],["","typePacked"]]') say("takes.verify: " + JSON.stringify(takes.verify));
   // dropped on Verify: the page asks Expand for the verify section (that Expand keeps an .ffpkg there is
   // TestExpandVerifyFfpkg's, as Expand is mocked here)
   window.answers = { Expand: ["D:/x/a.ffpkg"], Describe: Object.assign({ Name: "Copper Vale", TitleID: "PPSA01234", OriginalSize: 100, Path: "D:/x/a.ffpkg" }, games.mineF) };
@@ -311,8 +311,8 @@ func TestPageFfpkgCard(t *testing.T) {
 // reads its own words.
 func TestPageFfpkgConsole(t *testing.T) {
 	runPage(t, `
-  if (!sendable("x.FFPKG") || !sendable("D:/g/a.ffpkg") || sendable("a.ffpfs")) say("sendable of an .ffpkg");
-  if (JSON.stringify(takes.console) !== '[[".p5z",""],[".exfat",""],[".ffpkg",""]]') say("takes.console: " + JSON.stringify(takes.console));
+  if (!sendable("x.FFPKG") || !sendable("D:/g/a.ffpkg") || sendable("a.ffpk")) say("sendable of an .ffpkg");
+  if (JSON.stringify(takes.console) !== '[[".p5z",""],[".exfat",""],[".ffpkg",""],[".ffpfs",""],[".ffpfsc",""]]') say("takes.console: " + JSON.stringify(takes.console));
   const game = libraryGame({ path: "D:/g/Copper Vale [PPSA01234].ffpkg", kind: "ufs2", size: 5, titleId: "PPSA01234", version: "01.000" }, "");
   if (game.Kind !== "ufs2" || game.ImageSize !== 5 || game.P5zSize || game.OriginalSize !== 5) say("libraryGame of an .ffpkg: " + JSON.stringify(game));
   if (sendSize({ game }) !== 5) say("sendSize of an .ffpkg: " + sendSize({ game }));

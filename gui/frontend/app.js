@@ -50,24 +50,27 @@ const images = [".exfat", ".ffpkg", ".ffpfs", ".ffpfsc", ".pkg", ".zstd"].map(ty
 const takes = {
   // every game: each row says what it can become (its To)
   convert: [["", "typeDump"], ...images, [".p5z", ""]],
-  // an .exfat or .ffpkg MaxPack made is verified against its maxpack.sums
-  verify: [[".p5z", ""], [".exfat", ""], [".ffpkg", ""], ["", "typePacked"]],
+  // an image MaxPack made is verified against its maxpack.sums
+  verify: [[".p5z", ""], [".exfat", ""], [".ffpkg", ""], [".ffpfs", ""], [".ffpfsc", ""], ["", "typePacked"]],
   details: [["", "typeDump"], ...images, [".p5z", ""]],
   rename: [["", "typeDump"], ...images, [".p5z", ""]],
-  // the Console section sends .p5z, .exfat and .ffpkg, from the library folder and from elsewhere
-  console: [[".p5z", ""], [".exfat", ""], [".ffpkg", ""]],
+  // the Console section sends .p5z and images, from the library folder and from elsewhere
+  console: [[".p5z", ""], [".exfat", ""], [".ffpkg", ""], [".ffpfs", ""], [".ffpfsc", ""]],
 };
+// an image of a game, of any tool: an .exfat, an .ffpkg (kind ufs2), an .ffpfs (pfs) or an .ffpfsc (pfsc); not a package
+const gameImage = game => !!game && game.Kind !== "fpkg" && !!imageKinds[game.Kind];
 // an image MaxPack made: an .exfat, an .ffpkg (kind ufs2), an .ffpfs (pfs) or an .ffpfsc (pfsc) with its maxpack.sums
 // (all but the .exfat only with an engine that writes them: without one, every such image is another tool's)
 const maxpackImage = game => !!game && !!game.MaxpackImage
   && (game.Kind === "exfat" || game.Kind === "ufs2" && canFfpkg() || game.Kind === "pfs" && canFfpfs() || game.Kind === "pfsc" && canFfpfsc());
 // what Verify verifies: an image MaxPack made (one of another tool has no maxpack.sums to be verified against), a
 // .p5z or a compressed folder
-const verifiable = game => !!game && (game.Kind === "exfat" || game.Kind === "ufs2" ? maxpackImage(game) : !!game.Packed);
+const verifiable = game => !!game && (gameImage(game) ? maxpackImage(game) : !!game.Packed);
 // what can have repair data: a .p5z, or an image MaxPack made
 const protectable = game => !!game && (game.Kind === "p5z" || maxpackImage(game));
-// what the Console section takes, dropped or given: a .p5z, an .exfat or an .ffpkg, by its extension in any case
-const sendable = path => /\.(p5z|exfat|ffpkg)$/i.test(path || "");
+// what the Console section takes, dropped or given: a .p5z or an image (.exfat, .ffpkg, .ffpfs, .ffpfsc), by its
+// extension in any case
+const sendable = path => /\.(p5z|exfat|ffpkg|ffpfs|ffpfsc)$/i.test(path || "");
 const defaultTemplate = "{title} [{id}]";
 const defaults = { Lang: "", Theme: "system", Runtime: "", LastDest: "", Mode: "exfat", Level: 19, DeleteOriginals: false, DeletePermanently: false, LowPriority: false, NameTemplate: defaultTemplate, Threads: 0,
   RepairData: false, RepairPercent: 5, Passcode: "", KeepLeftovers: false, KeepPacks: false, ConsoleIP: "", ConsoleCode: "",
@@ -366,8 +369,8 @@ function takeTo(row, section) {
 }
 
 // files dropped on the window: to the section open in Verify, Details and Rename; else to Convert, a .p5z
-// too (as the files given to MaxPack from outside the window, see addSent); on the Console section, its .p5z,
-// .exfat and .ffpkg go under Other files, marked, and nothing else goes anywhere
+// too (as the files given to MaxPack from outside the window, see addSent); on the Console section, its .p5z and
+// images (sendable) go under Other files, marked, and nothing else goes anywhere
 async function dropped(paths) {
   showDrop(false);
   if (state.section === "console") {
@@ -704,7 +707,7 @@ function rowWarnings(row) {
   }
   // only a .p5z, a compressed folder or an image MaxPack made can be verified: what the engine says is none of them
   // (a dump, or an image named as a .p5z) has nothing to verify, and an image of another tool has no maxpack.sums
-  if (row.section === "verify" && !verifiable(game)) list.push(t(game.Kind === "exfat" || game.Kind === "ufs2" ? "detail_not_maxpack" : "detail_not_packed"));
+  if (row.section === "verify" && !verifiable(game)) list.push(t(gameImage(game) ? "detail_not_maxpack" : "detail_not_packed"));
   // only a folder or an .exfat needs ampr-emu-ng in its fakelib/: MaxPack for the console puts its own in
   // when it plays a .p5z. One that lacks it is given the one in use, when there is one
   // (a game packed already loses the runtime the other tool gave it; a .p5z converted keeps the one it has)
@@ -939,19 +942,20 @@ function growAnyway(row) {
   row.force = true;
   startQueue("update", [row]);
 }
-// the buttons of the card of Details, by what the game is: a .p5z does everything; an .exfat or .ffpkg MaxPack made
-// is verified, converted and sent; one of another tool cannot be verified, and is converted and sent; a dump or
-// another image is converted. Convert takes it to that section, where its To says what it becomes
+// the buttons of the card of Details, by what the game is: a .p5z does everything; an image MaxPack made (as the
+// engine in use writes it: maxpackImage) is verified, converted and sent; one of another tool cannot be verified, and
+// is converted and sent; a dump or a package is converted. Convert takes it to that section, where its To says what it
+// becomes
 function cardButtons(game) {
   if (!game) return [];
   if (game.Kind === "p5z") return ["to-verify", "to-convert", "to-add-dlc", "to-update", "to-send"];
-  if (game.Kind === "exfat" || game.Kind === "ufs2") return game.MaxpackImage ? ["to-verify", "to-convert", "to-send"] : ["to-convert", "to-send"];
+  if (gameImage(game)) return maxpackImage(game) ? ["to-verify", "to-convert", "to-send"] : ["to-convert", "to-send"];
   return ["to-convert"];
 }
-// the facts of Details of an .exfat or an .ffpkg: who made it, and the files of its dump it does not keep (a .p5z
-// keeps them)
+// the facts of Details of an image: who made it, and the files of its dump it does not keep (a .p5z keeps them); the
+// image a container holds is said by paintFacts (Inside)
 function imageFacts(game) {
-  if (!game || (game.Kind !== "exfat" && game.Kind !== "ufs2")) return [];
+  if (!gameImage(game)) return [];
   const facts = [[t("factMadeBy"), t(game.MaxpackImage ? "exfatByMaxpack" : "exfatByOther")]];
   const notStored = Number(game.NotStored) || 0;
   if (notStored > 0) facts.push([t("factNotStored"), t("notStoredFact")(notStored)]);
@@ -2146,7 +2150,7 @@ const validConsoleIp = ip => {
     && (found[5] === undefined || (Number(found[5]) >= 1 && Number(found[5]) <= 65535));
 };
 const validConsoleCode = code => /^\d{6}$/.test(String(code));
-// what a .p5z, an .exfat or an .ffpkg of the Console section takes to send
+// what a .p5z or an image of the Console section takes to send
 const sendSize = row => Number(row.game && (row.game.ImageSize || row.game.P5zSize || row.game.OriginalSize)) || 0;
 // the room the console keeps on a drive beyond the .p5z (the contract's margin)
 const sendMargin = 256 * 1024 * 1024;
@@ -2194,7 +2198,7 @@ function madeSendable(job) {
 // a send that did not end with the game on the console, where what arrived stays (stopped here or on the
 // console, cut off, stalled or slept through, a write error, arrived damaged or refused by the console's check, or a
 // drive that filled up with part of it there): it can be deleted there
-const leftOnConsole = row => row.section === "console" && !!row.game && ["p5z", "exfat", "ufs2"].includes(row.game.Kind)
+const leftOnConsole = row => row.section === "console" && !!row.game && (row.game.Kind === "p5z" || gameImage(row.game))
   && /^send_(kept|may_keep|console_stopped|stalled|slept|write_error|unreachable|verify_failed|refused|no_space_kept)(:|$)/.test(row.detail || "");
 // Delete what arrived on the console of a send that did not end (name: the .p5z as it is said; path: what the
 // window is given, of which the console uses only the file name; drive: the drive it is on there). Asked first, as it
@@ -2248,7 +2252,7 @@ function onDiscardWaiting(event) {
   }
 }
 
-// the end card of Convert: the .p5z, .exfat or .ffpkg it made open in the Console section, marked to send
+// the end card of Convert: the .p5z and images it made open in the Console section, marked to send
 function sendMade(job) {
   const paths = madeSendable(job);
   return paths.length ? openConsoleWith(paths) : Promise.resolve();
@@ -2286,10 +2290,10 @@ function consoleCover(game, icons, rows) {
   const pc = (rows || []).find(row => row.item && row.item.titleId === game.titleId && row.icon);
   return pc ? pc.icon : "";
 }
-// what a game of the console is: a .p5z, an .exfat, an .ffpkg (the console says ffpkg, the library ufs2), a package
-// or a folder
-const consoleKindText = kind => (kind === "p5z" ? ".p5z" : kind === "exfat" ? ".exfat" : kind === "ffpkg" || kind === "ufs2" ? ".ffpkg" : kind === "pkg" ? ".pkg"
-  : kind === "folder" ? t("consoleKindFolder") : String(kind || ""));
+// what a game of the console is: a .p5z, an image (the console says ffpkg, ffpfs and ffpfsc where the library says
+// ufs2, pfs and pfsc: imageKinds), a package or a folder
+const consoleKinds = { p5z: ".p5z", ffpkg: ".ffpkg", ffpfs: ".ffpfs", ffpfsc: ".ffpfsc", pkg: ".pkg" };
+const consoleKindText = kind => (kind === "folder" ? t("consoleKindFolder") : consoleKinds[kind] || imageKinds[kind] || String(kind || ""));
 // a drive of the console by the label it gives it ("Internal", "USB 1", "Extended 1": from 1), with its free space
 // of its size
 function diskText(disk) {
@@ -2328,7 +2332,7 @@ function verifiedText(verified) {
 // whether the console of Settings is there to send to: its address and its code
 const consoleSet = () => validConsoleIp(state.settings.ConsoleIP || "") && validConsoleCode(state.settings.ConsoleCode || "");
 
-// a .p5z, an .exfat or an .ffpkg of the library as the game of its row: what the queue and the window need of it,
+// a .p5z or an image of the library as the game of its row: what the queue and the window need of it,
 // with the cover of its row; an image's file is its image (ImageSize), as for the images Convert takes
 function libraryGame(item, icon) {
   const kind = item.kind || "p5z", bytes = Number(item.size) || 0;
@@ -3091,7 +3095,7 @@ function showDone(job, summary) {
   const lacking = job.section === "convert" ? summary.NoZstdRuntime || 0 : 0;
   $("done-runtime").hidden = !lacking;
   $("done-runtime").textContent = lacking ? (job.runtime ? t("doneRuntimeWrong")(lacking) : t("doneNoRuntime")(lacking)) : "";
-  // the .p5z, .exfat or .ffpkg made can go to the console from here
+  // the .p5z and images made can go to the console from here
   $("done-send").hidden = !madeSendable(job).length;
   const dialog = $("done-dialog");
   dialog.classList.toggle("failed", !summary.Done);

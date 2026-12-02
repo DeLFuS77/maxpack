@@ -343,3 +343,112 @@ func TestPagePfsDLC(t *testing.T) {
   if (JSON.stringify(itemsOf([dump])[0].AddDLC) !== '["D:/g/dlc.pkg"]' || dump.dlcSent.length !== 1) say("the item To .ffpfs: " + JSON.stringify(dump.dlcSent));
 `)
 }
+
+// TestPagePfsVerify: Verify takes a MaxPack .ffpfs and .ffpfsc, and gives them repair data; one of another tool
+// cannot be verified, and says why as an .exfat of another tool does. An .ffpfsc dropped on Verify stays there.
+func TestPagePfsVerify(t *testing.T) {
+	runPage(t, pfsFixture+`
+  const mineS = row("mineS").game, mineC = row("mineC").game, otherS = row("otherS").game, otherC = row("otherC").game;
+  if (!verifiable(mineS) || !verifiable(mineC) || verifiable(otherS) || verifiable(otherC)) say("verifiable: " + [mineS, mineC, otherS, otherC].map(verifiable));
+  if (!protectable(mineS) || !protectable(mineC) || protectable(otherC)) say("protectable: " + [mineS, mineC, otherC].map(protectable));
+  const warnings = game => rowWarnings({ section: "verify", game, warnings: [], state: "", detail: "" });
+  for (const other of [otherS, otherC])
+    if (!warnings(other).includes(t("detail_not_maxpack")) || warnings(other).includes(t("detail_not_packed"))) say("another tool's " + other.Kind + ": " + warnings(other));
+  if (warnings(mineS).length || warnings(mineC).length) say("MaxPack's images: " + warnings(mineS) + " | " + warnings(mineC));
+  if (JSON.stringify(takes.verify) !== '[[".p5z",""],[".exfat",""],[".ffpkg",""],[".ffpfs",""],[".ffpfsc",""],["","typePacked"]]') say("takes.verify: " + JSON.stringify(takes.verify));
+  // dropped on Verify: the page asks Expand for the verify section (that Expand keeps it there is the window's, as
+  // Expand is mocked here)
+  window.answers = { Expand: ["D:/x/a.ffpfsc"], Describe: Object.assign({ Name: "Copper Vale", TitleID: "PPSA01234", OriginalSize: 100, Path: "D:/x/a.ffpfsc" }, games.mineC) };
+  state.section = "verify";
+  await dropped(["D:/x/a.ffpfsc"]);
+  await settle();
+  if (!calls.includes('Expand [["D:/x/a.ffpfsc"],"verify"]')) say("the drop on Verify: " + calls.join("|"));
+  // without the engine that writes each, a MaxPack one is another tool's: no Verify, no repair data
+  state.setup = { canFfpkg: true, canFfpfs: false, canFfpfsc: true };
+  if (verifiable(mineS) || protectable(mineS) || !verifiable(mineC)) say("without ffpfs: " + verifiable(mineS) + " " + protectable(mineS) + " " + verifiable(mineC));
+  if (!warnings(mineS).includes(t("detail_not_maxpack"))) say("a MaxPack .ffpfs without the engine: " + warnings(mineS));
+  if (cardButtons(mineS).join() !== "to-convert,to-send") say("the card of a MaxPack .ffpfs without the engine: " + cardButtons(mineS));
+  state.setup = { canFfpkg: true, canFfpfs: true, canFfpfsc: false };
+  if (verifiable(mineC) || !verifiable(mineS)) say("without ffpfsc: " + verifiable(mineC) + " " + verifiable(mineS));
+`)
+}
+
+// TestPagePfsCard: the card of Details of an .ffpfs or .ffpfsc has the buttons and facts of an .exfat: MaxPack's is
+// verified, converted and sent; another tool's converted and sent. A container says the image it holds, once.
+func TestPagePfsCard(t *testing.T) {
+	runPage(t, pfsFixture+`
+  const mineS = row("mineS").game, mineC = row("mineC").game, otherS = row("otherS").game, otherC = row("otherC").game;
+  for (const game of [mineS, mineC])
+    if (cardButtons(game).join() !== "to-verify,to-convert,to-send") say("the card of MaxPack's " + game.Kind + ": " + cardButtons(game));
+  for (const game of [otherS, otherC])
+    if (cardButtons(game).join() !== "to-convert,to-send") say("the card of another tool's " + game.Kind + ": " + cardButtons(game));
+  const mine = imageFacts(Object.assign({ NotStored: 2 }, mineC)), other = imageFacts(otherC);
+  if (mine.length !== 2 || mine[0][0] !== t("factMadeBy") || mine[0][1] !== t("exfatByMaxpack") || mine[1][1] !== t("notStoredFact")(2)) say("MaxPack's .ffpfsc facts: " + JSON.stringify(mine));
+  if (other.length !== 1 || other[0][1] !== t("exfatByOther")) say("another tool's .ffpfsc facts: " + JSON.stringify(other));
+  if (imageFacts(mineS)[0][1] !== t("exfatByMaxpack") || imageFacts(otherS)[0][1] !== t("exfatByOther")) say("the facts of an .ffpfs");
+  // the card's facts: the container's inner image is said once, as Inside
+  const items = [], facts = document.createElement("dl");
+  facts.append = (...nodes) => items.push(...nodes);
+  facts.replaceChildren = () => { items.length = 0; };
+  const tr = { querySelector: name => (name === ".facts" ? facts : document.createElement("x")) };
+  paintFacts({ section: "details", game: otherC, tr });
+  const said = items.map(node => node.textContent), inside = said.indexOf(t("factInside"));
+  if (inside < 0 || said[inside + 1] !== imageName("exfat")) say("the inside of an .ffpfsc: " + said.join("|"));
+  if (said.filter(text => text === imageName("exfat")).length !== 1) say("the inner image said more than once: " + said.join("|"));
+`)
+}
+
+// TestPagePfsConsole: the Console section takes an .ffpfs and an .ffpfsc as it takes an .exfat: dropped, from the
+// library (kinds pfs and pfsc), sent, and deleted from the console when a send left it there; what the console says of
+// one it did not take reads its own words (Ruling 7). The end card of Convert offers to send the ones it made.
+func TestPagePfsConsole(t *testing.T) {
+	runPage(t, pfsFixture+`
+  if (!sendable("x.FFPFSC") || !sendable("D:/g/a.ffpfs") || !sendable("a.ffpfsc") || sendable("a.ffpfsx") || sendable("a.pkg")) say("sendable of an .ffpfs or .ffpfsc");
+  if (JSON.stringify(takes.console) !== '[[".p5z",""],[".exfat",""],[".ffpkg",""],[".ffpfs",""],[".ffpfsc",""]]') say("takes.console: " + JSON.stringify(takes.console));
+  for (const [kind, ext] of [["pfs", ".ffpfs"], ["pfsc", ".ffpfsc"]]) {
+    const game = libraryGame({ path: "D:/g/Copper Vale [PPSA01234]" + ext, kind, size: 5, titleId: "PPSA01234", version: "01.000" }, "");
+    if (game.Kind !== kind || game.ImageSize !== 5 || game.P5zSize || game.OriginalSize !== 5) say("libraryGame of an " + ext + ": " + JSON.stringify(game));
+    if (sendSize({ game }) !== 5) say("sendSize of an " + ext + ": " + sendSize({ game }));
+    if (!leftOnConsole({ section: "console", game, detail: "send_kept" })) say("an " + ext + " left on the console cannot be deleted there");
+    if (leftOnConsole({ section: "console", game, detail: "sent" })) say("an " + ext + " sent is left on the console");
+  }
+  if (!canSend({ titleId: "PPSA01234", version: "01.000", kind: "pfsc" }, [])) say("an .ffpfsc the console lacks cannot be sent");
+  for (const code of ["send_invalid_ffpfs", "send_invalid_ffpfsc", "send_ffpfs_unsupported", "send_ffpfsc_unsupported", "ffpfs_is_folder", "ffpfsc_to_folder"])
+    if (typeof t("detail_" + code) !== "string" || !t("detail_" + code) || detailText(code) !== t("detail_" + code)) say("the detail " + code + ": " + detailText(code));
+  for (const code of ["ffpfs_unsupported", "ffpfsc_unsupported"])
+    if (sendErrorText(code) !== t("detail_send_" + code)) say("the error " + code + ": " + sendErrorText(code));
+  if (t("detail_send_ffpfsc_unsupported") === t("detail_send_ffpfs_unsupported") || !t("detail_send_ffpfsc_unsupported").includes(".ffpfsc")) say("send_ffpfsc_unsupported: " + t("detail_send_ffpfsc_unsupported"));
+  // the end card of Convert sends the .ffpfs and .ffpfsc it made, never one that failed
+  const done = (name, to, mode, out) => row(name, { to, state: "ok", mode, out });
+  const job = { section: "convert", mode: "per_row", dest: "D:/out", rows: [
+    done("p5z", "ffpfs", "convert_ffpfs", "D:/out/a.ffpfs"), done("dump", "ffpfsc", "ffpfsc", "D:/out/b.ffpfsc"), done("pkg", "ffpfs", "ffpfs", "D:/out/c.ffpfs"),
+    row("mine", { to: "ffpfsc", state: "error", mode: "ffpfsc", out: "D:/out/d.ffpfsc" }) ] };
+  if (madeSendable(job).join() !== "D:/out/a.ffpfs,D:/out/b.ffpfsc,D:/out/c.ffpfs") say("madeSendable: " + madeSendable(job));
+`)
+}
+
+// TestPagePfsConsoleGames: an .ffpfs or .ffpfsc game of the console (kind ffpfs or ffpfsc, Ruling 10) says its
+// extension where an .exfat one says ".exfat", with its size, and the PC's one of its title ID and version is on the
+// console.
+func TestPagePfsConsoleGames(t *testing.T) {
+	runPage(t, `
+  const kept = () => { const parts = {}; const e = document.createElement("li"); e.querySelector = name => parts[name] || (parts[name] = document.createElement("x")); e.parts = parts; return e; };
+  $("console-game-template").content.firstElementChild.cloneNode = kept;
+  const ffpfsc = { kind: "ffpfsc", titleId: "PPSA01234", version: "01.000", size: 5e9, drive: "/data", path: "/data/homebrew/a.ffpfsc", name: "Copper Vale" };
+  const ffpfs = Object.assign({}, ffpfsc, { kind: "ffpfs", path: "/data/homebrew/a.ffpfs" });
+  const want = game => ["PPSA01234", t("versionOf")("01.000"), game, t("driveInternal")].join(" · ");
+  const line = consoleGameLine(ffpfsc, []), other = consoleGameLine(ffpfs, []);
+  if (line.parts[".file"].textContent !== want(".ffpfsc")) say("the line of an .ffpfsc: " + line.parts[".file"].textContent);
+  if (other.parts[".file"].textContent !== want(".ffpfs")) say("the line of an .ffpfs: " + other.parts[".file"].textContent);
+  if (line.parts[".size"].textContent !== size(5e9)) say("the size of an .ffpfsc: " + line.parts[".size"].textContent);
+  for (const [kind, text] of [["ffpfs", ".ffpfs"], ["pfs", ".ffpfs"], ["ffpfsc", ".ffpfsc"], ["pfsc", ".ffpfsc"], ["ffpkg", ".ffpkg"], ["ufs2", ".ffpkg"], ["exfat", ".exfat"], ["p5z", ".p5z"], ["pkg", ".pkg"]])
+    if (consoleKindText(kind) !== text) say("consoleKindText " + kind + ": " + consoleKindText(kind));
+  if (consoleKindText("folder") !== t("consoleKindFolder")) say("consoleKindText folder: " + consoleKindText("folder"));
+  // the PC's .ffpfsc of that title ID and version is on the console; another version can go
+  const pc = { path: "D:/g/a.ffpfsc", kind: "pfsc", titleId: "PPSA01234", version: "01.000", error: "" };
+  if (consoleMark(pc, [ffpfsc]) !== "on_console" || canSend(pc, [ffpfsc])) say("the PC's .ffpfsc of the same version: " + consoleMark(pc, [ffpfsc]));
+  if (!alsoOnPc(ffpfsc, [pc])) say("the console's .ffpfsc is not marked as on the PC");
+  const newer = Object.assign({}, pc, { version: "01.001" });
+  if (consoleMark(newer, [ffpfsc]) !== "other_version" || !canSend(newer, [ffpfsc])) say("the PC's .ffpfsc of another version: " + consoleMark(newer, [ffpfsc]));
+`)
+}

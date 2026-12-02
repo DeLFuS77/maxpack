@@ -277,13 +277,18 @@ func TestPageFfpkgVerify(t *testing.T) {
   if (!warnings(otherF).includes(t("detail_not_maxpack")) || warnings(otherF).includes(t("detail_not_packed"))) say("another tool's .ffpkg: " + warnings(otherF));
   if (warnings(mineF).length) say("MaxPack's .ffpkg: " + warnings(mineF));
   if (JSON.stringify(takes.verify) !== '[[".p5z",""],[".exfat",""],[".ffpkg",""],["","typePacked"]]') say("takes.verify: " + JSON.stringify(takes.verify));
-  // dropped on Verify: it goes there, and Verify stays open
+  // dropped on Verify: the page asks Expand for the verify section (that Expand keeps an .ffpkg there is
+  // TestExpandVerifyFfpkg's, as Expand is mocked here)
   window.answers = { Expand: ["D:/x/a.ffpkg"], Describe: Object.assign({ Name: "Copper Vale", TitleID: "PPSA01234", OriginalSize: 100, Path: "D:/x/a.ffpkg" }, games.mineF) };
   state.section = "verify";
   await dropped(["D:/x/a.ffpkg"]);
   await settle();
   if (!calls.includes('Expand [["D:/x/a.ffpkg"],"verify"]')) say("the drop on Verify: " + calls.join("|"));
-  if (state.section !== "verify" || !state.lists.verify.some(r => r.path === "D:/x/a.ffpkg") || state.lists.convert.length) say("the .ffpkg dropped on Verify went elsewhere: " + state.section);
+  // without an engine that writes .ffpkg, every .ffpkg is another tool's: no Verify, no repair data, no Original dump
+  state.setup = { canFfpkg: false };
+  if (maxpackImage(mineF) || verifiable(mineF) || protectable(mineF)) say("a MaxPack .ffpkg without the engine: " + maxpackImage(mineF) + " " + verifiable(mineF) + " " + protectable(mineF));
+  if (!maxpackImage(row("mine").game)) say("an .exfat needs no .ffpkg engine");
+  state.setup = { canFfpkg: true };
 `)
 }
 

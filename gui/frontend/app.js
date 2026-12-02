@@ -58,10 +58,11 @@ const takes = {
   console: [[".p5z", ""], [".exfat", ""], [".ffpkg", ""]],
 };
 // an image MaxPack made: an .exfat or an .ffpkg (kind ufs2) with its maxpack.sums
-const maxpackImage = game => !!game && (game.Kind === "exfat" || game.Kind === "ufs2") && !!game.MaxpackImage;
+// (an .ffpkg only with an engine that writes it: without one, every .ffpkg is another tool's)
+const maxpackImage = game => !!game && (game.Kind === "exfat" || game.Kind === "ufs2" && canFfpkg()) && !!game.MaxpackImage;
 // what Verify verifies: an image MaxPack made (one of another tool has no maxpack.sums to be verified against), a
 // .p5z or a compressed folder
-const verifiable = game => !!game && (game.Kind === "exfat" || game.Kind === "ufs2" ? !!game.MaxpackImage : !!game.Packed);
+const verifiable = game => !!game && (game.Kind === "exfat" || game.Kind === "ufs2" ? maxpackImage(game) : !!game.Packed);
 // what can have repair data: a .p5z, or an image MaxPack made
 const protectable = game => !!game && (game.Kind === "p5z" || maxpackImage(game));
 // what the Console section takes, dropped or given: a .p5z, an .exfat or an .ffpkg, by its extension in any case

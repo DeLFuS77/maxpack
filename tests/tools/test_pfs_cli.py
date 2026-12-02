@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Command-line tests for pack --ffpfs and pack --ffpfsc.
+
+Usage: test_pfs_cli.py <maxpack> <fixtures folder> <temporary folder>
+"""
+import json
+import os
+import shutil
+import struct
+import subprocess
+import sys
+
+EXE, FX, TMP = sys.argv[1], sys.argv[2], sys.argv[3]
+BASIC = os.path.join(FX, "basic.exfat")
+# basic.exfat's game without its name that is not ASCII: a .ffpfsc holds every file of a game, and a PFS image
+# MaxPack writes holds ASCII names only
+GAME = os.path.join(FX, "pfsgame.exfat")
+PFS_MAGIC = 20130315
+failures = []
+
+
+def run(*args, stdin=None):
+    p = subprocess.run([EXE, *args], stdin=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    return p.returncode, p.stdout.decode("utf-8", "replace"), p.stderr.decode("utf-8", "replace")
+
+
+def check(name, cond, detail=""):
+    print(("ok    " if cond else "FAIL  ") + name + ("" if cond else "  " + detail))
+    if not cond:
+        failures.append(name)
+
+
+def fresh(path):
+    if os.path.isdir(path):
+        shutil.rmtree(path)
+    elif os.path.exists(path):
+        os.remove(path)
+    return path
+
+
+def json_lines(text):
+    return [json.loads(line) for line in text.splitlines() if line.strip()]
+
+
+def result_of(so):
+    try:
+        evs = json_lines(so)
+    except ValueError:
+        return {}
+    return evs[-1] if evs and evs[-1].get("event") == "result" else {}
+
+
+def read_back_last(so):
+    """1 when the progress events end with the phase verifying, reaching its total, after the packing ones."""
+    evs = json_lines(so)
+    phases = [e["phase"] for e in evs if e["event"] == "progress"]
+    return ("verifying" in phases and "packing" in phases
+            and phases.index("verifying") > max(i for i, x in enumerate(phases) if x == "packing")
+            and any(e["event"] == "progress" and e["phase"] == "verifying" and e["done"] == e["total"] > 0
+                    for e in evs))
+
+
+os.makedirs(TMP, exist_ok=True)
+
+# A game into one PFS image, read back as the phase "verifying" after the packs
+g = fresh(os.path.join(TMP, "g.ffpfs"))
+rc, so, err = run("pack", BASIC, "--ffpfs", "-o", g, "--threads", "2", "--progress", "json")
+try:
+    res = result_of(so)
+    check("pack_ffpfs",
+          rc == 0 and res.get("ok") is True and os.path.isfile(g) and res.get("output_size") == os.path.getsize(g)
+          and os.path.getsize(g) % 65536 == 0 and read_back_last(so) and "Verifying the image" in err,
+          "rc=%d %s %s" % (rc, so[-400:], err[-300:]))
+except Exception as ex:  # noqa: BLE001
+    check("pack_ffpfs", False, repr(ex) + so[-300:] + err[-300:])
+magic = b""
+if os.path.isfile(g):
+    with open(g, "rb") as f:
+        f.seek(8)
+        magic = f.read(8)
+check("pack_ffpfs_is_pfs", len(magic) == 8 and struct.unpack("<Q", magic)[0] == PFS_MAGIC, repr(magic))
+t = fresh(os.path.join(TMP, "t.ffpfs"))
+rc, so, err = run("pack", BASIC, "--ffpfs", "-o", t, "--level", "3")
+check("pack_ffpfs_text", rc == 0 and "  .ffpfs: " in so and "Packed to" in so,
+      "rc=%d %s %s" % (rc, so[-300:], err[-300:]))
+fresh(t)
+
+# The game's own files into one compressed PFS container
+c = fresh(os.path.join(TMP, "g.ffpfsc"))
+rc, so, err = run("pack", GAME, "--ffpfsc", "-o", c, "--threads", "2", "--progress", "json")
+try:
+    res = result_of(so)
+    check("pack_ffpfsc",
+          rc == 0 and res.get("ok") is True and os.path.isfile(c) and res.get("output_size") == os.path.getsize(c)
+          and res.get("files", 0) > 200 and read_back_last(so) and "Verifying the image" in err
+          and "  .ffpfsc: " in err, "rc=%d %s %s" % (rc, so[-400:], err[-300:]))
+except Exception as ex:  # noqa: BLE001
+    check("pack_ffpfsc", False, repr(ex) + so[-300:] + err[-300:])
+rc, so, err = run("info", "--json", c)
+try:
+    info = json.loads(so) if rc == 0 else {}
+except ValueError:
+    info = {}
+check("info_json_ffpfsc", info.get("kind") == "pfsc" and info.get("inner") == "pfs"
+      and info.get("maxpack_image") is True, "rc=%d %s %s" % (rc, so[-300:], err[-300:]))
+t = fresh(os.path.join(TMP, "t.ffpfsc"))
+rc, so, err = run("pack", GAME, "--ffpfsc", "-o", t, "--leave-out-leftovers")
+check("pack_ffpfsc_text", rc == 0 and "  .ffpfsc: " in so and "Packed to" in so,
+      "rc=%d %s %s" % (rc, so[-300:], err[-300:]))
+fresh(t)
+# from a .p5z: its original files
+gp = fresh(os.path.join(TMP, "g.p5z"))
+rc1, _, err1 = run("pack", GAME, "--p5z", "-o", gp, "--level", "3")
+cp = fresh(os.path.join(TMP, "p.ffpfsc"))
+rc, so, err = run("pack", gp, "--ffpfsc", "-o", cp)
+same = False
+if rc == 0 and os.path.isfile(cp) and os.path.isfile(c):
+    with open(cp, "rb") as f1, open(c, "rb") as f2:
+        same = f1.read() == f2.read()
+check("p5z_to_ffpfsc", rc1 == 0 and rc == 0 and same, "rc=%d/%d %s %s" % (rc1, rc, err1[-300:], err[-300:]))
+nf = fresh(os.path.join(TMP, "n.ffpfs"))
+rc, so, err = run("pack", gp, "-o", nf)
+check("p5z_needs_image", rc == 2 and "a .p5z is packed already: pack --exfat, --ffpkg, --ffpfs or --ffpfsc makes an "
+      "image of it; unpack --folder, the folder" in err and not os.path.exists(nf), "rc=%d %s" % (rc, err[-300:]))
+for p in (gp, cp):
+    fresh(p)
+
+# The image's name: a stem of 1 to 63 bytes
+for ext, flag, src in ((".ffpfs", "--ffpfs", BASIC), (".ffpfsc", "--ffpfsc", GAME)):
+    s63 = fresh(os.path.join(TMP, "g" * 63 + ext))
+    rc, so, err = run("pack", src, flag, "-o", s63, "--threads", "2")
+    check("stem_63" + ext, rc == 0 and os.path.isfile(s63), "rc=%d %s" % (rc, err[-300:]))
+    fresh(s63)
+    s64 = fresh(os.path.join(TMP, "g" * 64 + ext))
+    rc, so, err = run("pack", src, flag, "-o", s64, "--progress", "json")
+    check("stem_64" + ext, rc == 2 and "1 to 63 bytes" in err and not os.path.exists(s64)
+          and result_of(so).get("error") == "bad_name", "rc=%d %s %s" % (rc, so[-200:], err[-300:]))
+    noext = fresh(os.path.join(TMP, "game.img"))
+    rc, so, err = run("pack", src, flag, "-o", noext)
+    check("name_without" + ext, rc == 2 and "must end in " + ext in err and not os.path.exists(noext),
+          "rc=%d %s" % (rc, err[-300:]))
+
+    # -o *.ffpfs and *.ffpfsc say which they are
+    x = fresh(os.path.join(TMP, "x" + ext))
+    rc, so, err = run("pack", src, "-o", x)
+    check("name_needs_flag" + ext, rc == 2 and "add " + flag + " (or --folder for a folder of that name)" in err
+          and not os.path.exists(x), "rc=%d %s" % (rc, err[-300:]))
+
+# What --ffpfsc does not take: a .ffpfsc holds the game's own files, compressed with zlib
+for opt in (["--level", "3"], ["--dlc", os.path.join(FX, "dlc_license")], ["--keep-packs"],
+            ["--keep-loose", "*.bin"], ["--runtime", BASIC], ["--volume-limit", "262208"],
+            ["--max-file-size", "9"]):
+    y = fresh(os.path.join(TMP, "y.ffpfsc"))
+    rc, so, err = run("pack", GAME, "--ffpfsc", "-o", y, *opt)
+    check("ffpfsc_refuses" + opt[0], rc == 2 and opt[0] + " does not go with --ffpfsc: a .ffpfsc holds the game's "
+          "own files, compressed with zlib" in err and not os.path.exists(y), "rc=%d %s" % (rc, err[-300:]))
+m = fresh(os.path.join(TMP, "m.ffpfs"))
+rc, so, err = run("pack", BASIC, "--ffpfs", "-o", m, "--max-file-size", "9")
+check("ffpfs_max_file_size", rc == 2 and "--max-file-size" in err and not os.path.exists(m),
+      "rc=%d %s" % (rc, err[-300:]))
+
+# Refusals before anything is written
+for img, flag, src in ((g, "--ffpfs", BASIC), (c, "--ffpfsc", GAME)):
+    ext = os.path.splitext(img)[1]
+    rc, so, err = run("pack", src, flag, "-o", img, "--progress", "json")
+    check("exists" + ext, rc == 2 and result_of(so).get("error") == "exists" and ext + " already exists" in err,
+          "rc=%d %s %s" % (rc, so[-200:], err[-300:]))
+    b = fresh(os.path.join(TMP, "bad" + ext))
+    rc, so, err = run("pack", os.path.join(FX, "pfsnames.exfat"), flag, "-o", b, "--progress", "json")
+    lines = [line for line in err.splitlines() if line.startswith("bad name: ")]
+    check("bad_names" + ext, rc == 1 and result_of(so).get("error") == "bad_names" and len(lines) == 3
+          and "3 names a PFS image cannot hold" in err and not os.path.exists(b),
+          "rc=%d %s %s" % (rc, so[-200:], err[-800:]))
+    # A cancel (the input closed at once) ends it as any pack's: 130, and no image is left
+    k = fresh(os.path.join(TMP, "cancel" + ext))
+    rc, so, err = run("pack", src, flag, "-o", k, "--progress", "json", "--control", "stdin",
+                      stdin=subprocess.DEVNULL)
+    check("cancel" + ext, rc == 130 and result_of(so).get("error") == "cancelled" and not os.path.exists(k),
+          "rc=%d %s %s" % (rc, so[-200:], err[-300:]))
+
+# What the window asks
+rc, so, _ = run("--capabilities")
+caps = json.loads(so or "{}") if rc == 0 else {}
+check("capabilities_pfs", caps.get("ffpfs") is True and caps.get("ffpfsc") is True and caps.get("ffpkg") is True
+      and caps.get("exfat") is True, so)
+rc, so, _ = run("--help")
+check("help_pfs", "--ffpfs  " in so and "one PFS image (.ffpfs)" in so and "--ffpfsc  " in so
+      and "compressed PFS container (.ffpfsc)" in so, so[:4000])
+
+for p in (g, c):
+    fresh(p)
+print("test_pfs_cli:%d failures" % len(failures))
+sys.exit(1 if failures else 0)

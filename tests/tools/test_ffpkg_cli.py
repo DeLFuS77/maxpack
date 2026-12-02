@@ -153,7 +153,8 @@ check("p5z_to_ffpkg", rc == 0 and os.path.isfile(cf) and "Converted to" in so an
       "rc=%d %s %s" % (rc, so[-300:], err[-300:]))
 nf = fresh(os.path.join(TMP, "n.ffpkg"))
 rc, so, err = run("pack", gp, "-o", nf)
-check("p5z_needs_image", rc == 2 and "a .p5z is packed already: pack --exfat or --ffpkg makes an image of it" in err
+check("p5z_needs_image", rc == 2 and "a .p5z is packed already: pack --exfat, --ffpkg, --ffpfs or --ffpfsc makes an "
+      "image of it" in err
       and "unpack --folder" in err and not os.path.exists(nf), "rc=%d %s" % (rc, err[-300:]))
 df = fresh(os.path.join(TMP, "d.ffpkg"))
 rc, so, err = run("pack", gx, "--ffpkg", "-o", df, "--threads", "2", "--progress", "json")

@@ -21,6 +21,7 @@
 #include "mp_describe.h"
 #include "mp_exfat.h"
 #include "mp_exfat_fmt.h"
+#include "mp_ffpfs.h"
 #include "mp_ffpkg.h"
 #include "mp_grow.h"
 #include "mp_hash.h"
@@ -49,6 +50,9 @@ static void usage(FILE *out) {
             "                     packs copied as they are (laid out again for a .p5z that grew)\n"
             "  maxpack pack <game.exfat|game.ffpkg> -o <image> --ffpkg|--exfat   a MaxPack image into the other\n"
             "                     kind, its files copied as they are\n"
+            "  maxpack pack <folder|image|package|game.p5z> -o <game.ffpfsc> --ffpfsc [--threads N]\n"
+            "                     [--leave-out-leftovers]   the game's own files, none packed, in one PFS container\n"
+            "                     compressed with zlib (from a MaxPack image, only one that keeps them all)\n"
             "  maxpack unpack <game.p5z|game.exfat|game.ffpkg> --folder|--original -o <folder> [--threads N]\n"
             "                     an image: --original only (the dump's files; those only a .p5z keeps are listed)\n"
             "  maxpack add <game.p5z> --dlc <DLC> [--dlc ...] [options]   DLC into a .p5z already made\n"
@@ -95,11 +99,15 @@ static void usage(FILE *out) {
             "\n"
             "Pack options:\n"
             "  -o OUTPUT          new or empty folder (--folder) to copy to the console, or a new file\n"
-            "                     (--p5z, --exfat, --ffpkg) in a folder that exists\n"
+            "                     (--p5z, --exfat, --ffpkg, --ffpfs, --ffpfsc) in a folder that exists\n"
             "  --folder           output as a folder (default)\n"
             "  --p5z              output as a single .p5z file to keep on the PC\n"
             "  --exfat            output as one exFAT image for any loader (.exfat)\n"
             "  --ffpkg            output as one UFS2 image (.ffpkg), the format of ShadowMountPlus's mkufs2.sh\n"
+            "  --ffpfs            output as one PFS image (.ffpfs), the layout of MkPFS's pack folder --raw\n"
+            "  --ffpfsc           the game's own files in one compressed PFS container (.ffpfsc), as MkPFS's\n"
+            "                     two passes make it; --level, --keep-packs, --keep-loose, --dlc, --runtime,\n"
+            "                     --volume-limit and --max-file-size do not go with it\n"
             "  --level N          zstd level, 1 to 22 (default 19)\n"
             "  --threads N        threads (default: all the CPU's)\n"
             "  --runtime FILE     ampr-emu-ng's libSceAmpr.sprx for fakelib/\n"
@@ -904,7 +912,8 @@ static char *verify_completeness(const char *target, FILE *hum) {
 
 static int quick_cancelled(void *ctx);
 
-// The read-back of pack --exfat or --ffpkg: the phase "Verifying the image" (verifying in JSON), said once at its end.
+// The read-back of pack --exfat, --ffpkg or --ffpfs: the phase "Verifying the image" (verifying in JSON), said once
+// at its end.
 typedef struct {
     uint64_t print_ns, json_ns;
     int ended;
@@ -941,18 +950,6 @@ static int ends_with_ci(const char *s, const char *suffix) {
 
 static int recover_note(const char *path);
 
-// 1 when path is a file that starts as a .p5z does (MAXPKP5Z), whatever its name.
-static int is_p5z_file(const char *path) {
-    if (mp_path_kind(path) != 1) return 0;
-    mp_file *f = NULL;
-    uint8_t h[8];
-    size_t got = 0;
-    if (mp_file_open_read(path, &f, NULL) != 0) return 0;
-    int ok = mp_file_pread(f, h, sizeof h, 0, &got, NULL) == 0 && got == sizeof h && !memcmp(h, "MAXPKP5Z", 8);
-    mp_file_close(f);
-    return ok;
-}
-
 // mp_maximg_kind_of for info, unpack, verify and send, which read .exfat and .ffpkg images only for now: a PFS
 // image (.ffpfs, .ffpfsc) is MP_MAXIMG_NONE there, as it was before those kinds had a number. A temporary guard,
 // gone when they read them.
@@ -961,14 +958,61 @@ static int image_kind_read(const char *path) {
     return kind == MP_MAXIMG_FFPFS || kind == MP_MAXIMG_FFPFSC ? MP_MAXIMG_NONE : kind;
 }
 
-// The image dst of that kind (MP_MAXIMG_EXFAT or MP_MAXIMG_FFPKG) as a packing output.
+// The image dst of that kind (MP_MAXIMG_EXFAT, MP_MAXIMG_FFPKG or MP_MAXIMG_FFPFS) as a packing output.
 static int image_out(int kind, const char *dst, const mp_exfat_opts *xo, mp_pack_out *out, mp_err *e) {
-    return kind == MP_MAXIMG_FFPKG ? mp_pack_out_ffpkg(dst, xo, out, e) : mp_pack_out_exfat(dst, xo, out, e);
+    return kind == MP_MAXIMG_FFPKG   ? mp_pack_out_ffpkg(dst, xo, out, e)
+           : kind == MP_MAXIMG_FFPFS ? mp_pack_out_ffpfs(dst, xo, out, e)
+                                     : mp_pack_out_exfat(dst, xo, out, e);
 }
 
 // Why an image output of that kind stopped, as a code (bad_names, not_a_game, verify_failed), or NULL.
 static const char *image_code(int kind, const mp_pack_out *out) {
-    return kind == MP_MAXIMG_FFPKG ? mp_pack_out_ffpkg_code(out) : mp_pack_out_exfat_code(out);
+    return kind == MP_MAXIMG_FFPKG   ? mp_pack_out_ffpkg_code(out)
+           : kind == MP_MAXIMG_FFPFS ? mp_pack_out_ffpfs_code(out)
+                                     : mp_pack_out_exfat_code(out);
+}
+
+// 1 when dst is a name an image of that kind takes (<stem><ext>, a stem of 1 to 63 bytes).
+static int image_name_ok(int kind, const char *dst) {
+    switch (kind) {
+    case MP_MAXIMG_FFPKG: return mp_ffpkg_image_name_ok(dst);
+    case MP_MAXIMG_FFPFS: return mp_ffpfs_image_name_ok(dst);
+    case MP_MAXIMG_FFPFSC: return mp_ffpfsc_image_name_ok(dst);
+    default: return mp_exfat_image_name_ok(dst);
+    }
+}
+
+// pack <game> --ffpfsc: the game's original files in one compressed PFS container (mp_ffpfsc_pack), from a dump, an
+// image, a package, a .p5z or a MaxPack image that keeps them all. dst has been checked as pack --exfat checks it.
+static int pack_ffpfsc(const char *src, const char *dst, const mp_pack_opts *po) {
+    if (mp_p5z_is_file(src)) recover_note(src);
+    mp_ffpfsc_pack_opts fo = {po->threads, po->progress, po->leave_out_leftovers};
+    mp_ffpfsc_pack_result r;
+    mp_err e = {{0}};
+    uint64_t t0 = mp_now_ns();
+    if (mp_ffpfsc_pack(src, dst, &fo, &r, &e) != 0) {
+        // the image refused (bad_names, not_a_game, verify_failed), the source (not_whole, bad_input), a packed game
+        if (r.code) g_err_code = r.code;
+        passcode_code(e.msg);
+        say_left(e.msg, dst, mp_path_kind(dst) != 0, NULL);
+        return 1;
+    }
+    FILE *hum = g_json ? stderr : stdout;   // with --progress json, stdout is JSON only
+    fprintf(hum, "Packed to %s (%.0f s): the game's own files, compressed with zlib\n", dst,
+            (double)(mp_now_ns() - t0) / 1e9);
+    fprintf(hum, "  files:  %llu, ", (unsigned long long)r.files);
+    print_size(hum, r.bytes);
+    fprintf(hum, "\n  .ffpfsc: ");
+    print_size(hum, r.output_size);
+    fprintf(hum, "\n");
+    if (g_json) {
+        char extra[160];
+        snprintf(extra, sizeof extra, ",\"original_size\":%llu,\"output_size\":%llu,\"files\":%llu",
+                 (unsigned long long)r.bytes, (unsigned long long)r.output_size, (unsigned long long)r.files);
+        json_result(1, NULL, extra);
+    }
+    if (!r.title_id[0]) fprintf(stderr, "warning: sce_sys/param.json gives no TITLE_ID for the game (titleId)\n");
+    return 0;
 }
 
 // pack <game.p5z> --exfat|--ffpkg: the folder for the console of the .p5z in one image of that kind, its packs
@@ -1069,11 +1113,13 @@ static int run_pack(int argc, char **argv) {
     mp_pack_opts o;
     mp_pack_opts_default(&o);
     const char *src = NULL, *dst = NULL;
-    // the output: a folder, a .p5z or an image (MP_MAXIMG_EXFAT or MP_MAXIMG_FFPKG); said with a flag
+    // the output: a folder, a .p5z or an image (MP_MAXIMG_EXFAT, MP_MAXIMG_FFPKG, MP_MAXIMG_FFPFS or
+    // MP_MAXIMG_FFPFSC); said with a flag
     int p5z = 0, image = 0, kind_given = 0;
     uint64_t max_size = 0;
     const char *not_for_p5z = NULL;   // the first option given that a .p5z to convert does not take
     const char *not_for_image = NULL;   // the first that a MaxPack image to copy into the other kind does not take
+    const char *not_for_ffpfsc = NULL;   // the first that a .ffpfsc, the game's own files only, does not take
     const char **keep = calloc((size_t)argc + 1, sizeof *keep), **dlc = calloc((size_t)argc + 1, sizeof *dlc);
     if (!keep || !dlc) {
         free(keep);
@@ -1091,9 +1137,14 @@ static int run_pack(int argc, char **argv) {
         }
         if (common) {
             continue;
-        } else if (!strcmp(a, "--folder") || !strcmp(a, "--p5z") || !strcmp(a, "--exfat") || !strcmp(a, "--ffpkg")) {
+        } else if (!strcmp(a, "--folder") || !strcmp(a, "--p5z") || !strcmp(a, "--exfat") || !strcmp(a, "--ffpkg") ||
+                   !strcmp(a, "--ffpfs") || !strcmp(a, "--ffpfsc")) {
             p5z = !strcmp(a, "--p5z");
-            image = !strcmp(a, "--exfat") ? MP_MAXIMG_EXFAT : !strcmp(a, "--ffpkg") ? MP_MAXIMG_FFPKG : 0;
+            image = !strcmp(a, "--exfat")    ? MP_MAXIMG_EXFAT
+                    : !strcmp(a, "--ffpkg")  ? MP_MAXIMG_FFPKG
+                    : !strcmp(a, "--ffpfs")  ? MP_MAXIMG_FFPFS
+                    : !strcmp(a, "--ffpfsc") ? MP_MAXIMG_FFPFSC
+                                             : 0;
             kind_given = 1;
         } else if (!strcmp(a, "--leave-out-leftovers")) {
             o.leave_out_leftovers = 1;
@@ -1103,6 +1154,7 @@ static int run_pack(int argc, char **argv) {
             o.keep_packs = 1;
             if (!not_for_p5z) not_for_p5z = "--keep-packs";
             if (!not_for_image) not_for_image = "--keep-packs";
+            if (!not_for_ffpfsc) not_for_ffpfsc = "--keep-packs";
         } else if (!strcmp(a, "-o") || !strcmp(a, "--level") || !strcmp(a, "--threads") ||
                    !strcmp(a, "--runtime") || !strcmp(a, "--keep-loose") || !strcmp(a, "--max-file-size") ||
                    !strcmp(a, "--volume-limit") || !strcmp(a, "--dlc")) {
@@ -1112,6 +1164,7 @@ static int run_pack(int argc, char **argv) {
                                  !strcmp(a, "--dlc")))
                 not_for_p5z = a;
             if (!not_for_image && strcmp(a, "-o") && strcmp(a, "--threads")) not_for_image = a;
+            if (!not_for_ffpfsc && strcmp(a, "-o") && strcmp(a, "--threads")) not_for_ffpfsc = a;
             char *end = NULL;
             if (!strcmp(a, "--dlc")) {
                 dlc[o.ndlc++] = v;
@@ -1150,20 +1203,30 @@ static int run_pack(int argc, char **argv) {
     }
     if (!src) return bad_usage("missing the game's folder or image", NULL);
     if (!dst) return bad_usage("missing the output (-o)", NULL);
-    // a .p5z is packed already: only an image is made of it, its packs as they are
-    int from_p5z = is_p5z_file(src);
+    // a .ffpfsc holds the game's own files, from whatever source gives them: nothing is packed
+    int ffpfsc = image == MP_MAXIMG_FFPFSC;
+    if (ffpfsc && not_for_ffpfsc) {
+        char msg[160];
+        snprintf(msg, sizeof msg,
+                 "%s does not go with --ffpfsc: a .ffpfsc holds the game's own files, compressed with zlib",
+                 not_for_ffpfsc);
+        return bad_usage(msg, NULL);
+    }
+    // a .p5z is packed already: only an image is made of it, its packs as they are (a .ffpfsc, of its originals)
+    int from_p5z = mp_p5z_is_file(src);
     if (from_p5z && !image)
-        return bad_usage("a .p5z is packed already: pack --exfat or --ffpkg makes an image of it; unpack --folder, "
-                         "the folder",
+        return bad_usage("a .p5z is packed already: pack --exfat, --ffpkg, --ffpfs or --ffpfsc makes an image of it; "
+                         "unpack --folder, the folder",
                          src);
-    if (from_p5z && not_for_p5z) {
+    if (from_p5z && not_for_p5z && !ffpfsc) {
         char msg[128];
         snprintf(msg, sizeof msg, "%s does not go with a .p5z: its packs are copied as they are", not_for_p5z);
         return bad_usage(msg, src);
     }
     // a MaxPack image into the other kind is copied as it is; into its own kind, or another tool's image, it is
-    // packed as any source is
-    int copy_from = image && !from_p5z ? mp_maximg_has_sums(src) : 0;
+    // packed as any source is. A .ffpfsc is never copied from or into (D13): its originals are compressed.
+    int copy_from = image && !from_p5z && !ffpfsc ? mp_maximg_has_sums(src) : 0;
+    if (copy_from == MP_MAXIMG_FFPFSC) copy_from = 0;
     int copy = copy_from && copy_from != image;
     if (copy && not_for_image) {
         char msg[128];
@@ -1176,6 +1239,10 @@ static int run_pack(int argc, char **argv) {
         return bad_usage("add --exfat (or --folder for a folder of that name)", dst);
     if (!kind_given && ends_with_ci(dst, ".ffpkg"))
         return bad_usage("add --ffpkg (or --folder for a folder of that name)", dst);
+    if (!kind_given && ends_with_ci(dst, ".ffpfs"))
+        return bad_usage("add --ffpfs (or --folder for a folder of that name)", dst);
+    if (!kind_given && ends_with_ci(dst, ".ffpfsc"))
+        return bad_usage("add --ffpfsc (or --folder for a folder of that name)", dst);
     o.keep_loose = keep;
     o.dlc = dlc;
     if (mp_path_kind(src) == 0) {
@@ -1189,7 +1256,7 @@ static int run_pack(int argc, char **argv) {
         if (mp_same_file(dst, dlc[k]) || (mp_path_kind(dlc[k]) == 2 && mp_path_is_inside(dst, dlc[k])))
             return bad_usage("the output cannot be a DLC or be inside one", dst);
     const char *ext = p5z ? ".p5z" : mp_maximg_ext(image);   // "" for a folder
-    if (image && !(image == MP_MAXIMG_FFPKG ? mp_ffpkg_image_name_ok(dst) : mp_exfat_image_name_ok(dst))) {
+    if (image && !image_name_ok(image, dst)) {
         char tmp_ext[32], msg[96];
         snprintf(tmp_ext, sizeof tmp_ext, "%s.maxpack-tmp", ext);
         if (ends_with_ci(dst, ext) || ends_with_ci(dst, tmp_ext))
@@ -1229,6 +1296,11 @@ static int run_pack(int argc, char **argv) {
     // an image is read back once written, as verify --quick would (its cancel and pause are --control stdin's)
     readback_seen seen = {0, 0, 0};
     mp_exfat_opts xo = {{readback_progress, &seen}, {quick_cancelled, NULL}};
+    if (ffpfsc) {
+        free(keep);
+        free(dlc);
+        return pack_ffpfsc(src, dst, &o);
+    }
     if (from_p5z) {
         free(keep);
         free(dlc);
@@ -2894,7 +2966,7 @@ int main(int argc, char **argv) {
                "\"icon\":true,\"packs\":true,\"content_id\":true,\"levels\":true,\"measure\":true,"
                "\"images\":true,\"fpkg\":true,\"passcode\":true,\"completeness\":true,\"dlc\":true,\"grow\":true,"
                "\"verify_quick\":true,\"send\":true,\"pause\":true,\"import\":true,\"exfat\":true,\"send_exfat\":true,"
-               "\"ffpkg\":true,\"send_ffpkg\":true}\n");
+               "\"ffpkg\":true,\"send_ffpkg\":true,\"ffpfs\":true,\"ffpfsc\":true}\n");
         return 0;
     }
     if (argc >= 2 && (!strcmp(argv[1], "--help") || !strcmp(argv[1], "-h") || !strcmp(argv[1], "help"))) {

@@ -131,6 +131,9 @@ int mp_pack_already_packed(const char *path);
 // Copies file i of src to out as rel, with that role, in pieces through buf (4 MiB), and gives its SHA-256.
 int mp_pack_copy_file(mp_source *src, size_t i, const char *rel, int role, mp_pack_out *out, uint8_t *buf,
                       uint8_t sha[32], mp_progress *prog, mp_err *e);
+// The same with the date mtime given to the output instead of the source's.
+int mp_pack_copy_file_as(mp_source *src, size_t i, const char *rel, int role, int64_t mtime, mp_pack_out *out,
+                         uint8_t *buf, uint8_t sha[32], mp_progress *prog, mp_err *e);
 // Writes the n bytes of p to out as rel.
 int mp_pack_put_buffer(mp_pack_out *out, const char *rel, int role, const uint8_t *p, size_t n, int64_t mtime,
                        mp_err *e);

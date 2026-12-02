@@ -714,6 +714,8 @@ maxpack analyze <folder|image|package> --levels [L,L,...] [options]
 maxpack pack <folder|image|package> -o <output> [options]
 maxpack pack <folder|image|package> -o <game.exfat> --exfat [options]
 maxpack pack <folder|image|package> -o <game.ffpkg> --ffpkg [options]
+maxpack pack <folder|image|package> -o <game.ffpfs> --ffpfs [options]
+maxpack pack <folder|image|package|game.p5z> -o <game.ffpfsc> --ffpfsc [--threads N] [--passcode P] [--leave-out-leftovers] [--progress json]
 maxpack pack <game.p5z> -o <image> --exfat|--ffpkg [--runtime FILE]
 maxpack pack <game.exfat|game.ffpkg> -o <image> --ffpkg|--exfat
 maxpack unpack <game.p5z|game.exfat|game.ffpkg> --folder|--original -o <folder> [--threads N]
@@ -941,6 +943,72 @@ cylinder groups and the superblocks are written at the end. The image ends with 
   they read an `.exfat`: it keeps the same files of the dump, and says "not in the .ffpkg" of the others. An
   `.ffpkg` of another tool (UFS2Tool's, `mkufs2.sh`'s) has no `maxpack.sums`: `info` describes it, and
   `verify` says `not_maxpack`.
+
+### `pack --ffpfs`: one PFS image
+
+```
+maxpack pack "D:\dumps\MyGame.exfat" -o "E:\images\PPSA00000.ffpfs" --ffpfs --runtime "D:\ampr-emu-ng\libSceAmpr.sprx"
+```
+
+`--ffpfs` writes the game as a single `.ffpfs` file: the same tree `--folder` makes, inside an unsigned PFS
+image (the PS5's own file system) in the layout of MkPFS's `pack folder --raw`, every file stored as it is.
+It holds `maxpack.sums` at its root, the same file, byte for byte, as an `.exfat` of the same pack. The
+format is in [pfs-image.md](pfs-image.md).
+
+It is made in one pass, straight from the dump, as `--exfat` is: room is kept at the start for the metadata
+of the largest tree the packs can make, each file is appended as it is made, and the inodes, the folders and
+the path table of the files written go into that room at the end.
+
+- `-o` must be `<name>.ffpfs`, with a name of 1 to 63 bytes (`bad_name`, exit code 2), a file that does not
+  exist (`exists`) in a folder that does. Without `--ffpfs`, an `-o` that ends in `.ffpfs` stops with "add
+  --ffpfs (or --folder for a folder of that name)".
+- It takes the other pack options but `--max-file-size`.
+- Before anything is written, it refuses a game whose loose files have names a PFS image cannot hold, all of
+  them at once (`bad_names`, each one on stderr as `bad name: <path>: <why>`): MaxPack writes printable ASCII
+  names only, as MkPFS does, and refuses two names of one folder equal but for case (the image is
+  case-insensitive), a `\`, a control character or DEL, a name over 255 bytes, more than 64 folder levels and
+  `maxpack.sums` at the root. A source without `eboot.bin` and `sce_sys/param.json` at its root is refused
+  too (`not_a_game`).
+- Once written, it is read back as a quick verify reads it ("Verifying the image", the phase `verifying` with
+  `--progress json`); one that does not read back as it was written is deleted (`verify_failed`). A cancel,
+  also during that read, deletes it and exits with 130. The same dump and options give the same bytes,
+  whatever `--threads` is. The text result says `.ffpfs: <size>`, and the result line's `output_size` is the
+  image's size.
+- An `.ffpfs` packed again (into a `.p5z`, say) leaves its `maxpack.sums` out, as an `.exfat` does.
+
+### `pack --ffpfsc`: the original files in a compressed PFS container
+
+```
+maxpack pack "D:\dumps\MyGame.exfat" -o "E:\images\PPSA00000.ffpfsc" --ffpfsc
+```
+
+`--ffpfsc` writes the game's own files, the dump as it was with nothing packed and no runtime added, into an
+`.ffpfs` that is stored compressed (PFSC, 64 KiB zlib blocks) inside a second PFS image, as MkPFS's two
+passes make it. The inner image is named `<TITLE_ID>.ffpfs` (`game.ffpfs` without one) and holds
+`maxpack.sums`, which lists every file as an original, with level 0. A console mounts it without ampr-emu-ng:
+it is a smaller copy of the dump, not a packed game.
+
+- Its source is any that gives the dump whole: a dump, another tool's image or package, a game packed by
+  another tool (read from its packs), a `.p5z` (the files it was made of), or a MaxPack image that keeps every
+  file of the dump. One whose `maxpack.sums` lists files only a `.p5z` keeps (the dump's own
+  `ampr_emu.index` or runtime, which the image replaced) is refused with `not_whole`: "its original dump
+  cannot be made whole: <n> files of it are only in a .p5z". A MaxPack image is checked against its
+  `maxpack.sums` first ("Checking the source image") and each file again as it is copied; one that does not
+  match is refused with `bad_input`: "the source image does not match its maxpack.sums: <path>: verify it".
+- It takes `--threads N` (the threads that compress; the bytes do not depend on them), `--passcode`,
+  `--leave-out-leftovers`, `--progress json` and `--control stdin`. `--level`, `--keep-packs`, `--keep-loose`,
+  `--dlc`, `--runtime`, `--volume-limit` and `--max-file-size` stop it with exit code 2: "<option> does not go
+  with --ffpfsc: a .ffpfsc holds the game's own files, compressed with zlib".
+- `-o` must be `<name>.ffpfsc` (a name of 1 to 63 bytes, a file that does not exist, as for `--exfat`);
+  without `--ffpfsc`, an `-o` that ends in `.ffpfsc` stops with "add --ffpfsc (or --folder for a folder of
+  that name)".
+- Every file of the game must have a name a PFS image can hold (as for `--ffpfs`, but now every file counts,
+  not only the loose ones): the others are refused at once with `bad_names`. `not_a_game` as for `--ffpfs`.
+- The phases are "Packing" and then "Verifying the image" (`packing` and `verifying` with `--progress json`);
+  the read-back inflates every block. A cancel deletes it and exits with 130. The text result says
+  `.ffpfsc: <size>`; the result line has `output_size`, `original_size` and `files`.
+- A `.ffpfsc` is never copied as it is into another kind, nor another kind into it: packed into an `.exfat`,
+  `.ffpkg`, `.ffpfs` or `.p5z`, its files are compressed as any dump's are (its `maxpack.sums` left out).
 
 ### A game packed already
 
@@ -1533,7 +1601,7 @@ for those, or rename the file back first.
 | Command | What it does | Example |
 |---|---|---|
 | `--version` | The engine's version and the zstd and zlib versions. | `maxpack --version` prints `maxpack 1.0.0 (zstd 1.5.6, zlib 1.3.1)` |
-| `--capabilities` | What this version can do, in JSON. The window uses it to know whether its `maxpack-core` is good enough. `"ffpkg":true` says it writes and reads `.ffpkg` images, and `"send_ffpkg":true` that `send` takes them. | `maxpack --capabilities` |
+| `--capabilities` | What this version can do, in JSON. The window uses it to know whether its `maxpack-core` is good enough. `"ffpkg":true` says it writes and reads `.ffpkg` images, and `"send_ffpkg":true` that `send` takes them; `"ffpfs":true` and `"ffpfsc":true`, that `pack` writes `.ffpfs` and `.ffpfsc` images. | `maxpack --capabilities` |
 | `--help` | The usage, with all the options (also `-h` or `help`). | `maxpack --help` |
 
 ## 7. Common problems

@@ -110,4 +110,35 @@ int mp_ffpfsc_check_layout(const char *path, mp_ffpfsc_layout *l, mp_err *e);
 int mp_ffpfsc_verify_quick(const char *path, const mp_qv_progress *progress, const mp_qv_cancel *cancel,
                            mp_qv_report *report, mp_err *e);
 
+// ---- pack --ffpfsc: the game's original files into a .ffpfsc (mp_ffpfsc_pack.c, the PC's only) -----------------
+
+// threads: deflating the blocks (0 is 1); progress: the phases on stderr; leave_out_leftovers: as mp_pack_opts's.
+typedef struct {
+    unsigned threads;
+    int progress;
+    int leave_out_leftovers;
+} mp_ffpfsc_pack_opts;
+
+// What it wrote: the original files and their bytes, the .ffpfsc's size, the TITLE_ID of sce_sys/param.json ("" if
+// it gives none), and why it stopped, as a code for a front end (NULL when it says none).
+typedef struct {
+    uint64_t files, bytes, output_size;
+    char title_id[16];
+    const char *code;
+} mp_ffpfsc_pack_result;
+
+// The original files of the game at src into the new .ffpfsc dst (D12): a .p5z's through mp_p5z_source; a MaxPack
+// image's (mp_maximg_has_sums) through mp_import_open, once its maxpack.sums has no replaced original (else code
+// "not_whole": "its original dump cannot be made whole: <n> files of it are only in a .p5z") and its quick verify
+// passes (else code "bad_input": "the source image does not match its maxpack.sums: <path>: verify it"), the files
+// its maxpack.sums lists as the originals, each checked against it as it is copied; any other source's through
+// mp_import_open (its codes kept). Every file goes in loose, in mp_pfs_path_cmp order of path, with its own date;
+// the manifest has every original with flags 0, level 0, a zero archive_id and the TITLE_ID, version and name of
+// sce_sys/param.json. It owns the output (mp_pack_out_ffpfsc with o->threads, read back as verify --quick would) and
+// deletes it on failure; its codes are the output's otherwise (bad_names, not_a_game, verify_failed). Phases on
+// stderr as pack --exfat's: "Packing", then "Verifying the image" (a MaxPack image is checked first, "Checking the
+// source image"); a cancel (mp_cancel_request) stops it with "cancelled". 0, or -1 with e set.
+int mp_ffpfsc_pack(const char *src, const char *dst, const mp_ffpfsc_pack_opts *o, mp_ffpfsc_pack_result *r,
+                   mp_err *e);
+
 #endif

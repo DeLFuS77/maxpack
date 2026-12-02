@@ -5,8 +5,8 @@
 Usage: make_exfat.py --out <folder>
 
 Writes basic.exfat (+ basic.manifest.tsv and basic.dirs.tsv), truncated_head.exfat,
-truncated_tail.exfat, fatloop.exfat, cid.exfat, badnames.exfat, ufs2names.exfat and fake.pkg. Everything is
-deterministic.
+truncated_tail.exfat, fatloop.exfat, cid.exfat, badnames.exfat, ufs2names.exfat, pfsgame.exfat, pfsnames.exfat
+and fake.pkg. Everything is deterministic.
 """
 import argparse
 import os
@@ -109,6 +109,11 @@ def basic_files():
     files += [("many/f%03d.json" % i, many_json(i), None) for i in range(200)]
     files.append(("random.bin", random.Random(1).randbytes(600000), None))
     return files
+
+
+def pfs_files():
+    """basic_files() without its one name that is not ASCII, which a PFS image MaxPack writes cannot hold."""
+    return [f for f in basic_files() if f[0] != LONG_NAME]
 
 
 def build_tree(files):
@@ -394,6 +399,14 @@ def main():
     w("ufs2names.exfat", build(basic_files() + [(".snap/x.bin", b"", None), ("z\n.bin", b"", None),
                                                 ("日" * 86 + ".bin", b"", None),
                                                 ("é" * 126 + ".bin", b"", None)])[0])
+    # basic.exfat's game without its name that is not ASCII: a game a PFS image holds whole, every file of it loose
+    # (a .ffpfsc).
+    w("pfsgame.exfat", build(pfs_files())[0])
+    # Names exFAT holds but a PFS image cannot (a byte over 0x7F, two names of a folder equal but for ASCII case, a
+    # DEL), added to pfsgame.exfat's: pack --ffpfs and --ffpfsc must list the three at once (the later of the two
+    # that clash). Empty, as in badnames.exfat, so they stay loose and reach the image's name check.
+    w("pfsnames.exfat", build(pfs_files() + [("caf\u00e9.bin", b"", None), ("Dir/A.bin", b"", None),
+                                               ("Dir/a.bin", b"", None), ("y\x7f.bin", b"", None)])[0])
     print("fixtures: %d files, %d folders, image of %d bytes in %s"
           % (len(files), len(dirs), len(img), args.out))
 

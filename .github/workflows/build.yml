@@ -6,7 +6,7 @@ name: build
 
 on:
   push:
-    branches: [main, "fase*", "interfaz-*", "consola-*", "motor-*", "ffpkg-*", "publicacion*"]
+    branches: [main, "fase*", "interfaz-*", "consola-*", "motor-*", "ffpkg-*", "pfs-*", "publicacion*"]
     tags: ["v*"]
     # tags always build; branch pushes skip docs-only changes
     paths-ignore: ["**/*.md", "docs/**", ".github/ISSUE_TEMPLATE/**"]
@@ -36,7 +36,17 @@ jobs:
       - run: cmake --build build -j 4
       # exfatprogs: fsck.exfat for the test images; MP_MOUNT_EXFAT also mounts them read-only
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends exfatprogs
+      # MkPFS 1.1.0 (PSBrew/MkPFS), the independent check of the .ffpfs and .ffpfsc images (test_pfs_mkpfs: its
+      # verify and unpack), in a venv of its own; only its command goes on PATH, the job's Python stays the same
+      - run: |
+          python3 -m venv "$RUNNER_TEMP/mkpfs"
+          "$RUNNER_TEMP/mkpfs/bin/pip" install mkpfs==1.1.0
+          mkdir -p "$RUNNER_TEMP/mkpfs-bin"
+          ln -s "$RUNNER_TEMP/mkpfs/bin/mkpfs" "$RUNNER_TEMP/mkpfs-bin/mkpfs"
+          echo "$RUNNER_TEMP/mkpfs-bin" >> "$GITHUB_PATH"
       - run: ctest --test-dir build --output-on-failure -E "^test_exfat_fsck$"
+        env:
+          MP_REQUIRE_MKPFS: "1"
       # on its own with -V, so that each image's fsck.exfat and kernel mount line shows when they pass too
       # (ctest runs the tests that make its fixtures again first)
       - run: ctest --test-dir build --output-on-failure -V -R "^test_exfat_fsck$"

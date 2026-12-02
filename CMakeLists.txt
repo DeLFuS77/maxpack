@@ -372,6 +372,19 @@ if(MAXPACK_BUILD_TESTS)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_ffpkg_fsck.py $<TARGET_FILE:maxpack>
     $<TARGET_FILE:mp_ufs2geom> ${MP_FIXTURES_DIR} ${MP_TEST_TMP})
   set_tests_properties(test_ffpkg_fsck PROPERTIES FIXTURES_REQUIRED "exfat;images;ffpkg_write" TIMEOUT 600)
+  # the .ffpfs and .ffpfsc images (made with the CLI, and those left in tmp/pfs_write) through tools/pfs_ref.py,
+  # a PFS reader that shares no code with the engine, against their maxpack.sums; MkPFS's images against the
+  # engine's read (mp_cat, next to maxpack)
+  add_test(NAME test_pfs_ref COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_pfs_ref.py $<TARGET_FILE:maxpack> ${MP_FIXTURES_DIR}
+    ${MP_TEST_TMP})
+  set_tests_properties(test_pfs_ref PROPERTIES FIXTURES_REQUIRED "exfat;images;pfs_write" TIMEOUT 600)
+  # the same images through MkPFS 1.1.0's verify and unpack; skipped without mkpfs on PATH unless
+  # MP_REQUIRE_MKPFS=1 (the CI's linux job installs it in a venv of its own)
+  add_test(NAME test_pfs_mkpfs COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_pfs_mkpfs.py $<TARGET_FILE:maxpack> ${MP_FIXTURES_DIR}
+    ${MP_TEST_TMP})
+  set_tests_properties(test_pfs_mkpfs PROPERTIES FIXTURES_REQUIRED "exfat;images;pfs_write" TIMEOUT 900)
   # maxpack send against a fake MaxPack for the console (tests/tools/test_send.py)
   add_test(NAME test_send COMMAND ${Python3_EXECUTABLE} -I
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_send.py $<TARGET_FILE:maxpack> ${MP_FIXTURES_DIR}

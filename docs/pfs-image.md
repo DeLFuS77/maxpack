@@ -228,6 +228,34 @@ The same file as in an `.exfat`, version 1, byte for byte as [the `.exfat` page]
 defines it (`mp_sums_write`). In an `.ffpfs` it is an ordinary file at the root, as in an `.ffpkg`; in a `.ffpfsc`,
 at the root of the inner `.ffpfs`.
 
+## What the CI checks
+
+The layout check and the quick verify are the engine's own: `mp_pfs_check_image` compares an image with the
+metadata MaxPack's writer would lay for it, so a mistake shared by the two would pass. Two readers that share no
+code with the engine check the same images:
+
+- **Every machine (`test_pfs_ref`):** `tools/pfs_ref.py` (Python's standard library only), `ls <image>` giving
+  `size`, SHA-256 and path of every file and `cat <image> <path>` one file's bytes, enters an `.ffpfsc` through its
+  PFSC stream (an exFAT or UFS2 image inside ends with `inner exfat` or `inner ufs2` and exit code 3), and stops a
+  folder at its first all-zero entry, as MkPFS does. For each image below and each one `test_ffpfs_write` and
+  `test_ffpfsc_write` left in `tmp/pfs_write`, it must list exactly `maxpack.sums`'s stored files plus
+  `maxpack.sums`, with their sizes and SHA-256 (a volume's from byte 64). MkPFS's own images of `tests/data` must
+  list as the engine reads them, a changed byte of a file or of a PFSC block must show, and the damaged images
+  of `make_pfs.py` must be refused.
+- **The linux job (`test_pfs_mkpfs`, with `MP_REQUIRE_MKPFS=1`):** MkPFS 1.1.0, installed with pip in a virtual
+  environment of its own (only its `mkpfs` command goes on the job's `PATH`). For each of the same images,
+  `mkpfs verify` (header, inode ranges and overlap, the path table and the collision resolver, PFSC decoding,
+  every file read) exits 0 and prints no error, `mkpfs unpack` (MkPFS 1.1.0's extract) exits 0, and the files it
+  gives are exactly `maxpack.sums`'s, with their SHA-256; for an `.ffpfsc`, the one file it gives is the inner
+  `.ffpfs`, verified and unpacked the same way. Elsewhere the test says `skipped`; MkPFS is never installed or run
+  on a developer's PC by the tests.
+
+The images, made with the CLI: `basic.exfat` into an `.ffpfs`, and its game without the name that is not ASCII
+into an `.ffpfsc`; a game of 3,000 files in its root folder (whose entries cross a 64 KiB block), a 5 MB file that
+does not compress, two empty files, one of 64 KiB, and the files `AB` and `B#`, whose paths share the hash 0xb890
+(a collision resolver); the same game in volumes of 256 KiB (`--volume-limit 262208`); a `.p5z` of it converted to
+an `.ffpfs`, and the `.ffpfsc` made from that `.p5z`.
+
 ## What has been tried
 
 On a console, nothing yet: an `.ffpfs` or `.ffpfsc` made by MaxPack has not been mounted by ShadowMountPlus or

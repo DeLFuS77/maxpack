@@ -548,6 +548,21 @@ MP_TEST(kinds) {
         MP_CHECK_EQ_U64(mp_maximg_kind_of(copy), MP_MAXIMG_FFPFSC);
         mpt_clear(copy);
     }
+    {   // a header that counts 1000 inodes over a table of one block, its root inode 999: no read past the table
+        const char *copy = DMG "/ninodes.ffpfs";
+        uint8_t *h = mpt_pfs_read_at(TINY, 0, 0x50), v[8];
+        MP_CHECK(h && mpt_pfs_rd64(h + 0x40) == 1);   // the inode table is one block
+        free(h);
+        mpt_clear(copy);
+        mpt_parent_dirs(copy);
+        mpt_copy_file(TINY, copy);
+        mpt_pfs_wr64(v, 1000);
+        mpt_pfs_write_at(copy, 0x30, v, 8);
+        mpt_pfs_wr64(v, 999);
+        mpt_pfs_write_at(copy, 0x48, v, 8);
+        MP_CHECK_EQ_U64(mp_maximg_kind_of(copy), MP_MAXIMG_FFPFS);   // not a container
+        mpt_clear(copy);
+    }
     MP_CHECK(strcmp(mp_maximg_ext(MP_MAXIMG_FFPFS), ".ffpfs") == 0);
     MP_CHECK(strcmp(mp_maximg_ext(MP_MAXIMG_FFPFSC), ".ffpfsc") == 0);
     mp_source *s = NULL;

@@ -126,23 +126,35 @@ func P5zNameAs(it Item, template string) string {
 // (bad_name).
 const ExfatStemMax = 63
 
+// imageNameAs is the name of an image (ext, ".exfat", ".ffpkg", ".ffpfs" or ".ffpfsc") of a game by a template: at
+// most ExfatStemMax bytes before ext, the title giving way first, so its TITLE_ID stays.
+func imageNameAs(it Item, template, ext string) string {
+	return nameIn(it, template, ExfatStemMax) + ext
+}
+
 // IsExfatName tells whether a name ends in .exfat, in any case.
 func IsExfatName(name string) bool { return strings.EqualFold(filepath.Ext(name), ".exfat") }
 
-// ExfatNameAs is the name of the .exfat of a game by a template: at most ExfatStemMax bytes before .exfat,
-// the title giving way first, so its TITLE_ID stays.
-func ExfatNameAs(it Item, template string) string {
-	return nameIn(it, template, ExfatStemMax) + ".exfat"
-}
+// ExfatNameAs is the name of the .exfat of a game by a template (imageNameAs).
+func ExfatNameAs(it Item, template string) string { return imageNameAs(it, template, ".exfat") }
 
 // IsFfpkgName tells whether a name ends in .ffpkg, in any case.
 func IsFfpkgName(name string) bool { return strings.EqualFold(filepath.Ext(name), ".ffpkg") }
 
-// FfpkgNameAs is the name of the .ffpkg of a game by a template: at most ExfatStemMax bytes before .ffpkg, as an
-// .exfat's, the title giving way first, so its TITLE_ID stays.
-func FfpkgNameAs(it Item, template string) string {
-	return nameIn(it, template, ExfatStemMax) + ".ffpkg"
-}
+// FfpkgNameAs is the name of the .ffpkg of a game by a template (imageNameAs), as an .exfat's.
+func FfpkgNameAs(it Item, template string) string { return imageNameAs(it, template, ".ffpkg") }
+
+// IsFfpfsName tells whether a name ends in .ffpfs, in any case.
+func IsFfpfsName(name string) bool { return strings.EqualFold(filepath.Ext(name), ".ffpfs") }
+
+// FfpfsNameAs is the name of the .ffpfs of a game by a template (imageNameAs, Ruling 4), as an .exfat's.
+func FfpfsNameAs(it Item, template string) string { return imageNameAs(it, template, ".ffpfs") }
+
+// IsFfpfscName tells whether a name ends in .ffpfsc, in any case.
+func IsFfpfscName(name string) bool { return strings.EqualFold(filepath.Ext(name), ".ffpfsc") }
+
+// FfpfscNameAs is the name of the .ffpfsc of a game by a template (imageNameAs, Ruling 4), as an .exfat's.
+func FfpfscNameAs(it Item, template string) string { return imageNameAs(it, template, ".ffpfsc") }
 
 // folderName is the name of the folder of an unpacked original by a template.
 func folderName(it Item, template string) string { return nameIn(it, template, maxName) }

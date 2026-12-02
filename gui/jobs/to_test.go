@@ -18,10 +18,11 @@ import (
 )
 
 // toSources are a game of each kind Convert takes, each in a TempDir of its own: a dump folder, a package, a .p5z,
-// an .exfat MaxPack made, an .exfat of another tool, a .ffpkg MaxPack made, a .ffpkg of another tool, a DLC and a
-// game packed in a way Compress does not take.
+// an .exfat MaxPack made, an .exfat of another tool, a .ffpkg MaxPack made, a .ffpkg of another tool, an .ffpfs and
+// an .ffpfsc MaxPack made, an .ffpfs and an .ffpfsc (an exFAT inside) of another tool, an .exfat MaxPack made whose
+// dump is not whole, a DLC and a game packed in a way Compress does not take.
 type toSources struct {
-	dump, pkg, p5z, mine, other, mineF, otherF, dlc, old Item
+	dump, pkg, p5z, mine, other, mineF, otherF, mineS, mineC, otherS, otherC, mineHalf, dlc, old Item
 }
 
 func newSources(t *testing.T) toSources {
@@ -37,14 +38,21 @@ func newSources(t *testing.T) toSources {
 	dlc.Content = "dlc"
 	old := item("Copper Vale", "PPSA01234", 9)
 	old.Packed = true
+	mineHalf := exfatItem(t, "Copper Vale [PPSA01234].exfat", true)
+	mineHalf.NotStored = 2
 	return toSources{
 		dump: dump, pkg: pkg,
-		p5z:    p5zItem(t, "Copper Vale [PPSA01234].p5z", 4096),
-		mine:   exfatItem(t, "Copper Vale [PPSA01234].exfat", true),
-		other:  exfatItem(t, "foreign Copper Vale.exfat", false),
-		mineF:  ffpkgItem(t, "Copper Vale [PPSA01234].ffpkg", true),
-		otherF: ffpkgItem(t, "foreign.ffpkg", false),
-		dlc:    dlc, old: old,
+		p5z:      p5zItem(t, "Copper Vale [PPSA01234].p5z", 4096),
+		mine:     exfatItem(t, "Copper Vale [PPSA01234].exfat", true),
+		other:    exfatItem(t, "foreign Copper Vale.exfat", false),
+		mineF:    ffpkgItem(t, "Copper Vale [PPSA01234].ffpkg", true),
+		otherF:   ffpkgItem(t, "foreign.ffpkg", false),
+		mineS:    pfsItem(t, "Copper Vale [PPSA01234].ffpfs", "pfs", "", true),
+		mineC:    pfsItem(t, "Copper Vale [PPSA01234].ffpfsc", "pfsc", "pfs", true),
+		otherS:   pfsItem(t, "foreign.ffpfs", "pfs", "", false),
+		otherC:   pfsItem(t, "foreign.ffpfsc", "pfsc", "exfat", false),
+		mineHalf: mineHalf,
+		dlc:      dlc, old: old,
 	}
 }
 
@@ -54,22 +62,29 @@ func withTo(it Item, to string) Item {
 }
 
 // What each game can become, in the order they are offered (Ruling 1): an image MaxPack made is no image of its own
-// format to make; a .p5z is no .p5z to make; a .ffpkg of another tool, no .ffpkg; a DLC and a game packed in a way
-// Compress does not take, nothing.
+// format to make; a .p5z is no .p5z to make; an image of another tool, no image of its own format (but an .exfat,
+// which Compress takes as it is) and never its original dump; a DLC and a game packed in a way Compress does not take,
+// nothing.
 func TestDestinations(t *testing.T) {
-	useFfpkg(t, true)
+	useImages(t)
 	s := newSources(t)
-	pack := []string{ToExfat, ToP5z, ToFfpkg, ToFolder}
+	pack := []string{ToExfat, ToP5z, ToFfpkg, ToFfpfs, ToFfpfsc, ToFolder}
+	misnamed := pfsItem(t, "Copper Vale [PPSA01234].exfat", "pfs", "", true)
 	for name, c := range map[string]struct {
 		it   Item
 		want []string
 	}{
 		"dump": {s.dump, pack}, "pkg": {s.pkg, pack}, "other": {s.other, pack},
-		"otherF": {s.otherF, []string{ToExfat, ToP5z, ToFolder}},
-		"mine":   {s.mine, []string{ToP5z, ToFfpkg, ToFolder, ToOriginal}},
-		"mineF":  {s.mineF, []string{ToExfat, ToP5z, ToFolder, ToOriginal}},
-		"p5z":    {s.p5z, []string{ToExfat, ToFfpkg, ToFolder, ToOriginal}},
-		"dlc":    {s.dlc, nil}, "old": {s.old, nil},
+		"otherF":   {s.otherF, []string{ToExfat, ToP5z, ToFfpfs, ToFfpfsc, ToFolder}},
+		"otherS":   {s.otherS, []string{ToExfat, ToP5z, ToFfpkg, ToFfpfsc, ToFolder}},
+		"otherC":   {s.otherC, []string{ToExfat, ToP5z, ToFfpkg, ToFfpfs, ToFolder}},
+		"mine":     {s.mine, []string{ToP5z, ToFfpkg, ToFfpfs, ToFfpfsc, ToFolder, ToOriginal}},
+		"mineF":    {s.mineF, []string{ToExfat, ToP5z, ToFfpfs, ToFfpfsc, ToFolder, ToOriginal}},
+		"mineS":    {s.mineS, []string{ToExfat, ToP5z, ToFfpkg, ToFfpfsc, ToFolder, ToOriginal}},
+		"mineC":    {s.mineC, []string{ToExfat, ToP5z, ToFfpkg, ToFfpfs, ToFolder, ToOriginal}},
+		"p5z":      {s.p5z, []string{ToExfat, ToFfpkg, ToFfpfs, ToFfpfsc, ToFolder, ToOriginal}},
+		"misnamed": {misnamed, []string{ToP5z, ToFolder, ToOriginal}},
+		"dlc":      {s.dlc, nil}, "old": {s.old, nil},
 	} {
 		if got := Destinations(c.it); !slices.Equal(got, c.want) {
 			t.Errorf("%s: %v, want %v", name, got, c.want)
@@ -77,10 +92,68 @@ func TestDestinations(t *testing.T) {
 	}
 }
 
+// With an engine that writes no .ffpfs, it is offered to none, and an .ffpfs MaxPack made is an image of another tool;
+// with one that writes no .ffpfsc, it is offered to none (Ruling 1). Convert all to either gives the first destination.
+func TestDestinationsWithoutPfs(t *testing.T) {
+	useImages(t)
+	s := newSources(t)
+	all := []Item{s.dump, s.pkg, s.p5z, s.mine, s.other, s.mineF, s.otherF, s.mineS, s.mineC, s.otherS, s.otherC, s.mineHalf}
+	SetFfpfs(false)
+	for _, it := range all {
+		if slices.Contains(Destinations(it), ToFfpfs) {
+			t.Errorf("without .ffpfs, %s: %v", it.Path, Destinations(it))
+		}
+		if mode, block := PairMode(it, ToFfpfs); mode != "" || block != "no_destination" {
+			t.Errorf("without .ffpfs, %s to .ffpfs: (%q, %q)", it.Path, mode, block)
+		}
+	}
+	if got, want := Destinations(s.mineS), []string{ToExfat, ToP5z, ToFfpkg, ToFfpfsc, ToFolder}; !slices.Equal(got, want) {
+		t.Errorf("without .ffpfs, an .ffpfs MaxPack made: %v, want %v", got, want)
+	}
+	if mode, block := PairMode(s.mineS, ToOriginal); mode != "" || block != "not_maxpack" {
+		t.Errorf("without .ffpfs, an .ffpfs to its original: (%q, %q)", mode, block)
+	}
+	if got := DefaultTo(s.dump, ToFfpfs); got != ToExfat {
+		t.Errorf("without .ffpfs, a dump, all .ffpfs: %q", got)
+	}
+	SetFfpfs(true)
+	SetFfpfsc(false)
+	for _, it := range all {
+		if slices.Contains(Destinations(it), ToFfpfsc) {
+			t.Errorf("without .ffpfsc, %s: %v", it.Path, Destinations(it))
+		}
+	}
+	if got, want := Destinations(s.mineC), []string{ToExfat, ToP5z, ToFfpkg, ToFfpfs, ToFolder}; !slices.Equal(got, want) {
+		t.Errorf("without .ffpfsc, an .ffpfsc MaxPack made: %v, want %v", got, want)
+	}
+	if got := DefaultTo(s.dump, ToFfpfsc); got != ToExfat {
+		t.Errorf("without .ffpfsc, a dump, all .ffpfsc: %q", got)
+	}
+}
+
+// An .ffpfsc is made only of a whole dump (Ruling 13): never of an image MaxPack made that does not keep every file
+// of its dump, whose other destinations stay; a .p5z keeps every one.
+func TestDestinationsWhole(t *testing.T) {
+	useImages(t)
+	s := newSources(t)
+	if got, want := Destinations(s.mineHalf), []string{ToP5z, ToFfpkg, ToFfpfs, ToFolder, ToOriginal}; !slices.Equal(got, want) {
+		t.Errorf("an .exfat not whole: %v, want %v", got, want)
+	}
+	if mode, block := PairMode(s.mineHalf, ToFfpfsc); mode != "" || block != "no_destination" {
+		t.Errorf("an .exfat not whole to .ffpfsc: (%q, %q)", mode, block)
+	}
+	p5z := s.p5z
+	p5z.NotStored = 2
+	if !slices.Contains(Destinations(p5z), ToFfpfsc) {
+		t.Errorf("a .p5z: %v", Destinations(p5z))
+	}
+}
+
 // With an engine that does not write .ffpkg, every list is today's, and a .ffpkg, MaxPack's or not, is an image of
 // another tool (Ruling 1): Convert all to .ffpkg gives each game its first destination.
 func TestDestinationsWithoutFfpkg(t *testing.T) {
 	useFfpkg(t, false)
+	usePfs(t, false, false)
 	s := newSources(t)
 	pack := []string{ToExfat, ToP5z, ToFolder}
 	for name, c := range map[string]struct {
@@ -109,35 +182,40 @@ func TestDestinationsWithoutFfpkg(t *testing.T) {
 
 // Every source with every destination (Ruling 2): the mode of today's section, or why it cannot be.
 func TestPairMode(t *testing.T) {
-	useFfpkg(t, true)
+	useImages(t)
 	s := newSources(t)
-	type pair struct {
-		mode  Mode
-		block string
-	}
-	no := pair{"", "no_destination"}
-	pack := map[string]pair{ToExfat: {ModeExfat, ""}, ToP5z: {ModeP5z, ""}, ToFfpkg: {ModeFfpkg, ""}, ToFolder: {ModeFolder, ""}, ToOriginal: no}
-	none := map[string]pair{ToExfat: no, ToP5z: no, ToFfpkg: no, ToFolder: no, ToOriginal: no}
+	// row is the pair of each To of ToOrder (exfat, p5z, ffpkg, ffpfs, ffpfsc, folder, original): its mode, or no
+	// (no_destination), or foreign (not_maxpack)
+	type row [7]Mode
+	const no, foreign = Mode(""), Mode("!")
+	pack := row{ModeExfat, ModeP5z, ModeFfpkg, ModeFfpfs, ModeFfpfsc, ModeFolder, no}
 	for name, c := range map[string]struct {
 		it   Item
-		want map[string]pair
+		want row
 	}{
 		"dump": {s.dump, pack}, "pkg": {s.pkg, pack},
-		"other": {s.other, map[string]pair{ToExfat: {ModeExfat, ""}, ToP5z: {ModeP5z, ""}, ToFfpkg: {ModeFfpkg, ""}, ToFolder: {ModeFolder, ""},
-			ToOriginal: {"", "not_maxpack"}}},
-		"otherF": {s.otherF, map[string]pair{ToExfat: {ModeExfat, ""}, ToP5z: {ModeP5z, ""}, ToFfpkg: no, ToFolder: {ModeFolder, ""},
-			ToOriginal: {"", "not_maxpack"}}},
-		"mine": {s.mine, map[string]pair{ToExfat: no, ToP5z: {ModeP5z, ""}, ToFfpkg: {ModeConvertFfpkg, ""}, ToFolder: {ModeFolder, ""},
-			ToOriginal: {ModeOriginal, ""}}},
-		"mineF": {s.mineF, map[string]pair{ToExfat: {ModeConvert, ""}, ToP5z: {ModeP5z, ""}, ToFfpkg: no, ToFolder: {ModeFolder, ""},
-			ToOriginal: {ModeOriginal, ""}}},
-		"p5z": {s.p5z, map[string]pair{ToExfat: {ModeConvert, ""}, ToP5z: no, ToFfpkg: {ModeConvertFfpkg, ""}, ToFolder: {ModeConsole, ""},
-			ToOriginal: {ModeOriginal, ""}}},
-		"dlc": {s.dlc, none}, "old": {s.old, none},
+		"other":  {s.other, row{ModeExfat, ModeP5z, ModeFfpkg, ModeFfpfs, ModeFfpfsc, ModeFolder, foreign}},
+		"otherF": {s.otherF, row{ModeExfat, ModeP5z, no, ModeFfpfs, ModeFfpfsc, ModeFolder, foreign}},
+		"otherS": {s.otherS, row{ModeExfat, ModeP5z, ModeFfpkg, no, ModeFfpfsc, ModeFolder, foreign}},
+		"otherC": {s.otherC, row{ModeExfat, ModeP5z, ModeFfpkg, ModeFfpfs, no, ModeFolder, foreign}},
+		"mine":   {s.mine, row{no, ModeP5z, ModeConvertFfpkg, ModeConvertFfpfs, ModeFfpfsc, ModeFolder, ModeOriginal}},
+		"mineF":  {s.mineF, row{ModeConvert, ModeP5z, no, ModeConvertFfpfs, ModeFfpfsc, ModeFolder, ModeOriginal}},
+		"mineS":  {s.mineS, row{ModeConvert, ModeP5z, ModeConvertFfpkg, no, ModeFfpfsc, ModeFolder, ModeOriginal}},
+		// an .ffpfsc is compressed again from its game's files, never copied (D13)
+		"mineC": {s.mineC, row{ModeExfat, ModeP5z, ModeFfpkg, ModeFfpfs, no, ModeFolder, ModeOriginal}},
+		"p5z":   {s.p5z, row{ModeConvert, no, ModeConvertFfpkg, ModeConvertFfpfs, ModeFfpfsc, ModeConsole, ModeOriginal}},
+		"dlc":   {s.dlc, row{}}, "old": {s.old, row{}},
 	} {
-		for _, to := range ToOrder {
-			if mode, block := PairMode(c.it, to); mode != c.want[to].mode || block != c.want[to].block {
-				t.Errorf("%s to %s: (%q, %q), want %+v", name, to, mode, block, c.want[to])
+		for n, to := range ToOrder {
+			wantMode, wantBlock := c.want[n], ""
+			switch wantMode {
+			case no:
+				wantBlock = "no_destination"
+			case foreign:
+				wantMode, wantBlock = "", "not_maxpack"
+			}
+			if mode, block := PairMode(c.it, to); mode != wantMode || block != wantBlock {
+				t.Errorf("%s to %s: (%q, %q), want (%q, %q)", name, to, mode, block, wantMode, wantBlock)
 			}
 		}
 		if mode, block := PairMode(c.it, ""); mode != "" || block != "no_destination" {
@@ -148,7 +226,7 @@ func TestPairMode(t *testing.T) {
 
 // Convert all to's value when the game has it, else its first destination, else nothing.
 func TestDefaultTo(t *testing.T) {
-	useFfpkg(t, true)
+	useImages(t)
 	s := newSources(t)
 	for _, c := range []struct {
 		name string
@@ -159,6 +237,8 @@ func TestDefaultTo(t *testing.T) {
 		{"dump", s.dump, ToOriginal, ToExfat}, {"p5z", s.p5z, ToP5z, ToExfat}, {"mine", s.mine, ToExfat, ToP5z},
 		{"mine", s.mine, ToOriginal, ToOriginal}, {"dump", s.dump, ToFolder, ToFolder}, {"dlc", s.dlc, ToExfat, ""},
 		{"dump", s.dump, ToFfpkg, ToFfpkg}, {"otherF", s.otherF, ToFfpkg, ToExfat}, {"mine", s.mine, ToExfat, ToP5z},
+		{"dump", s.dump, ToFfpfs, ToFfpfs}, {"mineS", s.mineS, ToFfpfs, ToExfat}, {"p5z", s.p5z, ToFfpfsc, ToFfpfsc},
+		{"mineHalf", s.mineHalf, ToFfpfsc, ToP5z}, {"mineC", s.mineC, ToFfpfsc, ToExfat},
 	} {
 		if got := DefaultTo(c.it, c.all); got != c.want {
 			t.Errorf("%s, all %s: %q, want %q", c.name, c.all, got, c.want)
@@ -180,6 +260,7 @@ func TestOptionsFor(t *testing.T) {
 		{ModeExfat, OriginalsTrash, true, 5, 8}, {ModeP5z, OriginalsTrash, true, 5, 8}, {ModeFolder, OriginalsTrash, true, 0, 8},
 		{ModeConvert, OriginalsKeep, false, 0, 8}, {ModeOriginal, OriginalsKeep, false, 0, 0}, {ModeConsole, OriginalsKeep, false, 0, 0},
 		{ModeFfpkg, OriginalsTrash, true, 5, 8}, {ModeConvertFfpkg, OriginalsKeep, false, 0, 8},
+		{ModeFfpfs, OriginalsTrash, true, 5, 8}, {ModeFfpfsc, OriginalsTrash, true, 5, 8}, {ModeConvertFfpfs, OriginalsKeep, false, 0, 8},
 	} {
 		got := OptionsFor(o, c.mode)
 		if got.Mode != c.mode || got.Originals != c.originals || got.OriginalsNoBin != c.noBin || got.Repair != c.repair || got.Threads != c.threads {
@@ -187,7 +268,8 @@ func TestOptionsFor(t *testing.T) {
 		}
 	}
 	if !Compresses(ModeExfat) || !Compresses(ModeP5z) || !Compresses(ModeFolder) || !Compresses(ModeFfpkg) || Compresses(ModeConvert) ||
-		Compresses(ModeConvertFfpkg) || Compresses(ModeOriginal) || Compresses(ModeConsole) || Compresses(ModePerRow) {
+		Compresses(ModeConvertFfpkg) || Compresses(ModeOriginal) || Compresses(ModeConsole) || Compresses(ModePerRow) ||
+		!Compresses(ModeFfpfs) || !Compresses(ModeFfpfsc) || Compresses(ModeConvertFfpfs) {
 		t.Error("Compresses")
 	}
 }
@@ -197,7 +279,7 @@ func planOf(it Item, o Options, fs FS) Plan {
 	switch o.Mode {
 	case ModeOriginal, ModeConsole:
 		return PlanDecompress([]Item{it}, o, fs)[0]
-	case ModeConvert, ModeConvertFfpkg:
+	case ModeConvert, ModeConvertFfpkg, ModeConvertFfpfs:
 		return PlanConvert([]Item{it}, o, fs)[0]
 	}
 	return PlanCompress([]Item{it}, o, fs)[0]
@@ -205,14 +287,14 @@ func planOf(it Item, o Options, fs FS) Plan {
 
 // Each pair is planned as today's section plans it: the same arguments, place, room and warnings, with its mode.
 func TestPlanToArgs(t *testing.T) {
-	useFfpkg(t, true)
+	useImages(t)
 	s := newSources(t)
 	s.mine.HasZstdRuntime, s.mineF.HasZstdRuntime = true, true
 	d := t.TempDir()
 	o := Options{Mode: ModePerRow, Dest: d, Level: 19, Threads: 4, Runtime: "R", Repair: 5, Originals: OriginalsTrash}
 	got := map[string]Plan{}
 	for name, src := range map[string]Item{"dump": s.dump, "pkg": s.pkg, "other": s.other, "mine": s.mine, "p5z": s.p5z, "mineF": s.mineF,
-		"otherF": s.otherF} {
+		"otherF": s.otherF, "mineS": s.mineS, "mineC": s.mineC, "otherS": s.otherS, "otherC": s.otherC, "mineHalf": s.mineHalf} {
 		for _, to := range Destinations(src) {
 			it := withTo(src, to)
 			p := PlanTo([]Item{it}, o, newFS())[0]
@@ -275,11 +357,55 @@ func TestPlanToArgs(t *testing.T) {
 	if p := got["dump>ffpkg"]; p.Need != base+par2.SetSize(base, 5) {
 		t.Errorf("dump>ffpkg: Need %d, want %d", p.Need, base+par2.SetSize(base, 5))
 	}
-	for key, src := range map[string]Item{"p5z>ffpkg": s.p5z, "mine>ffpkg": s.mine, "mineF>exfat": s.mineF} {
+	for key, src := range map[string]Item{"p5z>ffpkg": s.p5z, "mine>ffpkg": s.mine, "mineF>exfat": s.mineF, "p5z>ffpfs": s.p5z, "mineS>ffpkg": s.mineS} {
 		size := fileSize(src.Path)
 		if p := got[key]; size == 0 || p.Need != size+exfatRoom(size, src.Files) {
 			t.Errorf("%s: Need %d, want %d", key, p.Need, size+exfatRoom(size, src.Files))
 		}
+	}
+
+	// to an .ffpfs: a game compressed as to an .exfat; a .p5z or a MaxPack image converted, its packs as they are, the
+	// runtime only to a .p5z without one that reads zstd
+	ffpfsTmp := filepath.Join(d, "Copper Vale [PPSA01234].ffpfs"+TmpSuffix)
+	if a, ex := got["dump>ffpfs"].Args, got["dump>exfat"].Args; len(a) < 5 || !slices.Equal(a[:5], []string{"pack", s.dump.Path, "-o", ffpfsTmp, "--ffpfs"}) ||
+		len(ex) < 5 || !slices.Equal(a[5:], ex[5:]) || argAfter(a, "--level") != "19" || got["dump>ffpfs"].Mode != ModeFfpfs {
+		t.Errorf("dump>ffpfs: %v, dump>exfat: %v", a, ex)
+	}
+	if a, want := got["p5z>ffpfs"].Args, []string{"pack", s.p5z.Path, "-o", ffpfsTmp, "--ffpfs", "--threads", "4"}; !slices.Equal(a, want) {
+		t.Errorf("p5z>ffpfs: %v", a)
+	}
+	if a, want := PlanTo([]Item{withTo(bare, ToFfpfs)}, o, newFS())[0].Args, []string{"pack", s.p5z.Path, "-o", ffpfsTmp, "--ffpfs", "--threads", "4",
+		"--runtime", "R"}; !slices.Equal(a, want) {
+		t.Errorf("p5z>ffpfs with no runtime that reads zstd: %v", a)
+	}
+	// an image is copied with its threads only: the engine takes no runtime there (mineS has none that reads zstd)
+	if p, want := got["mineS>ffpkg"], []string{"pack", s.mineS.Path, "-o", ffpkgTmp, "--ffpkg", "--threads", "4"}; !slices.Equal(p.Args, want) ||
+		p.Mode != ModeConvertFfpkg {
+		t.Errorf("mineS>ffpkg: %s %v", p.Mode, p.Args)
+	}
+	if a, want := got["mine>ffpfs"].Args, []string{"pack", s.mine.Path, "-o", ffpfsTmp, "--ffpfs", "--threads", "4"}; !slices.Equal(a, want) {
+		t.Errorf("mine>ffpfs: %v", a)
+	}
+	// to an .ffpfsc: the game's own files compressed, with its threads and leaving out the leftovers, nothing else
+	ffpfscTmp := filepath.Join(d, "Copper Vale [PPSA01234].ffpfsc"+TmpSuffix)
+	for key, src := range map[string]Item{"dump>ffpfsc": s.dump, "p5z>ffpfsc": s.p5z, "mine>ffpfsc": s.mine} {
+		p := got[key]
+		if want := []string{"pack", src.Path, "-o", ffpfscTmp, "--ffpfsc", "--threads", "4", "--leave-out-leftovers"}; !slices.Equal(p.Args, want) ||
+			p.Mode != ModeFfpfsc || hasWarning(p, "needs_runtime") {
+			t.Errorf("%s: %s %v %v", key, p.Mode, p.Args, p.Warnings)
+		}
+	}
+	room := pfscRoom(s.dump)
+	if p := got["dump>ffpfsc"]; p.Need != room+par2.SetSize(room, 5) {
+		t.Errorf("dump>ffpfsc: Need %d, want %d", p.Need, room+par2.SetSize(room, 5))
+	}
+	// an .ffpfsc MaxPack made becomes an .exfat compressed from its game's files (D13)
+	if p := got["mineC>exfat"]; p.Mode != ModeExfat || len(p.Args) < 7 || !slices.Equal(p.Args[:7], []string{"pack", s.mineC.Path, "-o",
+		filepath.Join(d, "Copper Vale [PPSA01234].exfat"+TmpSuffix), "--exfat", "--level", "19"}) {
+		t.Errorf("mineC>exfat: %s %v", p.Mode, p.Args)
+	}
+	if _, offered := got["mineHalf>ffpfsc"]; offered {
+		t.Error("mineHalf>ffpfsc was offered")
 	}
 }
 

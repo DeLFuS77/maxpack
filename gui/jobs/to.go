@@ -16,64 +16,64 @@ const (
 	ToExfat    = "exfat"    // an .exfat image
 	ToP5z      = "p5z"      // a .p5z installer
 	ToFfpkg    = "ffpkg"    // a .ffpkg image, only when the engine writes it (CanFfpkg)
+	ToFfpfs    = "ffpfs"    // an .ffpfs (PFS) image, only when the engine writes it (CanFfpfs)
+	ToFfpfsc   = "ffpfsc"   // an .ffpfsc (PFS container) of the game's own files, only when the engine writes it
 	ToFolder   = "folder"   // a folder for the console
 	ToOriginal = "original" // its original dump
 )
 
 // ToOrder is the order the destinations are offered in.
-var ToOrder = []string{ToExfat, ToP5z, ToFfpkg, ToFolder, ToOriginal}
+var ToOrder = []string{ToExfat, ToP5z, ToFfpkg, ToFfpfs, ToFfpfsc, ToFolder, ToOriginal}
 
-// Destinations are what a game can become in Convert, in ToOrder; nil when nothing (Ruling 1: a game is never made
-// the image it is already; .ffpkg only when the engine writes it, and never for a .ffpkg of another tool).
-// A .p5z becomes an .exfat, a .ffpkg, a folder or its original dump; an .exfat MaxPack made, a .p5z, a .ffpkg, a
-// folder or its original dump; a .ffpkg MaxPack made, an .exfat, a .p5z, a folder or its original dump; a dump
-// folder, an image Compress takes or an .exfat of another tool, an .exfat, a .p5z, a .ffpkg or a folder; a .ffpkg of
-// another tool, an .exfat, a .p5z or a folder. An image MaxPack made whose extension is not its kind's (Ruling 6:
-// namedImage) is converted to no image, as PlanConvert takes none: a .p5z, a folder or its original dump. A DLC (it
-// goes inside its game) and a game compressed in a way Compress does not take become nothing.
+// imageTo is the To of the format of each kind of image: what an image is already, and is never made again.
+var imageTo = map[string]string{"exfat": ToExfat, "ufs2": ToFfpkg, "pfs": ToFfpfs, "pfsc": ToFfpfsc}
+
+// Destinations are what a game can become in Convert, in ToOrder; nil when nothing.
+// Ruling 1: a .p5z becomes any image, a folder or its original dump; a MaxPack image, any other format, a folder or its
+// original dump (but no image when its extension is not its kind's, namedImage); another tool's image, a dump folder or
+// anything else Compress takes, any image but its own format (another tool's .exfat keeps .exfat), a .p5z or a folder;
+// a DLC (it goes inside its game) and a game compressed in a way Compress does not take, nothing. Each format only
+// when the engine writes it, and an .ffpfsc only of a whole dump (offered).
 func Destinations(it Item) []string {
-	ffpkg := CanFfpkg()
+	every := []string{ToExfat, ToP5z, ToFfpkg, ToFfpfs, ToFfpfsc, ToFolder}
 	switch {
 	case it.IsDLC():
 		return nil
 	case it.Kind == "p5z":
-		return withFfpkg(ffpkg, ToExfat, ToFfpkg, ToFolder, ToOriginal)
+		return offered(it, ToP5z, append(every, ToOriginal)...)
 	case maxpackImage(it) && !namedImage(it):
 		return []string{ToP5z, ToFolder, ToOriginal}
-	case maxpackImage(it) && it.Kind == "exfat":
-		return withFfpkg(ffpkg, ToP5z, ToFfpkg, ToFolder, ToOriginal)
 	case maxpackImage(it):
-		return []string{ToExfat, ToP5z, ToFolder, ToOriginal}
+		return offered(it, imageTo[it.Kind], append(every, ToOriginal)...)
 	case it.CannotCompress():
 		return nil
-	case it.Kind == "ufs2" && ffpkg:
-		return []string{ToExfat, ToP5z, ToFolder}
+	case it.Kind == "exfat":
+		return offered(it, "", every...)
 	case it.Kind == "folder" || IsImage(it.Kind):
-		return withFfpkg(ffpkg, ToExfat, ToP5z, ToFfpkg, ToFolder)
+		return offered(it, imageTo[it.Kind], every...)
 	}
 	return nil
 }
 
-// withFfpkg is the list, less ToFfpkg when the engine does not write .ffpkg.
-func withFfpkg(ffpkg bool, list ...string) []string {
-	if ffpkg {
-		return list
-	}
+// offered is the list less own (what the game is already, "" for none) and the formats it cannot be made: each one the
+// engine does not write, and an .ffpfsc when its dump is not whole (Ruling 13).
+func offered(it Item, own string, list ...string) []string {
+	can := map[string]bool{ToFfpkg: CanFfpkg(), ToFfpfs: CanFfpfs(), ToFfpfsc: CanFfpfsc() && wholeDump(it)}
 	out := list[:0:0]
 	for _, d := range list {
-		if d != ToFfpkg {
+		if ok, gated := can[d]; d != own && (!gated || ok) {
 			out = append(out, d)
 		}
 	}
 	return out
 }
 
-// PairMode is the mode a game runs with to become to (Ruling 2: a .p5z, or a MaxPack image, made into an image is a
-// conversion). A .p5z to an .exfat is ModeConvert, to a .ffpkg ModeConvertFfpkg, to a folder ModeConsole and to its
-// original ModeOriginal; an .exfat MaxPack made to a .ffpkg is ModeConvertFfpkg, a .ffpkg MaxPack made to an .exfat
-// ModeConvert; any other game to an .exfat, a .p5z, a .ffpkg or a folder is ModeExfat, ModeP5z, ModeFfpkg or
-// ModeFolder, and to its original ModeOriginal. A pair that is not one of its Destinations gives "" and why it is
-// blocked: "not_maxpack" for an image of another tool asked for its original dump, else "no_destination".
+// PairMode is the mode a game runs with to become to, or "" and why it is blocked.
+// Ruling 2: a .p5z, or a MaxPack image but an .ffpfsc, made into an .exfat, a .ffpkg or an .ffpfs is a conversion
+// (ModeConvert, ModeConvertFfpkg, ModeConvertFfpfs), and a .p5z made a folder ModeConsole; any other pair compresses or
+// unpacks (ModeExfat, ModeP5z, ModeFfpkg, ModeFfpfs, ModeFfpfsc, ModeFolder, ModeOriginal). A pair that is not one of
+// its Destinations is blocked: "not_maxpack" for an image of another tool asked for its original dump, else
+// "no_destination".
 func PairMode(it Item, to string) (Mode, string) {
 	allowed := false
 	for _, d := range Destinations(it) {
@@ -85,34 +85,16 @@ func PairMode(it Item, to string) (Mode, string) {
 		}
 		return "", "no_destination"
 	}
-	if it.Kind == "p5z" {
-		switch to {
-		case ToExfat:
-			return ModeConvert, ""
-		case ToFfpkg:
-			return ModeConvertFfpkg, ""
-		case ToFolder:
-			return ModeConsole, ""
-		}
-		return ModeOriginal, ""
+	converted := map[string]Mode{ToExfat: ModeConvert, ToFfpkg: ModeConvertFfpkg, ToFfpfs: ModeConvertFfpfs}
+	if mode, ok := converted[to]; ok && (it.Kind == "p5z" || maxpackImage(it) && it.Kind != "pfsc") {
+		return mode, ""
 	}
-	switch to {
-	case ToExfat:
-		if maxpackImage(it) {
-			return ModeConvert, ""
-		}
-		return ModeExfat, ""
-	case ToFfpkg:
-		if maxpackImage(it) {
-			return ModeConvertFfpkg, ""
-		}
-		return ModeFfpkg, ""
-	case ToP5z:
-		return ModeP5z, ""
-	case ToFolder:
-		return ModeFolder, ""
+	if it.Kind == "p5z" && to == ToFolder {
+		return ModeConsole, ""
 	}
-	return ModeOriginal, ""
+	made := map[string]Mode{ToExfat: ModeExfat, ToP5z: ModeP5z, ToFfpkg: ModeFfpkg, ToFfpfs: ModeFfpfs, ToFfpfsc: ModeFfpfsc,
+		ToFolder: ModeFolder, ToOriginal: ModeOriginal}
+	return made[to], ""
 }
 
 // DefaultTo is what a game becomes when nothing else is said: all (Convert all to) when it can, else the first of
@@ -130,10 +112,10 @@ func DefaultTo(it Item, all string) string {
 	return ""
 }
 
-// Compresses tells whether a mode packs a game (to an .exfat, a .ffpkg, a .p5z or a folder): only then may its
-// original go.
+// Compresses tells whether a mode packs a game (to an .exfat, a .ffpkg, an .ffpfs, an .ffpfsc, a .p5z or a folder):
+// only then may its original go.
 func Compresses(m Mode) bool {
-	return m == ModeP5z || m == ModeFolder || m == ModeExfat || m == ModeFfpkg
+	return m == ModeP5z || m == ModeFolder || m == ModeExfat || m == ModeFfpkg || m == ModeFfpfs || m == ModeFfpfsc
 }
 
 // OptionsFor are the options a plan of mode m runs with in a queue of options o, the ones the section that did it
@@ -144,7 +126,7 @@ func OptionsFor(o Options, m Mode) Options {
 	if !Compresses(m) {
 		o.Originals, o.OriginalsNoBin = OriginalsKeep, false
 	}
-	if m != ModeP5z && m != ModeExfat && m != ModeFfpkg {
+	if !takesRepair(m) {
 		o.Repair = 0
 	}
 	if m == ModeOriginal || m == ModeConsole {
@@ -158,14 +140,15 @@ func planWithMode(items []Item, o Options, fs FS) []Plan {
 	switch o.Mode {
 	case ModeOriginal, ModeConsole:
 		return PlanDecompress(items, o, fs)
-	case ModeConvert, ModeConvertFfpkg:
+	case ModeConvert, ModeConvertFfpkg, ModeConvertFfpfs:
 		return PlanConvert(items, o, fs)
 	}
 	return PlanCompress(items, o, fs)
 }
 
 // PlanTo plans a Convert queue, in the order of the items, each by its pair (Item.To):
-//   - a pair that is not one of its Destinations is blocked (PairMode), with no arguments, and takes no room;
+//   - a pair that is not one of its Destinations is blocked (PairMode), with no arguments, and takes no room; a DLC
+//     that was to go inside a game To .ffpfsc, which takes none, is blocked "dlc_not_in_ffpfsc" (Ruling 11);
 //   - the others are planned by mode, each group with its planner and OptionsFor(o, mode), and each Plan.Mode set;
 //   - a plan's may_not_fit counts the room of its group only: Space, over the whole queue, stays the authority;
 //   - duplicate_target is checked again across all the plans, whatever their pair, and blocks a plan whose output
@@ -177,6 +160,9 @@ func PlanTo(items []Item, o Options, fs FS) []Plan {
 	for i, it := range items {
 		mode, block := PairMode(it, it.To)
 		if block != "" {
+			if it.IsDLC() && inFfpfsc(it, items) {
+				block = "dlc_not_in_ffpfsc"
+			}
 			plans[i] = Plan{Item: it, Block: block}
 			continue
 		}
@@ -223,6 +209,22 @@ func MakesSourceOf(p Plan, items []Item) bool {
 	for _, it := range items {
 		if same(p.Out, it.Path) && !same(p.Item.Path, it.Path) {
 			return true
+		}
+	}
+	return false
+}
+
+// inFfpfsc tells whether the DLC dlc was given to go inside a game of the queue To .ffpfsc (its AddDLC), which takes
+// none (Ruling 11).
+func inFfpfsc(dlc Item, items []Item) bool {
+	for _, it := range items {
+		if mode, _ := PairMode(it, it.To); mode != ModeFfpfsc {
+			continue
+		}
+		for _, path := range it.AddDLC {
+			if same(path, dlc.Path) {
+				return true
+			}
 		}
 	}
 	return false

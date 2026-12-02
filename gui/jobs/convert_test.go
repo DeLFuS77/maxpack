@@ -312,3 +312,43 @@ func TestPlanConvertFfpkg(t *testing.T) {
 		t.Errorf("with ModeP5z: %+v", p)
 	}
 }
+
+// A .p5z becomes an .ffpfs as it becomes an .exfat, next to it with no destination; an .exfat or a .ffpkg MaxPack made
+// becomes one too, and an .ffpfs MaxPack made the other formats. An .ffpfs of another tool, a dump and an .ffpfs MaxPack
+// made to an .ffpfs cannot ("not_p5z"), nor, to any image, an .ffpfsc, which is always compressed again from its
+// game's files (D13). An image is copied with no runtime: the engine takes none there.
+func TestPlanConvertFfpfs(t *testing.T) {
+	useImages(t)
+	s := newSources(t)
+	o := Options{Mode: ModeConvertFfpfs, Threads: 4, Runtime: "R"}
+	p := PlanConvert([]Item{s.p5z}, o, newFS())[0]
+	if want := filepath.Join(filepath.Dir(s.p5z.Path), "Copper Vale [PPSA01234].ffpfs"); p.Out != want || p.Tmp != want+TmpSuffix || p.Block != "" {
+		t.Errorf("Out %q, Tmp %q, Block %q", p.Out, p.Tmp, p.Block)
+	}
+	if want := []string{"pack", s.p5z.Path, "-o", p.Tmp, "--ffpfs", "--threads", "4"}; !slices.Equal(p.Args, want) {
+		t.Errorf("args %v", p.Args)
+	}
+	if size := fileSize(s.p5z.Path); p.Need != size+exfatRoom(size, 0) {
+		t.Errorf("Need %d", p.Need)
+	}
+	for name, it := range map[string]Item{"mine": s.mine, "mineF": s.mineF} {
+		if p := PlanConvert([]Item{it}, o, newFS())[0]; p.Block != "" || filepath.Base(p.Out) != "Copper Vale [PPSA01234].ffpfs" {
+			t.Errorf("%s: %+v", name, p)
+		}
+	}
+	for _, mode := range []Mode{ModeConvert, ModeConvertFfpkg} {
+		asOther := o
+		asOther.Mode = mode
+		if p := PlanConvert([]Item{s.mineS}, asOther, newFS())[0]; p.Block != "" || hasArg(p.Args, "--runtime") {
+			t.Errorf("an .ffpfs MaxPack made, %s: %+v", mode, p)
+		}
+		if p := PlanConvert([]Item{s.mineC}, asOther, newFS())[0]; p.Block != "not_p5z" || p.Args != nil {
+			t.Errorf("an .ffpfsc MaxPack made, %s: %+v", mode, p)
+		}
+	}
+	for name, it := range map[string]Item{"otherS": s.otherS, "dump": s.dump, "mineS": s.mineS, "mineC": s.mineC, "otherC": s.otherC} {
+		if p := PlanConvert([]Item{it}, o, newFS())[0]; p.Block != "not_p5z" || p.Args != nil {
+			t.Errorf("%s: %+v", name, p)
+		}
+	}
+}

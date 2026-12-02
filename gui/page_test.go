@@ -820,9 +820,12 @@ func TestDescribeDestinations(t *testing.T) {
 	t.Setenv(fakecore.Env, "info")
 	t.Setenv(fakecore.InfoEnv, infos)
 	a := &App{core: os.Args[0]}
-	// an engine that does not write .ffpkg gives today's lists; one that does, .ffpkg too
-	before := jobs.CanFfpkg()
-	t.Cleanup(func() { jobs.SetFfpkg(before) })
+	// an engine that does not write .ffpkg gives today's lists; one that does, .ffpkg too (neither writes .ffpfs nor
+	// .ffpfsc here, whatever an earlier test's Setup said)
+	before, beforeS, beforeC := jobs.CanFfpkg(), jobs.CanFfpfs(), jobs.CanFfpfsc()
+	t.Cleanup(func() { jobs.SetFfpkg(before); jobs.SetFfpfs(beforeS); jobs.SetFfpfsc(beforeC) })
+	jobs.SetFfpfs(false)
+	jobs.SetFfpfsc(false)
 	for ffpkg, wants := range map[bool]map[string][]string{
 		false: {"Copper Vale.p5z": {"exfat", "folder", "original"}, "Copper Vale": {"exfat", "p5z", "folder"}},
 		true:  {"Copper Vale.p5z": {"exfat", "ffpkg", "folder", "original"}, "Copper Vale": {"exfat", "p5z", "ffpkg", "folder"}},

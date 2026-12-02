@@ -32,11 +32,11 @@ size_t mp_pfs_dirent_size(size_t namelen);
 // The order of paths and names in a PFS image: bytes compared after ASCII lowercasing (<0, 0, >0).
 int mp_pfs_path_cmp(const char *a, const char *b);
 
-// Checks the names of the files in paths ('/' separated, relative; the folders are derived) all at
-// once, with the contract of mp_ufs2_check_names: 0 when it checked, *bad an array of *nbad entries
-// in strcmp order of path (NULL when none) to free with mp_exfat_bad_free; -1 when out of memory. A
-// folder that cannot be held is listed by its own path (the root as "/"). why is one of the static
-// codes:
+// Checks the names of the files in paths ('/' separated, relative, distinct; the folders are
+// derived) all at once, with the contract of mp_ufs2_check_names (a path given twice is one file,
+// not a refusal): 0 when it checked, *bad an array of *nbad entries in strcmp order of path (NULL
+// when none) to free with mp_exfat_bad_free; -1 when out of memory. A folder that cannot be held
+// is listed by its own path (the root as "/"). why is one of the static codes:
 //   "empty", "too_long" (a name over 255 bytes), "not_ascii" (a byte of 0x80 or more),
 //   "forbidden_char" ('\', a byte below 0x20 or 0x7F, "." or ".."), "case_clash" (the later in
 //   strcmp order of two names of one folder equal but for ASCII case), "too_deep" (over 64 folder
@@ -57,9 +57,9 @@ int mp_pfs_is_image(const char *path);
 // order of path.
 typedef struct mp_pfs_tree mp_pfs_tree;
 
-// Builds the tree of the files in paths, which must pass mp_pfs_check_names (maxpack.sums at the
-// root aside). The paths are copied. 0, or -1 with e set (out of memory, or two paths equal but for
-// ASCII case, or a path that is also a folder).
+// Builds the tree of the files in paths, which must be distinct and pass mp_pfs_check_names
+// (maxpack.sums at the root aside). The paths are copied. 0, or -1 with e set (out of memory, a
+// path given twice or two equal but for ASCII case, or a path that is also a folder).
 int mp_pfs_tree_new(const char *const *paths, size_t n, mp_pfs_tree **out, mp_err *e);
 uint32_t mp_pfs_tree_inodes(const mp_pfs_tree *t);              // the inode count
 uint32_t mp_pfs_tree_ino(const mp_pfs_tree *t, size_t i);       // the inode of paths[i]

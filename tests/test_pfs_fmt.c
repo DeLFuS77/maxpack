@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "mp_fixture.h"
 #include "mp_pfs_fmt.h"
 #include "mp_platform.h"
 #include "mp_source.h"
@@ -344,6 +345,13 @@ MP_TEST(entries_cross_blocks) {
         MP_CHECK(mp_pfs_meta(t, pl, 1714979290, end, &r, &e) == 0);
         if (r) {
             MP_CHECK_EQ_U64(rd64(r + 0x40), 7);
+            // The inode table's own record: 7 blocks, but only its first block named (db[0] = 1
+            // at 0xD8, db[1] at 0x100 zero), as MkPFS 1.1.0 writes an unsigned image.
+            MP_CHECK_EQ_U64(rd64(r + 0x58), 7 * BS);
+            MP_CHECK_EQ_U64(rd64(r + 0x60), 7 * BS);
+            MP_CHECK_EQ_U64(rd32(r + 0xB0), 7);
+            MP_CHECK_EQ_U64(rd64(r + 0xD8), 1);
+            MP_CHECK_EQ_U64(rd64(r + 0x100), 0);
             const uint8_t *di = ino_at(r, 3);
             MP_CHECK_EQ_U64(rd64(di + 8), 131072);
             MP_CHECK_EQ_U64(rd32(di + 0x60), 2);
@@ -557,7 +565,7 @@ static void write_file(const char *path, const void *b, size_t len) {
 MP_TEST(is_image) {
     MP_CHECK_EQ_U64(mp_pfs_is_image(FX "/mkpfs_plain.ffpfs"), 1);
     MP_CHECK_EQ_U64(mp_pfs_is_image(FX "/mkpfs_pfs.ffpfsc"), 1);
-    MP_CHECK_EQ_U64(mp_pfs_is_image(FX "/basic.exfat"), 0);
+    MP_CHECK_EQ_U64(mp_pfs_is_image(MPT_BASIC), 0);
     MP_CHECK_EQ_U64(mp_pfs_is_image(FX "/basic.ffpkg"), 0);
     MP_CHECK_EQ_U64(mp_pfs_is_image(FX "/no_such_image.ffpfs"), 0);
     char path[512];

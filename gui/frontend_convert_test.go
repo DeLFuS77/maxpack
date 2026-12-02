@@ -10,9 +10,9 @@ import (
 )
 
 // convertFixture is the window as the checks of Convert give it: a dump folder, a PS5 package, a .p5z, an .exfat
-// MaxPack made, an .exfat of another tool, a DLC of their title and a game Convert cannot take, each with what the
-// window says it can become (Game.Destinations). row makes a row of Convert of one of them, with a tr whose elements
-// keep what is written to them (cells) and the handlers given to them.
+// MaxPack made, an .exfat of another tool, an .ffpkg MaxPack made, an .ffpkg of another tool, a DLC of their title and
+// a game Convert cannot take, each with what the window says it can become (Game.Destinations). row makes a row of
+// Convert of one of them, with a tr whose elements keep what is written to them (cells) and the handlers given to them.
 const convertFixture = `
   const games = {
     dump: { Kind: "folder", Destinations: ["exfat", "p5z", "folder"] },
@@ -20,6 +20,8 @@ const convertFixture = `
     p5z: { Kind: "p5z", Packed: true, Destinations: ["exfat", "folder", "original"] },
     mine: { Kind: "exfat", MaxpackImage: true, ImageSize: 90, Destinations: ["p5z", "folder", "original"] },
     other: { Kind: "exfat", ImageSize: 95, Destinations: ["exfat", "p5z", "folder"] },
+    mineF: { Kind: "ufs2", MaxpackImage: true, ImageSize: 90, Destinations: ["exfat", "p5z", "folder", "original"] },
+    otherF: { Kind: "ufs2", ImageSize: 95, Destinations: ["exfat", "p5z", "folder"] },
     dlc: { Kind: "fpkg", Content: "dlc", DLCData: true, ContentID: "UP0000-PPSA01234_00-AAAAAAAAAAAAAAAA", OriginalSize: 7, Destinations: [] },
     old: { Kind: "folder", Packed: true, Destinations: [] },
   };
@@ -49,8 +51,8 @@ const convertFixture = `
 `
 
 // TestPageConvertSection: Convert is the first section, in place of Compress and Decompress, and opens at the start;
-// it takes every game (a dump, the images and a .p5z); Convert all to offers .exfat, .p5z, folder and original dump,
-// in that order, with the one of Settings' Mode checked; and a queue of Convert goes by each row's To (per_row).
+// it takes every game (a dump, the images and a .p5z); Convert all to offers .exfat, .p5z, .ffpkg, folder and original
+// dump, in that order, with the one of Settings' Mode checked; and a queue of Convert goes by each row's To (per_row).
 func TestPageConvertSection(t *testing.T) {
 	page, err := html.Parse(strings.NewReader(readPage(t, "index.html")))
 	if err != nil {
@@ -76,8 +78,8 @@ func TestPageConvertSection(t *testing.T) {
 	if got := strings.Join(sections, ","); got != "convert,verify,details,rename,console,settings" {
 		t.Errorf("the sections: %s", got)
 	}
-	if got := strings.Join(radios, ","); got != "exfat,p5z,folder,original" {
-		t.Errorf("Convert all to: %s (exfat, p5z, folder and original, in this order)", got)
+	if got := strings.Join(radios, ","); got != "exfat,p5z,ffpkg,folder,original" {
+		t.Errorf("Convert all to: %s (exfat, p5z, ffpkg, folder and original, in this order)", got)
 	}
 	if checked != "exfat" {
 		t.Errorf("Convert all to starts at %q, not exfat", checked)

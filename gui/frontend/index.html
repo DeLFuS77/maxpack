@@ -145,6 +145,8 @@
           <span><b data-t="forExfat"></b><small data-t="forExfatHint"></small></span></label>
         <label class="choice"><input type="radio" name="convert-all" value="p5z">
           <span><b data-t="forP5z"></b><small data-t="forP5zHint"></small></span></label>
+        <label class="choice" data-needs="ffpkg"><input type="radio" name="convert-all" value="ffpkg">
+          <span><b data-t="forFfpkg"></b><small data-t="forFfpkgHint"></small></span></label>
         <label class="choice"><input type="radio" name="convert-all" value="folder">
           <span><b data-t="toConsole"></b><small data-t="toConsoleHint"></small></span></label>
         <label class="choice"><input type="radio" name="convert-all" value="original">
@@ -315,7 +317,7 @@
         <label class="template-field"><span data-t="namesCustom"></span><input id="template" type="text" spellcheck="false" autocomplete="off" maxlength="200"></label>
         <p class="hint" data-t="namesFields"></p>
         <p class="warning" id="template-bad" data-t="namesBad" hidden></p>
-        <dl class="about-list preview" id="name-preview"><dt data-t="forExfat"></dt><dd id="preview-exfat"></dd><dt data-t="forP5z"></dt><dd id="preview-p5z"></dd><dt data-t="toOriginal"></dt><dd id="preview-original"></dd><dt data-t="toConsole"></dt><dd id="preview-folder"></dd></dl>
+        <dl class="about-list preview" id="name-preview"><dt data-t="forExfat"></dt><dd id="preview-exfat"></dd><dt data-t="forP5z"></dt><dd id="preview-p5z"></dd><dt data-t="forFfpkg" data-needs="ffpkg"></dt><dd id="preview-ffpkg" data-needs="ffpkg"></dd><dt data-t="toOriginal"></dt><dd id="preview-original"></dd><dt data-t="toConsole"></dt><dd id="preview-folder"></dd></dl>
       </section>
       <!-- MaxPack in the Explorer of Windows: only there, each place off until it is turned on -->
       <section class="pref-group" id="pref-explorer" hidden>

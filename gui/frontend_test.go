@@ -239,6 +239,16 @@ func TestPageTexts(t *testing.T) {
 			}
 		}
 	}
+	// a direction mark is written as the escape ‎: one that lost its backslash shows "200E"
+	// to the reader
+	lostMark := regexp.MustCompile(`(^|[^u])200[EF]`)
+	for _, lang := range settings.Languages {
+		for _, line := range strings.Split(readPage(t, "i18n/"+lang+".js"), "\n") {
+			if lostMark.MatchString(line) {
+				t.Errorf("%s.js shows a direction mark as text: %s", lang, strings.TrimSpace(line))
+			}
+		}
+	}
 	// the end of a queue for the console says where its games are: in homebrew/, where
 	// ShadowMountPlus sees them, or in the folder they have to be moved from to homebrew/, by
 	// what the window tells of each game made (homebrew in job:item)

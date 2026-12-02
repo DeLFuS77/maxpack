@@ -153,6 +153,12 @@ The same file as in an `.exfat`, version 1, byte for byte as [the `.exfat` page]
 defines it (`mp_sums_write`). In a `.ffpkg` it is an ordinary file at the root. The quick verify reports the same
 `why` values as for an `.exfat`: `sha256`, `header`, `read`, `missing`, `size` and `extra`.
 
+## What has been tried
+
+On a console, nothing yet: an `.ffpkg` made by MaxPack has not been mounted by ShadowMountPlus, Kraken Mount or
+MaxPack for the console, and none has been played or sent to a real PS5. What is checked is on the PC and in CI, as
+the next section says. The FreeBSD check it describes exists in the repository's CI but has not run yet.
+
 ## What the CI checks
 
 `tests/tools/test_ffpkg_fsck.py` (the ctest `test_ffpkg_fsck`) makes images with the CLI: a fixture game, a folder

@@ -6,6 +6,15 @@ All notable changes to MaxPack are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **`pack --ffpkg`** writes a game as a single `.ffpkg` image (UFS2, in the format of ShadowMountPlus's `mkufs2.sh`), in one pass from the dump: the geometry of `newfs -O 2 -b 65536 -f 65536 -m 0 -S 4096`, the same tree `--folder` makes, `maxpack.sums` at its root, and the same bytes for the same dump whatever `--threads` is. Once written, the image is read back (its layout, then every file against `maxpack.sums`) and deleted if it does not read back as written. `-o` must be `<name>.ffpkg` with a name of 1 to 63 bytes (`bad_name`, exit code 2), and a game with names an `.ffpkg` cannot hold (over 255 bytes, a `\`, a control character, invalid UTF-8, `.snap` at the root) is refused with all of them listed at once (`bad_names`). Not tried on a console yet.
+- **A `.p5z` to `.ffpkg`**, and a MaxPack `.exfat` to `.ffpkg` and back (`pack <game.p5z|game.exfat|game.ffpkg> -o <image> --ffpkg|--exfat`), without compressing again: the packs and the files are copied as they are, each one checked against `maxpack.sums` on the way.
+- **`verify`, `verify --quick`, `unpack --original` and `info` read a `.ffpkg`** MaxPack made, through its `maxpack.sums`, as they read an `.exfat`; the quick verify also checks the image's layout. An `.ffpkg` of another tool has no `maxpack.sums`: `info` describes it and `verify` says `not_maxpack`.
+- **`--capabilities` says `"ffpkg":true` and `"send_ffpkg":true`**, so the window can tell whether its engine writes and sends `.ffpkg` images.
+- **`send` takes an `.ffpkg`** as it takes an `.exfat` (contract v4: the SHA-256 of the whole file in `finish`). A MaxPack for the console before 1.3.0 does not take it: `send` ends with exit code 20 (`ffpkg_unsupported`, "update MaxPack for the console to 1.3.0 or later"). Not tried against a real console yet.
+- **A FreeBSD CI check for the `.ffpkg` images** (`ffpkg-freebsd`): in a FreeBSD 14.3 VM, each test image goes through `fsck_ffs -n`, a read-only kernel mount whose files are compared with `maxpack.sums`, and a geometry comparison with `newfs`. It is in the workflow but has not run yet.
+
 ## [1.3.0-beta.3] - 2026-12-01
 
 A pre-release, with the changes below to 1.3.0-beta.2.

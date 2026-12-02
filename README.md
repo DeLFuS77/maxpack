@@ -104,7 +104,8 @@ The goal was to make PS5 games take less space and still play them. It went like
    USB) and press **Convert**. The game is verified when it finishes and ends up as
    `<Title> [<TITLE_ID>].exfat` or `.p5z`. The steps below are for a `.p5z`, the way tried on a
    console the longest; an `.exfat` is made to be mounted by MaxPack for the console, ShadowMountPlus or
-   Kraken Mount, and has been tried with MaxPack for the console, not yet with the other two.
+   Kraken Mount, and has been tried with MaxPack for the console, not yet with the other two. The engine
+   can also write an `.ffpkg` (`maxpack pack --ffpkg`, UFS2, for ShadowMountPlus); that has not been tried on a console yet.
 3. **Copy the `.p5z`** to `homebrew/` on the console's internal SSD (`/data/homebrew`, over FTP in
    [binary mode](docs/guide.md#copy-files-over-ftp)) or on an exFAT SSD that you plug into the PS5.
 4. **Load `maxpack.elf`** on the PS5: with kstuff loaded, send it to your ELF loader on port 9021.
@@ -127,6 +128,9 @@ of keeping a dump:
 | Size | The dump's full size | The dump's full size | The dump's full size | **40–70 % smaller** on the games tested |
 | Checks its own contents | No | No | No | **Yes:** the SHA-256 of every file, checked by `maxpack verify` |
 | Played on the PS5 with | MaxPack for the console, ShadowMountPlus or Kraken Mount | ShadowMountPlus | ShadowMountPlus | **MaxPack for the console**, straight from the file |
+
+MaxPack now makes an `.ffpkg` as well as an `.exfat` (`maxpack pack --ffpkg`, or from a `.p5z` or a MaxPack `.exfat`
+with nothing compressed again); it has not been tried on a console yet.
 
 A game kept in any of these goes to a `.p5z` in one step: MaxPack packs a dump folder or any image
 ShadowMountPlus mounts (`.exfat`, `.ffpkg`, `.ffpfs` and the compressed `.ffpfsc`), reading it itself,

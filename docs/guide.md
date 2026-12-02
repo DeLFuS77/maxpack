@@ -1527,7 +1527,7 @@ for those, or rename the file back first.
 | Command | What it does | Example |
 |---|---|---|
 | `--version` | The engine's version and the zstd and zlib versions. | `maxpack --version` prints `maxpack 1.0.0 (zstd 1.5.6, zlib 1.3.1)` |
-| `--capabilities` | What this version can do, in JSON. The window uses it to know whether its `maxpack-core` is good enough. | `maxpack --capabilities` |
+| `--capabilities` | What this version can do, in JSON. The window uses it to know whether its `maxpack-core` is good enough. `"ffpkg":true` says it writes and reads `.ffpkg` images, and `"send_ffpkg":true` that `send` takes them. | `maxpack --capabilities` |
 | `--help` | The usage, with all the options (also `-h` or `help`). | `maxpack --help` |
 
 ## 7. Common problems
@@ -1954,6 +1954,12 @@ console repository, which identifies games only by these numbers.
   console, playing it, and sending it to a console (`send` of an `.exfat`) have not been tried on a real
   PS5. On the PC the window makes, verifies, unpacks, converts and sends one with the real engine (the
   console's side against a stand-in of its routes), and CI checks every test image with `fsck.exfat`.
+- **An `.ffpkg` made by MaxPack:** mounting it with ShadowMountPlus, Kraken Mount or MaxPack for the console,
+  playing it, and sending it to a console (`send` of an `.ffpkg`) have not been tried on a real PS5. On the
+  PC the engine makes it, reads it back, verifies it, unpacks it and converts it to and from a `.p5z` and an
+  `.exfat`, and its tests check it against the layout FreeBSD's `newfs` gives. The CI check that runs
+  `fsck_ffs` and a read-only kernel mount in a FreeBSD VM is written but has not run yet. A MaxPack for the
+  console before 1.3.0 takes no `.ffpkg` ([`send`](#send-a-p5z-an-exfat-or-an-ffpkg-to-the-console) says so).
 - **Sending a `.p5z` to the console** (`maxpack send`, Send to the console): tested against a stand-in of
   the console's routes (start, a connection cut in the middle, going on from what the console has, every
   refusal, a verify that fails), and the quick verify against copies with a byte changed in a volume, a

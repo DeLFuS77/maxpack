@@ -10,6 +10,10 @@ one packed from a package has the files its builder put in it
 ([PS5 packages](#ps5-packages-fpkg-pkg)). The PC window takes the four images and the packages
 wherever it takes a dump folder ([pc-window.md](pc-window.md#images)).
 
+MaxPack also writes an `.ffpkg`: `maxpack pack --ffpkg` makes one from any of these sources, in the format of
+`mkufs2.sh`, with `maxpack.sums` at its root ([the format](ffpkg-image.md), [the command](guide.md#pack---ffpkg-one-ufs2-image)).
+It has not been tried on a console yet.
+
 | extension | what it is | made by |
 |---|---|---|
 | `.exfat` | exFAT image, the game at its root | `mkexfat.sh`, OSFMount, `mkpfs pack exfat` |

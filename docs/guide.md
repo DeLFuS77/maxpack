@@ -1873,8 +1873,7 @@ stays intact.
 
 ### The runtime does not read zstd (ampr-emu-ng is missing)
 
-This only matters for folders made as "Folder for the PS5" and `.exfat`, `.ffpkg` and `.ffpfs` images, made to be mounted by
-ShadowMountPlus or Kraken Mount (an `.ffpfsc` holds no runtime). A `.p5z` is never warned: MaxPack for the console puts its own ampr-emu-ng in when it plays
+This only matters for folders made as "Folder for the PS5" and for `.exfat`, `.ffpkg` and `.ffpfs` images (an `.exfat` made to be mounted by MaxPack for the console, ShadowMountPlus or Kraken Mount; an `.ffpkg` or `.ffpfs` by MaxPack for the console or ShadowMountPlus; an `.ffpfsc` holds no runtime). A `.p5z` is never warned: MaxPack for the console puts its own ampr-emu-ng in when it plays
 one. And the window puts the ampr-emu-ng that comes with it in every game that lacks one, so you only
 see this if you chose in **Settings** a file that does not read zstd, or if the window could not write
 its copy to its folder (then Settings says "Not chosen").

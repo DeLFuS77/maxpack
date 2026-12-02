@@ -337,6 +337,17 @@ func TestRunPfsOriginals(t *testing.T) {
 	if !slices.Equal(bin.deleted, []string{s.dump.Path, s.mineC.Path}) || len(bin.trashed) != 0 || !gone(s.dump.Path) || !gone(s.mineC.Path) {
 		t.Errorf("deleted %v, trashed %v", bin.deleted, bin.trashed)
 	}
+	// a .p5z made into an .ffpfsc keeps its source, as a conversion does: it saves nothing and is not in Top
+	var topSaved uint64
+	for _, top := range sum.Top {
+		topSaved += top.Saved
+		if top.Name == p5z.Name {
+			t.Errorf("the .p5z made an .ffpfsc is in Top: %+v", sum.Top)
+		}
+	}
+	if len(sum.Top) < 3 && topSaved != sum.Saved {
+		t.Errorf("Saved %d is not what Top holds (%d): %+v", sum.Saved, topSaved, sum.Top)
+	}
 	// each original went after its own verify, never before
 	if v0, ok0 := atVerify[0]; !ok0 || v0 != "" || atVerify[4] != s.dump.Path {
 		t.Errorf("deleted at each verify %v", atVerify)

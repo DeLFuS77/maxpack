@@ -614,8 +614,10 @@ func (r *Runner) one(ctx context.Context, i int, p Plan, o Options) outcome {
 		}
 		// against what the game took before: an image's file, what the disk gets back (an .ffpfsc is
 		// compressed, and the game in it is bigger than the file), else the game the engine read; and,
-		// as what was made holds them too, the DLC that went inside it (the engine's count has them)
-		if original, output := number(result, "original_size"), number(result, "output_size"); compress {
+		// as what was made holds them too, the DLC that went inside it (the engine's count has them).
+		// Only a game whose original goes saves anything: a .p5z made into an .ffpfsc keeps its source
+		// and saves nothing, as a conversion does
+		if original, output := number(result, "original_size"), number(result, "output_size"); loses {
 			// (the engine's is the game's files unpacked: of a game packed already, what it takes on disk too)
 			if IsImage(p.Item.Kind) || p.Item.PackedAlready() {
 				if original = p.Item.SizeBefore(); original > 0 {

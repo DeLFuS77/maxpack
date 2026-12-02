@@ -548,7 +548,7 @@ func (r *Runner) one(ctx context.Context, i int, p Plan, o Options) outcome {
 		}
 		return fail(endState(false, failure), discard(failure))
 	}
-	// a folder or an .exfat made with a runtime that does not read zstd will not start: said, and it goes on.
+	// a folder or an image made with a runtime that does not read zstd will not start: said, and it goes on.
 	// A .p5z is not: MaxPack for the console puts its own ampr-emu-ng in when it plays one
 	var notes []string
 	// a .p5z that grew has its packs laid out again in the image, in the order of a .p5z made at once (nothing is
@@ -640,7 +640,7 @@ func (r *Runner) one(ctx context.Context, i int, p Plan, o Options) outcome {
 		notes = append(notes, "watch_redone") // it changed after it was compressed: compressed again
 	}
 	if len(p.Replace) > 0 {
-		// the repair data of the old .p5z or .exfat goes with it: it protected that one
+		// the repair data of the old .p5z or image (.exfat or .ffpkg) goes with it: it protected that one
 		oldSet := (o.Mode == ModeP5z || image) && par2.Inspect(p.Out).State == par2.StateMatch
 		// the old one is in the journal while it is apart: a cut between the renames puts it back (Clean)
 		r.keep(p.Out + OldSuffix)

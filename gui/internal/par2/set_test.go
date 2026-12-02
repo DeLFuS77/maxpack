@@ -186,6 +186,20 @@ func TestSafeNameExfat(t *testing.T) {
 	}
 }
 
+// A set may name a plain .ffpkg, as it does an .exfat: MaxPack makes repair data for the .ffpkg it makes too.
+func TestSafeNameFfpkg(t *testing.T) {
+	for name, want := range map[string]bool{"Copper Vale.ffpkg": true, "a.FFPKG": true, "a/b.ffpkg": false, `a\b.ffpkg`: false,
+		"a.ffpkg.tmp": false, ".ffpkg": false} {
+		if safeName(name) != want {
+			t.Errorf("%q: %v", name, !want)
+		}
+	}
+	image := protected(t, t.TempDir(), "Copper Vale [PPSA01234].ffpkg", noise(40_000, 15), 4096, 0, 1)
+	if got := Inspect(image); got.State != StateMatch || got.Name != "Copper Vale [PPSA01234].ffpkg" {
+		t.Errorf("the set of a .ffpkg: %+v", got)
+	}
+}
+
 func TestInspectUnreadable(t *testing.T) {
 	dir := t.TempDir()
 	p5z := writeFile(t, filepath.Join(dir, "a.p5z"), noise(10_000, 13))

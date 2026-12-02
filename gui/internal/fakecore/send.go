@@ -14,7 +14,8 @@ import (
 // SendFailEnv makes "send" of the modes "sends" end with that code, as the real one ends with each refusal
 // of the console (and "verify_failed" with what the console found wrong; "exfat_unsupported", "invalid" and
 // "bad_name" as it ends for an .exfat a console of 1.1.0 knows nothing of, an image that is no game's and a name the
-// console does not take; "verify_failed+refused" as it ends for an .exfat the console's check refused with nothing
+// console does not take; "ffpkg_unsupported" as it ends for a .ffpkg a console that takes none refuses;
+// "verify_failed+refused" as it ends for an .exfat the console's check refused with nothing
 // listed, its words in detail: SendRefusedDetail). "<code>+kept" says the console keeps
 // what arrived (4096 bytes), "<code>+slept" that this PC slept meanwhile. For "send --discard", "nothing" says
 // there was nothing to delete, "waits" that the console let go of it after two waits, and any other code refuses
@@ -31,11 +32,12 @@ const DrivesWaitEnv = "MP_FAKE_DRIVES_WAIT"
 // sendExit is the exit code of the real one for each code (maxpack send's usage).
 var sendExit = map[string]int{"unreachable": 3, "receive_off": 4, "bad_code": 5, "locked": 6, "exists": 7, "busy": 8,
 	"no_space": 9, "fat32": 10, "bad_name": 11, "no_drive": 12, "verify_failed": 13, "console_cancelled": 14,
-	"console_stopped": 15, "stalled": 16, "write_error": 17, "delete_failed": 18, "exfat_unsupported": 19}
+	"console_stopped": 15, "stalled": 16, "write_error": 17, "delete_failed": 18, "exfat_unsupported": 19,
+	"ffpkg_unsupported": 20}
 
-// send is "send" of the modes "sends" and "sends-waits": --drives lists two drives; a .p5z or an .exfat is "sent"
-// (the engine writes <file>.sent with the address, drive and code it was given), with the progress of the bytes
-// and of the console's verify, as the real one tells them; an .exfat is first hashed (the phase "hashing" of the
+// send is "send" of the modes "sends" and "sends-waits": --drives lists two drives; a .p5z, an .exfat or a .ffpkg is
+// "sent" (the engine writes <file>.sent with the address, drive and code it was given), with the progress of the
+// bytes and of the console's verify, as the real one tells them; an image is first hashed (the phase "hashing" of the
 // contract v4, as when the console has part of it already). The code comes in MAXPACK_SEND_CODE; one on the
 // command line is refused, as is none.
 func send(mode string, args []string) int {
@@ -117,7 +119,7 @@ func send(mode string, args []string) int {
 	}
 	size := uint64(info.Size())
 	fmt.Printf("{\"event\":\"started\",\"name\":%q,\"drive\":%q,\"have\":0,\"size\":%d}\n", info.Name(), drive, size)
-	if strings.HasSuffix(strings.ToLower(p5z), ".exfat") {
+	if lower := strings.ToLower(p5z); strings.HasSuffix(lower, ".exfat") || strings.HasSuffix(lower, ".ffpkg") {
 		fmt.Println(`{"event":"progress","phase":"hashing","done":1,"total":1}`)
 	}
 	fmt.Printf("{\"event\":\"progress\",\"phase\":\"sending\",\"done\":%d,\"total\":%d,\"rate\":1000000,\"eta\":1}\n", size/2, size)

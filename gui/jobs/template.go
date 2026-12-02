@@ -146,8 +146,8 @@ func paramContentID(folder string) string {
 // RenamePlan is what Rename would do with a game: from where to where (in its own folder), and
 // why it cannot when it cannot: "same_name" (it has it already), "name_taken" (something else has
 // it, or a name its repair data would take), "duplicate_target" (another game of the list would take
-// it) or "cannot_read" (what it is is not known). Set are the files of the repair data of a .p5z or
-// an .exfat, which take its new name with it.
+// it) or "cannot_read" (what it is is not known). Set are the files of the repair data of a .p5z, an
+// .exfat or a .ffpkg, which take its new name with it.
 type RenamePlan struct {
 	Item     Item
 	From, To string
@@ -158,7 +158,7 @@ type RenamePlan struct {
 // Move is a file that takes another name.
 type Move struct{ From, To string }
 
-// setMoves are the files of the set of a .p5z or an .exfat (named after it: see par2.Files) with the
+// setMoves are the files of the set of a .p5z, an .exfat or a .ffpkg (named after it: see par2.Files) with the
 // names they take when it is renamed from to to.
 func setMoves(from, to string) []Move {
 	var moves []Move
@@ -184,7 +184,7 @@ type RenameResult struct {
 // (in its case), a dump folder takes the name of an original, and a folder for the console its
 // TITLE_ID. A file whose extension is not the one of what the engine says it is (an image renamed:
 // MaxPack for the console, for one, finds images by their extension) takes the extension of what
-// it is. An .exfat keeps at most ExfatStemMax bytes before its extension, as the engine names one.
+// it is. An .exfat or a .ffpkg keeps at most ExfatStemMax bytes before its extension, as the engine names one.
 func newName(it Item, template string) string {
 	switch {
 	case it.Kind == "folder" && (it.Packed || it.Packs == "lz4"): // one for the console, zstd or LZ4
@@ -197,7 +197,7 @@ func newName(it Item, template string) string {
 		ext = want
 	}
 	room := maxName - len(ext)
-	if it.Kind == "exfat" {
+	if it.Kind == "exfat" || it.Kind == "ufs2" {
 		room = ExfatStemMax
 	}
 	return nameIn(it, template, room) + ext
@@ -226,8 +226,8 @@ func PlanRename(items []Item, template string) []RenamePlan {
 			continue
 		}
 		p.To = filepath.Join(filepath.Dir(p.From), newName(it, template))
-		// a .p5z and an .exfat take their repair data with them
-		if it.Kind == "p5z" || it.Kind == "exfat" {
+		// a .p5z, an .exfat and a .ffpkg take their repair data with them
+		if it.Kind == "p5z" || it.Kind == "exfat" || it.Kind == "ufs2" {
 			p.Set = setMoves(p.From, p.To)
 		}
 		switch {
@@ -294,7 +294,7 @@ func renameWithSet(p RenamePlan) error {
 }
 
 // Rename does the plans: a game whose new name (or one of its repair data) something took meanwhile
-// is skipped, and nothing is ever replaced. A .p5z or an .exfat takes the files of its repair data with it.
+// is skipped, and nothing is ever replaced. A .p5z, an .exfat or a .ffpkg takes the files of its repair data with it.
 func Rename(plans []RenamePlan) []RenameResult {
 	results := make([]RenameResult, len(plans))
 	for i, p := range plans {

@@ -20,15 +20,15 @@ import (
 // where other programs of the PC could read it.
 const SendCodeEnv = core.SendCodeEnv
 
-// isSendable tells whether it goes to the console: a .p5z, or an .exfat of any tool (the engine checks it is a
-// game's image of 1 MiB or more before it sends anything).
+// isSendable tells whether it goes to the console: a .p5z, or an .exfat or .ffpkg of any tool named by its kind
+// (Ruling 6; the engine checks it is a game's image of 1 MiB or more before it sends anything).
 func isSendable(it Item) bool {
-	return isP5z(it) || it.Kind == "exfat" && IsExfatName(it.Path)
+	return isP5z(it) || namedImage(it)
 }
 
-// PlanSend plans sending each .p5z and .exfat to the console at o.Console, to o.Drive (the engine's choice when it
-// is ""). Out is "" and Need 0: nothing is written on the PC. Anything else cannot go ("not_sendable"); without
-// the console's address or its code nothing can ("no_console").
+// PlanSend plans sending each .p5z, .exfat and .ffpkg to the console at o.Console, to o.Drive (the engine's choice
+// when it is ""). Out is "" and Need 0: nothing is written on the PC. Anything else cannot go ("not_sendable");
+// without the console's address or its code nothing can ("no_console").
 func PlanSend(items []Item, o Options) []Plan {
 	plans := make([]Plan, len(items))
 	for i, it := range items {
@@ -105,10 +105,12 @@ func sendFailure(code string, result core.Event) string {
 	return detail
 }
 
-// sendOne sends a .p5z or an .exfat: sending (an .exfat the console has part of is hashed here first, the phase
-// "hashing", within it), then verifying while the console verifies it, and ok ("sent") once the console says it
-// is whole and named. An .exfat that is no game image the console takes, or whose name it does not take, says so
-// in words of its own (a console that takes no images at all says exfat_unsupported).
+// sendOne sends a .p5z, an .exfat or a .ffpkg: sending (an image the console has part of is hashed here first, the
+// phase "hashing", within it), then verifying while the console verifies it, and ok ("sent") once the console says
+// it is whole and named. An .exfat that is no game image the console takes, or whose name it does not take, says so
+// in words of its own (a console that takes no images at all says exfat_unsupported). A .ffpkg (Ruling 7) that is no
+// game's says send_invalid_ffpkg; one the console takes no .ffpkg for, or whose name it does not take (a console
+// before 1.3.0 answers bad_name to any), says send_ffpkg_unsupported.
 func (r *Runner) sendOne(ctx context.Context, i int, p Plan, o Options) outcome {
 	r.item(i, StateSending, "")
 	verifying := false
@@ -120,8 +122,13 @@ func (r *Runner) sendOne(ctx context.Context, i int, p Plan, o Options) outcome 
 	})
 	if !ok {
 		detail := sendFailure(failure, result)
-		if p.Item.Kind == "exfat" && (detail == "send_invalid" || detail == "send_bad_name") {
+		switch {
+		case p.Item.Kind == "exfat" && (detail == "send_invalid" || detail == "send_bad_name"):
 			detail += "_exfat"
+		case p.Item.Kind == "ufs2" && detail == "send_invalid":
+			detail = "send_invalid_ffpkg"
+		case p.Item.Kind == "ufs2" && (detail == "send_bad_name" || detail == "send_exfat_unsupported"):
+			detail = "send_ffpkg_unsupported"
 		}
 		return outcome{state: endState(false, failure), detail: detail}
 	}

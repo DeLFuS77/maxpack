@@ -133,6 +133,9 @@ func TestRunFfpkgSteps(t *testing.T) {
 	if files := par2.Files(p.Out); len(files) != 2 {
 		t.Errorf("the set of the image: %v", files)
 	}
+	if info := par2.Inspect(p.Out); info.State != par2.StateMatch {
+		t.Errorf("the set of the image is not its own: %+v", info)
+	}
 	if !gone(p.Tmp) {
 		t.Errorf("Tmp is still there: %s", p.Tmp)
 	}
@@ -308,5 +311,135 @@ func TestRunFfpkgKeepsOriginalNotStored(t *testing.T) {
 	state, detail := rec.last(0)
 	if state != StateOK || !hasPart(detail, "files_skipped:2") || !hasPart(detail, "original_kept_not_stored") || !untouched(it, bin) || sum.Kept != 1 {
 		t.Errorf("%s %q, %+v, %+v", state, detail, bin, sum)
+	}
+}
+
+// A .ffpkg made again over one, without repair data: the old one's set goes with it, as an .exfat's does.
+func TestRunFfpkgReplacesItsSet(t *testing.T) {
+	t.Setenv(fakecore.Par2Env, "makes")
+	p, o := ffpkgPlan(t, "", item("Copper Vale", "PPSA01234", 10), Options{Repair: 5})
+	rec := newRecorder()
+	sum := (&Runner{Core: os.Args[0], Par2: os.Args[0], OnItem: rec.item}).Run(context.Background(), []Plan{p}, o)
+	if sum.Protected != 1 || par2.Inspect(p.Out).State != par2.StateMatch {
+		t.Fatalf("%+v (%q), the set %+v", sum, rec.details[0], par2.Inspect(p.Out))
+	}
+	o.Repair = 0
+	again := PlanCompress([]Item{p.Item}, o, newFS())[0]
+	if files := par2.Files(p.Out); len(again.Replace) == 0 || len(files) != 2 {
+		t.Fatalf("Replace %v, the set %v", again.Replace, files)
+	}
+	on, state, detail := lastDetail()
+	(&Runner{Core: os.Args[0], OnItem: on}).Run(context.Background(), []Plan{again}, o)
+	if *state != StateOK || len(par2.Files(p.Out)) != 0 || gone(p.Out) {
+		t.Errorf("%s %q, the set %v", *state, *detail, par2.Files(p.Out))
+	}
+}
+
+// A .ffpkg MaxPack made is verified; one of another tool has no maxpack.sums to be verified against.
+func TestPlanVerifyFfpkg(t *testing.T) {
+	useFfpkg(t, true)
+	s := newSources(t)
+	plans := PlanVerify([]Item{s.mineF, s.otherF})
+	if p := plans[0]; p.Block != "" || strings.Join(p.Args, " ") != "verify "+s.mineF.Path {
+		t.Errorf("mineF: %+v", p)
+	}
+	if p := plans[1]; p.Block != "not_maxpack" || p.Args != nil {
+		t.Errorf("otherF: %+v", p)
+	}
+}
+
+// A .ffpkg MaxPack made unpacks to its original dump; it is no folder for the console to make (it is the console's
+// already: "ffpkg_is_folder"), and one of another tool is never unpacked.
+func TestPlanDecompressFfpkg(t *testing.T) {
+	useFfpkg(t, true)
+	s := newSources(t)
+	o := Options{Mode: ModeOriginal, Dest: t.TempDir()}
+	p := PlanDecompress([]Item{s.mineF}, o, newFS())[0]
+	if want := "unpack " + s.mineF.Path + " --original -o " + p.Tmp; p.Block != "" || p.Tmp == "" || strings.Join(p.Args, " ") != want {
+		t.Errorf("mineF to its original: %+v", p)
+	}
+	if p := PlanDecompress([]Item{s.otherF}, o, newFS())[0]; p.Block != "not_maxpack" || p.Args != nil {
+		t.Errorf("otherF: %+v", p)
+	}
+	o.Mode = ModeConsole
+	if p := PlanDecompress([]Item{s.mineF}, o, newFS())[0]; p.Block != "ffpkg_is_folder" || p.Args != nil {
+		t.Errorf("mineF to a folder: %+v", p)
+	}
+}
+
+// A .ffpkg MaxPack made gets repair data; one of another tool cannot be verified, so it gets none.
+func TestPlanProtectFfpkg(t *testing.T) {
+	useFfpkg(t, true)
+	s := newSources(t)
+	plans := PlanProtect([]Item{s.mineF, s.otherF}, Options{Repair: 5}, newFS())
+	if p := plans[0]; p.Block != "" || !isProtectable(s.mineF) || p.Need == 0 {
+		t.Errorf("mineF: %+v", p)
+	}
+	if p := plans[1]; p.Block != "not_p5z" || isProtectable(s.otherF) {
+		t.Errorf("otherF: %+v", p)
+	}
+}
+
+// A MaxPack image whose kind and extension disagree (a UFS2 one named .exfat, an exFAT one named .ffpkg) is not
+// sent nor given repair data, is offered no conversion PlanConvert would block, and Rename gives it the extension
+// of its kind (a .ffpkg's stem at most 63 bytes).
+func TestFfpkgByKindAndName(t *testing.T) {
+	useFfpkg(t, true)
+	ufs2 := ffpkgItem(t, "x.exfat", true)
+	ufs2.Name = strings.Repeat("c", 100)
+	exfat := exfatItem(t, "x.ffpkg", true)
+	o := sendOptions()
+	for name, it := range map[string]Item{"ufs2 named .exfat": ufs2, "exfat named .ffpkg": exfat} {
+		if isSendable(it) || PlanSend([]Item{it}, o)[0].Block != "not_sendable" {
+			t.Errorf("%s is sent", name)
+		}
+		if isProtectable(it) || PlanProtect([]Item{it}, Options{Repair: 5}, newFS())[0].Block != "not_p5z" {
+			t.Errorf("%s gets repair data", name)
+		}
+		dests := Destinations(it)
+		if !slices.Equal(dests, []string{ToP5z, ToFolder, ToOriginal}) {
+			t.Errorf("%s: Destinations %v", name, dests)
+		}
+		for _, to := range dests {
+			p := PlanTo([]Item{withTo(it, to)}, Options{Mode: ModePerRow, Dest: t.TempDir(), Level: 19}, newFS())[0]
+			if p.Block == "not_p5z" || p.Block == "no_destination" {
+				t.Errorf("%s To %s is offered and blocked %q", name, to, p.Block)
+			}
+		}
+		if mode, _ := PairMode(it, ToExfat); mode == ModeConvert {
+			t.Errorf("%s: To .exfat is a conversion", name)
+		}
+		if mode, _ := PairMode(it, ToFfpkg); mode == ModeConvertFfpkg {
+			t.Errorf("%s: To .ffpkg is a conversion", name)
+		}
+	}
+	got := newName(ufs2, DefaultTemplate)
+	if stem := strings.TrimSuffix(got, ".ffpkg"); stem == got || len(stem) > ExfatStemMax || !strings.HasSuffix(stem, "[PPSA01234]") {
+		t.Errorf("the ufs2 one renamed: %q", got)
+	}
+	if got := newName(exfat, DefaultTemplate); got != "Copper Vale [PPSA01234].exfat" {
+		t.Errorf("the exfat one renamed: %q", got)
+	}
+}
+
+// Renaming a .ffpkg takes its repair data with it, as an .exfat's.
+func TestRenameFfpkgMovesSet(t *testing.T) {
+	d := t.TempDir()
+	path := filepath.Join(d, "x.ffpkg")
+	for _, name := range []string{"x.ffpkg", "x.ffpkg.par2", "x.ffpkg.vol0+1.par2"} {
+		os.WriteFile(filepath.Join(d, name), []byte(name), 0o644)
+	}
+	it := Item{Kind: "ufs2", Path: path, Name: "Copper Vale", TitleID: "PPSA01234", MaxpackImage: true}
+	plans := PlanRename([]Item{it}, DefaultTemplate)
+	to := filepath.Join(d, "Copper Vale [PPSA01234].ffpkg")
+	want := []Move{{From: path + ".par2", To: to + ".par2"}, {From: path + ".vol0+1.par2", To: to + ".vol0+1.par2"}}
+	if plans[0].Block != "" || plans[0].To != to || !slices.Equal(plans[0].Set, want) {
+		t.Fatalf("%+v", plans[0])
+	}
+	if results := Rename(plans); results[0].State != StateOK {
+		t.Fatalf("%+v", results[0])
+	}
+	if got := strings.Join(names(t, d), "|"); got != "Copper Vale [PPSA01234].ffpkg|Copper Vale [PPSA01234].ffpkg.par2|Copper Vale [PPSA01234].ffpkg.vol0+1.par2" {
+		t.Errorf("%s", got)
 	}
 }

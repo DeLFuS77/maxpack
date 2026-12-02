@@ -73,7 +73,6 @@ func TestPlanSendExfat(t *testing.T) {
 		{Path: theirs, Kind: "exfat", Name: "Copper Vale", TitleID: "PPSA01234", ImageSize: 5 * gib},
 		{Path: p5z, Kind: "p5z", Name: "Game", OriginalSize: 10 * gib},
 		{Path: dir, Kind: "folder"},
-		{Path: filepath.Join(dir, "x.ffpkg"), Kind: "ufs2"},
 		// what the page says is an image, with another name, and a .p5z named as an image
 		{Path: filepath.Join(dir, "x.p5z"), Kind: "exfat"},
 		{Path: filepath.Join(dir, "y.exfat"), Kind: "p5z"},
@@ -284,5 +283,51 @@ func TestSendKilledKeeps(t *testing.T) {
 	sum := (&Runner{Core: os.Args[0], OnItem: onItem}).Run(ctx, PlanSend(items, o), o)
 	if state, detail := rec.last(0); state != StateCancelled || detail != "send_may_keep" || sum.Cancelled != 1 {
 		t.Errorf("%v %q %+v", rec.states[0], detail, sum)
+	}
+}
+
+// Any .ffpkg goes to the console, MaxPack made or another tool's (Ruling 6), hashed first as an .exfat is. What a
+// console refuses of one is said in words of its own (Ruling 7): one that takes no .ffpkg, or whose name it does not
+// take (a console before 1.3.0 answers bad_name), says to update MaxPack for the console; an image that is no game's
+// is not said as an .exfat's. An .exfat's are as they were.
+func TestPlanSendFfpkg(t *testing.T) {
+	useFfpkg(t, true)
+	s := newSources(t)
+	o := sendOptions()
+	o.Drive = ""
+	for name, it := range map[string]Item{"mineF": s.mineF, "otherF": s.otherF} {
+		if p := PlanSend([]Item{it}, o)[0]; p.Block != "" || strings.Join(p.Args, " ") != "send "+it.Path+" 192.168.1.20" {
+			t.Errorf("%s: %+v", name, p)
+		}
+	}
+	t.Setenv(fakecore.Env, "sends")
+	t.Setenv(fakecore.SendFailEnv, "")
+	image := s.mineF
+	os.WriteFile(image.Path, make([]byte, 4096), 0o644)
+	rec := newRecorder()
+	hashing := false
+	onEvent := func(_ int, e core.Event) { hashing = hashing || e.Kind == "progress" && e.Phase == "hashing" }
+	sum := (&Runner{Core: os.Args[0], OnItem: rec.item, OnEvent: onEvent}).Run(context.Background(), PlanSend([]Item{image}, o), o)
+	if state, detail := rec.last(0); state != StateOK || detail != "sent" || sum.Done != 1 || !hashing {
+		t.Errorf("sent: %s %q, hashing %v, %+v", state, detail, hashing, sum)
+	}
+	exfat := Item{Path: filepath.Join(t.TempDir(), "Copper Vale [PPSA01234].exfat"), Name: "Copper Vale", TitleID: "PPSA01234", Kind: "exfat", ImageSize: 4096}
+	os.WriteFile(exfat.Path, make([]byte, 4096), 0o644)
+	for _, c := range []struct {
+		code string
+		item Item
+		want string
+	}{
+		{"bad_name", image, "send_ffpkg_unsupported"}, {"exfat_unsupported", image, "send_ffpkg_unsupported"},
+		{"ffpkg_unsupported", image, "send_ffpkg_unsupported"}, {"invalid", image, "send_invalid_ffpkg"},
+		{"bad_name", exfat, "send_bad_name_exfat"}, {"exfat_unsupported", exfat, "send_exfat_unsupported"},
+		{"invalid", exfat, "send_invalid_exfat"},
+	} {
+		t.Setenv(fakecore.SendFailEnv, c.code)
+		rec := newRecorder()
+		sum := (&Runner{Core: os.Args[0], OnItem: rec.item}).Run(context.Background(), PlanSend([]Item{c.item}, o), o)
+		if state, detail := rec.last(0); state != StateError || detail != c.want || sum.Failed != 1 {
+			t.Errorf("%s of a %s: %s %q", c.code, c.item.Kind, state, detail)
+		}
 	}
 }

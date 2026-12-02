@@ -612,9 +612,9 @@ func namedImage(it Item) bool {
 func notMaxpack(it Item) bool { return (it.Kind == "exfat" || it.Kind == "ufs2") && !maxpackImage(it) }
 
 // PlanDecompress plans the unpacking of .p5z files: the original dump (ModeOriginal) or a
-// folder for the console (ModeConsole). An .exfat MaxPack made goes to its original dump only, less the files of
-// it the image does not keep (the run says how many): an .exfat is the folder for the console already
-// ("exfat_is_folder"), and one of another tool is never unpacked ("not_maxpack").
+// folder for the console (ModeConsole). An .exfat or a .ffpkg MaxPack made goes to its original dump only, less the
+// files of it the image does not keep (the run says how many): an image is the folder for the console already
+// ("exfat_is_folder", "ffpkg_is_folder"), and one of another tool is never unpacked ("not_maxpack").
 func PlanDecompress(items []Item, o Options, fs FS) []Plan {
 	out := func(it Item) string {
 		if o.Mode == ModeConsole {
@@ -641,6 +641,8 @@ func PlanDecompress(items []Item, o Options, fs FS) []Plan {
 		switch {
 		case it.Kind == "exfat" && o.Mode == ModeConsole:
 			plans[i] = Plan{Item: it, Block: "exfat_is_folder"}
+		case it.Kind == "ufs2" && o.Mode == ModeConsole:
+			plans[i] = Plan{Item: it, Block: "ffpkg_is_folder"}
 		case notMaxpack(it):
 			plans[i] = Plan{Item: it, Block: "not_maxpack"}
 		default:
@@ -653,8 +655,9 @@ func PlanDecompress(items []Item, o Options, fs FS) []Plan {
 	return plans
 }
 
-// PlanVerify plans the checking of .p5z files, folders and .exfat MaxPack made; nothing is written. An .exfat of
-// another tool has no maxpack.sums to be verified against: it is blocked ("not_maxpack"), and the engine never runs.
+// PlanVerify plans the checking of .p5z files, folders and the .exfat or .ffpkg MaxPack made; nothing is written. An
+// image of another tool has no maxpack.sums to be verified against: it is blocked ("not_maxpack"), and the engine
+// never runs.
 func PlanVerify(items []Item) []Plan {
 	plans := make([]Plan, len(items))
 	for i, it := range items {

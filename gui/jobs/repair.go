@@ -89,10 +89,10 @@ func isP5z(it Item) bool {
 	return it.Kind == "p5z" && strings.EqualFold(filepath.Ext(it.Path), ".p5z")
 }
 
-// isProtectable tells whether it can have repair data: a .p5z, or an .exfat MaxPack made (one of another tool
-// cannot be verified, so it never gets any).
+// isProtectable tells whether it can have repair data: a .p5z, or an .exfat or .ffpkg MaxPack made named by its kind
+// (Ruling 6; one of another tool cannot be verified, so it never gets any).
 func isProtectable(it Item) bool {
-	return isP5z(it) || (it.Kind == "exfat" && IsExfatName(it.Path) && it.MaxpackImage)
+	return isP5z(it) || namedImage(it) && maxpackImage(it)
 }
 
 // PlanProtect plans adding repair data (o.Repair) to .p5z files and .exfat MaxPack made that are there: each one is

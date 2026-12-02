@@ -28,8 +28,9 @@ var ToOrder = []string{ToExfat, ToP5z, ToFfpkg, ToFolder, ToOriginal}
 // A .p5z becomes an .exfat, a .ffpkg, a folder or its original dump; an .exfat MaxPack made, a .p5z, a .ffpkg, a
 // folder or its original dump; a .ffpkg MaxPack made, an .exfat, a .p5z, a folder or its original dump; a dump
 // folder, an image Compress takes or an .exfat of another tool, an .exfat, a .p5z, a .ffpkg or a folder; a .ffpkg of
-// another tool, an .exfat, a .p5z or a folder. A DLC (it goes inside its game) and a game compressed in a way
-// Compress does not take become nothing.
+// another tool, an .exfat, a .p5z or a folder. An image MaxPack made whose extension is not its kind's (Ruling 6:
+// namedImage) is converted to no image, as PlanConvert takes none: a .p5z, a folder or its original dump. A DLC (it
+// goes inside its game) and a game compressed in a way Compress does not take become nothing.
 func Destinations(it Item) []string {
 	ffpkg := CanFfpkg()
 	switch {
@@ -37,6 +38,8 @@ func Destinations(it Item) []string {
 		return nil
 	case it.Kind == "p5z":
 		return withFfpkg(ffpkg, ToExfat, ToFfpkg, ToFolder, ToOriginal)
+	case maxpackImage(it) && !namedImage(it):
+		return []string{ToP5z, ToFolder, ToOriginal}
 	case maxpackImage(it) && it.Kind == "exfat":
 		return withFfpkg(ffpkg, ToP5z, ToFfpkg, ToFolder, ToOriginal)
 	case maxpackImage(it):

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // MaxPack .ffpfs images: a game folder inside an unsigned PFS image (MkPFS's raw layout, every file stored as is)
 // that the PS5 mounts, with maxpack.sums at its root. The format is in docs/pfs-image.md. The writer
-// (mp_ffpfs_out.c) is a packing output; the name rule and the layout check (mp_pfs_check.c) are built by MaxPack
-// for the console too, so they have no global state and no OS call outside mp_platform.h.
+// (mp_ffpfs_out.c) is a packing output; the name rule, the layout check (mp_pfs_check.c) and the quick verify
+// (mp_pfs_verify.c) are built by MaxPack for the console too, so they have no global state and no OS call outside
+// mp_platform.h.
 #ifndef MP_FFPFS_H
 #define MP_FFPFS_H
 
@@ -55,6 +56,14 @@ int mp_pfs_check_image(mp_image *img, mp_pfs_layout *l, mp_err *e);
 // mp_pfs_check_image on the file at path.
 int mp_ffpfs_check_layout(const char *path, mp_pfs_layout *l, mp_err *e);
 
+// The quick verify of a MaxPack .ffpfs (mp_pfs_verify.c), as mp_ffpkg_verify_quick's: mp_ffpfs_check_layout, then
+// every record of maxpack.sums read once through the PFS reader and hashed (a volume over bytes [64, end), its
+// header by its own fields), then the files it does not list. A layout that fails on an image without maxpack.sums
+// is another tool's: MP_QV_NOT_MAXPACK. Results, report, progress and cancel as mp_exfat_verify_quick's.
+// Single-threaded.
+int mp_ffpfs_verify_quick(const char *path, const mp_qv_progress *progress, const mp_qv_cancel *cancel,
+                          mp_qv_report *report, mp_err *e);
+
 // ---- .ffpfsc: the game's own files in an inner .ffpfs, stored as one PFSC stream in an outer PFS image ---------
 
 // The read-back after writing (its progress and what may cancel it) and how many threads deflate the blocks (0 is
@@ -95,5 +104,10 @@ typedef struct {
 // mp_pfs_check_image on the inner image read through the stream ("inner: <what>"). The outer image is checked for
 // its structure only, so another tool's container of a MaxPack .ffpfs passes. 0 and l filled, or -1 with e set.
 int mp_ffpfsc_check_layout(const char *path, mp_ffpfsc_layout *l, mp_err *e);
+
+// The quick verify of a MaxPack .ffpfsc, as mp_ffpfs_verify_quick's with mp_ffpfsc_check_layout: the files of the
+// inner image are read through the container, every block of theirs inflated.
+int mp_ffpfsc_verify_quick(const char *path, const mp_qv_progress *progress, const mp_qv_cancel *cancel,
+                           mp_qv_report *report, mp_err *e);
 
 #endif

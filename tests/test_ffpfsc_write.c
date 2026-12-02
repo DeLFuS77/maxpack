@@ -85,38 +85,18 @@ static int layout(const char *path, mp_ffpfsc_layout *l) {
 
 // The 0xA8 bytes of inode ino of the inner image of the .ffpfsc at path, read through its stream.
 static int inner_inode(const char *path, const mp_ffpfsc_layout *l, uint32_t ino, uint8_t di[0xA8]) {
-    mp_image *img = NULL, *in = NULL;
     mp_err e = {{0}};
-    size_t got = 0;
-    int rc = -1;
-    if (mp_image_open_file(path, &img, &e) == 0 &&
-        mp_image_pfsc(img, STREAM, l->stored, l->nblocks * BS, "inner", &in, &e) == 0)
-        rc = mp_image_pread(in, di, 0xA8, (1 + ino / 390) * BS + (ino % 390) * 0xA8, &got, &e) == 0 && got == 0xA8
-                 ? 0
-                 : -1;
+    int rc = mpt_ffpfsc_inner_inode(path, l, ino, di, &e);
     if (rc != 0) MP_FAIL_("inode %u of %s: %s", ino, path, e.msg);
-    mp_image_close(in);
     return rc;
 }
 
 // The inode the tree of paths[0..n) plus maxpack.sums gives to paths[k] (k == n: maxpack.sums), and in *blk the
 // metadata block that holds that inode.
 static uint32_t ino_of(const char *const *paths, size_t n, size_t k, uint64_t *blk) {
-    const char **v = malloc((n + 1) * sizeof *v);
-    mp_pfs_tree *t = NULL;
     mp_err e = {{0}};
-    uint32_t ino = 0;
-    if (!v) return 0;
-    memcpy(v, paths, n * sizeof *v);
-    v[n] = "maxpack.sums";
-    if (mp_pfs_tree_new(v, n + 1, &t, &e) == 0) {
-        ino = mp_pfs_tree_ino(t, k);
-        if (blk) *blk = mp_pfs_meta_inode_block(t, ino);
-    } else {
-        MP_FAIL_("%s", e.msg);
-    }
-    mp_pfs_tree_free(t);
-    free(v);
+    uint32_t ino = mpt_pfs_tree_ino(paths, n, k, blk, &e);
+    if (e.msg[0]) MP_FAIL_("%s", e.msg);
     return ino;
 }
 

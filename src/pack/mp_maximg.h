@@ -119,8 +119,9 @@ int mp_maximg_kind_of(const char *path);
 // ".exfat", ".ffpkg", ".ffpfs", ".ffpfsc", or "" for MP_MAXIMG_NONE.
 const char *mp_maximg_ext(int kind);
 
-// Opens the image at path of the given kind as a source: the exFAT reader, or the UFS2 reader. 0, or -1 with e
-// saying why (also for a kind that is none).
+// Opens the image at path of the given kind as a source: the exFAT reader, the UFS2 reader, or the PFS reader (a
+// .ffpfsc opened through to the image its container holds). 0, or -1 with e saying why (also for a kind that is
+// none).
 int mp_maximg_open(const char *path, int kind, mp_source **out, mp_err *e);
 
 // The kind of the image at path when it has a maxpack.sums entry at its root (damaged or not), else 0.
@@ -133,8 +134,17 @@ int mp_maximg_has_sums(const char *path);
 int mp_maximg_verify_source(mp_source *src, const char *path, const mp_qv_progress *progress,
                             const mp_qv_cancel *cancel, mp_qv_report *report, mp_err *e);
 
-// The quick verify of a MaxPack image by its kind: mp_exfat_verify_quick for an .exfat, the .ffpkg one for a
-// .ffpkg. MP_QV_ERROR with "<path> is not an .exfat or .ffpkg image" for any other file.
+// The quick verify of an image of kind (but an .exfat) whose layout check is layout (0, or -1 with e): the layout,
+// then mp_maximg_verify_source on it opened by mp_maximg_open. A layout that fails on an image without
+// maxpack.sums is another tool's: MP_QV_NOT_MAXPACK ("<path> cannot be verified: it was not made by MaxPack (it has
+// no maxpack.sums)"); on one with it, MP_QV_ERROR with layout's e. Results otherwise as mp_maximg_verify_source.
+int mp_maximg_verify_laid_out(const char *path, int kind, int (*layout)(const char *path, mp_err *e),
+                              const mp_qv_progress *progress, const mp_qv_cancel *cancel, mp_qv_report *report,
+                              mp_err *e);
+
+// The quick verify of a MaxPack image by its kind: mp_exfat_verify_quick for an .exfat, the .ffpkg, .ffpfs or
+// .ffpfsc one for the others. MP_QV_ERROR with "<path> is not an .exfat, .ffpkg, .ffpfs or .ffpfsc image" for any
+// other file.
 int mp_maximg_verify_quick(const char *path, const mp_qv_progress *progress, const mp_qv_cancel *cancel,
                            mp_qv_report *report, mp_err *e);
 

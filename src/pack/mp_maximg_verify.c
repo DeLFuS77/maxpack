@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The quick verify of a MaxPack image against its maxpack.sums (see mp_maximg.h), apart from the layout
 // check of each kind: maxpack.sums read, every file it lists read once and hashed, then the files of the image
-// it does not list. Serves .exfat and .ffpkg images alike, and tells every kind of image apart. MaxPack for the
+// it does not list. Serves every kind of MaxPack image alike, and tells every kind of image apart. MaxPack for the
 // console builds this file too: no global state (not mp_cancel_check, not mp_parallel) and no OS call outside
 // mp_platform.h.
 #include <stdio.h>
@@ -10,6 +10,7 @@
 
 #include "mp_exfat.h"
 #include "mp_exfat_fmt.h"
+#include "mp_ffpfs.h"
 #include "mp_ffpkg.h"
 #include "mp_hash.h"
 #include "mp_maximg.h"
@@ -281,13 +282,14 @@ const char *mp_maximg_ext(int kind) {
 int mp_maximg_open(const char *path, int kind, mp_source **out, mp_err *e) {
     *out = NULL;
     if (kind == MP_MAXIMG_EXFAT) return mp_exfat_open(path, out, e);
-    if (kind != MP_MAXIMG_FFPKG) {
-        mp_err_set(e, "%s is not an .exfat or .ffpkg image", path);
+    if (kind != MP_MAXIMG_FFPKG && kind != MP_MAXIMG_FFPFS && kind != MP_MAXIMG_FFPFSC) {
+        mp_err_set(e, "%s is not an .exfat, .ffpkg, .ffpfs or .ffpfsc image", path);
         return -1;
     }
     mp_image *img = NULL;
     if (mp_image_open_file(path, &img, e) != 0) return -1;
-    return mp_ufs2_open_image(img, out, e);   // takes img, closed on failure too
+    // the readers take img, closed on failure too; a container is opened through to the image it holds
+    return kind == MP_MAXIMG_FFPKG ? mp_ufs2_open_image(img, out, e) : mp_pfs_open_image(img, 1, out, e);
 }
 
 int mp_maximg_has_sums(const char *path) {
@@ -301,12 +303,37 @@ int mp_maximg_has_sums(const char *path) {
     return has ? kind : 0;
 }
 
+int mp_maximg_verify_laid_out(const char *path, int kind, int (*layout)(const char *path, mp_err *e),
+                              const mp_qv_progress *progress, const mp_qv_cancel *cancel, mp_qv_report *report,
+                              mp_err *e) {
+    memset(report, 0, sizeof *report);
+    if (layout(path, e) != 0) {
+        // a layout MaxPack does not write is no damage when the image is another tool's: it has no maxpack.sums
+        mp_source *o = NULL;
+        mp_err oe = {{0}};
+        int foreign = mp_maximg_open(path, kind, &o, &oe) == 0 && mp_source_find(o, MP_EXFAT_SUMS) < 0;
+        if (o) mp_source_close(o);
+        if (!foreign) return MP_QV_ERROR;
+        mp_err_set(e, "%s cannot be verified: it was not made by MaxPack (it has no %s)", path, MP_EXFAT_SUMS);
+        return MP_QV_NOT_MAXPACK;
+    }
+    mp_source *src = NULL;
+    if (mp_maximg_open(path, kind, &src, e) != 0) return MP_QV_ERROR;
+    int rc = mp_maximg_verify_source(src, path, progress, cancel, report, e);
+    mp_source_close(src);
+    return rc;
+}
+
 int mp_maximg_verify_quick(const char *path, const mp_qv_progress *progress, const mp_qv_cancel *cancel,
                            mp_qv_report *report, mp_err *e) {
-    int kind = mp_maximg_kind_of(path);
-    if (kind == MP_MAXIMG_EXFAT) return mp_exfat_verify_quick(path, progress, cancel, report, e);
-    if (kind == MP_MAXIMG_FFPKG) return mp_ffpkg_verify_quick(path, progress, cancel, report, e);
+    switch (mp_maximg_kind_of(path)) {
+    case MP_MAXIMG_EXFAT: return mp_exfat_verify_quick(path, progress, cancel, report, e);
+    case MP_MAXIMG_FFPKG: return mp_ffpkg_verify_quick(path, progress, cancel, report, e);
+    case MP_MAXIMG_FFPFS: return mp_ffpfs_verify_quick(path, progress, cancel, report, e);
+    case MP_MAXIMG_FFPFSC: return mp_ffpfsc_verify_quick(path, progress, cancel, report, e);
+    default: break;
+    }
     memset(report, 0, sizeof *report);
-    mp_err_set(e, "%s is not an .exfat or .ffpkg image", path);
+    mp_err_set(e, "%s is not an .exfat, .ffpkg, .ffpfs or .ffpfsc image", path);
     return MP_QV_ERROR;
 }

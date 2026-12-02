@@ -287,9 +287,9 @@ static int x_finish(void *ctx, const mp_pack_manifest *m, mp_err *e) {
     mp_wfile *f = x->s.f;
     x->s.f = NULL;
     if (mp_wfile_close(f, e) != 0) goto done;
-    // 3. The read-back: the image as it lies on disk is checked before it is called done.
-    if (mp_maximg_read_back(x->path, layout_of, NULL, &x->opts.verify_progress, &x->opts.verify_cancel, &x->code,
-                            e) != 0)
+    // 3. The read-back: the image as it lies on disk is checked as verify --quick would, before it is called done.
+    if (mp_maximg_read_back(x->path, layout_of, mp_ffpfs_verify_quick, &x->opts.verify_progress, &x->opts.verify_cancel,
+                            &x->code, e) != 0)
         goto done;
     x->finished = 1;
     rc = 0;

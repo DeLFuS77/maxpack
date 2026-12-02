@@ -73,7 +73,7 @@ MP_TEST(dispatch_unknown) {
     mp_qv_report r;
     mp_err e = {{0}};
     MP_CHECK_EQ_U64(mp_maximg_verify_quick(TMP "/basic.p5z", NULL, NULL, &r, &e), MP_QV_ERROR);
-    MP_CHECK(strstr(e.msg, "not an .exfat or .ffpkg image") != NULL);
+    MP_CHECK(strstr(e.msg, "not an .exfat, .ffpkg, .ffpfs or .ffpfsc image") != NULL);
     mp_qv_report_free(&r);
 }
 

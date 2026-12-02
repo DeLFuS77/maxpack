@@ -9,6 +9,8 @@
 
 #include "mp_exfat_fixture.h"
 #include "mp_ffpfs.h"
+#include "mp_image.h"
+#include "mp_pfs_fmt.h"
 #include "mp_platform.h"
 
 // Writes the tiny tree to the image at path (removed first) through mp_pack_out_ffpfs. 0, or -1 with the
@@ -102,6 +104,44 @@ static inline int mpt_ffpfsc_tiny(const char *path, const mp_ffpfsc_opts *o) {
     if (rc != 0) fprintf(stderr, "mpt_ffpfsc_tiny %s: %s\n", path, e.msg);
     mpt_tiny_free(&t);
     return rc;
+}
+
+// The 0xA8 bytes of inode ino of the inner image of the .ffpfsc at path (l its layout), read through its PFSC
+// stream (from the outer block 6). 0, or -1 with e set.
+static inline int mpt_ffpfsc_inner_inode(const char *path, const mp_ffpfsc_layout *l, uint32_t ino,
+                                         uint8_t di[0xA8], mp_err *e) {
+    mp_image *img = NULL, *in = NULL;
+    size_t got = 0;
+    int rc = -1;
+    if (mp_image_open_file(path, &img, e) == 0 &&
+        mp_image_pfsc(img, 6 * 65536ull, l->stored, l->nblocks * 65536ull, "inner", &in, e) == 0)
+        rc = mp_image_pread(in, di, 0xA8, (1 + (uint64_t)(ino / 390)) * 65536 + (uint64_t)(ino % 390) * 0xA8, &got,
+                            e) == 0 && got == 0xA8
+                 ? 0
+                 : -1;
+    mp_image_close(in);
+    return rc;
+}
+
+// The inode the tree of paths[0..n) plus maxpack.sums gives to paths[k] (k == n: maxpack.sums), and in *blk (or
+// NULL) the metadata block that holds that inode. 0 with e set when the tree cannot be made.
+static inline uint32_t mpt_pfs_tree_ino(const char *const *paths, size_t n, size_t k, uint64_t *blk, mp_err *e) {
+    const char **v = malloc((n + 1) * sizeof *v);
+    mp_pfs_tree *t = NULL;
+    uint32_t ino = 0;
+    if (!v) {
+        mp_err_set(e, "out of memory");
+        return 0;
+    }
+    memcpy(v, paths, n * sizeof *v);
+    v[n] = "maxpack.sums";
+    if (mp_pfs_tree_new(v, n + 1, &t, e) == 0) {
+        ino = mp_pfs_tree_ino(t, k);
+        if (blk) *blk = mp_pfs_meta_inode_block(t, ino);
+    }
+    mp_pfs_tree_free(t);
+    free(v);
+    return ino;
 }
 
 #endif

@@ -773,7 +773,8 @@ func TestRealEnginePfs(t *testing.T) {
 	if !can["ffpfs"] || !can["ffpfsc"] || !can["ffpkg"] {
 		t.Skip("this engine does not write .ffpfs, .ffpfsc and .ffpkg")
 	}
-	useImages(t)
+	useFfpkg(t, can["ffpkg"])
+	usePfs(t, can["ffpfs"], can["ffpfsc"])
 	game := describe(t, engine, filepath.Join(fixtures, "game"))
 	o := Options{Mode: ModePerRow, Dest: t.TempDir(), Level: 3}
 	plans := PlanTo([]Item{withTo(game, ToFfpfs), withTo(game, ToFfpfsc)}, o, newFS())

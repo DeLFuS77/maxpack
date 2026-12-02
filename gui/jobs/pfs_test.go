@@ -376,10 +376,28 @@ func TestLosesOriginal(t *testing.T) {
 		want bool
 	}{
 		{dump, ModeFfpfsc, true}, {p5z, ModeFfpfsc, false}, {dump, ModeFfpfs, true}, {p5z, ModeConvertFfpfs, false},
-		{dump, ModeExfat, true}, {dump, ModeOriginal, false}, {Item{Kind: "pfsc"}, ModeExfat, true},
+		{dump, ModeExfat, true}, {dump, ModeOriginal, false}, {Item{Kind: "pfsc"}, ModeExfat, true}, {p5z, ModeFfpfs, true},
 	} {
 		if got := LosesOriginal(c.it, c.mode); got != c.want {
 			t.Errorf("%s %s: %v", c.it.Kind, c.mode, got)
+		}
+	}
+}
+
+// With Delete originals, a game whose .ffpfs or .ffpfsc the verify does not say plainly how many files of it lacks
+// (files_skipped missing or not a count), or says some, keeps its original, as one to an .exfat does.
+func TestRunPfsKeepsOriginalNotStored(t *testing.T) {
+	for _, mode := range []Mode{ModeFfpfs, ModeFfpfsc} {
+		for _, skipped := range []string{"none", "-1", "2"} {
+			t.Setenv(fakecore.SkippedEnv, skipped)
+			it, bin := dumpSource(t)
+			p, o := pfsPlan(t, mode, "", it, Options{Originals: OriginalsDelete})
+			rec := newRecorder()
+			sum := (&Runner{Core: os.Args[0], OnItem: rec.item}).Run(context.Background(), []Plan{p}, o)
+			state, detail := rec.last(0)
+			if state != StateOK || !hasPart(detail, "original_kept_not_stored") || !untouched(it, bin) || sum.Kept != 1 || sum.Deleted != 0 {
+				t.Errorf("%s, files_skipped %s: %s %q, %+v, %+v", mode, skipped, state, detail, bin, sum)
+			}
 		}
 	}
 }

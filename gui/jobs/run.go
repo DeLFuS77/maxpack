@@ -604,7 +604,7 @@ func (r *Runner) one(ctx context.Context, i int, p Plan, o Options) outcome {
 		}
 		// the files of the dump an image does not hold, which only a .p5z keeps (the dump tool's
 		// ampr_emu.index, a fakelib/libSceAmpr.sprx the runtime replaced): said, and its original stays
-		if o.Mode == ModeExfat || o.Mode == ModeFfpkg {
+		if image && compress {
 			skipped, plain, unsaid = skippedOf(checked)
 		} else {
 			skipped = number(checked, "files_skipped")

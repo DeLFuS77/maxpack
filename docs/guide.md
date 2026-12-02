@@ -619,7 +619,8 @@ What it installs:
 - a `.p5z`: it copies the packs as they are and only decompresses the small files that go loose;
 - as they are, without compressing anything: folders and `.exfat`, `.ffpkg`, `.ffpfs` and `.ffpfsc`
   images. A `.ffpkg`, `.ffpfs` or `.ffpfsc` must have the ID in its name (for example
-  `StarfallOdyssey-PPSA01234.ffpkg`). MaxPack does not mount the images: ShadowMountPlus plays them.
+  `StarfallOdyssey-PPSA01234.ffpkg`). MaxPack does not mount the images: they are made to be mounted by
+  ShadowMountPlus.
 
 Where it looks: on every USB drive and on extended storage (in the root and one level down), and in
 `/data/maxpack/`. If something does not show up, type its path by hand.

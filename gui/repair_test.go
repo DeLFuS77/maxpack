@@ -108,8 +108,24 @@ func TestRepairViewExfat(t *testing.T) {
 	if got := repairView(image); got.State != "match" || got.Blocks != 2 || got.BlockSize != 4096 {
 		t.Errorf("its own: %+v", got)
 	}
-	if got := repairView(touch(t, dir, "x.ffpkg", 10)); got.State != "" {
-		t.Errorf("an .ffpkg: %+v", got)
+	if got := repairView(touch(t, dir, "x.ffpfs", 10)); got.State != "" {
+		t.Errorf("another image: %+v", got)
+	}
+}
+
+// An .ffpkg's repair data is read as an .exfat's, by RepairInfo and by Details of a UFS2 image.
+func TestRepairViewFfpkg(t *testing.T) {
+	dir := t.TempDir()
+	image := touch(t, dir, "Copper Vale [PPSA01234].ffpkg", 100_000)
+	a := &App{}
+	if got := a.RepairInfo(image); got.State != "none" {
+		t.Errorf("none: %+v", got)
+	}
+	if _, err := par2test.Write(image, filepath.Base(image), 4096, 2); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.RepairInfo(image); got.State != "match" || got.Blocks != 2 || got.BlockSize != 4096 {
+		t.Errorf("its own: %+v", got)
 	}
 }
 

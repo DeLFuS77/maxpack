@@ -440,3 +440,20 @@ func TestSettingsSaveKeepsTheSavedMode(t *testing.T) {
 		t.Errorf("nothing saved before: %q", got.Mode)
 	}
 }
+
+// Made for (Convert all to, saved) can be an .ffpkg: it loads as it is, and is not written again.
+func TestSettingsModeFfpkg(t *testing.T) {
+	folder := useFolder(t)
+	file := writeSettings(t, folder, `{"Mode":"ffpkg","ExfatMigrated":true,"Level":7}`)
+	before, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load()
+	if err != nil || got.Mode != "ffpkg" || got.Level != 7 {
+		t.Fatalf("%+v, %v", got, err)
+	}
+	if after, _ := os.ReadFile(file); string(after) != string(before) {
+		t.Errorf("Load wrote the file:\n%s", after)
+	}
+}

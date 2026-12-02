@@ -64,7 +64,7 @@ type RepairView struct {
 
 // repairView is the repair data next to the .p5z or the .exfat at path.
 func repairView(path string) RepairView {
-	if !strings.EqualFold(filepath.Ext(path), ".p5z") && !jobs.IsExfatName(path) {
+	if !strings.EqualFold(filepath.Ext(path), ".p5z") && !jobs.IsExfatName(path) && !jobs.IsFfpkgName(path) {
 		return RepairView{}
 	}
 	info := par2.Inspect(path)
@@ -137,7 +137,7 @@ var imagePatterns = func() string {
 // the files a section takes in the "Add files" dialog (its folders, with "Add folder")
 var sectionPatterns = map[string]string{
 	"convert": imagePatterns + ";*.p5z",
-	"verify":  "*.p5z;*.exfat",
+	"verify":  "*.p5z;*.exfat;*.ffpkg",
 	"details": imagePatterns + ";*.p5z",
 	"rename":  imagePatterns + ";*.p5z",
 }
@@ -148,7 +148,7 @@ var errNoWindow = errors.New("no window")
 // it reads it.
 func (k takes) file(path string) bool {
 	switch {
-	case jobs.IsExfatName(path):
+	case jobs.IsExfatName(path), jobs.IsFfpkgName(path):
 		return k.images || k.exfat
 	case jobs.IsImageName(path):
 		return k.images
@@ -281,7 +281,7 @@ func (a *App) Details(path string) (GameDetails, error) {
 	details := GameDetails{Game: game, InstallSize: number("install_size"), P5zSize: number("p5z_size"),
 		Files: int(number("files")), PackedFiles: number("packed_files"), Volumes: number("volumes"),
 		HasRuntime: carries}
-	if game.Kind == "p5z" || game.Kind == "exfat" {
+	if game.Kind == "p5z" || game.Kind == "exfat" || game.Kind == "ufs2" {
 		details.Repair = repairView(path)
 	}
 	return details, nil

@@ -13,11 +13,11 @@ import (
 	"github.com/DeLFuS77/maxpack/gui/settings"
 )
 
-// NamePreview is what a template names a game: its .p5z, its .exfat (63 bytes at most before .exfat),
+// NamePreview is what a template names a game: its .p5z, its .exfat and its .ffpkg (63 bytes at most before the extension),
 // its unpacked original and its folder for the console (always its TITLE_ID). Error: the template is
 // not one, and the names are the ones of the default.
 type NamePreview struct {
-	P5z, Exfat, Original, Folder string
+	P5z, Exfat, Ffpkg, Original, Folder string
 	Error                        bool
 }
 
@@ -34,6 +34,7 @@ func (a *App) NamePreview(template string, game *jobs.Item) NamePreview {
 	preview := NamePreview{Error: jobs.ValidTemplate(template) != nil}
 	preview.P5z = jobs.P5zNameAs(it, template)
 	preview.Exfat = jobs.ExfatNameAs(it, template)
+	preview.Ffpkg = jobs.FfpkgNameAs(it, template)
 	preview.Original = jobs.NameOf(it, template)
 	folder := jobs.PlanCompress([]jobs.Item{it}, jobs.Options{Mode: jobs.ModeFolder, Dest: "."}, a.drives())
 	preview.Folder = filepath.Base(folder[0].Out)

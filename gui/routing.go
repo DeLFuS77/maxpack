@@ -61,15 +61,17 @@ func spaceOf(name string, folder bool, asked string) string {
 		kind = "p5z"
 	case jobs.IsExfatName(name):
 		kind = "exfat"
+	case jobs.IsFfpkgName(name):
+		kind = "ffpkg"
 	case jobs.IsImageName(name):
 		kind = "image"
 	default:
 		return ""
 	}
 	takes := map[string]map[string]bool{
-		"convert": {"folder": true, "image": true, "exfat": true, "p5z": true},
-		"verify":  {"folder": true, "p5z": true, "exfat": true},
-		"details": {"folder": true, "image": true, "exfat": true, "p5z": true},
+		"convert": {"folder": true, "image": true, "exfat": true, "ffpkg": true, "p5z": true},
+		"verify":  {"folder": true, "p5z": true, "exfat": true, "ffpkg": true},
+		"details": {"folder": true, "image": true, "exfat": true, "ffpkg": true, "p5z": true},
 	}
 	if asked = menuSection(asked); takes[asked][kind] {
 		return asked

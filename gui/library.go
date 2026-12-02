@@ -24,7 +24,7 @@ type LibraryItem struct {
 	Name        string `json:"name"`
 	TitleID     string `json:"titleId"`
 	Version     string `json:"version"`
-	Kind        string `json:"kind"`        // "p5z" or "exfat", by its extension (libraryKind); "" for anything else
+	Kind        string `json:"kind"`        // "p5z", "exfat" or "ufs2" (an .ffpkg), by its extension (libraryKind); "" for anything else
 	Size        int64  `json:"size"`        // the file's size on disk; its cover is asked apart (LibraryIcon)
 	Interrupted bool   `json:"interrupted"` // interrupted_append: shown as "needs repair", never sent
 	Other       bool   `json:"other"`       // came from Details, Compress or the watched folder, not the folder
@@ -39,6 +39,8 @@ func libraryKind(name string) string {
 		return "p5z"
 	case jobs.IsExfatName(name):
 		return "exfat"
+	case jobs.IsFfpkgName(name):
+		return "ufs2"
 	}
 	return ""
 }
@@ -166,7 +168,7 @@ func (a *App) Library(others []string) LibraryView {
 func (a *App) libraryItem(engine string, engineErr error, path string) LibraryItem {
 	kind := libraryKind(path)
 	if kind == "" {
-		return LibraryItem{Path: path, Name: filepath.Base(path), Error: "not a .p5z or an .exfat"}
+		return LibraryItem{Path: path, Name: filepath.Base(path), Error: "not a .p5z, an .exfat or an .ffpkg"}
 	}
 	info, err := os.Stat(path)
 	if err != nil || info.IsDir() {

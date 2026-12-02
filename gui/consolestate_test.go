@@ -124,6 +124,28 @@ func TestConsoleStateImageGames(t *testing.T) {
 	}
 }
 
+// A game the console says is an .ffpkg comes out as it is, with its image, its holder and its drive as an .exfat's.
+func TestConsoleStateFfpkg(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/state" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Write([]byte(`{"games":[
+ {"title_id":"PPSA01234","title_name":"Copper Vale","version":"01.000.000","path":"/mnt/usb0/homebrew/Copper Vale [PPSA01234].ffpkg","kind":"ffpkg","drive":"/mnt/usb0","size":5000,"status":"error","error_code":"image_held","image":"/mnt/usb0/homebrew/Copper Vale [PPSA01234].ffpkg","held_by":"ShadowMount+","verified":null}],
+ "images":[],"drives":[],"receive":null,"receive_left":[],"pairing":{"on":true}}`))
+	}))
+	t.Cleanup(srv.Close)
+	withConsole(t, strings.TrimPrefix(srv.URL, "http://"))
+	v := (&App{}).ConsoleState()
+	if v.State != "connected" || len(v.Games) != 1 {
+		t.Fatalf("%+v", v)
+	}
+	if g := v.Games[0]; g.Kind != "ffpkg" || g.Image != "/mnt/usb0/homebrew/Copper Vale [PPSA01234].ffpkg" || g.HeldBy != "ShadowMount+" ||
+		g.ErrorCode != "image_held" || g.Drive != "/mnt/usb0" || g.Size != 5000 {
+		t.Errorf("an .ffpkg game: %+v", g)
+	}
+}
 func TestConsoleStateReceiveOff(t *testing.T) {
 	var hits atomic.Int32
 	withConsole(t, consoleServer(t, "false", &hits))

@@ -95,7 +95,7 @@ func isProtectable(it Item) bool {
 	return isP5z(it) || namedImage(it) && maxpackImage(it)
 }
 
-// PlanProtect plans adding repair data (o.Repair) to .p5z files and .exfat MaxPack made that are there: each one is
+// PlanProtect plans adding repair data (o.Repair) to .p5z, .exfat or .ffpkg files MaxPack made that are there: each one is
 // verified first. Anything else cannot go ("not_p5z").
 func PlanProtect(items []Item, o Options, fs FS) []Plan {
 	plans := make([]Plan, len(items))

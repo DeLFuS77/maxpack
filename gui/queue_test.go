@@ -260,6 +260,18 @@ func TestNamePreview(t *testing.T) {
 	}
 }
 
+// The names preview says the .ffpkg of the game as its .exfat's, with the other extension.
+func TestNamePreviewFfpkg(t *testing.T) {
+	a := &App{}
+	p := a.NamePreview("{title} [{id}] [{region}] [v{version}]", nil)
+	if p.Ffpkg != "Starfall Odyssey [PPSA10001] [EUR] [v01.000.021].ffpkg" || strings.TrimSuffix(p.Ffpkg, ".ffpkg") != strings.TrimSuffix(p.Exfat, ".exfat") {
+		t.Errorf("%+v", p)
+	}
+	long := jobs.Item{Path: "x", Name: strings.Repeat("Long ", 30), TitleID: "PPSA10002", Version: "01.000.000", Kind: "exfat"}
+	if p := a.NamePreview("{title} [{id}]", &long); len(strings.TrimSuffix(p.Ffpkg, ".ffpkg")) > jobs.ExfatStemMax || !strings.Contains(p.Ffpkg, "PPSA10002") {
+		t.Errorf("a long title: %q", p.Ffpkg)
+	}
+}
 // Rename with the engine of the test: what each game is comes from info, as Details reads it;
 // the names are shown before anything changes, and renaming does what was shown.
 func TestRenameWithTheFakeCore(t *testing.T) {

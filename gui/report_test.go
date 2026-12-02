@@ -52,3 +52,26 @@ func TestReportModeWords(t *testing.T) {
 		}
 	}
 }
+
+// A game made as an .ffpkg says its To in a queue of Convert, and the words of the modes of an .ffpkg are there.
+func TestReportFfpkg(t *testing.T) {
+	useSettings(t, t.TempDir())
+	t.Setenv(fakecore.Env, "info")
+	t.Setenv(fakecore.InfoEnv, filepath.Join(t.TempDir(), "none.json"))
+	a := &App{core: os.Args[0]}
+	text := a.reportText(ReportRequest{Section: "convert", Mode: "per_row", Games: []ReportGame{
+		{Kind: "folder", OriginalSize: 8 << 30, OutSize: 2 << 30, Volumes: 1, State: "ok", To: "ffpkg"},
+	}})
+	if !strings.Contains(text, "\nTo: ffpkg\n") {
+		t.Errorf("no To:\n%s", text)
+	}
+	for mode, want := range map[string]string{"ffpkg": "UFS2 image (.ffpkg)", "convert_ffpkg": "to a UFS2 image (.ffpkg), its packs copied",
+		"convert": "to an exFAT image (.exfat), its packs copied"} {
+		if modeWords[mode] != want {
+			t.Errorf("%s: %q, want %q", mode, modeWords[mode], want)
+		}
+		if text := a.reportText(ReportRequest{Section: "convert", Mode: mode}); !strings.Contains(text, "\nSettings: "+want+", level ") {
+			t.Errorf("%s:\n%s", mode, text)
+		}
+	}
+}

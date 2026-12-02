@@ -88,8 +88,12 @@ func TestRouteFiles(t *testing.T) {
 	}
 	// the space asked for shows only when it took something
 	os.WriteFile(filepath.Join(dir, "x.ffpkg"), []byte("x"), 0o644)
-	if got := routeFiles(launch{files: []string{filepath.Join(dir, "x.ffpkg")}, section: "verify"}); got.Show != "" || len(got.Convert) != 1 {
+	os.WriteFile(filepath.Join(dir, "y.ffpfs"), []byte("x"), 0o644)
+	if got := routeFiles(launch{files: []string{filepath.Join(dir, "y.ffpfs")}, section: "verify"}); got.Show != "" || len(got.Convert) != 1 {
 		t.Fatalf("an image for Verify: %+v", got)
+	}
+	if got := routeFiles(launch{files: []string{filepath.Join(dir, "x.ffpkg")}, section: "verify"}); got.Show != "verify" || len(got.Verify) != 1 {
+		t.Fatalf("an .ffpkg for Verify: %+v", got)
 	}
 	if got := routeFiles(launch{files: []string{filepath.Join(dir, "gone.p5z")}, section: "details"}); !got.empty() {
 		t.Fatalf("nothing there: %+v", got)
@@ -157,7 +161,7 @@ func TestRouteImages(t *testing.T) {
 		t.Errorf("details: %+v", got)
 	}
 	// Verify takes the .exfat; the other images go to Convert
-	if got := routeFiles(launch{files: paths, section: "verify"}); !reflect.DeepEqual(got, FilesAdd{Convert: paths[:4], Verify: paths[4:], Show: "verify"}) {
+	if got := routeFiles(launch{files: paths, section: "verify"}); !reflect.DeepEqual(got, FilesAdd{Convert: paths[1:4], Verify: []string{paths[0], paths[4]}, Show: "verify"}) {
 		t.Errorf("verify: %+v", got)
 	}
 }
@@ -170,8 +174,25 @@ func TestSpaceOfExfat(t *testing.T) {
 			t.Errorf("asked %q: %q, want %q", asked, got, want)
 		}
 	}
-	if got := spaceOf("x.ffpkg", false, "verify"); got != "convert" {
-		t.Errorf("an .ffpkg asked for Verify: %q", got)
+	if got := spaceOf("x.ffpfs", false, "verify"); got != "convert" {
+		t.Errorf("another image asked for Verify: %q", got)
+	}
+}
+
+// An .ffpkg opened or dropped goes to Convert; Verify and Details keep it when they are asked for.
+func TestRouteFilesFfpkg(t *testing.T) {
+	for asked, want := range map[string]string{"verify": "verify", "details": "details", "convert": "convert", "": "convert", "nowhere": "convert"} {
+		if got := spaceOf("x.FFPKG", false, asked); got != want {
+			t.Errorf("asked %q: %q, want %q", asked, got, want)
+		}
+	}
+	path := filepath.Join(t.TempDir(), "x.ffpkg")
+	os.WriteFile(path, []byte("x"), 0o644)
+	if got := routeFiles(launch{files: []string{path}}); !reflect.DeepEqual(got, FilesAdd{Convert: []string{path}}) {
+		t.Errorf("no section: %+v", got)
+	}
+	if got := routeFiles(launch{files: []string{path}, section: "details"}); !reflect.DeepEqual(got, FilesAdd{Details: []string{path}, Show: "details"}) {
+		t.Errorf("details: %+v", got)
 	}
 }
 

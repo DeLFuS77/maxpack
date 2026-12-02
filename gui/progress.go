@@ -145,7 +145,7 @@ func (t *teller) item(i int, state, detail string) {
 			}
 		}
 		switch {
-		case (mode == jobs.ModeP5z || mode == jobs.ModeExfat) && t.repair > 0:
+		case (mode == jobs.ModeP5z || mode == jobs.ModeExfat || mode == jobs.ModeFfpkg) && t.repair > 0:
 			e.Repair = setSize(p.Out)
 		case mode == jobs.ModeProtect:
 			e.Repair = setSize(p.Item.Path)
@@ -209,7 +209,7 @@ type shareRow struct {
 // stepsOf are the steps of a game in a queue of a mode, as the Runner does them: what is made is
 // verified before it takes its name, but the original dump, which the engine checks file by file
 // as it writes it; an .exfat, compressed or converted, is read back by the engine before that (a
-// conversion gets no repair data); a .p5z or an .exfat with repair
+// conversion gets no repair data); a .p5z, .exfat or .ffpkg with repair
 // data gets it once it is in its place; a .p5z is verified before it gets repair data, and after it is
 // repaired.
 func stepsOf(mode jobs.Mode, repair int) []string {
@@ -219,12 +219,12 @@ func stepsOf(mode jobs.Mode, repair int) []string {
 			return []string{jobs.StatePacking, jobs.StateVerifying, jobs.StateProtecting}
 		}
 		return []string{jobs.StatePacking, jobs.StateVerifying}
-	case jobs.ModeExfat:
+	case jobs.ModeExfat, jobs.ModeFfpkg:
 		if repair > 0 {
 			return []string{jobs.StatePacking, jobs.StateReadingBack, jobs.StateVerifying, jobs.StateProtecting}
 		}
 		return []string{jobs.StatePacking, jobs.StateReadingBack, jobs.StateVerifying}
-	case jobs.ModeConvert:
+	case jobs.ModeConvert, jobs.ModeConvertFfpkg:
 		return []string{jobs.StateConverting, jobs.StateReadingBack, jobs.StateVerifying}
 	case jobs.ModeFolder:
 		return []string{jobs.StatePacking, jobs.StateVerifying}
@@ -250,7 +250,7 @@ func stepsOf(mode jobs.Mode, repair int) []string {
 }
 
 // newShare counts the games of a queue of mode, each with the steps of its own mode (planMode: a game of Convert
-// has its pair's); the repair data count only for a game packed to a .p5z or an .exfat (stepsOf).
+// has its pair's); the repair data count only for a game packed to a .p5z, an .exfat or an .ffpkg (stepsOf).
 func newShare(plans []jobs.Plan, mode jobs.Mode, repair int) *share {
 	s := &share{rows: make([]shareRow, len(plans))}
 	for i, p := range plans {

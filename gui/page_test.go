@@ -18,6 +18,7 @@ import (
 
 	"github.com/DeLFuS77/maxpack/gui/core"
 	"github.com/DeLFuS77/maxpack/gui/internal/fakecore"
+	"github.com/DeLFuS77/maxpack/gui/internal/par2/par2test"
 	"github.com/DeLFuS77/maxpack/gui/jobs"
 	"github.com/DeLFuS77/maxpack/gui/settings"
 )
@@ -153,8 +154,8 @@ func TestExpandSections(t *testing.T) {
 		// Compress and Decompress are gone
 		{"compress", []string{root}, []string{}},
 		{"decompress", []string{root}, []string{}},
-		{"verify", []string{root}, []string{upper, dump, image, p5z}},
-		{"verify", []string{pfsc, ufs2}, []string{}},
+		{"verify", []string{root}, []string{upper, dump, image, p5z, ufs2}},
+		{"verify", []string{pfsc, ufs2}, []string{ufs2}},
 		{"details", []string{root}, []string{upper, dump, image, p5z, ufs2, pfs, pfsc}},
 		{"rename", []string{root}, []string{upper, dump, image, p5z, ufs2, pfs, pfsc}},
 		{"details", []string{dump + string(filepath.Separator)}, []string{dump}},
@@ -175,15 +176,28 @@ func TestExpandTakesExfat(t *testing.T) {
 	dir := t.TempDir()
 	image := touch(t, dir, "x.exfat", 1)
 	upper := touch(t, dir, "Y.EXFAT", 1)
-	other := touch(t, dir, "x.ffpkg", 1)
+	ufs2 := touch(t, dir, "x.ffpkg", 1)
 	a := &App{}
-	for _, section := range []string{"verify"} {
-		if got := a.Expand([]string{dir}, section); !reflect.DeepEqual(got, []string{upper, image}) {
-			t.Errorf("%s: %v", section, got)
-		}
-		if got := a.Expand([]string{other}, section); len(got) != 0 {
-			t.Errorf("%s, an .ffpkg: %v", section, got)
-		}
+	if got := a.Expand([]string{dir}, "verify"); !reflect.DeepEqual(got, []string{upper, image, ufs2}) {
+		t.Errorf("verify: %v", got)
+	}
+}
+
+// Verify keeps an .ffpkg, in any case, as it keeps an .exfat; it is not taken for any other image.
+func TestExpandVerifyFfpkg(t *testing.T) {
+	dir := t.TempDir()
+	ufs2 := touch(t, dir, "x.ffpkg", 1)
+	upper := touch(t, dir, "Y.FFPKG", 1)
+	pfs := touch(t, dir, "z.ffpfs", 1)
+	a := &App{}
+	if got := a.Expand([]string{ufs2}, "verify"); !reflect.DeepEqual(got, []string{ufs2}) {
+		t.Errorf("verify: %v", got)
+	}
+	if got := a.Expand([]string{dir}, "verify"); !reflect.DeepEqual(got, []string{upper, ufs2}) {
+		t.Errorf("verify, a folder: %v", got)
+	}
+	if got := a.Expand([]string{pfs}, "verify"); len(got) != 0 {
+		t.Errorf("verify, another image: %v", got)
 	}
 }
 
@@ -559,7 +573,7 @@ func TestStartOneAtATime(t *testing.T) {
 // wherever a section takes them.
 func TestSectionPatterns(t *testing.T) {
 	images := "*.exfat;*.ffpkg;*.ffpfs;*.ffpfsc;*.pkg;*.zstd"
-	for section, want := range map[string]string{"convert": images + ";*.p5z", "details": images + ";*.p5z", "rename": images + ";*.p5z", "verify": "*.p5z;*.exfat",
+	for section, want := range map[string]string{"convert": images + ";*.p5z", "details": images + ";*.p5z", "rename": images + ";*.p5z", "verify": "*.p5z;*.exfat;*.ffpkg",
 		"compress": "", "decompress": ""} {
 		if got := sectionPatterns[section]; got != want {
 			t.Errorf("%s: %q, want %q", section, got, want)
@@ -567,6 +581,29 @@ func TestSectionPatterns(t *testing.T) {
 	}
 }
 
+// Details of a UFS2 image reads its repair data, as an .exfat's: none for an image with no set of its own.
+func TestDetailsFfpkgRepair(t *testing.T) {
+	engine, fixtures := needCore(t)
+	useSettings(t, t.TempDir())
+	data, err := os.ReadFile(filepath.Join(fixtures, "basic.ffpkg"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "x.ffpkg")
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a := &App{core: engine}
+	if d, err := a.Details(path); err != nil || d.Kind != "ufs2" || d.Repair.State != "none" {
+		t.Fatalf("no set: %+v, %v", d, err)
+	}
+	if _, err := par2test.Write(path, filepath.Base(path), 4096, 2); err != nil {
+		t.Fatal(err)
+	}
+	if d, err := a.Details(path); err != nil || d.Repair.State != "match" || d.Repair.Blocks != 2 {
+		t.Fatalf("its own set: %+v, %v", d, err)
+	}
+}
 // Details of an image says what it is by its contents (a renamed one too): its kind, what a
 // container holds, whether it is compressed, and what its file takes, which for a compressed one
 // is less than the game in it.

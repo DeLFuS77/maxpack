@@ -22,8 +22,6 @@
 #define BS ((uint64_t)MP_PFS_BSIZE)
 #define BLOCKS_MAX 0x80000000ull   // block numbers are signed 32-bit in an inode
 
-enum { CUR_NONE, CUR_FILE, CUR_SKIP, CUR_VOLUME };
-
 typedef struct {
     char *path;
     int role;
@@ -44,31 +42,20 @@ typedef struct {
     char *path;
     mp_ffpfs_opts opts;   // for the read-back
     const char *code;
-    mp_wfile *f;
+    mp_maximg_stream s;   // in blocks; s.f the image
     int planned, created, finished;
     ffile *files;         // sorted by strcmp of path
     size_t nfiles;
     fvol *vols;
-    uint32_t volumes_max, nvol;
-    uint64_t volume_bytes_max, volume_bytes;
     uint64_t sums_max;
     uint64_t meta_max;    // the metadata blocks of the largest tree
     int64_t gen_mtime;
-    uint64_t next;        // the next free block
-    int cur;              // CUR_*
-    ffile *cf;            // CUR_FILE: the file being written
-    uint64_t got;
-    mp_sha256 sha;
+    ffile *cf;            // the file being written
 } xout;
 
 static int oom(mp_err *e) {
     mp_err_set(e, "out of memory");
     return -1;
-}
-
-static uint64_t blocks_of(uint64_t bytes) {
-    uint64_t b = (bytes + BS - 1) / BS;
-    return b ? b : 1;
 }
 
 static int cmp_file(const void *a, const void *b) { return strcmp(((const ffile *)a)->path, ((const ffile *)b)->path); }
@@ -79,13 +66,11 @@ static ffile *find_file(const xout *x, const char *path) {
     return x->nfiles ? bsearch(&key, x->files, x->nfiles, sizeof *x->files, cmp_file) : NULL;
 }
 
-// The next file starts at block next: the room before it is made by cutting the file longer.
-static int start_at(xout *x, uint64_t db0, mp_err *e) {
-    if (db0 >= BLOCKS_MAX) {
-        mp_err_set(e, "the game is too large for a PFS image");
-        return -1;
-    }
-    return mp_wfile_size(x->f) < db0 * BS ? mp_wfile_truncate(x->f, db0 * BS, e) : 0;
+// 0 while the next file can start where a 32-bit block number reaches.
+static int room_left(const xout *x, mp_err *e) {
+    if (x->s.next < BLOCKS_MAX) return 0;
+    mp_err_set(e, "the game is too large for a PFS image");
+    return -1;
 }
 
 // ---- plan ---------------------------------------------------------------------------------------------------
@@ -120,11 +105,13 @@ static int x_plan(void *ctx, const mp_pack_plan *p, mp_err *e) {
     }
     // 2. The files, sorted, and the volumes.
     x->gen_mtime = p->gen_mtime;
-    x->volumes_max = p->volumes_max;
-    x->volume_bytes_max = p->volume_bytes_max;
+    x->s.volumes_max = p->volumes_max;
+    x->s.volume_bytes_max = p->volume_bytes_max;
+    x->s.unit = BS;
+    x->s.empty_unit = 1;   // an empty file has its own zero block, as MkPFS gives it
     x->files = calloc(p->nfiles ? p->nfiles : 1, sizeof *x->files);
-    x->vols = calloc(x->volumes_max ? x->volumes_max : 1, sizeof *x->vols);
-    const char **paths = malloc((p->nfiles + x->volumes_max + 1) * sizeof *paths);
+    x->vols = calloc(x->s.volumes_max ? x->s.volumes_max : 1, sizeof *x->vols);
+    const char **paths = malloc((p->nfiles + x->s.volumes_max + 1) * sizeof *paths);
     if (!x->files || !x->vols || !paths) {
         free(paths);
         return oom(e);
@@ -142,43 +129,31 @@ static int x_plan(void *ctx, const mp_pack_plan *p, mp_err *e) {
         path_bytes += strlen(f->path);
         paths[i] = f->path;
     }
-    for (uint32_t v = 0; v < x->volumes_max; v++) {
+    for (uint32_t v = 0; v < x->s.volumes_max; v++) {
         snprintf(x->vols[v].name, sizeof x->vols[v].name, "ampr_zstd-%03u.pak", v);
         paths[x->nfiles + v] = x->vols[v].name;
         path_bytes += strlen(x->vols[v].name);
     }
-    x->sums_max = mp_sums_size_max(x->nfiles + x->volumes_max, path_bytes, p->noriginals, p->original_path_bytes);
+    x->sums_max = mp_sums_size_max(x->nfiles + x->s.volumes_max, path_bytes, p->noriginals, p->original_path_bytes);
     // 3. The metadata of the largest tree: the files start after it.
-    int rc = meta_blocks(paths, x->nfiles + x->volumes_max, &x->meta_max, e);
+    int rc = meta_blocks(paths, x->nfiles + x->s.volumes_max, &x->meta_max, e);
     free(paths);
     if (rc != 0) return -1;
     if (x->nfiles > 1) qsort(x->files, x->nfiles, sizeof *x->files, cmp_file);
-    x->next = x->meta_max;
+    x->s.next = x->meta_max;
     // 4. The file, up to the first block of the files.
-    if (mp_wfile_create(x->path, &x->f, e) != 0) return -1;
+    if (mp_wfile_create(x->path, &x->s.f, e) != 0) return -1;
     x->created = 1;
-    return start_at(x, x->next, e);
+    return mp_wfile_truncate(x->s.f, x->meta_max * BS, e);
 }
 
 // ---- the files ----------------------------------------------------------------------------------------------
 
-static int ready(xout *x, mp_err *e) {
-    if (!x->f || x->finished) {
-        mp_err_set(e, "the image is not planned");
-        return -1;
-    }
-    if (x->cur != CUR_NONE) {
-        mp_err_set(e, "a file of the image is not finished");
-        return -1;
-    }
-    return 0;
-}
-
 static int x_begin(void *ctx, const char *rel, int role, uint64_t size, int64_t mtime, mp_err *e) {
     xout *x = ctx;
-    if (ready(x, e) != 0) return -1;
+    if (mp_maximg_stream_ready(&x->s, e) != 0) return -1;
     if (role == MP_ROLE_ORIGINAL) {   // only a .p5z keeps the originals that the folder replaces
-        x->cur = CUR_SKIP;
+        mp_maximg_stream_skip(&x->s);
         return 0;
     }
     ffile *f = find_file(x, rel);
@@ -195,125 +170,61 @@ static int x_begin(void *ctx, const char *rel, int role, uint64_t size, int64_t 
                    (unsigned long long)f->size_max);
         return -1;
     }
-    if (start_at(x, x->next, e) != 0) return -1;
-    f->db0 = x->next;
+    if (room_left(x, e) != 0 || mp_maximg_stream_begin(&x->s, f->path, size, &f->db0, e) != 0) return -1;
     f->size = size;
     f->mtime = mtime;   // its own date, whatever it is
-    mp_sha256_init(&x->sha);
-    x->got = 0;
     x->cf = f;
-    x->cur = CUR_FILE;
     return 0;
 }
 
 static int x_write(void *ctx, const void *p, size_t n, mp_err *e) {
-    xout *x = ctx;
-    if (x->cur == CUR_SKIP) return 0;
-    if (x->cur != CUR_FILE) {
-        mp_err_set(e, "no file of the image is open");
-        return -1;
-    }
-    if (n > x->cf->size - x->got) {
-        mp_err_set(e, "%s has more bytes than its size (%llu)", x->cf->path, (unsigned long long)x->cf->size);
-        return -1;
-    }
-    mp_sha256_update(&x->sha, p, n);
-    if (mp_wfile_write(x->f, p, n, e) != 0) return -1;
-    x->got += n;
-    return 0;
+    return mp_maximg_stream_write(&((xout *)ctx)->s, p, n, e);
 }
 
 // The sha given is not used: the image's are those of the bytes that went into it.
 static int x_end(void *ctx, const uint8_t sha[32], mp_err *e) {
     xout *x = ctx;
     (void)sha;
-    if (x->cur == CUR_SKIP) {
-        x->cur = CUR_NONE;
-        return 0;
+    uint8_t d[32];
+    int r = mp_maximg_stream_end(&x->s, d, e);
+    if (r < 0) return -1;
+    if (r == 0) {
+        memcpy(x->cf->sha, d, 32);
+        x->cf->written = 1;
     }
-    if (x->cur != CUR_FILE) {
-        mp_err_set(e, "no file of the image is open");
-        return -1;
-    }
-    ffile *f = x->cf;
-    if (x->got != f->size) {
-        mp_err_set(e, "%s: %llu bytes of %llu", f->path, (unsigned long long)x->got, (unsigned long long)f->size);
-        return -1;
-    }
-    mp_sha256_final(&x->sha, f->sha);
-    f->written = 1;
-    x->next += blocks_of(f->size);
     x->cf = NULL;
-    x->cur = CUR_NONE;
-    return 0;
-}
-
-static int volumes_room(xout *x, uint64_t n, mp_err *e) {
-    if (n > x->volume_bytes_max - x->volume_bytes) {
-        mp_err_set(e, "the volumes are larger than planned (%llu bytes at most)",
-                   (unsigned long long)x->volume_bytes_max);
-        return -1;
-    }
-    x->volume_bytes += n;
     return 0;
 }
 
 static int v_begin(void *ctx, uint32_t vol, mp_err *e) {
     xout *x = ctx;
-    if (ready(x, e) != 0) return -1;
-    if (vol >= x->volumes_max) {
-        mp_err_set(e, "the packs have more volumes than planned (%u)", x->volumes_max);
-        return -1;
-    }
-    if (vol != x->nvol) {
-        mp_err_set(e, "volume %u comes after %u volumes", vol, x->nvol);
-        return -1;
-    }
-    if (volumes_room(x, MP_ZPK_VOL_HEADER, e) != 0 || start_at(x, x->next, e) != 0) return -1;
-    fvol *v = &x->vols[vol];
-    v->db0 = x->next;
-    v->size = MP_ZPK_VOL_HEADER;
-    // the header is fixed up at the end: room for it, and the SHA-256 is of what follows it
-    if (mp_wfile_truncate(x->f, v->db0 * BS + MP_ZPK_VOL_HEADER, e) != 0) return -1;
-    mp_sha256_init(&x->sha);
-    x->cur = CUR_VOLUME;
+    uint64_t first = 0;
+    if (room_left(x, e) != 0 || mp_maximg_stream_vol_begin(&x->s, vol, &first, e) != 0) return -1;
+    x->vols[vol].db0 = first;
     return 0;
 }
 
 static int v_write(void *ctx, const void *p, size_t n, mp_err *e) {
-    xout *x = ctx;
-    if (x->cur != CUR_VOLUME) {
-        mp_err_set(e, "no volume of the image is open");
-        return -1;
-    }
-    if (volumes_room(x, n, e) != 0) return -1;
-    mp_sha256_update(&x->sha, p, n);
-    if (mp_wfile_write(x->f, p, n, e) != 0) return -1;
-    x->vols[x->nvol].size += n;
-    return 0;
+    return mp_maximg_stream_vol_write(&((xout *)ctx)->s, p, n, e);
 }
 
 static int v_end(void *ctx, uint32_t vol, mp_err *e) {
     xout *x = ctx;
-    if (x->cur != CUR_VOLUME || vol != x->nvol) {
-        mp_err_set(e, "volume %u of the image is not open", vol);
-        return -1;
-    }
-    fvol *v = &x->vols[vol];
-    mp_sha256_final(&x->sha, v->sha);
-    x->next += blocks_of(v->size);
-    x->nvol++;
-    x->cur = CUR_NONE;
+    uint8_t d[32];
+    uint64_t size = 0;
+    if (mp_maximg_stream_vol_end(&x->s, vol, d, &size, e) != 0) return -1;
+    memcpy(x->vols[vol].sha, d, 32);
+    x->vols[vol].size = size;
     return 0;
 }
 
 static int v_header(void *ctx, uint32_t vol, const uint8_t hdr[64], mp_err *e) {
     xout *x = ctx;
-    if (!x->f || x->finished || vol >= x->nvol) {
+    if (!x->s.f || vol >= x->s.nvol) {
         mp_err_set(e, "volume %u is not in the image", vol);
         return -1;
     }
-    return mp_wfile_pwrite(x->f, hdr, MP_ZPK_VOL_HEADER, x->vols[vol].db0 * BS, e);
+    return mp_wfile_pwrite(x->s.f, hdr, MP_ZPK_VOL_HEADER, x->vols[vol].db0 * BS, e);
 }
 
 // ---- finish -------------------------------------------------------------------------------------------------
@@ -325,7 +236,7 @@ static int layout_of(const char *path, mp_err *e) {
 
 static int x_finish(void *ctx, const mp_pack_manifest *m, mp_err *e) {
     xout *x = ctx;
-    if (ready(x, e) != 0) return -1;
+    if (mp_maximg_stream_ready(&x->s, e) != 0) return -1;
     if (!m || (m->n && !m->v)) {
         mp_err_set(e, "the image has no manifest");
         return -1;
@@ -336,7 +247,7 @@ static int x_finish(void *ctx, const mp_pack_manifest *m, mp_err *e) {
             return -1;
         }
     // 1. maxpack.sums of the files and volumes written (every loose original among them), last.
-    size_t ns = x->nfiles + x->nvol;
+    size_t ns = x->nfiles + x->s.nvol;
     mp_sums_stored *st = malloc((ns ? ns : 1) * sizeof *st);
     const char **paths = malloc((ns + 1) * sizeof *paths);
     mp_pfs_place *pl = calloc(ns + 1, sizeof *pl);
@@ -356,7 +267,7 @@ static int x_finish(void *ctx, const mp_pack_manifest *m, mp_err *e) {
         paths[i] = f->path;
         pl[i] = (mp_pfs_place){f->db0, f->size, f->size, f->mtime, 0};
     }
-    for (uint32_t v = 0; v < x->nvol; v++) {
+    for (uint32_t v = 0; v < x->s.nvol; v++) {
         fvol *fv = &x->vols[v];
         size_t k = x->nfiles + v;
         st[k] = (mp_sums_stored){fv->name, fv->size, x->gen_mtime, {0}, MP_SUMS_VOLUME};
@@ -364,15 +275,18 @@ static int x_finish(void *ctx, const mp_pack_manifest *m, mp_err *e) {
         paths[k] = fv->name;
         pl[k] = (mp_pfs_place){fv->db0, fv->size, fv->size, x->gen_mtime, 0};
     }
-    if (mp_maximg_sums_text(m, st, x->nfiles, x->nvol, &text, &len, e) != 0) goto done;
+    if (mp_maximg_sums_text(m, st, x->nfiles, x->s.nvol, &text, &len, e) != 0) goto done;
     if (len > x->sums_max) {
         mp_err_set(e, "maxpack.sums is larger than planned");
         goto done;
     }
-    if (start_at(x, x->next, e) != 0 || mp_wfile_write(x->f, text, len, e) != 0) goto done;
+    uint64_t sums_db0 = 0;
+    uint8_t sums_sha[32];
+    if (room_left(x, e) != 0 || mp_maximg_stream_begin(&x->s, MP_EXFAT_SUMS, len, &sums_db0, e) != 0 ||
+        mp_maximg_stream_write(&x->s, text, len, e) != 0 || mp_maximg_stream_end(&x->s, sums_sha, e) != 0)
+        goto done;
     paths[ns] = MP_EXFAT_SUMS;
-    pl[ns] = (mp_pfs_place){x->next, len, len, x->gen_mtime, 0};
-    x->next += blocks_of(len);
+    pl[ns] = (mp_pfs_place){sums_db0, len, len, x->gen_mtime, 0};
 
     // 2. The tree of the paths written and its metadata, from block 0, within the blocks plan kept.
     if (mp_pfs_tree_new(paths, ns + 1, &t, e) != 0) goto done;
@@ -380,12 +294,12 @@ static int x_finish(void *ctx, const mp_pack_manifest *m, mp_err *e) {
         mp_err_set(e, "the image's metadata outgrew its plan");
         goto done;
     }
-    if (mp_pfs_meta(t, pl, x->gen_mtime, x->next, &region, e) != 0 ||
-        mp_wfile_pwrite(x->f, region, (size_t)(mp_pfs_meta_blocks(t) * BS), 0, e) != 0 ||
-        mp_wfile_truncate(x->f, x->next * BS, e) != 0)
+    if (mp_pfs_meta(t, pl, x->gen_mtime, x->s.next, &region, e) != 0 ||
+        mp_wfile_pwrite(x->s.f, region, (size_t)(mp_pfs_meta_blocks(t) * BS), 0, e) != 0 ||
+        mp_wfile_truncate(x->s.f, x->s.next * BS, e) != 0)
         goto done;
-    mp_wfile *f = x->f;
-    x->f = NULL;
+    mp_wfile *f = x->s.f;
+    x->s.f = NULL;
     if (mp_wfile_close(f, e) != 0) goto done;
     // 3. The read-back: the image as it lies on disk is checked before it is called done.
     if (mp_maximg_read_back(x->path, layout_of, NULL, &x->opts.verify_progress, &x->opts.verify_cancel, &x->code,
@@ -406,7 +320,7 @@ done:
 static void x_destroy(void *ctx) {
     xout *x = ctx;
     if (!x) return;
-    if (x->f) mp_wfile_close(x->f, NULL);
+    if (x->s.f) mp_wfile_close(x->s.f, NULL);
     if (x->created && !x->finished) mp_remove_file(x->path);   // a half-written image is no use
     for (size_t i = 0; i < x->nfiles; i++) free(x->files[i].path);
     free(x->files);

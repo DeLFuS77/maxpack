@@ -188,3 +188,12 @@ int mp_maximg_read_back(const char *path, int (*layout)(const char *path, mp_err
     }
     return 0;
 }
+
+int mp_maximg_volumes_room(uint64_t *used, uint64_t max, uint64_t n, mp_err *e) {
+    if (n > max - *used) {
+        mp_err_set(e, "the volumes are larger than planned (%llu bytes at most)", (unsigned long long)max);
+        return -1;
+    }
+    *used += n;
+    return 0;
+}

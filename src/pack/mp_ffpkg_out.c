@@ -672,13 +672,7 @@ static int x_end(void *ctx, const uint8_t sha[32], mp_err *e) {
 }
 
 static int volumes_room(xout *x, uint64_t n, mp_err *e) {
-    if (n > x->volume_bytes_max - x->volume_bytes) {
-        mp_err_set(e, "the volumes are larger than planned (%llu bytes at most)",
-                   (unsigned long long)x->volume_bytes_max);
-        return -1;
-    }
-    x->volume_bytes += n;
-    return 0;
+    return mp_maximg_volumes_room(&x->volume_bytes, x->volume_bytes_max, n, e);
 }
 
 static int v_begin(void *ctx, uint32_t vol, mp_err *e) {

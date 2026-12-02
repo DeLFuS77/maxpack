@@ -11,12 +11,14 @@
 
 #include "mp_err.h"
 #include "mp_exfat_fmt.h"
+#include "mp_hash.h"
 #include "mp_pack.h"
+#include "mp_platform.h"
 #include "mp_source.h"
 #include "mp_sums.h"
 #include "mp_verify_quick.h"
 
-// ---- what both writers and name rules share (mp_maximg_names.c) --------------------------------------------
+// ---- what the image writers (.exfat, .ffpkg, .ffpfs) and name rules share (mp_maximg_names.c) ----------
 
 // 1 when the file name of path is <stem><ext> (ext lowercase, as ".exfat"; matched ASCII case-insensitive) or
 // <stem><ext>.maxpack-tmp, with a stem of 1 to stem_max bytes; else 0.
@@ -58,12 +60,54 @@ int mp_maximg_read_back(const char *path, int (*layout)(const char *path, mp_err
                                      mp_qv_report *report, mp_err *e),
                         const mp_qv_progress *progress, const mp_qv_cancel *cancel, const char **code, mp_err *e);
 
+// The volumes' bytes so far, *used, grown by n when it stays within max ("the volumes are larger than planned
+// (<max> bytes at most)" otherwise). 0, or -1 with e set.
+int mp_maximg_volumes_room(uint64_t *used, uint64_t max, uint64_t n, mp_err *e);
+
+// ---- writing files and volumes forward, each one contiguous (mp_maximg_stream.c) -----------------------------
+// The .exfat and .ffpfs writers' streams: every file and volume starts at the next free unit (a cluster, a block)
+// and is written forward, hashed on the way (a volume from byte 64); the room before it is made by cutting the file
+// longer, never by writing zeros. The writer keeps its own records of what was written.
+
+typedef struct {
+    mp_wfile *f;                       // the image; NULL before plan and once finish closed it
+    uint64_t unit, base, base_unit;    // unit u starts at byte base + (u - base_unit) x unit
+    int empty_unit;                    // an empty file takes one unit (else none, and its first unit is 0)
+    uint64_t next;                     // the next free unit
+    uint32_t volumes_max, nvol;
+    uint64_t volume_bytes_max, volume_bytes;
+    int cur;                           // none, a file, a skipped original, a volume
+    const char *path;                  // the file being written, for messages
+    uint64_t size, got;                // its size and the bytes it got (a volume's: with its header)
+    mp_sha256 sha;
+} mp_maximg_stream;
+
+// The byte where unit u starts.
+uint64_t mp_maximg_stream_at(const mp_maximg_stream *s, uint64_t u);
+// 0 when a file or a volume may begin: the image is planned and nothing is open; else -1 with e set.
+int mp_maximg_stream_ready(const mp_maximg_stream *s, mp_err *e);
+// An original the image does not hold (only a .p5z keeps it): its bytes are taken and dropped.
+void mp_maximg_stream_skip(mp_maximg_stream *s);
+// The file path of size bytes (the plan checked) begins at the next free unit, *first (0 for an empty file
+// without a unit). 0, or -1 with e set.
+int mp_maximg_stream_begin(mp_maximg_stream *s, const char *path, uint64_t size, uint64_t *first, mp_err *e);
+int mp_maximg_stream_write(mp_maximg_stream *s, const void *p, size_t n, mp_err *e);
+// The end of the file: 0 with sha its SHA-256 (the next free unit moved past it), 1 for a skipped original, or -1
+// with e set (not all its bytes came).
+int mp_maximg_stream_end(mp_maximg_stream *s, uint8_t sha[32], mp_err *e);
+// Volume vol (the next one, within volumes_max) begins at the next free unit, *first, with room for its header.
+int mp_maximg_stream_vol_begin(mp_maximg_stream *s, uint32_t vol, uint64_t *first, mp_err *e);
+int mp_maximg_stream_vol_write(mp_maximg_stream *s, const void *p, size_t n, mp_err *e);
+// The end of volume vol: sha of its bytes from 64 on and *size with its header. 0, or -1 with e set.
+int mp_maximg_stream_vol_end(mp_maximg_stream *s, uint32_t vol, uint8_t sha[32], uint64_t *size, mp_err *e);
+
 enum { MP_MAXIMG_NONE = 0, MP_MAXIMG_EXFAT = 1, MP_MAXIMG_FFPKG = 2, MP_MAXIMG_FFPFS = 3, MP_MAXIMG_FFPFSC = 4 };
 
 // The kind of image at path by its signature (an exFAT boot sector, a UFS2 superblock, a PFS header), whether
-// MaxPack made it or not: a PFS image the engine reads as kind "pfsc" (a container) is MP_MAXIMG_FFPFSC, any other
-// PFS image (one it cannot open included) MP_MAXIMG_FFPFS; MP_MAXIMG_NONE for anything else, a folder or a file
-// that cannot be read included.
+// MaxPack made it or not: a PFS image whose uroot holds one file, a PFSC stream or an image stored as is, is a
+// container, MP_MAXIMG_FFPFSC (told from the outer image alone, so a container whose inside is damaged is one too);
+// any other PFS image MP_MAXIMG_FFPFS; MP_MAXIMG_NONE for anything else, a folder or a file that cannot be read
+// included.
 int mp_maximg_kind_of(const char *path);
 
 // ".exfat", ".ffpkg", ".ffpfs", ".ffpfsc", or "" for MP_MAXIMG_NONE.

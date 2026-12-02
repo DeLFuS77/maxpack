@@ -236,6 +236,8 @@ MP_TEST(deterministic) {
     mpt_clear(again);
 }
 
+// The plan allows 400 volumes and 2 are written: the largest tree has 419 inodes (two blocks of them), the tree
+// written 21 (one block). The files start after the planned metadata; the block between is zero and in no inode.
 MP_TEST(unused_volumes) {
     mpt_tiny t;
     if (mpt_tiny_build(&t, 0) != 0) {
@@ -245,7 +247,7 @@ MP_TEST(unused_volumes) {
     mp_plan_file pf[MPT_TINY_ITEMS];
     mp_pack_plan p;
     mpt_xf_plan(t.it, t.n, &t.man, MPT_XF_MTIME, pf, &p);
-    p.volumes_max = 9;   // 2 written
+    p.volumes_max = 400;   // 2 written
     const char *path = FD "/unused_volumes.ffpfs";
     mp_err e = {{0}};
     int rc = mpt_image_write(mp_pack_out_ffpfs, path, NULL, t.it, t.n, &p, &t.man, &e);
@@ -260,23 +262,29 @@ MP_TEST(unused_volumes) {
         return;
     }
     MP_CHECK_EQ_U64(l.ninodes, 21);
-    // every block after the metadata that no inode holds is zero
+    MP_CHECK_EQ_U64(l.iblocks, 1);
+    MP_CHECK_EQ_U64(l.meta_blocks, 12);
+    // the blocks the inodes hold, and the first block of the files (inodes 9 to 20)
     uint8_t *used = calloc((size_t)l.ndblock, 1);
     if (!used) {
         MP_FAIL_("out of memory");
         return;
     }
+    uint64_t first = l.ndblock;
     for (uint32_t ino = 0; ino < l.ninodes; ino++) {
         uint8_t di[0xA8];
         if (mpt_pfs_inode(path, ino, di) != 0) continue;
-        for (uint64_t b = DI_DB(di, 0); b < (uint64_t)DI_DB(di, 0) + DI_BLOCKS(di) && b < l.ndblock; b++) used[b] = 1;
+        uint64_t db0 = DI_DB(di, 0);
+        for (uint64_t b = db0; b < db0 + DI_BLOCKS(di) && b < l.ndblock; b++) used[b] = 1;
+        if (ino >= 9 && db0 < first) first = db0;
     }
-    for (uint64_t b = l.meta_blocks; b < l.ndblock; b++) {
-        if (used[b]) continue;
+    MP_CHECK_EQ_U64(first, 13);   // the planned metadata: one block of inodes more
+    for (uint64_t b = l.meta_blocks; b < first; b++) {
+        if (used[b]) MP_FAIL_("block %llu, kept by the plan, is in an inode", (unsigned long long)b);
         uint8_t *blk = read_at(path, b * BS, (size_t)BS);
         size_t i = 0;
         while (i < BS && blk[i] == 0) i++;
-        if (i < BS) MP_FAIL_("block %llu is in no inode and not zero", (unsigned long long)b);
+        if (i < BS) MP_FAIL_("block %llu, kept by the plan, is not zero", (unsigned long long)b);
         free(blk);
     }
     free(used);
@@ -589,6 +597,24 @@ MP_TEST(kinds) {
     MP_CHECK_EQ_U64(mp_maximg_kind_of(FX "/mkpfs_plain.ffpfs"), MP_MAXIMG_FFPFS);
     MP_CHECK_EQ_U64(mp_maximg_kind_of(FX "/mkpfs_pfs.ffpfsc"), MP_MAXIMG_FFPFSC);
     MP_CHECK_EQ_U64(mp_maximg_kind_of(FX "/mkpfs_exfat.ffpfsc"), MP_MAXIMG_FFPFSC);
+    MP_CHECK_EQ_U64(mp_maximg_kind_of(FX "/basic_raw.exfat.ffpfsc"), MP_MAXIMG_FFPFSC);   // stored as is
+    MP_CHECK_EQ_U64(mp_maximg_kind_of(FX "/basic_c.ffpfs"), MP_MAXIMG_FFPFS);             // files compressed
+    {   // a container whose PFSC table is damaged, so that it cannot be opened, is still one
+        const char *copy = DMG "/table.ffpfsc";
+        uint8_t di[0xA8], junk[16];
+        memset(junk, 0xEE, sizeof junk);
+        mpt_clear(copy);
+        mpt_parent_dirs(copy);
+        mpt_copy_file(FX "/mkpfs_pfs.ffpfsc", copy);
+        MP_CHECK(mpt_pfs_inode(copy, 3, di) == 0 && (DI_FLAGS(di) & 1));   // the inner file
+        write_at(copy, (uint64_t)DI_DB(di, 0) * BS + 0x400, junk, sizeof junk);
+        mp_source *bad = NULL;
+        mp_err be = {{0}};
+        MP_CHECK(mp_source_open(copy, &bad, &be) != 0);
+        if (bad) mp_source_close(bad);
+        MP_CHECK_EQ_U64(mp_maximg_kind_of(copy), MP_MAXIMG_FFPFSC);
+        mpt_clear(copy);
+    }
     MP_CHECK(strcmp(mp_maximg_ext(MP_MAXIMG_FFPFS), ".ffpfs") == 0);
     MP_CHECK(strcmp(mp_maximg_ext(MP_MAXIMG_FFPFSC), ".ffpfsc") == 0);
     mp_source *s = NULL;

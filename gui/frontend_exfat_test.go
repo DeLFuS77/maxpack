@@ -449,7 +449,7 @@ try { console.log(vm.runInContext(` + "`" + `(() => {
   if (!(protectable({ Kind: "exfat", MaxpackImage: true }) && !protectable({ Kind: "exfat" }) && !protectable({ Kind: "folder", Packed: true }) && protectable({ Kind: "p5z" })))
     say("protectable: " + [protectable({ Kind: "exfat", MaxpackImage: true }), protectable({ Kind: "exfat" }), protectable({ Kind: "folder", Packed: true })]);
   // what Verify takes, as the empty list says it
-  if (JSON.stringify(takes.verify) !== '[[".p5z",""],[".exfat",""],["","typePacked"]]') say("takes.verify: " + JSON.stringify(takes.verify));
+  if (JSON.stringify(takes.verify) !== '[[".p5z",""],[".exfat",""],[".ffpkg",""],["","typePacked"]]') say("takes.verify: " + JSON.stringify(takes.verify));
   // an .exfat of another tool says it cannot be verified; MaxPack's says nothing
   const warnings = game => rowWarnings({ section: "verify", game, warnings: [], state: "", detail: "" });
   if (!warnings({ Kind: "exfat" }).includes(t("detail_not_maxpack"))) say("another tool's .exfat: " + warnings({ Kind: "exfat" }));
@@ -514,11 +514,11 @@ try { console.log(vm.runInContext(` + "`" + `(() => {
   if (cardButtons({ Kind: "exfat" }).join() !== "to-convert,to-send") say("another tool's .exfat: " + cardButtons({ Kind: "exfat" }));
   if (cardButtons({ Kind: "folder" }).join() !== "to-convert" || cardButtons(null).length) say("a folder: " + cardButtons({ Kind: "folder" }));
   // the facts of an image: who made it, and what of the dump it does not keep
-  const mine = exfatFacts({ Kind: "exfat", MaxpackImage: true, NotStored: 2 });
+  const mine = imageFacts({ Kind: "exfat", MaxpackImage: true, NotStored: 2 });
   if (mine.length !== 2 || mine[0][0] !== t("factMadeBy") || mine[0][1] !== t("exfatByMaxpack") || mine[1][0] !== t("factNotStored") || mine[1][1] !== t("notStoredFact")(2))
     say("MaxPack's .exfat facts: " + JSON.stringify(mine));
-  if (exfatFacts({ Kind: "exfat" }).length !== 1 || exfatFacts({ Kind: "exfat" })[0][1] !== t("exfatByOther")) say("another tool's facts: " + JSON.stringify(exfatFacts({ Kind: "exfat" })));
-  if (exfatFacts({ Kind: "p5z" }).length) say("a .p5z has image facts");
+  if (imageFacts({ Kind: "exfat" }).length !== 1 || imageFacts({ Kind: "exfat" })[0][1] !== t("exfatByOther")) say("another tool's facts: " + JSON.stringify(imageFacts({ Kind: "exfat" })));
+  if (imageFacts({ Kind: "p5z" }).length) say("a .p5z has image facts");
   if (t("notStoredFact")(1).indexOf("1 file ") !== 0) say("notStoredFact(1): " + t("notStoredFact")(1));
   // where each kind of queue runs: a .p5z converts in Convert, by its To, and no more in Details
   if (queueSection("send") !== "console" || queueSection("update") !== "details" || queueSection("add_dlc") !== "details")

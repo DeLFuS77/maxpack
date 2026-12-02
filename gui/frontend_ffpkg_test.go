@@ -97,8 +97,8 @@ func TestPageFfpkgNeedsEngine(t *testing.T) {
   if (savedMode() !== "exfat" || state.convertAll !== "exfat") say("Convert all to: " + state.convertAll + " " + savedMode());
   if (radios.filter(r => r.checked).map(r => r.value).join() !== "exfat") say("the radio checked: " + radios.filter(r => r.checked).map(r => r.value));
   if (needs.some(e => !e.hidden)) say("the .ffpkg is offered: " + JSON.stringify(needs));
-  // a game added: an .exfat
-  window.answers.Describe = Object.assign({ Name: "Copper Vale", TitleID: "PPSA01234", OriginalSize: 100, Path: "D:/x/dump" }, games.dump, { Destinations: ["exfat", "p5z", "folder"] });
+  // a game added: an .exfat, by Convert all to, even with .ffpkg among its Destinations
+  window.answers.Describe = Object.assign({ Name: "Copper Vale", TitleID: "PPSA01234", OriginalSize: 100, Path: "D:/x/dump" }, games.dump, { Destinations: ["ffpkg", "exfat", "p5z", "folder"] });
   addPaths("convert", ["D:/x/dump"]);
   await settle();
   const added = state.lists.convert.find(r => r.path === "D:/x/dump");
@@ -206,6 +206,13 @@ func TestPageFfpkgDone(t *testing.T) {
   if (nextStep(Object.assign({}, job, { rows: [job.rows[2]] })) !== t("nextFfpkg")) say("nextStep of an .ffpkg alone");
   if (nextStep(Object.assign({}, job, { rows: [job.rows[1]] })) !== t("nextConvert")) say("nextStep of a conversion to .ffpkg alone");
   if (madeSendable(job).join() !== "D:/out/a.exfat,D:/out/b.ffpkg,D:/out/c.ffpkg,D:/out/d.exfat") say("madeSendable: " + madeSendable(job));
+  // the speed: a conversion to .ffpkg goes through the image it made, as one to .exfat does, not the game unpacked
+  const speedJob = { section: "convert", mode: "per_row", dest: "D:/out", rows: [
+    done("p5z", "ffpkg", "convert_ffpkg", "D:/out/b.ffpkg"), done("dump", "ffpkg", "ffpkg", "D:/out/c.ffpkg")] };
+  speedJob.rows[0].outSize = 40;
+  showDone(speedJob, { Done: 2, Duration: 1e9, Saved: 0 });
+  const through = 40 + speedJob.rows[1].game.OriginalSize;
+  if ($("done-tile-speed").textContent !== t("speed")(size(through))) say("the speed: " + $("done-tile-speed").textContent + ", not " + t("speed")(size(through)));
 `)
 }
 
@@ -255,5 +262,83 @@ func TestPageFfpkgBadNames(t *testing.T) {
   if (p5z[p5z.length - 1] !== t("badNamesHintConvert")) say("the hint of a .p5z converted to .ffpkg: " + p5z[p5z.length - 1]);
   for (const code of ["ffpkg_not_a_game", "ffpkg_is_folder"])
     if (detailText(code) !== t("detail_" + code) || !t("detail_" + code)) say("the detail " + code + ": " + detailText(code));
+`)
+}
+
+// TestPageFfpkgVerify: Verify takes a MaxPack .ffpkg, and gives it repair data; one of another tool cannot be verified,
+// and says why as an .exfat of another tool does. A .ffpkg dropped on Verify stays there.
+func TestPageFfpkgVerify(t *testing.T) {
+	runPage(t, ffpkgFixture+`
+  const mineF = row("mineF").game, otherF = row("otherF").game;
+  if (!verifiable(mineF) || verifiable(otherF)) say("verifiable: " + verifiable(mineF) + " " + verifiable(otherF));
+  if (!protectable(mineF) || protectable(otherF)) say("protectable: " + protectable(mineF) + " " + protectable(otherF));
+  if (!maxpackImage(mineF) || maxpackImage(otherF) || maxpackImage(row("p5z").game) || !maxpackImage(row("mine").game)) say("maxpackImage");
+  const warnings = game => rowWarnings({ section: "verify", game, warnings: [], state: "", detail: "" });
+  if (!warnings(otherF).includes(t("detail_not_maxpack")) || warnings(otherF).includes(t("detail_not_packed"))) say("another tool's .ffpkg: " + warnings(otherF));
+  if (warnings(mineF).length) say("MaxPack's .ffpkg: " + warnings(mineF));
+  if (JSON.stringify(takes.verify) !== '[[".p5z",""],[".exfat",""],[".ffpkg",""],["","typePacked"]]') say("takes.verify: " + JSON.stringify(takes.verify));
+  // dropped on Verify: it goes there, and Verify stays open
+  window.answers = { Expand: ["D:/x/a.ffpkg"], Describe: Object.assign({ Name: "Copper Vale", TitleID: "PPSA01234", OriginalSize: 100, Path: "D:/x/a.ffpkg" }, games.mineF) };
+  state.section = "verify";
+  await dropped(["D:/x/a.ffpkg"]);
+  await settle();
+  if (!calls.includes('Expand [["D:/x/a.ffpkg"],"verify"]')) say("the drop on Verify: " + calls.join("|"));
+  if (state.section !== "verify" || !state.lists.verify.some(r => r.path === "D:/x/a.ffpkg") || state.lists.convert.length) say("the .ffpkg dropped on Verify went elsewhere: " + state.section);
+`)
+}
+
+// TestPageFfpkgCard: the card of Details of an .ffpkg has the buttons and facts of an .exfat: MaxPack's is verified,
+// converted and sent; another tool's converted and sent.
+func TestPageFfpkgCard(t *testing.T) {
+	runPage(t, ffpkgFixture+`
+  const mineF = row("mineF").game, otherF = row("otherF").game;
+  if (cardButtons(mineF).join() !== "to-verify,to-convert,to-send") say("the card of MaxPack's .ffpkg: " + cardButtons(mineF));
+  if (cardButtons(otherF).join() !== "to-convert,to-send") say("the card of another tool's .ffpkg: " + cardButtons(otherF));
+  const mine = imageFacts(Object.assign({ NotStored: 2 }, mineF)), other = imageFacts(otherF);
+  if (mine.length !== 2 || mine[0][0] !== t("factMadeBy") || mine[0][1] !== t("exfatByMaxpack") || mine[1][1] !== t("notStoredFact")(2)) say("MaxPack's .ffpkg facts: " + JSON.stringify(mine));
+  if (other.length !== 1 || other[0][1] !== t("exfatByOther")) say("another tool's .ffpkg facts: " + JSON.stringify(other));
+  if (imageFacts(row("mine").game)[0][1] !== t("exfatByMaxpack") || imageFacts(row("p5z").game).length) say("imageFacts of an .exfat or a .p5z");
+`)
+}
+
+// TestPageFfpkgConsole: the Console section takes an .ffpkg as it takes an .exfat: dropped, from the library (kind
+// ufs2), sent, and deleted from the console when a send left it there; what the console says of one it did not take
+// reads its own words.
+func TestPageFfpkgConsole(t *testing.T) {
+	runPage(t, `
+  if (!sendable("x.FFPKG") || !sendable("D:/g/a.ffpkg") || sendable("a.ffpfs")) say("sendable of an .ffpkg");
+  if (JSON.stringify(takes.console) !== '[[".p5z",""],[".exfat",""],[".ffpkg",""]]') say("takes.console: " + JSON.stringify(takes.console));
+  const game = libraryGame({ path: "D:/g/Copper Vale [PPSA01234].ffpkg", kind: "ufs2", size: 5, titleId: "PPSA01234", version: "01.000" }, "");
+  if (game.Kind !== "ufs2" || game.ImageSize !== 5 || game.P5zSize || game.OriginalSize !== 5) say("libraryGame of an .ffpkg: " + JSON.stringify(game));
+  if (sendSize({ game }) !== 5) say("sendSize of an .ffpkg: " + sendSize({ game }));
+  if (!canSend({ titleId: "PPSA01234", version: "01.000" }, [])) say("an .ffpkg the console lacks cannot be sent");
+  if (!leftOnConsole({ section: "console", game, detail: "send_kept" })) say("an .ffpkg left on the console cannot be deleted there");
+  if (leftOnConsole({ section: "console", game, detail: "sent" })) say("an .ffpkg sent is left on the console");
+  for (const code of ["send_invalid_ffpkg", "send_ffpkg_unsupported"])
+    if (detailText(code) !== t("detail_" + code) || typeof t("detail_" + code) !== "string" || !t("detail_" + code)) say("the detail " + code + ": " + detailText(code));
+  if (sendErrorText("ffpkg_unsupported") !== t("detail_send_ffpkg_unsupported")) say("the error ffpkg_unsupported: " + sendErrorText("ffpkg_unsupported"));
+`)
+}
+
+// TestPageFfpkgConsoleGames: an .ffpkg game of the console (kind ffpkg, Ruling 10) says ".ffpkg" where an .exfat one
+// says ".exfat", with its size, and the PC's .ffpkg of its title ID and version is on the console.
+func TestPageFfpkgConsoleGames(t *testing.T) {
+	runPage(t, `
+  const kept = () => { const parts = {}; const e = document.createElement("li"); e.querySelector = name => parts[name] || (parts[name] = document.createElement("x")); e.parts = parts; return e; };
+  $("console-game-template").content.firstElementChild.cloneNode = kept;
+  const ffpkg = { kind: "ffpkg", titleId: "PPSA01234", version: "01.000", size: 5e9, drive: "/data", path: "/data/homebrew/a.ffpkg", name: "Copper Vale" };
+  const exfat = Object.assign({}, ffpkg, { kind: "exfat", path: "/data/homebrew/a.exfat" });
+  const line = consoleGameLine(ffpkg, []), other = consoleGameLine(exfat, []);
+  const want = game => ["PPSA01234", t("versionOf")("01.000"), game, t("driveInternal")].join(" · ");
+  if (line.parts[".file"].textContent !== want(".ffpkg")) say("the line of an .ffpkg: " + line.parts[".file"].textContent);
+  if (other.parts[".file"].textContent !== want(".exfat")) say("the line of an .exfat: " + other.parts[".file"].textContent);
+  if (line.parts[".size"].textContent !== size(5e9)) say("the size of an .ffpkg: " + line.parts[".size"].textContent);
+  if (consoleKindText("ffpkg") !== ".ffpkg" || consoleKindText("ufs2") !== ".ffpkg" || consoleKindText("exfat") !== ".exfat") say("consoleKindText: " + consoleKindText("ffpkg") + " " + consoleKindText("ufs2"));
+  // the PC's .ffpkg of that title ID and version is on the console; another version can go
+  const pc = { path: "D:/g/a.ffpkg", kind: "ufs2", titleId: "PPSA01234", version: "01.000", error: "" };
+  if (consoleMark(pc, [ffpkg]) !== "on_console" || canSend(pc, [ffpkg])) say("the PC's .ffpkg of the same version: " + consoleMark(pc, [ffpkg]));
+  if (!alsoOnPc(ffpkg, [pc])) say("the console's .ffpkg is not marked as on the PC");
+  const newer = Object.assign({}, pc, { version: "01.001" });
+  if (consoleMark(newer, [ffpkg]) !== "other_version" || !canSend(newer, [ffpkg])) say("the PC's .ffpkg of another version: " + consoleMark(newer, [ffpkg]));
 `)
 }

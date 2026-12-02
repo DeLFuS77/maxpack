@@ -45,13 +45,14 @@ console.log(vm.runInContext(` + "`" + `(() => {
     const types = takes[section].map(([type]) => type).join(" ");
     if (!types.includes(".exfat .ffpkg .ffpfs .ffpfsc")) say(section + " takes " + types);
   }
-  // Verify takes an .exfat (one MaxPack made), and no other image
+  // Verify takes an .exfat and an .ffpkg (one MaxPack made), and no other image
   for (const section of ["verify"]) {
-    if (takes[section].some(([type]) => type.startsWith(".ff"))) say(section + " takes an image");
+    if (takes[section].some(([type]) => type.startsWith(".ff") && type !== ".ffpkg")) say(section + " takes an image");
     if (!takes[section].some(([type]) => type === ".exfat")) say(section + " does not take an .exfat");
+    if (!takes[section].some(([type]) => type === ".ffpkg")) say(section + " does not take an .ffpkg");
   }
   // an image goes to a queue of Convert; in Verify (an image named as a .p5z) it has nothing to verify, and an
-  // .exfat another tool made cannot be verified
+  // .exfat or .ffpkg another tool made cannot be verified
   // a row of a section; in Convert, one packed to an .exfat, as the window says what each game can become
   const row = (section, game) => ({ section, to: section === "convert" ? "exfat" : "", game: Object.assign({ Name: "A", TitleID: "PPSA00000", OriginalSize: 10, Destinations: ["exfat", "p5z", "folder"] }, game), warnings: [], state: "", detail: "" });
   for (const kind of ["exfat", "ufs2", "pfs", "pfsc"]) {
@@ -61,7 +62,7 @@ console.log(vm.runInContext(` + "`" + `(() => {
     if (rowWarnings(state.lists.convert[0]).length) say("an image (" + kind + ") is warned of in Convert: " + rowWarnings(state.lists.convert[0]).join(", "));
     state.lists.verify = [row("verify", image)];
     if (readyRows("verify").length !== 0) say("an image (" + kind + ") goes in a queue of Verify");
-    const why = kind === "exfat" ? "detail_not_maxpack" : "detail_not_packed";
+    const why = kind === "exfat" || kind === "ufs2" ? "detail_not_maxpack" : "detail_not_packed";
     if (!rowWarnings(state.lists.verify[0]).includes(t(why))) say("an image (" + kind + ") in Verify is not said to have nothing to verify");
   }
   state.lists.verify = [row("verify", { Kind: "p5z", Packed: true }), row("verify", { Kind: "folder", Packed: true }), row("verify", { Kind: "folder" })];

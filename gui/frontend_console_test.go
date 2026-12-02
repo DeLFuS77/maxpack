@@ -106,7 +106,7 @@ console.log(vm.runInContext(` + "`" + `(() => {
   if (JSON.stringify(driveWithState({ id: "usb0", free: 1, total: 2 }, undefined)) !== '{"id":"usb0","free":1,"total":2}') say("driveWithState with no disks");
   // the sections that take a queue: the Console section sends, and only that
   if (queues.includes("console")) say("the Console section has a queue of its own");
-  if (!state.lists.console || takes.console.map(([type]) => type).join() !== ".p5z,.exfat") say("the Console section's list");
+  if (!state.lists.console || takes.console.map(([type]) => type).join() !== ".p5z,.exfat,.ffpkg") say("the Console section's list");
   // an .exfat of the library: its kind, its size as an image's, and what it takes to send
   if (consoleKindText("exfat") !== ".exfat") say("consoleKindText exfat: " + consoleKindText("exfat"));
   const image = libraryGame({ path: "D:/g/Copper Vale [PPSA01234].exfat", kind: "exfat", size: 5 }, "");
@@ -356,10 +356,14 @@ func TestConsolePageDrop(t *testing.T) {
   toasts.length = 0;
   await dropped(["E:/x/a.EXFAT"]);
   if (toasts.length || state.others.join() !== "E:/x/E.P5Z,E:/x/a.EXFAT" || !calls.includes('Library [["E:/x/E.P5Z","E:/x/a.EXFAT"]]')) say("an .exfat dropped: " + toasts + " " + state.others + " " + calls);
+  // and an .ffpkg too
+  calls.length = 0;
+  await dropped(["E:/x/b.FFPKG"]);
+  if (toasts.length || state.others.join() !== "E:/x/E.P5Z,E:/x/a.EXFAT,E:/x/b.FFPKG" || state.section !== "console") say("an .ffpkg dropped: " + toasts + " " + state.others + " " + state.section);
   // nothing but other files: said, and the window is not asked
   calls.length = 0;
   toasts.length = 0;
-  await dropped(["E:/x/Game Folder", "E:/x/a.ffpkg"]);
+  await dropped(["E:/x/Game Folder", "E:/x/a.ffpfs"]);
   if (calls.length) say("a drop of no .p5z asked the window: " + calls);
   if (toasts.join() !== t("dropConsoleOnlyP5z")) say("a drop of no .p5z is not said: " + toasts);
   if (state.lists.convert.length || state.section !== "console") say("a drop on the Console section went elsewhere");

@@ -34,13 +34,16 @@ jobs:
           python-version: "3.14"
       - run: cmake -B build -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build -j 4
-      # exfatprogs: fsck.exfat for the test images; MP_MOUNT_EXFAT also mounts them read-only
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends exfatprogs
+      # exfatprogs: fsck.exfat for the test images; MP_MOUNT_EXFAT also mounts them read-only. python3-venv: the
+      # venv of MkPFS below
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends exfatprogs python3-venv
       # MkPFS 1.1.0 (PSBrew/MkPFS), the independent check of the .ffpfs and .ffpfsc images (test_pfs_mkpfs: its
-      # verify and unpack), in a venv of its own; only its command goes on PATH, the job's Python stays the same
+      # verify and unpack), in a venv of its own made with the system's Python 3.12, from wheels only, every
+      # package pinned with its hashes (tests/tools/mkpfs-requirements.txt); only its command goes on PATH, the
+      # job's Python stays the same
       - run: |
-          python3 -m venv "$RUNNER_TEMP/mkpfs"
-          "$RUNNER_TEMP/mkpfs/bin/pip" install mkpfs==1.1.0
+          /usr/bin/python3 -m venv "$RUNNER_TEMP/mkpfs"
+          "$RUNNER_TEMP/mkpfs/bin/pip" install --only-binary :all: --require-hashes -r tests/tools/mkpfs-requirements.txt
           mkdir -p "$RUNNER_TEMP/mkpfs-bin"
           ln -s "$RUNNER_TEMP/mkpfs/bin/mkpfs" "$RUNNER_TEMP/mkpfs-bin/mkpfs"
           echo "$RUNNER_TEMP/mkpfs-bin" >> "$GITHUB_PATH"

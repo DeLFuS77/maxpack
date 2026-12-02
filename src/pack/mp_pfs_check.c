@@ -34,6 +34,7 @@
 
 // an inode, by byte offset
 #define DI_MODE 0x00
+#define DI_FLAGS 0x04
 #define DI_SIZE 0x08
 #define DI_MTIME 0x20
 #define DI_BLOCKS 0x60
@@ -71,6 +72,7 @@ typedef struct {
 typedef struct {
     mp_image *img;
     const char *name;
+    const char *part;   // what every message starts with: "", "outer: ", "pfsc: " or "inner: "
     uint64_t ninodes, iblocks, ndblock;
     uint8_t *itab;     // the inode table
     uint8_t *seen;     // one bit per inode
@@ -80,9 +82,9 @@ typedef struct {
     mp_err *e;
 } chk;
 
-// Sets e to "<image>: invalid PFS layout (<what>)". -1.
+// Sets e to "<image>: invalid PFS layout (<part><what>)". -1.
 static int bad(chk *c, const char *what) {
-    mp_err_set(c->e, "%s: invalid PFS layout (%s)", c->name, what);
+    mp_err_set(c->e, "%s: invalid PFS layout (%s%s)", c->name, c->part, what);
     return -1;
 }
 
@@ -543,25 +545,37 @@ done:
     return rc;
 }
 
-int mp_pfs_check_image(mp_image *img, mp_pfs_layout *l, mp_err *e) {
+static void chk_init(chk *c, mp_image *img, const char *name, const char *part, mp_err *e, mp_err *ignore) {
+    memset(c, 0, sizeof *c);
+    c->img = img;
+    c->name = name ? name : img->name ? img->name : "the image";
+    c->part = part;
+    c->e = e ? e : ignore;
+    c->e->msg[0] = 0;
+}
+
+static void chk_free(chk *c) {
+    for (size_t i = 0; i < c->nfiles; i++) free(c->files[i].path);
+    for (size_t i = 0; i < c->ndirs; i++) free(c->dirs[i].path);
+    free(c->files);
+    free(c->dirs);
+    free(c->itab);
+    free(c->seen);
+}
+
+// mp_pfs_check_image with the messages named name (NULL: the image's) and their what prefixed with part.
+static int check_image(mp_image *img, const char *name, const char *part, mp_pfs_layout *l, mp_err *e) {
     mp_err ignore;
     chk c;
-    memset(&c, 0, sizeof c);
     memset(l, 0, sizeof *l);
-    c.img = img;
-    c.name = img->name ? img->name : "the image";
-    c.e = e ? e : &ignore;
-    c.e->msg[0] = 0;
+    chk_init(&c, img, name, part, e, &ignore);
     int rc = check(&c, l);
-    for (size_t i = 0; i < c.nfiles; i++) free(c.files[i].path);
-    for (size_t i = 0; i < c.ndirs; i++) free(c.dirs[i].path);
-    free(c.files);
-    free(c.dirs);
-    free(c.itab);
-    free(c.seen);
+    chk_free(&c);
     if (rc != 0) memset(l, 0, sizeof *l);
     return rc;
 }
+
+int mp_pfs_check_image(mp_image *img, mp_pfs_layout *l, mp_err *e) { return check_image(img, NULL, "", l, e); }
 
 int mp_ffpfs_check_layout(const char *path, mp_pfs_layout *l, mp_err *e) {
     mp_image *img = NULL;
@@ -570,4 +584,163 @@ int mp_ffpfs_check_layout(const char *path, mp_pfs_layout *l, mp_err *e) {
     int rc = mp_pfs_check_image(img, l, e);
     mp_image_close(img);
     return rc;
+}
+
+// ---- .ffpfsc ------------------------------------------------------------------------------------------------
+
+#define PFSC_TABLE 0x400u
+#define PFSC_PIECE 8192u   // table entries read at once
+
+// The outer image's structure: a header as MaxPack writes it, uroot holding one file (the PFSC stream), its inode.
+// The inner file's name goes to l->inner; *db0, *stored and *size2 are where the stream is, its bytes and the
+// inner image's.
+static int check_outer(chk *c, mp_ffpfsc_layout *l, uint64_t *db0, uint64_t *stored, uint64_t *size2) {
+    char w[160];
+    uint8_t h[0x370];
+    size_t got = 0;
+    if (c->img->size < 2 * BS || mp_image_pread(c->img, h, sizeof h, 0, &got, c->e) != 0 || got != sizeof h)
+        return bad(c, "header: the image is too short");
+    if (check_header(c, h) != 0) return -1;
+    size_t tlen = (size_t)(c->iblocks * BS);
+    if (!(c->itab = malloc(tlen))) return oom(c);
+    if (mp_image_pread(c->img, c->itab, tlen, BS, &got, c->e) != 0 || got != tlen)
+        return bad(c, "inode table: it cannot be read");
+    uint32_t uroot = 0, file = 0;
+    if (find_uroot(c, &uroot) != 0) return -1;
+    uint8_t *d = NULL;
+    uint64_t len = 0, pos = 0;
+    if (read_dir(c, uroot, &d, &len) != 0) return -1;
+    dent de;
+    int r, k = 0, nfiles = 0, others = 0;
+    while ((r = next_entry(d, len, &pos, &de)) == 0) {
+        if (k < 2 && de.type == (k == 0 ? DT_DOT : DT_DOTDOT)) {
+            k++;
+            continue;
+        }
+        if (de.type != DT_FILE || de.len >= sizeof l->inner || de.ino >= c->ninodes) {
+            others++;
+            continue;
+        }
+        if (nfiles++ == 0) {
+            file = de.ino;
+            memcpy(l->inner, de.name, de.len);
+            l->inner[de.len] = 0;
+        }
+    }
+    free(d);
+    if (r < 0) return bad(c, "folder /: an invalid entry");
+    if (nfiles != 1 || others) return bad(c, "uroot does not hold one file");
+    for (const char *p = l->inner; *p; p++)
+        if (*p < 0x20 || *p > 0x7E || *p == '/' || *p == '\\') return bad(c, "the inner file's name");
+    const uint8_t *di = inode(c, file);
+    int64_t at = (int32_t)rd32(di + DI_DB);
+    uint64_t size = rd64(di + DI_SIZE), sz2 = rd64(di + DI_SIZE + 8);
+    if ((rd16(di + DI_MODE) & IF_MASK) != IF_FILE) {
+        snprintf(w, sizeof w, "inode %u: mode", file);
+        return bad(c, w);
+    }
+    if (rd32(di + DI_FLAGS) != 0x11) {
+        snprintf(w, sizeof w, "inode %u: flags, not 0x11 (read-only, compressed)", file);
+        return bad(c, w);
+    }
+    if (size < MP_PFSC_HEADER || at <= (int64_t)c->iblocks || (uint64_t)at >= c->ndblock ||
+        blocks_of(size) > c->ndblock - (uint64_t)at || rd32(di + DI_BLOCKS) != blocks_of(size)) {
+        snprintf(w, sizeof w, "inode %u: its blocks are outside the image", file);
+        return bad(c, w);
+    }
+    if (sz2 == 0 || sz2 % BS || sz2 / BS >= 0x80000000ull) {
+        snprintf(w, sizeof w, "inode %u: size2", file);
+        return bad(c, w);
+    }
+    *db0 = (uint64_t)at;
+    *stored = size;
+    *size2 = sz2;
+    return 0;
+}
+
+// The PFSC header and table of the stream at [off, off + stored) for an inner image of size2 bytes.
+static int check_stream(chk *c, uint64_t off, uint64_t stored, uint64_t size2, mp_ffpfsc_layout *l) {
+    uint8_t h[MP_PFSC_HEADER];
+    size_t got = 0;
+    uint64_t n = size2 / BS;
+    if (mp_image_pread(c->img, h, sizeof h, off, &got, c->e) != 0 || got != sizeof h)
+        return bad(c, "the header cannot be read");
+    const char *what = NULL;
+    uint64_t data = rd64(h + 0x20);
+    if (memcmp(h, "PFSC", 4) != 0)
+        what = "no PFSC signature";
+    else if (rd32(h + 4) != 0 || rd32(h + 8) != 6)
+        what = "the header's fields at 4 and 8";
+    else if (rd32(h + 0xC) != BS || rd64(h + 0x10) != BS)
+        what = "the block size";
+    else if (rd64(h + 0x18) != PFSC_TABLE)
+        what = "where the table starts";
+    else if (data < PFSC_TABLE + (n + 1) * 8 || data > stored)
+        what = "where the data starts";
+    else if (rd64(h + 0x28) != size2)
+        what = "the logical size";
+    if (what) return bad(c, what);
+    uint8_t *t = malloc((size_t)PFSC_PIECE * 8);
+    if (!t) return oom(c);
+    char w[160];
+    uint64_t prev = 0, raw = 0;
+    int rc = 0;
+    for (uint64_t i = 0; rc == 0 && i <= n; i += PFSC_PIECE) {
+        size_t k = n + 1 - i < PFSC_PIECE ? (size_t)(n + 1 - i) : PFSC_PIECE;
+        if (mp_image_pread(c->img, t, 8 * k, off + PFSC_TABLE + 8 * i, &got, c->e) != 0 || got != 8 * k) {
+            rc = bad(c, "the table cannot be read");
+            break;
+        }
+        for (size_t j = 0; j < k; j++) {
+            uint64_t v = rd64(t + 8 * j), b = i + j;
+            if (b == 0 && v != data) {
+                rc = bad(c, "the first block does not start at data_start");
+                break;
+            }
+            if (b > 0 && (v <= prev || v - prev > BS)) {
+                snprintf(w, sizeof w, "block %llu is not 1 to 65536 bytes", (unsigned long long)(b - 1));
+                rc = bad(c, w);
+                break;
+            }
+            raw += b > 0 && v - prev == BS;
+            prev = v;
+        }
+    }
+    free(t);
+    if (rc == 0 && prev != stored) rc = bad(c, "the last offset is not the stream's length");
+    if (rc == 0) {
+        l->stored = stored;
+        l->nblocks = n;
+        l->data_start = data;
+        l->raw_blocks = raw;
+    }
+    return rc;
+}
+
+int mp_ffpfsc_check_layout(const char *path, mp_ffpfsc_layout *l, mp_err *e) {
+    mp_err ignore;
+    mp_image *img = NULL, *in = NULL;
+    memset(l, 0, sizeof *l);
+    if (mp_image_open_file(path, &img, e) != 0) return -1;
+    chk c;
+    uint64_t db0 = 0, stored = 0, size2 = 0;
+    chk_init(&c, img, path, "outer: ", e, &ignore);
+    int rc = check_outer(&c, l, &db0, &stored, &size2);
+    c.part = "pfsc: ";
+    if (rc == 0) rc = check_stream(&c, db0 * BS, stored, size2, l);
+    chk_free(&c);
+    uint64_t size = img->size;
+    if (rc == 0) {
+        rc = mp_image_pfsc(img, db0 * BS, stored, size2, path, &in, c.e);   // takes img
+        img = NULL;
+        if (rc == 0) rc = check_image(in, path, "inner: ", &l->in, c.e);
+    }
+    mp_image_close(img);
+    mp_image_close(in);
+    if (rc != 0) {
+        memset(l, 0, sizeof *l);
+        return -1;
+    }
+    l->size = size;
+    return 0;
 }

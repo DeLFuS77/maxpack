@@ -183,6 +183,45 @@ on its own workers and gives the same bytes for any number of them. At the end, 
 reserved blocks, its inode is patched into the raw block, then the PFSC header and table and the outer image's
 blocks 0–5 are written, and the image is read back.
 
+In detail, `mp_pack_out_ffpfsc` (in `src/pack/mp_ffpfsc_out.c`, which the console builds too):
+
+1. **Plan.** Every planned file must be one of the game's own (`MP_ROLE_LOOSE`), and the plan may have no volumes
+   ("a .ffpfsc holds the game's own files only"). The names and the game files are checked as for an `.ffpfs`
+   (`bad_names`, `not_a_game`). Each planned file carries its exact size and its date (`mp_plan_file.mtime`), as its
+   inode is laid now. The inner tree is that of the files and `maxpack.sums`. Its metadata comes first, then the
+   files one after another in ASCII-lowercase order of their paths (an empty file one block), then
+   `ceil(mp_sums_size_max(…) / 65536)` blocks for `maxpack.sums`. That end is `N`. The file is created and the PFSC
+   encoder starts after the outer image's six blocks. It gets the inner metadata: each block deflated, but the inode
+   block that holds `maxpack.sums`'s inode, which is kept raw (zeros for now).
+2. **Files.** Each one must be the next of that order, with its planned size and date. Anything else stops the
+   image with "not the planned file: <path>". More bytes than planned stop it with "larger than planned", fewer at
+   its end with "smaller than planned". Its bytes are hashed and go into the encoder, its last block zero-padded.
+3. **Finish.** The finish step:
+   - checks every `loose` original against the files written;
+   - puts `maxpack.sums` (level 0, a zero `archive_id`) into its blocks, with zero blocks to its reservation;
+   - finishes the stream (the PFSC header and table);
+   - writes the inode block again with `maxpack.sums`'s real size, over the raw block;
+   - lays the outer image's blocks 0–5 for one compressed file, `<TITLE_ID>.ffpfs` from the manifest's TITLE_ID
+     (`game.ffpfs` without one, or with one that is not letters, digits, `-` and `_`);
+   - extends the file to `ndblock × 65536` bytes;
+   - reads its layout back (`mp_ffpfsc_check_layout`).
+
+   An image that does not finish, or does not read back, is deleted.
+
+### The layout check
+
+`mp_ffpfsc_check_layout` (in `src/pack/mp_pfs_check.c`) checks three things in turn:
+
+- **The outer image's structure** (`outer: <what>`): a header as MaxPack writes it, `uroot` holding exactly one
+  file, its flags 0x11, and its blocks inside the image. Only the structure is checked, so another tool's container
+  of a MaxPack `.ffpfs` passes.
+- **The PFSC header and table** (`pfsc: <what>`): the fields above, the first offset `data_start`, each block 1 to
+  65536 bytes with the offsets increasing, and the last offset the stored length.
+- **The inner image**, read through the stream (`inner: <what>`), with `mp_pfs_check_image`'s checks.
+
+It gives the outer size, the stored length, `N`, `data_start`, how many blocks are stored raw, the inner file's
+name, and the inner image's layout.
+
 ## `maxpack.sums`
 
 The same file as in an `.exfat`, version 1, byte for byte as [the `.exfat` page](exfat-image.md#maxpacksums)

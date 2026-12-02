@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// .ffpfs image tests: the tiny tree of mp_exfat_fixture.h written through mp_pack_out_ffpfs, reading an inode of
-// an image by the format's arithmetic, and a game packed into an image by mp_pack_run.
+// .ffpfs and .ffpfsc image tests: the tiny tree of mp_exfat_fixture.h written through mp_pack_out_ffpfs (and its
+// loose files through mp_pack_out_ffpfsc), reading an inode of an image by the format's arithmetic, and a game
+// packed into an image by mp_pack_run.
 #ifndef MP_PFS_FIXTURE_H
 #define MP_PFS_FIXTURE_H
 
@@ -38,6 +39,69 @@ static inline mpt_xpack mpt_pack_ffpfs_with(const char *src, const char *dst, co
 static inline mpt_xpack mpt_pack_ffpfs(const char *src, const char *dst, const char *runtime, uint64_t volume_limit,
                                        const char *const *dlc, size_t ndlc) {
     return mpt_pack_image(mp_pack_out_ffpfs, mp_pack_out_ffpfs_code, src, dst, runtime, volume_limit, dlc, ndlc);
+}
+
+// ---- .ffpfsc ----------------------------------------------------------------------------------------------------
+
+static inline int mpt_ffpfsc_man_cmp(const void *a, const void *b) {
+    return strcmp(((const mp_manifest_entry *)a)->path, ((const mp_manifest_entry *)b)->path);
+}
+
+// Writes the loose files it[0..n) (in mp_pfs_path_cmp order of path, as the output takes them) to the .ffpfsc at
+// path (removed first, only inside MP_TEST_TMP) through mp_pack_out_ffpfsc, gen_mtime MPT_XF_MTIME, with a
+// manifest of them all loose and title_id (NULL: none). 0, or -1 with e set.
+static inline int mpt_ffpfsc_items(const char *path, const mp_ffpfsc_opts *o, const mpt_xf_item *it, size_t n,
+                                   const char *title_id, mp_err *e) {
+    mp_manifest_entry *mv = calloc(n ? n : 1, sizeof *mv);
+    mp_plan_file *pf = calloc(n ? n : 1, sizeof *pf);
+    int rc = -1;
+    if (!mv || !pf) {
+        mp_err_set(e, "out of memory");
+        goto done;
+    }
+    for (size_t i = 0; i < n; i++) {
+        mv[i].path = (char *)it[i].path;
+        mv[i].size = it[i].size;
+        mv[i].mtime = it[i].mtime;
+        mpt_xf_sha(it[i].data, it[i].size, mv[i].sha);
+    }
+    if (n > 1) qsort(mv, n, sizeof *mv, mpt_ffpfsc_man_cmp);
+    mp_pack_manifest man;
+    memset(&man, 0, sizeof man);
+    man.v = mv;
+    man.n = n;
+    if (title_id) snprintf(man.title_id, sizeof man.title_id, "%s", title_id);
+    mp_pack_plan p;
+    mpt_xf_plan(it, n, &man, MPT_XF_MTIME, pf, &p);
+    mpt_clear(path);
+    mpt_parent_dirs(path);
+    mp_pack_out out;
+    if (mp_pack_out_ffpfsc(path, o, &out, e) != 0) goto done;
+    rc = out.plan(out.ctx, &p, e) == 0 && mpt_xf_write(&out, it, n, &man, e) == 0 ? 0 : -1;
+    out.destroy(out.ctx);
+done:
+    free(mv);
+    free(pf);
+    return rc;
+}
+
+// Writes the tiny tree's loose files only (no indexes, no volumes; the first 7 items, in mp_pfs_path_cmp order) to
+// the .ffpfsc at path (removed first) through mp_pack_out_ffpfsc, its title PPSA01234. 0, or -1 with the reason on
+// stderr.
+static inline int mpt_ffpfsc_tiny(const char *path, const mp_ffpfsc_opts *o) {
+    mpt_tiny t;
+    mp_err e = {{0}};
+    int rc = -1;
+    if (mpt_tiny_build(&t, 0) != 0) {
+        mp_err_set(&e, "out of memory");
+    } else {
+        size_t n = 0;
+        while (n < t.n && t.it[n].role == MP_ROLE_LOOSE) n++;
+        rc = mpt_ffpfsc_items(path, o, t.it, n, "PPSA01234", &e);
+    }
+    if (rc != 0) fprintf(stderr, "mpt_ffpfsc_tiny %s: %s\n", path, e.msg);
+    mpt_tiny_free(&t);
+    return rc;
 }
 
 #endif

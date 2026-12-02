@@ -55,4 +55,45 @@ int mp_pfs_check_image(mp_image *img, mp_pfs_layout *l, mp_err *e);
 // mp_pfs_check_image on the file at path.
 int mp_ffpfs_check_layout(const char *path, mp_pfs_layout *l, mp_err *e);
 
+// ---- .ffpfsc: the game's own files in an inner .ffpfs, stored as one PFSC stream in an outer PFS image ---------
+
+// The read-back after writing (its progress and what may cancel it) and how many threads deflate the blocks (0 is
+// 1); the bytes do not depend on threads.
+typedef struct {
+    mp_qv_progress verify_progress;
+    mp_qv_cancel verify_cancel;
+    unsigned threads;
+} mp_ffpfsc_opts;
+
+// The .ffpfsc at path as a packing output (o NULL: no progress, no cancel, one thread); the file must not exist.
+// plan refuses a role other than MP_ROLE_LOOSE or volumes ("a .ffpfsc holds the game's own files only"), checks
+// every name at once and the game files as mp_pack_out_ffpfs does, lays out the whole inner image from the exact
+// sizes (the files in mp_pfs_path_cmp order of path, then the blocks of maxpack.sums's largest size), creates the
+// file and feeds the PFSC encoder the inner metadata, every block deflated but the inode block that holds
+// maxpack.sums's inode, kept raw. file_begin takes only the next file of that order with its planned size ("not
+// the planned file: <path>"); its bytes are streamed through the encoder, and file_end refuses one that got fewer
+// ("smaller than planned"). finish writes maxpack.sums into its blocks, its inode into the raw block, the PFSC
+// header and table and the outer image's blocks 0-5 (the inner file named <TITLE_ID>.ffpfs from the manifest's
+// title_id, game.ffpfs without one), and reads the image back. destroy deletes an image that did not finish. There
+// are no volumes (zpk is empty) and no packs_begin.
+int mp_pack_out_ffpfsc(const char *path, const mp_ffpfsc_opts *o, mp_pack_out *out, mp_err *e);
+// Why the output stopped, as a code for a front end: NULL, "bad_names", "not_a_game" or "verify_failed".
+const char *mp_pack_out_ffpfsc_code(const mp_pack_out *out);
+
+// What mp_ffpfsc_check_layout read: the outer file's bytes, the PFSC stream's stored bytes, its blocks (the inner
+// image's ndblock), where its blocks start, how many are stored raw, the inner file's name, and the inner image's
+// layout.
+typedef struct {
+    uint64_t size, stored, nblocks, data_start, raw_blocks;
+    char inner[64];
+    mp_pfs_layout in;
+} mp_ffpfsc_layout;
+
+// Checks the .ffpfsc at path: the outer image's structure ("outer: <what>": a header as MaxPack writes it, uroot
+// holding one file, its flags 0x11, its blocks in the image), the PFSC header and table ("pfsc: <what>": the fields,
+// offsets increasing from data_start, each block 1 to 65536 bytes, the last offset the stored length), then
+// mp_pfs_check_image on the inner image read through the stream ("inner: <what>"). The outer image is checked for
+// its structure only, so another tool's container of a MaxPack .ffpfs passes. 0 and l filled, or -1 with e set.
+int mp_ffpfsc_check_layout(const char *path, mp_ffpfsc_layout *l, mp_err *e);
+
 #endif

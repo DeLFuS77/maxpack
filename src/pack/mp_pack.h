@@ -63,10 +63,13 @@ typedef struct mp_pack_manifest {
 void mp_pack_manifest_free(mp_pack_manifest *m);
 
 // What an output will get, told before the first file (an .exfat image lays itself out from it).
+// mtime is the file's date, for an output that lays its inodes out at plan (the .ffpfsc, which refuses a file of
+// another date); the other outputs ignore it, and 0 is fine for them.
 typedef struct {
     const char *path;
     int role;
     uint64_t size_max;   // its size; for MP_ROLE_ZPK_INDEX, an upper bound
+    int64_t mtime;
 } mp_plan_file;
 
 typedef struct {

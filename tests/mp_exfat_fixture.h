@@ -62,6 +62,7 @@ static inline void mpt_xf_plan(const mpt_xf_item *it, size_t n, const mp_pack_ma
             files[k].path = it[i].path;
             files[k].role = it[i].role;
             files[k].size_max = it[i].size_max ? it[i].size_max : it[i].size;
+            files[k].mtime = it[i].mtime;
             k++;
         }
     }

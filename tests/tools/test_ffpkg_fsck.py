@@ -32,6 +32,7 @@ if len(args) != 4:
 EXE, GEOM, FX, TMP = args
 # absolute: Windows does not run a relative path written with "/"
 EXE, GEOM = os.path.abspath(EXE), os.path.abspath(GEOM)
+CAT = os.path.join(os.path.dirname(GEOM), "mp_cat" + (".exe" if os.name == "nt" else ""))
 HERE = os.path.dirname(os.path.abspath(__file__))
 GEOM_FRAGS = ("600", "2048", "8300", "100000", "1000000")
 failures = []
@@ -60,6 +61,17 @@ def link_or_copy(src, dst):
         os.link(src, dst)
     except OSError:
         shutil.copyfile(src, dst)
+
+
+def stored_paths(img):
+    """The paths maxpack.sums stores as files (mp_cat, built next to mp_ufs2geom, reads it)."""
+    rc, o = run([CAT, img, "maxpack.sums"])
+    lines = o.split("\n") if rc == 0 else []
+    for i, line in enumerate(lines):
+        if line.startswith("stored\t"):
+            rows = [r.split("\t", 4) for r in lines[i + 1:i + 1 + int(line.split("\t")[1])]]
+            return {f[4] for f in rows if f[0] == "file"}
+    return set()
 
 
 def ncg_of(img):
@@ -105,9 +117,16 @@ with open(os.path.join(game, "big.bin"), "wb") as f:
         f.write(block)
 with open(os.path.join(game, "ñ", "é.bin"), "wb") as f:
     f.write(b"accented" * 100)
-with open(long_path(os.path.join(game, "n" * 251 + ".bin")), "wb") as f:
+LONG = "n" * 251 + ".bin"
+with open(long_path(os.path.join(game, LONG)), "wb") as f:
     f.write(b"a name of 255 bytes")
-pack("game", game, os.path.join(work, "game.ffpkg"), "--level", "3")
+# their names on the image itself: the small files, the accented ones and the 255-byte one stay loose
+pack("game", game, os.path.join(work, "game.ffpkg"), "--level", "3", "--keep-loose", "many/*",
+     "--keep-loose", "ñ/*", "--keep-loose", LONG)
+loose = {"many/f%04d.bin" % i for i in range(1000)} | {"ñ/é.bin", LONG}
+stored = stored_paths(os.path.join(work, "game.ffpkg"))
+check("game: maxpack.sums stores the loose names", loose <= stored,
+      "%d missing: %s" % (len(loose - stored), sorted(loose - stored)[:5]))
 
 # The same in volumes of at most 262208 bytes
 pack("game in volumes", game, os.path.join(work, "volumes.ffpkg"), "--level", "3", "--volume-limit", "262208")

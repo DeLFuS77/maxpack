@@ -156,11 +156,13 @@ defines it (`mp_sums_write`). In a `.ffpkg` it is an ordinary file at the root. 
 ## What the CI checks
 
 `tests/tools/test_ffpkg_fsck.py` (the ctest `test_ffpkg_fsck`) makes images with the CLI: a fixture game, a folder
-game (1000 small files, one of 5 MB, accented names and a name of 255 bytes), the same in volumes of 256 KiB with
-`--volume-limit 262208`, a converted `.p5z` and a copied MaxPack `.exfat`. Each one must pass `maxpack verify`. The
-CI's `linux` job runs it with `--keep ffpkg-ci`, which adds the images `test_ffpkg_write` leaves (`big.ffpkg` among
-them: several cylinder groups and a file that needs a double-indirect block, made in CI by the built engine) and
-`geom.txt`, the geometry `mp_ufs2geom` gives 600, 2048, 8300, 100000 and 1000000 frags, and uploads the folder.
+game (1000 small files, one of 5 MB, accented names and a name of 255 bytes, all but the 5 MB one kept loose with
+`--keep-loose`, so that their names are on the image and `maxpack.sums` must store them), the same in volumes of 256
+KiB with `--volume-limit 262208`, a converted `.p5z` and a copied MaxPack `.exfat`. Each one must pass `maxpack
+verify`. The CI's `linux` job runs it with `--keep ffpkg-ci`, which adds the images `test_ffpkg_write` leaves
+(`big.ffpkg` among them: several cylinder groups and a file that needs a double-indirect block, made in CI by the
+built engine) and `geom.txt`, the geometry `mp_ufs2geom` gives 600, 2048, 8300, 100000 and 1000000 frags, and
+uploads the folder.
 
 The `ffpkg-freebsd` job checks them in a FreeBSD 14.3 VM with `tests/tools/ffpkg_freebsd.py`, as root. Linux cannot:
 its UFS driver refuses fragments over 4096 bytes, and it has no `fsck_ffs`. For each image, attached read-only with

@@ -127,7 +127,7 @@ of keeping a dump:
 | Files per game | A folder, often thousands of files | One | One | **One** |
 | Size | The dump's full size | The dump's full size | The dump's full size | **40–70 % smaller** on the games tested |
 | Checks its own contents | No | No | No | **Yes:** the SHA-256 of every file, checked by `maxpack verify` |
-| Played on the PS5 with | MaxPack for the console, ShadowMountPlus or Kraken Mount | ShadowMountPlus | MaxPack for the console or ShadowMountPlus (made to be mounted by them; not tried on a console) | **MaxPack for the console**, straight from the file |
+| Played on the PS5 with | MaxPack for the console, ShadowMountPlus or Kraken Mount | ShadowMountPlus | ShadowMountPlus; MaxPack for the console too (made to be mounted by it, not tried on a console yet) | **MaxPack for the console**, straight from the file |
 
 MaxPack now makes an `.ffpkg` as well as an `.exfat` (`maxpack pack --ffpkg`, or from a `.p5z` or a MaxPack `.exfat`
 with nothing compressed again); the window offers it in **To** when the engine writes it, and verifies,

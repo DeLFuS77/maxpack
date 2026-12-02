@@ -8,7 +8,10 @@ installing anything, without temporary files and without other tools; a game pac
 byte for byte the `.p5z` (or the folder for the console) of the same game packed from a folder, and
 one packed from a package has the files its builder put in it
 ([PS5 packages](#ps5-packages-fpkg-pkg)). The PC window takes the four images and the packages
-wherever it takes a dump folder ([pc-window.md](pc-window.md#images)).
+wherever it takes a dump folder ([pc-window.md](pc-window.md#images)). Its **Convert** writes an `.exfat`, an
+`.ffpkg`, an `.ffpfs` or an `.ffpfsc` of any of them, **Verify** takes those MaxPack made, and the **Console** tab
+sends any of the four; what MaxPack writes in each is in [exfat-image.md](exfat-image.md),
+[ffpkg-image.md](ffpkg-image.md) and [pfs-image.md](pfs-image.md).
 
 MaxPack also writes an `.ffpkg`: `maxpack pack --ffpkg` makes one from any of these sources, in the format of
 `mkufs2.sh`, with `maxpack.sums` at its root ([the format](ffpkg-image.md), [the command](guide.md#pack---ffpkg-one-ufs2-image)).

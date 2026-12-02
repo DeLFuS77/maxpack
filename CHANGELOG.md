@@ -15,6 +15,11 @@ All notable changes to MaxPack are listed here. The format follows
 - **`--capabilities` says `"ffpfs":true`, `"ffpfsc":true`, `"send_ffpfs":true` and `"send_ffpfsc":true`**, so the window can tell whether its engine writes and sends these images.
 - **`send` takes an `.ffpfs` and an `.ffpfsc`** as it takes an `.exfat` (contract v4). A MaxPack for the console that does not take them makes `send` end with exit code 21 (`ffpfs_unsupported`) or 22 (`ffpfsc_unsupported`), "update MaxPack for the console to 1.4.0 or later". Not tried against a real console yet.
 - **A CI check against MkPFS 1.1.0**: in the linux job, each test image goes through `mkpfs verify` and `mkpfs unpack` and the files are compared with `maxpack.sums`; on every machine an independent Python reader (`tools/pfs_ref.py`) lists the same images.
+- **Convert**: **.ffpfs** (a PFS image) and **.ffpfsc** (the game's own files in a zlib-compressed PFS container) in **To** and **Convert all to**, when the engine writes them. A game is compressed into a `.ffpfs` as into an `.exfat`, and a `.p5z` or a MaxPack `.exfat`, `.ffpkg` or `.ffpfs` become one another without compressing again; a `.ffpfsc` is made from any game whose original dump is whole. Both are verified, repaired and unpacked to their original dump as a MaxPack `.exfat` is, and the **Console** tab lists and sends them.
+
+### Changed
+
+- **Convert**: an `.ffpkg` asked to become the folder for the console as it is now says it is already one image for the PS5, made to be mounted as it is (keep it, or choose Original dump), no longer that it plays as it is: an `.ffpkg` made by MaxPack has not been tried on a console yet.
 
 ## [1.4.0-beta.2] - 2026-12-02
 

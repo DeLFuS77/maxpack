@@ -43,7 +43,14 @@ var ErrClosing = errors.New("the window is closing")
 // packed already with zstd packs, and --keep-packs, and info --json says its packs; "exfat": pack takes
 // --exfat and reads the image back before it ends, and verify, unpack and info read an .exfat it made;
 // "send_exfat": send takes an .exfat (send contract v4, its SHA-256 in finish, the phase "hashing").
+// What the window only offers when the engine says it is in Optional.
 var Required = []string{"progress_json", "control_stdin", "max_file_size", "info_json", "icon", "packs", "content_id", "levels", "measure", "images", "fpkg", "passcode", "completeness", "dlc", "grow", "pause", "import", "exfat", "send_exfat"}
+
+// Optional is what the window offers only when the engine says it, as `maxpack --capabilities` does; an
+// engine without one of them is not of another version (it is not in Missing). "ffpkg": pack takes --ffpkg
+// and writes a .ffpkg image, and a .p5z, .exfat or .ffpkg MaxPack made is converted to one without
+// compressing again.
+var Optional = []string{"ffpkg"}
 
 // passcode is the one of Settings › FPKG passcode ("" is the default, which the engine knows).
 var passcode atomic.Value
@@ -121,9 +128,9 @@ func Version(core string) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
-// Missing gives what of Required the engine does not do, from `--capabilities`; an error when it
-// does not answer it (an engine of before it).
-func Missing(core string) ([]string, error) {
+// Capabilities is what the engine says it can do, as `--capabilities` gives it; an error when it does
+// not answer it (an engine of before it) or answers something else.
+func Capabilities(core string) (map[string]bool, error) {
 	var stderr bytes.Buffer
 	command := hide(exec.Command(core, "--capabilities"))
 	command.Stderr = &stderr
@@ -135,13 +142,28 @@ func Missing(core string) ([]string, error) {
 	if err := json.Unmarshal(out, &can); err != nil {
 		return nil, fmt.Errorf("maxpack-core does not say properly what it can do: %w", err)
 	}
+	return can, nil
+}
+
+// Missing gives what of Required the engine does not do, from `--capabilities`; an error when it
+// does not answer it (an engine of before it).
+func Missing(core string) ([]string, error) {
+	can, err := Capabilities(core)
+	if err != nil {
+		return nil, err
+	}
+	return MissingOf(can), nil
+}
+
+// MissingOf is what of Required the capabilities in can do not say.
+func MissingOf(can map[string]bool) []string {
 	missing := []string{}
 	for _, need := range Required {
 		if !can[need] {
 			missing = append(missing, need)
 		}
 	}
-	return missing, nil
+	return missing
 }
 
 func parse(line []byte) (Event, bool) {

@@ -127,9 +127,11 @@ type Setup struct {
 	CoreVersion string `json:"coreVersion"`
 	CoreError   string `json:"coreError"`
 	// CoreOtherVersion: maxpack-core is there but is of another version (CoreError says so)
-	CoreOtherVersion bool   `json:"coreOtherVersion"`
-	Lang             string `json:"lang"`
-	Theme            string `json:"theme"`
+	CoreOtherVersion bool `json:"coreOtherVersion"`
+	// CanFfpkg: the engine writes .ffpkg (it does all the window needs and says "ffpkg")
+	CanFfpkg bool   `json:"canFfpkg"`
+	Lang     string `json:"lang"`
+	Theme    string `json:"theme"`
 	// BuiltInRuntime is the libSceAmpr.sprx of the ampr-emu-ng that comes with MaxPack, in the
 	// folder of the settings, and BuiltInRuntimeVersion its release; both "" when it could not be
 	// written there (then a game needs one chosen in Settings, as before)
@@ -171,10 +173,11 @@ func (a *App) startup(ctx context.Context) {
 // Setup says what the window runs with. It never fails: a missing or broken maxpack-core, or one
 // of another version (one that does not do all the window needs, as --capabilities says), is
 // reported in CoreError and the window opens all the same.
-func (a *App) Setup() Setup {
+func (a *App) Setup() (setup Setup) {
+	defer func() { jobs.SetFfpkg(setup.CanFfpkg) }()
 	saved, _ := settings.Load()
 	core.SetPasscode(saved.Passcode)
-	setup := Setup{Version: version, Lang: saved.EffectiveLang(), Theme: saved.Theme, LogFile: logFile(), Templates: jobs.Templates, CPUThreads: runtime.NumCPU(),
+	setup = Setup{Version: version, Lang: saved.EffectiveLang(), Theme: saved.Theme, LogFile: logFile(), Templates: jobs.Templates, CPUThreads: runtime.NumCPU(),
 		Explorer: shell.available(), Portable: isPortable(), UpdateKey: a.updateAvailable()}
 	if builtIn := a.builtInRuntime(); builtIn != "" {
 		setup.BuiltInRuntime, setup.BuiltInRuntimeVersion = builtIn, bundled.Version()
@@ -196,8 +199,10 @@ func (a *App) Setup() Setup {
 		setup.CoreError = err.Error()
 		return setup
 	}
-	if missing, err := core.Missing(path); err != nil || len(missing) > 0 {
+	if can, err := core.Capabilities(path); err != nil || len(core.MissingOf(can)) > 0 {
 		setup.CoreError, setup.CoreOtherVersion = "maxpack-core is of another version", true
+	} else {
+		setup.CanFfpkg = can["ffpkg"]
 	}
 	return setup
 }

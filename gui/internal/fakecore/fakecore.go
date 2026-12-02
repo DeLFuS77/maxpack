@@ -103,6 +103,23 @@ const CallsEnv = "MP_FAKE_CALLS"
 // InfoEnv is the file of what "info" says of each game: {"<name>": {<info --json>}, ...}.
 const InfoEnv = "MP_FAKE_INFO"
 
+// FfpkgEnv, "0", makes the mode "exfat" leave "ffpkg" out of --capabilities, as an engine of before .ffpkg does.
+const FfpkgEnv = "MP_FAKE_FFPKG"
+
+// required copies core.Required (this package cannot import core); TestFakeCapabilitiesMatchRequired checks it.
+const required = "progress_json control_stdin max_file_size info_json icon packs content_id levels measure images fpkg passcode completeness dlc grow pause import exfat send_exfat"
+
+// capabilities answers --capabilities of the mode "exfat": every key of core.Required, and "ffpkg" unless FfpkgEnv is "0".
+func capabilities() {
+	var b strings.Builder
+	b.WriteString("{")
+	for _, key := range strings.Fields(required) {
+		fmt.Fprintf(&b, "%q:true,", key)
+	}
+	fmt.Fprintf(&b, `"ffpkg":%t}`, os.Getenv(FfpkgEnv) != "0")
+	fmt.Println(b.String())
+}
+
 // Main acts as the engine and exits when Env says so, or as maxpack-par2 when Par2Env does and it
 // is run as par2; else it returns at once.
 func Main() {
@@ -432,6 +449,10 @@ func waitCancel() {
 
 // exfat is the mode "exfat" (see Env and ExfatFailEnv).
 func exfat(args []string) int {
+	if len(args) > 0 && args[0] == "--capabilities" {
+		capabilities()
+		return 0
+	}
 	if path := os.Getenv(CallsEnv); path != "" {
 		if f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
 			fmt.Fprintln(f, strings.Join(args, "	"))

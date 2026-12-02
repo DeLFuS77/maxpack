@@ -110,6 +110,34 @@ func TestCoreOtherVersionReported(t *testing.T) {
 	}
 }
 
+// The page and the jobs learn whether the engine writes .ffpkg; an engine of another version does not.
+func TestSetupCanFfpkg(t *testing.T) {
+	useSettings(t, t.TempDir())
+	t.Setenv("MAXPACK_CORE", os.Args[0])
+	t.Cleanup(func() { jobs.SetFfpkg(false) })
+	t.Setenv(fakecore.Env, "exfat")
+	if setup := (&App{}).Setup(); !setup.CanFfpkg || !jobs.CanFfpkg() || setup.CoreError != "" {
+		t.Errorf("exfat: %+v, jobs %v", setup, jobs.CanFfpkg())
+	}
+	t.Setenv(fakecore.FfpkgEnv, "0")
+	if setup := (&App{}).Setup(); setup.CanFfpkg || jobs.CanFfpkg() || setup.CoreError != "" {
+		t.Errorf("without ffpkg: %+v, jobs %v", setup, jobs.CanFfpkg())
+	}
+	t.Setenv(fakecore.FfpkgEnv, "")
+	if setup := (&App{}).Setup(); !setup.CanFfpkg || !jobs.CanFfpkg() {
+		t.Fatalf("again: %+v", setup)
+	}
+	t.Setenv(fakecore.Env, "partial")
+	if setup := (&App{}).Setup(); setup.CanFfpkg || jobs.CanFfpkg() || !setup.CoreOtherVersion {
+		t.Errorf("partial: %+v, jobs %v", setup, jobs.CanFfpkg())
+	}
+	t.Setenv("MAXPACK_CORE", filepath.Join(t.TempDir(), "no-existe.exe"))
+	t.Setenv(fakecore.Env, "exfat")
+	if setup := (&App{}).Setup(); setup.CanFfpkg || jobs.CanFfpkg() {
+		t.Errorf("no engine: %+v", setup)
+	}
+}
+
 // The runtime chosen in Settings has to read zstd (the one of ampr-emu-ng carries AMPRZPK1): any
 // other is refused, and nothing is kept.
 func TestChooseRuntimeChecksZstd(t *testing.T) {

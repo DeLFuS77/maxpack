@@ -2,6 +2,8 @@
 
 package jobs
 
+import "sync/atomic"
+
 // Convert: each game is planned and run by its own pair, what it is (its source) and what it becomes (its To). A
 // pair is only where a conversion is chosen: each one plans with the planner, and runs with the options, it has in
 // the section that made it before (Compress, Decompress, Details › Convert to .exfat), so it does what it did there.
@@ -185,3 +187,12 @@ func MakesSourceOf(p Plan, items []Item) bool {
 	}
 	return false
 }
+
+// ffpkg says whether the engine writes .ffpkg (Setup sets it every time it reads the engine).
+var ffpkg atomic.Bool
+
+// SetFfpkg says whether the engine writes .ffpkg; until then, it does not.
+func SetFfpkg(on bool) { ffpkg.Store(on) }
+
+// CanFfpkg tells whether the engine writes .ffpkg, so Convert may offer it.
+func CanFfpkg() bool { return ffpkg.Load() }

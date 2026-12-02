@@ -165,6 +165,52 @@ func TestCapabilities(t *testing.T) {
 	if err != nil || len(missing) != 0 {
 		t.Fatalf("this version's engine: missing %v, %v", missing, err)
 	}
+	can, err := Capabilities(core)
+	if err != nil || !can["ffpkg"] {
+		t.Fatalf("this version's engine does not say ffpkg: %v, %v", can, err)
+	}
+}
+
+// ffpkg is optional: the engine that does not say it is not missing anything, and one of before
+// --capabilities is an error from both.
+func TestCapabilitiesOptional(t *testing.T) {
+	t.Setenv(fakecore.Env, "exfat")
+	can, err := Capabilities(os.Args[0])
+	if err != nil || !can["ffpkg"] {
+		t.Fatalf("%v, %v", can, err)
+	}
+	if missing, err := Missing(os.Args[0]); err != nil || len(missing) != 0 {
+		t.Fatalf("missing %v, %v", missing, err)
+	}
+	t.Setenv(fakecore.FfpkgEnv, "0")
+	can, err = Capabilities(os.Args[0])
+	if err != nil || can["ffpkg"] {
+		t.Fatalf("%v, %v", can, err)
+	}
+	if missing, err := Missing(os.Args[0]); err != nil || len(missing) != 0 {
+		t.Fatalf("missing %v, %v", missing, err)
+	}
+	t.Setenv(fakecore.Env, "old")
+	if _, err := Capabilities(os.Args[0]); err == nil {
+		t.Fatal("Capabilities of an engine without --capabilities gives no error")
+	}
+	if _, err := Missing(os.Args[0]); err == nil {
+		t.Fatal("Missing of an engine without --capabilities gives no error")
+	}
+}
+
+// The fake engine says every key of Required (it copies the list: it cannot import core).
+func TestFakeCapabilitiesMatchRequired(t *testing.T) {
+	t.Setenv(fakecore.Env, "exfat")
+	can, err := Capabilities(os.Args[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, need := range Required {
+		if !can[need] {
+			t.Errorf("the fake engine does not say %s", need)
+		}
+	}
 }
 
 // An engine of another version: one of before --capabilities fails it, and one that lacks

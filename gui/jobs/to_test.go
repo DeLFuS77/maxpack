@@ -490,3 +490,18 @@ func TestRealEnginePerRow(t *testing.T) {
 		t.Error("the .p5z changed")
 	}
 }
+
+func TestSetFfpkg(t *testing.T) {
+	if CanFfpkg() {
+		t.Fatal("CanFfpkg is true before anything sets it")
+	}
+	t.Cleanup(func() { SetFfpkg(false) })
+	SetFfpkg(true)
+	if !CanFfpkg() {
+		t.Fatal("SetFfpkg(true) did not take")
+	}
+	SetFfpkg(false)
+	if CanFfpkg() {
+		t.Fatal("SetFfpkg(false) did not take")
+	}
+}

@@ -49,11 +49,14 @@ uint64_t mp_ufs2_indirect_total(uint64_t nblocks);
 // Checks the names of the files in paths (UTF-8, '/' separated, relative; the folders are derived)
 // all at once, with the contract of mp_exfat_check_names: 0 when it checked, *bad an array of *nbad
 // entries in strcmp order of path (NULL when none) to free with mp_exfat_bad_free; -1 when out of
-// memory. A folder that cannot be held is listed by its own path (the root as "/"), and what is
-// under it is not listed again. why is one of the static codes:
+// memory. A folder that cannot be held is listed by its own path (the root as "/"); the folder
+// rules (file_and_folder, folder_too_big, reserved) are not applied under it again, but a path
+// under it that breaks a rule of its own (empty ... path_too_long) is still listed. why is one of
+// the static codes:
 //   "empty", "too_long" (a name over 255 bytes), "forbidden_char" ('\', U+0000-001F, "." or ".."),
 //   "not_utf8", "too_deep" (over 64 folder levels), "path_too_long" (6 + strlen(path) >= 1024),
-//   "file_and_folder", "folder_too_big" (its entries pass 256 MiB), "reserved" (maxpack.sums,
+//   "file_and_folder", "folder_too_big" (its entries pass 256 MiB, or it has more subfolders than
+//   a link count of 32767 holds: 32765, 32764 at the root beside .snap), "reserved" (maxpack.sums,
 //   ASCII case-insensitive, or .snap, at the root).
 // '\', the control characters and non-UTF-8 are refused as policy: the engine's reader and
 // maxpack.sums (TAB, LF and CR) cannot hold all of them.

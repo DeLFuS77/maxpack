@@ -199,6 +199,29 @@ MP_TEST(names_other_rules) {
     free(f250);
     free(long1018);
     free(long1017);
+
+    // A folder's link count (2 + its subfolders, + .snap at the root) must fit the int16 di_nlink of
+    // the PS5's FreeBSD-11-based kernel (LINK_MAX 32767): "big" has 32766 subfolders and is refused,
+    // "ok" has 32765 and is not. At the root, .snap counts, so 32765 subfolders are one too many.
+    enum { NBIG = 32766, NOK = 32765 };
+    char **sub = (char **)malloc((NBIG + NOK) * sizeof *sub);
+    for (int i = 0; i < NBIG + NOK; i++) {
+        sub[i] = (char *)malloc(24);
+        snprintf(sub[i], 24, "%s/d%05d/f", i < NBIG ? "big" : "ok", i < NBIG ? i : i - NBIG);
+    }
+    MP_CHECK(mp_ufs2_check_names((const char *const *)sub, NBIG + NOK, &bad, &nbad, &e) == 0);
+    MP_CHECK_EQ_U64(nbad, 1);
+    MP_CHECK_STR(why_of(bad, nbad, "big"), "folder_too_big");
+    mp_exfat_bad_free(bad, nbad);
+    for (int i = 0; i < NOK; i++) snprintf(sub[i], 24, "d%05d/f", i);
+    MP_CHECK(mp_ufs2_check_names((const char *const *)sub, NOK, &bad, &nbad, &e) == 0);
+    MP_CHECK_EQ_U64(nbad, 1);
+    MP_CHECK_STR(why_of(bad, nbad, "/"), "folder_too_big");
+    mp_exfat_bad_free(bad, nbad);
+    MP_CHECK(mp_ufs2_check_names((const char *const *)sub, NOK - 1, &bad, &nbad, &e) == 0);
+    MP_CHECK_EQ_U64(nbad, 0);
+    for (int i = 0; i < NBIG + NOK; i++) free(sub[i]);
+    free(sub);
 }
 
 // ---- recognizing an image ----------------------------------------------------------------------

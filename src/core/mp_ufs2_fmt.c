@@ -140,6 +140,7 @@ uint64_t mp_ufs2_indirect_total(uint64_t nblocks) {
 
 #define MAX_DEPTH 64u                       // MP_IMAGE_MAX_LEVELS
 #define MAX_FOLDER_BYTES (256ull << 20)
+#define MAX_LINKS 32767u  // LINK_MAX of the PS5's FreeBSD-11-based kernel, whose di_nlink is int16
 #define SUMS_NAME "maxpack.sums"
 
 typedef struct {
@@ -369,7 +370,8 @@ int mp_ufs2_check_names(const char *const *paths, size_t n, mp_exfat_bad **bad, 
     }
 
     // The rules among siblings, one level at a time so that what is under a refused folder is not
-    // judged. A folder is listed by its own path, a file by its own.
+    // judged by them (a path under it that broke a per-path rule above is listed all the same). A
+    // folder is listed by its own path, a file by its own.
     if (nn) {
         cand = (node **)malloc(nn * sizeof *cand);
         if (!cand) goto oom;
@@ -440,7 +442,12 @@ int mp_ufs2_check_names(const char *const *paths, size_t n, mp_exfat_bad **bad, 
                     dir_add(&ds, cand[i]->nlen);
                 }
                 if (sums_pending) dir_add(&ds, sizeof SUMS_NAME - 1);
-                if (ds.chunks * MP_UFS2_DIRBLK > MAX_FOLDER_BYTES) {
+                // Its link count: "." and its entry in its parent, and each subfolder's ".." (the
+                // root's .snap too).
+                uint64_t links = 2 + (parent == 0);
+                for (size_t i = gs; i < ge; i++)
+                    if (!cand[i]->dead && cand[i]->dir) links++;
+                if (ds.chunks * MP_UFS2_DIRBLK > MAX_FOLDER_BYTES || links > MAX_LINKS) {
                     if (parent == 0) {
                         if (bad_add(&out, NULL, 0, "folder_too_big")) goto oom;
                         root_dead = 1;

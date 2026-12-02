@@ -96,7 +96,8 @@ As `mkfs.c`'s `initcg` lays them out, with the counts of what is used:
   attribute. `eboot.bin` and `sce_sys/param.json` are at the root; `maxpack.sums` is never listed in
   `ampr_emu.index`.
 - A name holds no `\`, control character or invalid UTF-8, and `.snap` and `maxpack.sums` (any case) are taken at
-  the root. Names of more than 255 bytes, paths deeper than 64 folders and a folder over 256 MiB are refused too.
+  the root. Names of more than 255 bytes, paths deeper than 64 folders and a folder over 256 MiB are refused too,
+  as is a folder with more than 32765 subfolders (32764 at the root): the console's kernel holds 32767 links.
 - The file name is `<stem>.ffpkg`, with a stem of 1 to 63 bytes (`-o` may also end `.ffpkg.maxpack-tmp`).
 
 ### Layout

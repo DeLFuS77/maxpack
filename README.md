@@ -105,7 +105,7 @@ The goal was to make PS5 games take less space and still play them. It went like
    is verified when it finishes and ends up as `<Title> [<TITLE_ID>].exfat`, `.ffpkg` or `.p5z`. The steps below are for a `.p5z`, the way tried on a
    console the longest; an `.exfat` is made to be mounted by MaxPack for the console, ShadowMountPlus or
    Kraken Mount, and has been tried with MaxPack for the console, not yet with the other two. The engine
-   can also write an `.ffpkg` (`maxpack pack --ffpkg`, UFS2, for ShadowMountPlus); that has not been tried on a console yet.
+   can also write an `.ffpkg` (`maxpack pack --ffpkg`, UFS2, made to be mounted by MaxPack for the console or ShadowMountPlus); that has not been tried on a console yet.
 3. **Copy the `.p5z`** to `homebrew/` on the console's internal SSD (`/data/homebrew`, over FTP in
    [binary mode](docs/guide.md#copy-files-over-ftp)) or on an exFAT SSD that you plug into the PS5.
 4. **Load `maxpack.elf`** on the PS5: with kstuff loaded, send it to your ELF loader on port 9021.
@@ -127,7 +127,7 @@ of keeping a dump:
 | Files per game | A folder, often thousands of files | One | One | **One** |
 | Size | The dump's full size | The dump's full size | The dump's full size | **40–70 % smaller** on the games tested |
 | Checks its own contents | No | No | No | **Yes:** the SHA-256 of every file, checked by `maxpack verify` |
-| Played on the PS5 with | MaxPack for the console, ShadowMountPlus or Kraken Mount | ShadowMountPlus | ShadowMountPlus | **MaxPack for the console**, straight from the file |
+| Played on the PS5 with | MaxPack for the console, ShadowMountPlus or Kraken Mount | ShadowMountPlus | MaxPack for the console or ShadowMountPlus (made to be mounted by them; not tried on a console) | **MaxPack for the console**, straight from the file |
 
 MaxPack now makes an `.ffpkg` as well as an `.exfat` (`maxpack pack --ffpkg`, or from a `.p5z` or a MaxPack `.exfat`
 with nothing compressed again); the window offers it in **To** when the engine writes it, and verifies,
@@ -317,7 +317,7 @@ line does is there, without typing a command.
 - **Five things a game becomes**, chosen in **To** (or for all at once in **Convert all to**): **.exfat**, the default (one `.exfat` per
   game, with the SHA-256 of every file so MaxPack can verify and repair it; made to be mounted by MaxPack
   for the console, ShadowMountPlus or Kraken Mount, and tried on a console with MaxPack for the console), **.p5z** (one `.p5z` per game, the smallest), **.ffpkg** (one `.ffpkg` per game, a UFS2 image with the same
-  `maxpack.sums`, made to be mounted by ShadowMountPlus; shown when the engine writes it), **Folder for the PS5** (a folder in
+  `maxpack.sums`, made to be mounted by MaxPack for the console or ShadowMountPlus; shown when the engine writes it), **Folder for the PS5** (a folder in
   `homebrew/<TITLE_ID>`, ready for ShadowMountPlus or Kraken Mount) and, from a `.p5z` or a MaxPack
   `.exfat` or `.ffpkg`, its **Original dump**. A `.p5z`, a MaxPack `.exfat` and a MaxPack `.ffpkg` become one
   another by Converting them (nothing compressed again), and the **Console** section sends any of them.
@@ -389,7 +389,7 @@ line does is there, without typing a command.
 |---|---|---|---|---|
 | What you get | One file, `<Title> [<TITLE_ID>].exfat` | One file, `<Title> [<TITLE_ID>].ffpkg` | One file, `<Title> [<TITLE_ID>].p5z` | A folder, `homebrew/<TITLE_ID>` |
 | Size | Slightly larger than the folder: loose files stay as they are, and the image keeps 0.5 % free | About the same as the `.exfat`, with a free margin of its own | The smallest: loose files and indexes are compressed too | Slightly larger: loose files stay as they are |
-| Made to be played with | MaxPack for the console, ShadowMountPlus or Kraken Mount, as any `.exfat` image (not yet tried on a console) | Made to be mounted by ShadowMountPlus (not yet tried on a console) | [MaxPack for the console](https://github.com/DeLFuS77/maxpack-ps5), straight from the file, or installed by it | MaxPack for the console, ShadowMountPlus or Kraken Mount |
+| Made to be played with | MaxPack for the console, ShadowMountPlus or Kraken Mount, as any `.exfat` image (not yet tried on a console) | Made to be mounted by MaxPack for the console or ShadowMountPlus (not yet tried on a console) | [MaxPack for the console](https://github.com/DeLFuS77/maxpack-ps5), straight from the file, or installed by it | MaxPack for the console, ShadowMountPlus or Kraken Mount |
 | Verify and repair data | Yes, against the `maxpack.sums` it holds | Yes, the same | Yes | `verify --against` compares it with the original |
 | Rebuild the original dump | Yes, every file checked against its SHA-256, but what MaxPack replaces with its own is not in the image | Yes, the same | Yes, bit for bit | No |
 | Holds any file name | No: names exFAT cannot hold are refused, the first 100 listed and how many more | No: names UFS2 cannot hold are refused, listed the same | Yes | Yes |

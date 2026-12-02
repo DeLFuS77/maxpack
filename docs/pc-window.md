@@ -491,8 +491,8 @@ Details.
 ### To: .ffpkg
 
 Each game is saved in **one `.ffpkg` file**, named `<Title> [<TITLE_ID>].ffpkg` by the template of Settings. It
-is an image like the `.exfat` one, in UFS2, FreeBSD's file system, which ShadowMountPlus and other tools mount
-as an `.ffpkg`. It holds the `--folder` tree (the loose files, the zstd packs, both indexes, `fakelib/` and the
+is an image like the `.exfat` one, in UFS2, FreeBSD's file system, which MaxPack for the console and ShadowMountPlus
+are made to mount as an `.ffpkg`. It holds the `--folder` tree (the loose files, the zstd packs, both indexes, `fakelib/` and the
 DLC with their `dlc_emu.ini`) and `maxpack.sums` at its root, as an `.exfat` does; in an `.ffpkg` it is visible,
 because UFS2 has no hidden flag. It shows in **To** and **Convert all to** only when the engine
 (`maxpack-core`) writes it; with an older one nothing offers it. Its format is in [ffpkg-image.md](ffpkg-image.md).

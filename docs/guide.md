@@ -62,7 +62,7 @@ them all at once:
   it on **Convert**, or press **Convert** on its card in Details.
 - **.ffpkg**, when the engine writes it: one `.ffpkg` file per game, an image in UFS2 (FreeBSD's file
   system) that holds the same folder and the same `maxpack.sums` as an `.exfat`, so it is verified,
-  repaired and unpacked the same way. It is made to be mounted by ShadowMountPlus; it has not been tried
+  repaired and unpacked the same way. It is made to be mounted by MaxPack for the console or ShadowMountPlus; it has not been tried
   on a PS5 yet (see [section 8](#8-what-is-tested-and-what-is-missing) and
   [To: .ffpkg](pc-window.md#to-ffpkg)).
 - **Folder for the PS5**: one folder per game, ready to mount with ShadowMountPlus or Kraken Mount.
@@ -1751,7 +1751,7 @@ stays intact.
 
 ### The runtime does not read zstd (ampr-emu-ng is missing)
 
-This only matters for folders made as "Folder for the PS5" and `.exfat` and `.ffpkg` images, played with ShadowMountPlus
+This only matters for folders made as "Folder for the PS5" and `.exfat` and `.ffpkg` images, made to be mounted by ShadowMountPlus
 or Kraken Mount. A `.p5z` is never warned: MaxPack for the console puts its own ampr-emu-ng in when it plays
 one. And the window puts the ampr-emu-ng that comes with it in every game that lacks one, so you only
 see this if you chose in **Settings** a file that does not read zstd, or if the window could not write

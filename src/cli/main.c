@@ -67,13 +67,15 @@ static void usage(FILE *out) {
             "  maxpack verify --quick <game.exfat|game.ffpkg> [--json]   the same of an image, against its\n"
             "                     maxpack.sums (an image without it was not made by MaxPack: it cannot be verified)\n"
             "  maxpack measure [<folder>] [options]   measure this PC (and the folder's disk), with no game\n"
-            "  maxpack send <game.p5z|game.exfat> <ps5-ip> --code <6 digits> [--drive <id>] [--json]   to\n"
-            "                     MaxPack for the console, which verifies it when it arrives (verify --quick;\n"
-            "                     an .exfat against its SHA-256, which this PC computes while it sends)\n"
+            "  maxpack send <game.p5z|game.exfat|game.ffpkg> <ps5-ip> --code <6 digits> [--drive <id>] [--json]\n"
+            "                     to MaxPack for the console, which verifies it when it arrives (verify\n"
+            "                     --quick; an .exfat or .ffpkg against its SHA-256, which this PC computes\n"
+            "                     while it sends)\n"
             "  maxpack send --drives <ps5-ip> --code <6 digits> [--json]   the console's drives, free space\n"
-            "  maxpack send --discard <game.p5z|game.exfat> <ps5-ip> --code <6 digits> [--drive <id>]   delete what the\n"
-            "                     console received of it (only its name is used; a file whole there stays;\n"
-            "                     it waits up to 75 s while the console lets go of a receive of it at work)\n"
+            "  maxpack send --discard <game.p5z|game.exfat|game.ffpkg> <ps5-ip> --code <6 digits> [--drive <id>]\n"
+            "                     delete what the console received of it (only its name is used; a file\n"
+            "                     whole there stays; it waits up to 75 s while the console lets go of a\n"
+            "                     receive of it at work)\n"
             "  maxpack --version\n"
             "  maxpack --capabilities   what this version can do, as JSON (for a front end)\n"
             "\n"
@@ -147,8 +149,8 @@ static void usage(FILE *out) {
             "  Exit codes: 0 ok, 1 error, 2 usage, 130 cancelled\n"
             "\n"
             "send: MaxPack for the console shows the code in Settings > \"Receive games from the PC\", which\n"
-            "must be on. The .p5z or .exfat goes to <drive>/homebrew/ as <name>.maxpack-recv and gets its name once the\n"
-            "console has verified it. If it stops (a broken connection, Ctrl+C, the PC or the console off),\n"
+            "must be on. The .p5z, .exfat or .ffpkg goes to <drive>/homebrew/ as <name>.maxpack-recv and gets\n"
+            "its name once the console has verified it. If it stops (a broken connection, Ctrl+C, the PC or the console off),\n"
             "the same command goes on from what the console has; a receive the console paused (idle, a write\n"
             "error) is started again, one stopped on the console is not. Its options:\n"
             "  <ps5-ip>           the console's IP address: a.b.c.d (port 8095), or a.b.c.d:port\n"
@@ -169,7 +171,8 @@ static void usage(FILE *out) {
             "  9 no space, 10 FAT32 drive, 11 file name, 12 no such drive, 13 arrived damaged, 14 cancelled\n"
             "  on the console, 15 stopped on the console, 16 nothing moved (stalled, or this PC slept), 17 the\n"
             "  console cannot write it, 18 the console could not delete it (--discard), 19 the console takes no\n"
-            "  .exfat (update MaxPack for the console to 1.2.0 or later), 130 cancelled (or stopped) here\n"
+            "  .exfat (update MaxPack for the console to 1.2.0 or later), 20 the console takes no .ffpkg\n"
+            "  (update MaxPack for the console to 1.3.0 or later), 130 cancelled (or stopped) here\n"
             "\n"
             "Options for analyze:\n"
             "  --sample N%%        sample percentage (default 2%%, at least 1 GiB)\n"
@@ -2263,7 +2266,7 @@ static int send_exit(const char *code) {
     static const char *const codes[] = {"unreachable", "receive_off", "bad_code", "locked", "exists", "busy",
                                         "no_space", "fat32", "bad_name", "no_drive", "verify_failed",
                                         "console_cancelled", "console_stopped", "stalled", "write_error",
-                                        "delete_failed", "exfat_unsupported"};
+                                        "delete_failed", "exfat_unsupported", "ffpkg_unsupported"};
     if (!code) return 0;
     if (!strcmp(code, "cancelled")) return 130;
     for (int i = 0; i < (int)(sizeof codes / sizeof *codes); i++)
@@ -2492,25 +2495,26 @@ static int run_send_discard(const char *p5z, const mp_send_opts *o, int json) {
     return 0;
 }
 
-// An .exfat to send: at least MP_SEND_EXFAT_MIN bytes, an exFAT image MaxPack reads, with the game's eboot.bin
-// and sce_sys/param.json at its root. 0, or -1 with e.
-static int send_check_exfat(const char *path, mp_err *e) {
+// An image to send of that kind (MP_MAXIMG_EXFAT or MP_MAXIMG_FFPKG): at least MP_SEND_IMAGE_MIN bytes, an exFAT or
+// UFS2 image MaxPack reads, with the game's eboot.bin and sce_sys/param.json at its root. 0, or -1 with e.
+static int send_check_image(const char *path, int kind, mp_err *e) {
+    const char *fs = kind == MP_MAXIMG_FFPKG ? "a UFS2" : "an exFAT";
     mp_file *f = NULL;
     uint64_t size = 0;
     if (mp_file_open_read(path, &f, e) != 0) return -1;
     int rc = mp_file_size(f, &size, e);
     mp_file_close(f);
     if (rc != 0) return -1;
-    if (size < MP_SEND_EXFAT_MIN) {
-        mp_err_set(e, "%s is too small to be an exFAT image of a game", path);
+    if (size < MP_SEND_IMAGE_MIN) {
+        mp_err_set(e, "%s is too small to be %s image of a game", path, fs);
         return -1;
     }
-    if (!mp_exfat_is_image(path)) {
-        mp_err_set(e, "%s is not an exFAT image", path);
+    if (mp_maximg_kind_of(path) != kind) {
+        mp_err_set(e, "%s is not %s image", path, fs);
         return -1;
     }
     mp_source *src = NULL;
-    if (mp_exfat_open(path, &src, e) != 0) return -1;
+    if (mp_maximg_open(path, kind, &src, e) != 0) return -1;
     int game = mp_source_find(src, "eboot.bin") >= 0 && mp_source_find(src, "sce_sys/param.json") >= 0;
     mp_source_close(src);
     if (!game) {
@@ -2576,12 +2580,12 @@ static int run_send(int argc, char **argv) {
         }
     }
     if (drives && addr) return bad_usage("send --drives takes only the console's address", p5z);
-    if (drives && discard) return bad_usage("--discard takes a .p5z or an .exfat, not --drives", NULL);
+    if (drives && discard) return bad_usage("--discard takes a .p5z, an .exfat or an .ffpkg, not --drives", NULL);
     if (drives) {   // its one argument is the address
         addr = p5z;
         p5z = NULL;
     }
-    if (!drives && !p5z) return bad_usage("missing the .p5z or .exfat to send", NULL);
+    if (!drives && !p5z) return bad_usage("missing the .p5z, .exfat or .ffpkg to send", NULL);
     if (!addr) return bad_usage("missing the console's IP address", NULL);
     if (mp_send_parse_address(addr, &o) != 0)
         return bad_usage("the console's address must be its IP address, a.b.c.d or a.b.c.d:port", addr);
@@ -2599,7 +2603,7 @@ static int run_send(int argc, char **argv) {
     }
     g_no_pause = 1;
     start_json_and_control();
-    // what goes is a whole .p5z or .exfat: one whose name the console takes, as it is (a .p5z append that stopped undone)
+    // what goes is a whole .p5z or image: one whose name the console takes, as it is (a .p5z append that stopped undone)
     const char *base = p5z + strlen(p5z);
     while (base > p5z && base[-1] != '/' && base[-1] != '\\') base--;
     mp_err e = {{0}};
@@ -2611,11 +2615,12 @@ static int run_send(int argc, char **argv) {
         mp_err_set(&e, "%s %s", not_a_file(p5z), p5z);
     } else if (!mp_send_name_ok(base)) {
         fail_code = "bad_name";
-        mp_err_set(&e, "the console takes only a plain .p5z or .exfat name of at most 200 bytes (no '/', '\\', '..' or "
-                       "control characters): %s", base);
-    } else if (ends_with_ci(base, ".exfat")) {
+        mp_err_set(&e, "the console takes only a plain .p5z, .exfat or .ffpkg name of at most 200 bytes (no '/', '\\', "
+                       "'..' or control characters): %s", base);
+    } else if (ends_with_ci(base, ".exfat") || ends_with_ci(base, ".ffpkg")) {
         // an image of any tool goes (one without maxpack.sums too), but it must be a game's: checked before a request
-        if (send_check_exfat(p5z, &e) != 0) fail_code = "invalid";
+        int kind = ends_with_ci(base, ".ffpkg") ? MP_MAXIMG_FFPKG : MP_MAXIMG_EXFAT;
+        if (send_check_image(p5z, kind, &e) != 0) fail_code = "invalid";
     } else {
         int what = 0;
         recover_note(p5z);
@@ -2879,7 +2884,7 @@ int main(int argc, char **argv) {
                "\"icon\":true,\"packs\":true,\"content_id\":true,\"levels\":true,\"measure\":true,"
                "\"images\":true,\"fpkg\":true,\"passcode\":true,\"completeness\":true,\"dlc\":true,\"grow\":true,"
                "\"verify_quick\":true,\"send\":true,\"pause\":true,\"import\":true,\"exfat\":true,\"send_exfat\":true,"
-               "\"ffpkg\":true}\n");
+               "\"ffpkg\":true,\"send_ffpkg\":true}\n");
         return 0;
     }
     if (argc >= 2 && (!strcmp(argv[1], "--help") || !strcmp(argv[1], "-h") || !strcmp(argv[1], "help"))) {

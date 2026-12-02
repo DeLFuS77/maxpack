@@ -72,6 +72,11 @@ MP_TEST(name_rules) {
     MP_CHECK(mp_send_name_ok("a\\b.exfat") == 0);
     MP_CHECK(mp_send_name_ok("a..b.exfat") == 0);
     MP_CHECK(mp_send_name_ok("exfat") == 0);
+    MP_CHECK(mp_send_name_ok("a.ffpkg") == 1);
+    MP_CHECK(mp_send_name_ok("A.FFPKG") == 1);
+    MP_CHECK(mp_send_name_ok(".ffpkg") == 0);
+    MP_CHECK(mp_send_name_ok("a.ffpkg.tmp") == 0);
+    MP_CHECK(mp_send_name_ok("a/b.ffpkg") == 0);
 }
 
 int main(void) {

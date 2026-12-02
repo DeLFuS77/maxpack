@@ -328,7 +328,7 @@ rc, so, err = run("send", srca, "127.0.0.1:9", "--code", "123456", "--json")
 check("send_folder", rc == 1 and "is a folder, not a .p5z or .exfat file" in err
       and result_of(so).get("error") == "bad_input", "rc=%d %s %s" % (rc, so[-200:], err[-300:]))
 rc, so, err = run("send", "--discard", "--drives", "127.0.0.1", "--code", "123456")
-check("send_discard_drives", rc == 2 and "--discard takes a .p5z or an .exfat, not --drives" in err, err[-300:])
+check("send_discard_drives", rc == 2 and "--discard takes a .p5z, an .exfat or an .ffpkg, not --drives" in err, err[-300:])
 # the usage errors of an image speak of the image (their first line; the usage follows)
 rc, so, err = run("verify", "--quick", xi, "--against", BASIC)
 first = err.splitlines()[0] if err else ""

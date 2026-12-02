@@ -6,6 +6,7 @@ Usage: test_send.py <maxpack> <fixtures folder> <temporary folder>
 """
 import hashlib
 import http.server
+import importlib.util
 import json
 import os
 import shutil
@@ -80,6 +81,8 @@ class Console:
         self.quiet_until = 0.0     # discard of a receive at work: busy with retry_after until this time
         # contract v4: an .exfat name, and its finish carries the file's SHA-256 (False: a console of 1.1.0)
         self.v4 = False
+        # an .ffpkg name, taken as an .exfat one (False: a console of 1.2.0, which knows no .ffpkg)
+        self.v5_ffpkg = False
         self.finish_bodies = []    # (name, content type, body) of each finish
         # what the console says of a receive that failed (its status' error): set, the verify fails with it, and
         # with verify_bad as what it lists (none: its check found no item wrong); verify_null, its status has no verify
@@ -98,7 +101,7 @@ C = Console()
 
 
 def ok_name(name):
-    ok = name.endswith(".p5z") or (C.v4 and name.endswith(".exfat"))
+    ok = name.endswith(".p5z") or (C.v4 and name.endswith(".exfat")) or (C.v5_ffpkg and name.endswith(".ffpkg"))
     return ok and "/" not in name and "\\" not in name
 
 
@@ -244,7 +247,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return self.refuse(409, "paused", reason=C.pause_reason, have=C.have())
                 if C.have() != C.size:
                     return self.refuse(409, "not_complete")
-                if C.v4 and C.key[1].endswith(".exfat"):
+                if (C.v4 and C.key[1].endswith(".exfat")) or (C.v5_ffpkg and C.key[1].endswith(".ffpkg")):
                     try:
                         want = json.loads(body or b"{}").get("sha256")
                     except ValueError:
@@ -971,6 +974,90 @@ check("send_p5z_failed_words", rc == 13 and res.get("error") == "verify_failed"
       and res.get("message", "").startswith("it arrived damaged: 0 of its") and res.get("detail") == ""
       and C.verify_error not in err, "rc=%d %s %s" % (rc, res, err[-400:]))
 
+# ---- an .ffpkg: sent as an .exfat (contract v4), by a console that takes them ---------------------
+FFP = os.path.join(TMP, "Test Game [PPSA01234].ffpkg")
+FFNAME = os.path.basename(FFP)
+if os.path.exists(FFP):
+    os.remove(FFP)
+rc, _, err = run("pack", os.path.join(FX, "basic.exfat"), "--ffpkg", "-o", FFP, "--threads", "2")
+check("pack_ffpkg", rc == 0, err[-300:])
+FIMG = open(FFP, "rb").read() if rc == 0 else b""
+FHASH = hashlib.sha256(FIMG).hexdigest()
+check("ffpkg_is_several_chunks", len(FIMG) > 4 * MIB, str(len(FIMG)))
+
+C.reset()
+C.v4 = C.v5_ffpkg = True
+rc, so, err = run("send", FFP, ADDR, "--code", CODE, "--json", *BIG)
+res = result(events(so))
+check("send_ffpkg_whole", rc == 0 and res.get("ok") is True and C.done.get(("internal", FFNAME)) == FIMG
+      and [b[2] for b in C.finish_bodies] == [b'{"sha256":"%s"}' % FHASH.encode()]
+      and C.finish_bodies[0][1] == "application/json", "rc=%d %s %s %s" % (rc, so[-300:], err[-300:], C.finish_bodies))
+
+C.reset()
+C.v4 = C.v5_ffpkg = True
+C.partial[("internal", FFNAME)] = bytearray(FIMG[:3 * MIB])
+C.size = len(FIMG)
+rc, so, err = run("send", FFP, ADDR, "--code", CODE, "--json", *BIG)
+evs = events(so)
+check("send_ffpkg_resume", rc == 0 and C.put_offsets[:1] == [3 * MIB] and C.done.get(("internal", FFNAME)) == FIMG
+      and hashes() == [FHASH]
+      and any(e.get("event") == "progress" and e.get("phase") == "hashing" for e in evs),
+      "rc=%d %s %s %s" % (rc, C.put_offsets[:3], so[-300:], err[-300:]))
+
+# a console of 1.2.0 takes .exfat images but no .ffpkg: it says bad_name, which here is ffpkg_unsupported
+C.reset()
+C.v4 = True
+rc, so, err = run("send", FFP, ADDR, "--code", CODE, "--json", *BIG)
+res = result(events(so))
+check("send_ffpkg_old_console", rc == 20 and res.get("error") == "ffpkg_unsupported"
+      and "update MaxPack for the console" in err, "rc=%d %s %s" % (rc, so[-300:], err[-300:]))
+C.reset()
+C.v4 = True
+rc, so, err = run("send", "--discard", FFP, ADDR, "--code", CODE)
+check("discard_ffpkg_old_console", rc == 20 and "update MaxPack for the console" in err, "rc=%d %s" % (rc, err[-300:]))
+
+# what is not a UFS2 image is refused here, before any request
+junk = os.path.join(TMP, "x.ffpkg")
+open(junk, "wb").write(os.urandom(2 * MIB))
+C.reset()
+C.v4 = C.v5_ffpkg = True
+rc, so, err = run("send", junk, ADDR, "--code", CODE, "--json")
+check("send_ffpkg_not_an_image", rc == 1 and result(events(so)).get("error") == "invalid" and not C.requests,
+      "rc=%d %s %s" % (rc, so[-300:], err[-300:]))
+
+
+def load_tool(name):
+    spec = importlib.util.spec_from_file_location(name, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                                                     name + ".py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+make_exfat, make_ufs2 = load_tool("make_exfat"), load_tool("make_ufs2")
+BASIC = [(p, d) for p, d, _ in make_exfat.basic_files()]
+PAD = ("pad.bin", bytes(range(256)) * 4096)   # 1 MiB, so that size is not what refuses it
+
+# a UFS2 image of at least 1 MiB without the game's eboot.bin: refused here, before any request
+nogame = os.path.join(TMP, "No Game [PPSA01234].ffpkg")
+img, _ = make_ufs2.build([f for f in BASIC if f[0] != "eboot.bin"] + [PAD], bsize=65536, fsize=65536)
+open(nogame, "wb").write(img)
+C.reset()
+C.v4 = C.v5_ffpkg = True
+rc, so, err = run("send", nogame, ADDR, "--code", CODE, "--json")
+check("send_ffpkg_no_game", len(img) >= MIB and rc == 1 and result(events(so)).get("error") == "invalid"
+      and "eboot.bin" in err and not C.requests, "rc=%d %d %s %s" % (rc, len(img), so[-300:], err[-300:]))
+
+# an image from another tool goes too (it carries no maxpack.sums, and needs none)
+other = os.path.join(TMP, "Other [PPSA01234].ffpkg")
+img, _ = make_ufs2.build(BASIC + [PAD], bsize=65536, fsize=65536)
+open(other, "wb").write(img)
+C.reset()
+C.v4 = C.v5_ffpkg = True
+rc, so, err = run("send", other, ADDR, "--code", CODE, *BIG)
+check("send_third_party_ffpkg", rc == 0 and C.done.get(("internal", os.path.basename(other))) == img,
+      "rc=%d %s" % (rc, err[-300:]))
+
 # ---- usage -------------------------------------------------------------------------------------
 rc, _, err = run("send", P5Z, ADDR)
 check("usage_needs_the_code", rc == 2 and "--code" in err, err[-300:])
@@ -985,10 +1072,11 @@ check("usage_retry_wait_at_most_30_s", rc == 2, err[-300:])
 rc, _, err = run("send", P5Z, ADDR, "--code", CODE, "--chunk", "100")
 check("usage_chunk", rc == 2, err[-300:])
 rc, so, _ = run("--help")
-check("help_send", "maxpack send <game.p5z|game.exfat> <ps5-ip> --code" in so and "maxpack send --drives" in so, so[-3000:])
+check("help_send", "maxpack send <game.p5z|game.exfat|game.ffpkg> <ps5-ip> --code" in so and "maxpack send --drives" in so, so[-3000:])
 rc, so, _ = run("--capabilities")
 check("capabilities_send", json.loads(so or "{}").get("send") is True, so)
 check("capabilities_send_exfat", json.loads(so or "{}").get("send_exfat") is True, so)
+check("capabilities_send_ffpkg", json.loads(so or "{}").get("send_ffpkg") is True, so)
 
 server.shutdown()
 print("test_send: %d failures" % len(failures))

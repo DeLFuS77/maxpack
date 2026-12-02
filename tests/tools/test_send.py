@@ -1128,6 +1128,17 @@ for ext in ("ffpfs", "ffpfsc"):
     check("send_pfs_not_an_image_" + ext, rc == 1 and result(events(so)).get("error") == "invalid" and not C.requests,
           "rc=%d %s %s" % (rc, so[-300:], err[-300:]))
 
+# an image named as the other kind (a .ffpfsc renamed .ffpfs, a .ffpfs renamed .ffpfsc) is refused here too
+for ext, other_ext in (("ffpfsc", "ffpfs"), ("ffpfs", "ffpfsc")):
+    renamed = os.path.join(TMP, "Renamed [PPSA01234]." + other_ext)
+    open(renamed, "wb").write(PFS[ext][2])
+    all_on()
+    rc, so, err = run("send", renamed, ADDR, "--code", CODE, "--json")
+    check("send_%s_renamed_%s" % (ext, other_ext), len(PFS[ext][2]) > MIB and rc == 1
+          and result(events(so)).get("error") == "invalid" and "is not a PFS" in err and not C.requests,
+          "rc=%d %s %s" % (rc, so[-300:], err[-300:]))
+    os.remove(renamed)
+
 # a .ffpfsc from another tool goes too: a container holding a UFS2 image, stored as is (no maxpack.sums)
 other = os.path.join(TMP, "Other [PPSA01234].ffpfsc")
 inner, _ = make_ufs2.build(BASIC + [PAD], bsize=65536, fsize=65536)

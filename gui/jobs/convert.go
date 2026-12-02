@@ -2,11 +2,12 @@
 
 package jobs
 
-// Converting a .p5z to an .exfat: the engine copies its packs into an image as they are, nothing compressed again,
-// and reads the image back; the window then verifies it as it verifies any .exfat. The image goes to the destination
-// (Convert's), or next to the .p5z when there is none. The .p5z is only read: the engine undoes an append to it that
-// had stopped, as it does whenever it opens one, and changes nothing else. No passcode (the engine takes none with a .p5z), no repair
-// data and no original removed: the .p5z stays as it was.
+// Converting a .p5z to an .exfat or a .ffpkg, or a MaxPack image to the other format: the engine copies its packs into
+// an image as they are, nothing compressed again, and reads the image back; the window then verifies it as it
+// verifies any image. The image goes to the destination (Convert's), or next to its source when there is none. The
+// source is only read: the engine undoes an append to a .p5z that had stopped, as it does whenever it opens one, and
+// changes nothing else. No passcode (the engine takes none with a .p5z), no repair data and no original removed: the
+// source stays as it was.
 
 import (
 	"path/filepath"
@@ -14,29 +15,40 @@ import (
 	"strings"
 )
 
-// convertName is the name of the .exfat a .p5z becomes: its own stem when an .exfat's name can hold it (1 to
-// ExfatStemMax bytes), else the template's (ExfatNameAs), which keeps its TITLE_ID.
-func convertName(it Item, template string) string {
+// convertName is the name of the image (ext, ".exfat" or ".ffpkg") a game converted becomes: its source's own stem
+// when the image's name can hold it (1 to ExfatStemMax bytes), else the template's (ExfatNameAs, FfpkgNameAs), which
+// keeps its TITLE_ID.
+func convertName(it Item, template, ext string) string {
 	base := filepath.Base(it.Path)
 	stem := strings.TrimSuffix(base, filepath.Ext(base))
 	if len(stem) >= 1 && len(stem) <= ExfatStemMax {
-		return stem + ".exfat"
+		return stem + ext
+	}
+	if ext == ".ffpkg" {
+		return FfpkgNameAs(it, template)
 	}
 	return ExfatNameAs(it, template)
 }
 
-// PlanConvert plans the conversion of .p5z files to .exfat images, in o.Dest (Ruling 6), or each next to its .p5z
-// when there is none; its FAT32 and its room are asked of that folder. Need is the .p5z's size
-// with the room of its image (exfatRoom), as the packs go in as they are; on FAT32 an image over 4 GiB is blocked
-// as an .exfat that is compressed is. The runtime goes only to a .p5z without one that reads zstd. Anything but a
-// .p5z cannot go ("not_p5z").
+// PlanConvert plans conversions to images: to .exfat (o.Mode ModeConvert) or to .ffpkg (ModeConvertFfpkg); any other
+// mode reads ModeConvert. Each goes to o.Dest, or next to its source when there is none; its FAT32 and its room are
+// asked of that folder. Need is the source's size with the room of its image (exfatRoom), as the packs go in as they
+// are; on FAT32 an image over 4 GiB is blocked as one compressed is. The runtime goes only to a source without one
+// that reads zstd. A .p5z goes, and a MaxPack image named by its kind (namedImage) whose kind is not the target's;
+// anything else cannot ("not_p5z").
 func PlanConvert(items []Item, o Options, fs FS) []Plan {
-	o.Mode = ModeConvert
+	if o.Mode != ModeConvertFfpkg {
+		o.Mode = ModeConvert
+	}
+	ext, flag, kind := ".exfat", "--exfat", "exfat"
+	if o.Mode == ModeConvertFfpkg {
+		ext, flag, kind = ".ffpkg", "--ffpkg", "ufs2"
+	}
 	plans := make([]Plan, len(items))
 	var going []Item
 	var at []int
 	for i, it := range items {
-		if !isP5z(it) {
+		if !isP5z(it) && !(namedImage(it) && maxpackImage(it) && it.Kind != kind) {
 			plans[i] = Plan{Item: it, Block: "not_p5z"}
 			continue
 		}
@@ -44,12 +56,12 @@ func PlanConvert(items []Item, o Options, fs FS) []Plan {
 	}
 	out := func(it Item) string {
 		if o.Dest != "" {
-			return filepath.Join(o.Dest, convertName(it, o.NameTemplate))
+			return filepath.Join(o.Dest, convertName(it, o.NameTemplate, ext))
 		}
-		return filepath.Join(filepath.Dir(it.Path), convertName(it, o.NameTemplate))
+		return filepath.Join(filepath.Dir(it.Path), convertName(it, o.NameTemplate, ext))
 	}
 	args := func(it Item, target string) []string {
-		a := []string{"pack", it.Path, "-o", target, "--exfat"}
+		a := []string{"pack", it.Path, "-o", target, flag}
 		if o.Threads > 0 {
 			a = append(a, "--threads", strconv.Itoa(o.Threads))
 		}

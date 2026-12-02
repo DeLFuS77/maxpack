@@ -79,15 +79,15 @@ func TestPlanConvert(t *testing.T) {
 // named by the template instead.
 func TestConvertName(t *testing.T) {
 	it := Item{Path: filepath.Join("D:", "games", "Copper Vale [PPSA01234].P5Z"), Kind: "p5z", Name: "Copper Vale", TitleID: "PPSA01234"}
-	if got := convertName(it, DefaultTemplate); got != "Copper Vale [PPSA01234].exfat" {
+	if got := convertName(it, DefaultTemplate, ".exfat"); got != "Copper Vale [PPSA01234].exfat" {
 		t.Errorf("%q", got)
 	}
 	it.Path = filepath.Join("D:", "games", strings.Repeat("g", 70)+".p5z")
-	if got := convertName(it, DefaultTemplate); got != ExfatNameAs(it, DefaultTemplate) {
+	if got := convertName(it, DefaultTemplate, ".exfat"); got != ExfatNameAs(it, DefaultTemplate) {
 		t.Errorf("a stem of 70 bytes: %q", got)
 	}
 	it.Path = filepath.Join("D:", "games", strings.Repeat("銅", 21)+".p5z") // 63 bytes
-	if got := convertName(it, DefaultTemplate); got != strings.Repeat("銅", 21)+".exfat" {
+	if got := convertName(it, DefaultTemplate, ".exfat"); got != strings.Repeat("銅", 21)+".exfat" {
 		t.Errorf("a stem of 63 bytes: %q", got)
 	}
 }
@@ -254,5 +254,61 @@ func TestPlanConvertToDest(t *testing.T) {
 	o.Dest = ""
 	if p := PlanConvert([]Item{it}, o, newFS())[0]; filepath.Dir(p.Out) != filepath.Dir(it.Path) {
 		t.Errorf("with no destination: %s", p.Out)
+	}
+}
+
+// A .p5z becomes a .ffpkg as it becomes an .exfat: with no destination next to it, which Space counts there; warned of
+// the runtime when it has none that reads zstd and none is given. An .exfat MaxPack made becomes a .ffpkg too; what is
+// not a .p5z nor a MaxPack image of the other format cannot go ("not_p5z").
+func TestPlanConvertFfpkg(t *testing.T) {
+	useFfpkg(t, true)
+	it := p5zItem(t, "Copper Vale [PPSA01234].p5z", 2<<30)
+	o := Options{Mode: ModeConvertFfpkg, Threads: 4}
+	f := fakeFS{free: 1 << 30, typ: "NTFS"}
+	p := PlanConvert([]Item{it}, o, f)[0]
+	if want := filepath.Join(filepath.Dir(it.Path), "Copper Vale [PPSA01234].ffpkg"); p.Out != want || p.Tmp != want+TmpSuffix || p.Block != "" {
+		t.Errorf("Out %q, Tmp %q, Block %q", p.Out, p.Tmp, p.Block)
+	}
+	if want := []string{"pack", it.Path, "-o", p.Tmp, "--ffpkg", "--threads", "4"}; !slices.Equal(p.Args, want) {
+		t.Errorf("args %v", p.Args)
+	}
+	if p.Need != 2<<30+exfatRoom(2<<30, 0) || hasWarning(p, "needs_runtime") {
+		t.Errorf("Need %d, warnings %v", p.Need, p.Warnings)
+	}
+	if short := Space([]Plan{p}, o, f); len(short) != 1 || short[0].Need != p.Need {
+		t.Errorf("Space: %+v", short)
+	}
+	noRuntime := it
+	noRuntime.HasZstdRuntime = false
+	if p := PlanConvert([]Item{noRuntime}, o, newFS())[0]; !hasWarning(p, "needs_runtime") || hasArg(p.Args, "--runtime") {
+		t.Errorf("without a runtime: %+v", p)
+	}
+	mine := exfatItem(t, "Copper Vale [PPSA01234].exfat", true)
+	if p := PlanConvert([]Item{mine}, o, newFS())[0]; p.Block != "" || filepath.Base(p.Out) != "Copper Vale [PPSA01234].ffpkg" {
+		t.Errorf("an .exfat MaxPack made: %+v", p)
+	}
+	mineF := ffpkgItem(t, "Copper Vale [PPSA01234].ffpkg", true)
+	asExfat := o
+	asExfat.Mode = ModeConvert
+	if p := PlanConvert([]Item{mineF}, asExfat, newFS())[0]; p.Block != "" || filepath.Base(p.Out) != "Copper Vale [PPSA01234].exfat" ||
+		!hasArg(p.Args, "--exfat") {
+		t.Errorf("a .ffpkg MaxPack made to .exfat: %+v", p)
+	}
+	otherF := ffpkgItem(t, "foreign.ffpkg", false)
+	dump := item("Copper Vale", "PPSA01234", 8)
+	for name, c := range map[string]struct {
+		it Item
+		o  Options
+	}{
+		"otherF": {otherF, o}, "dump": {dump, o}, "mineF": {mineF, o}, "mine to .exfat": {mine, asExfat},
+		"another tool's .exfat": {exfatItem(t, "foreign.exfat", false), o},
+	} {
+		if p := PlanConvert([]Item{c.it}, c.o, newFS())[0]; p.Block != "not_p5z" || p.Args != nil {
+			t.Errorf("%s: %+v", name, p)
+		}
+	}
+	// any other mode reads ModeConvert
+	if p := PlanConvert([]Item{it}, Options{Mode: ModeP5z}, newFS())[0]; !hasArg(p.Args, "--exfat") || filepath.Ext(p.Out) != ".exfat" {
+		t.Errorf("with ModeP5z: %+v", p)
 	}
 }

@@ -783,10 +783,19 @@ func TestDescribeDestinations(t *testing.T) {
 	t.Setenv(fakecore.Env, "info")
 	t.Setenv(fakecore.InfoEnv, infos)
 	a := &App{core: os.Args[0]}
-	for name, want := range map[string][]string{"Copper Vale.p5z": {"exfat", "folder", "original"}, "Copper Vale": {"exfat", "p5z", "folder"}} {
-		game, err := a.Describe(filepath.Join(dir, name))
-		if err != nil || !reflect.DeepEqual(game.Destinations, want) {
-			t.Errorf("%s: %v %v", name, game.Destinations, err)
+	// an engine that does not write .ffpkg gives today's lists; one that does, .ffpkg too
+	before := jobs.CanFfpkg()
+	t.Cleanup(func() { jobs.SetFfpkg(before) })
+	for ffpkg, wants := range map[bool]map[string][]string{
+		false: {"Copper Vale.p5z": {"exfat", "folder", "original"}, "Copper Vale": {"exfat", "p5z", "folder"}},
+		true:  {"Copper Vale.p5z": {"exfat", "ffpkg", "folder", "original"}, "Copper Vale": {"exfat", "p5z", "ffpkg", "folder"}},
+	} {
+		jobs.SetFfpkg(ffpkg)
+		for name, want := range wants {
+			game, err := a.Describe(filepath.Join(dir, name))
+			if err != nil || !reflect.DeepEqual(game.Destinations, want) {
+				t.Errorf("%s (ffpkg %v): %v %v", name, ffpkg, game.Destinations, err)
+			}
 		}
 	}
 }

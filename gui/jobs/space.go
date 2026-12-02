@@ -20,7 +20,7 @@ type Drive struct {
 // at once, which its plan already tells (no_space).
 func Space(plans []Plan, o Options, fs FS) []Drive {
 	short := []Drive{}
-	beside := o.Mode == ModeRepair || o.Mode == ModeProtect || o.Mode == ModeConvert && o.Dest == ""
+	beside := o.Mode == ModeRepair || o.Mode == ModeProtect || isConversion(o.Mode) && o.Dest == ""
 	if o.Mode == ModeVerify || o.Dest == "" && !beside {
 		return short
 	}

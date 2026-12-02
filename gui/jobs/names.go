@@ -135,6 +135,15 @@ func ExfatNameAs(it Item, template string) string {
 	return nameIn(it, template, ExfatStemMax) + ".exfat"
 }
 
+// IsFfpkgName tells whether a name ends in .ffpkg, in any case.
+func IsFfpkgName(name string) bool { return strings.EqualFold(filepath.Ext(name), ".ffpkg") }
+
+// FfpkgNameAs is the name of the .ffpkg of a game by a template: at most ExfatStemMax bytes before .ffpkg, as an
+// .exfat's, the title giving way first, so its TITLE_ID stays.
+func FfpkgNameAs(it Item, template string) string {
+	return nameIn(it, template, ExfatStemMax) + ".ffpkg"
+}
+
 // folderName is the name of the folder of an unpacked original by a template.
 func folderName(it Item, template string) string { return nameIn(it, template, maxName) }
 

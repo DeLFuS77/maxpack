@@ -29,7 +29,21 @@ const (
 	ModeUpdate   Mode = "update"   // a .p5z becomes a new dump of its game: only what it changes is added
 	ModeConvert  Mode = "convert"  // a .p5z made into an .exfat, its packs copied as they are, in the destination or next to it (never saved)
 	ModeSend     Mode = "send"     // a .p5z goes to MaxPack for the console, which verifies it when it has it
+	ModeFfpkg    Mode = "ffpkg"    // compress to one .ffpkg (UFS2) image per game
+	// a .p5z, or a MaxPack image of the other format, made into a .ffpkg, its packs copied as they are (never saved)
+	ModeConvertFfpkg Mode = "convert_ffpkg"
 )
+
+// writesImage tells whether a mode writes an image (an .exfat or a .ffpkg), compressed or converted.
+func writesImage(m Mode) bool {
+	return m == ModeExfat || m == ModeConvert || m == ModeFfpkg || m == ModeConvertFfpkg
+}
+
+// ffpkgMode tells whether a mode writes a .ffpkg.
+func ffpkgMode(m Mode) bool { return m == ModeFfpkg || m == ModeConvertFfpkg }
+
+// isConversion tells whether a mode converts (packs copied as they are, nothing compressed again).
+func isConversion(m Mode) bool { return m == ModeConvert || m == ModeConvertFfpkg }
 
 // fat32Max is the most a file may have on FAT32 (4 GiB less one byte).
 const fat32Max = 1<<32 - 1
@@ -72,7 +86,7 @@ const exfatSlackFiles = 4096
 // exFAT2AMPR make it), which Compress compresses from the files it was made of; "" for none. PackedLevel
 // is the zstd level of its packs, and UnpackedSize what its files take unpacked (0 when it is not packed).
 //
-// MaxpackImage is an .exfat MaxPack made, whose maxpack.sums the engine read (else another tool's, which
+// MaxpackImage is an .exfat or a .ffpkg MaxPack made, whose maxpack.sums the engine read (else another tool's, which
 // cannot be verified), and NotStored how many files of its dump it does not keep (the ones MaxPack
 // replaces with its own, which only a .p5z keeps).
 type Item struct {
@@ -221,7 +235,7 @@ type Options struct {
 	OriginalsNoBin bool
 	// LowPriority runs the engine below the other programs (see core.RunOptions)
 	LowPriority bool
-	// NameTemplate names a .p5z, an .exfat (ExfatStemMax bytes at most before .exfat) and an
+	// NameTemplate names a .p5z, an .exfat or a .ffpkg (ExfatStemMax bytes at most before its extension) and an
 	// unpacked original (see NameOf); "" is DefaultTemplate. A folder for the console is named by its
 	// TITLE_ID whatever it says
 	NameTemplate string
@@ -261,9 +275,10 @@ const (
 
 // Plan is what will be done with one game: where it goes, what it replaces, what to tell the
 // user and, if it cannot be done, why not. Block is "same_as_source", "no_space", "fat32_too_big"
-// or, for an .exfat, "fat32_too_big_exfat" ("" when it can go). Warnings are "fat32" (an .exfat's
-// is "fat32_exfat": on FAT32, a .p5z of a game over 4 GiB less one byte, an .exfat whose image, the
-// game and exfatRoom, is), "needs_runtime" (only for a folder and an .exfat), "may_not_fit",
+// or, for an .exfat, "fat32_too_big_exfat" (a .ffpkg's, "fat32_too_big_ffpkg"; "" when it can go).
+// Warnings are "fat32" (an .exfat's is "fat32_exfat", a .ffpkg's "fat32_ffpkg": on FAT32, a .p5z of a
+// game over 4 GiB less one byte, an image whose file, the game and exfatRoom, is), "needs_runtime"
+// (only for a folder and an image), "may_not_fit",
 // "duplicate_target" and "no_title_id" (only for a .p5z). A Plan with Replace is one the user
 // accepted to replace: not going on with it is a matter of dropping the plan.
 type Plan struct {
@@ -429,11 +444,11 @@ func hasFlag(list []string, w string) bool {
 
 // plan is the work shared by all the plans: the destination, what is in the way, the room. made is what goes
 // into what is made of a game; nil is the game itself (a game packed already, its files unpacked) and its DLC.
-// A conversion (ModeConvert) is an .exfat as one compressed is, made in o.Dest, or next to each .p5z with none.
+// A conversion (isConversion) is an image as one compressed is, made in o.Dest, or next to its source with none.
 func plan(items []Item, o Options, fs FS, out func(Item) string, args func(it Item, target string) []string, made func(Item) uint64, fat32 bool) []Plan {
 	plans := make([]Plan, len(items))
 	committed := map[string]uint64{}
-	image := o.Mode == ModeExfat || o.Mode == ModeConvert
+	image := writesImage(o.Mode)
 	for i, it := range items {
 		var size uint64
 		if made != nil {
@@ -441,12 +456,12 @@ func plan(items []Item, o Options, fs FS, out func(Item) string, args func(it It
 		} else {
 			// what is compressed into it: the game (a game packed already, its files unpacked), and its DLC
 			size = max(it.OriginalSize, it.UnpackedSize)
-			if o.Mode == ModeP5z || o.Mode == ModeFolder || o.Mode == ModeExfat {
+			if Compresses(o.Mode) {
 				size += it.AddDLCSize
 			}
 		}
 		dest := o.Dest
-		if o.Mode == ModeConvert && o.Dest == "" {
+		if isConversion(o.Mode) && o.Dest == "" {
 			dest = filepath.Dir(it.Path)
 		}
 		p := Plan{Item: it, Out: out(it), Need: size}
@@ -454,7 +469,7 @@ func plan(items []Item, o Options, fs FS, out func(Item) string, args func(it It
 		if image {
 			p.Need += exfatRoom(size, it.Files)
 		}
-		if (o.Mode == ModeP5z || o.Mode == ModeExfat) && o.Repair > 0 {
+		if (o.Mode == ModeP5z || o.Mode == ModeExfat || o.Mode == ModeFfpkg) && o.Repair > 0 {
 			p.Need += par2.SetSize(p.Need, o.Repair)
 		}
 		if conflicts(it.Path, p.Out) {
@@ -472,7 +487,10 @@ func plan(items []Item, o Options, fs FS, out func(Item) string, args func(it It
 			// the most the file takes: a .p5z, what goes into it; an image, that and its room (the repair
 			// data is a file of its own)
 			file, warning, block := size, "fat32", "fat32_too_big"
-			if image {
+			switch {
+			case ffpkgMode(o.Mode):
+				file, warning, block = size+exfatRoom(size, it.Files), "fat32_ffpkg", "fat32_too_big_ffpkg"
+			case image:
 				file, warning, block = size+exfatRoom(size, it.Files), "fat32_exfat", "fat32_too_big_exfat"
 			}
 			if kind, err := fs.Type(dest); err == nil && strings.EqualFold(kind, "fat32") && file > fat32Max {
@@ -481,7 +499,7 @@ func plan(items []Item, o Options, fs FS, out func(Item) string, args func(it It
 				case !o.ContinueFat32:
 					p.Block = block
 				case !image:
-					// the engine stops a .p5z that passes 4 GiB; it takes no such cap with --exfat, where
+					// the engine stops a .p5z that passes 4 GiB; it takes no such cap with --exfat or --ffpkg, where
 					// the drive refuses the write past 4 GiB and the engine deletes the image
 					p.Args = append(p.Args, "--max-file-size", strconv.FormatUint(fat32Max, 10))
 				}
@@ -518,7 +536,7 @@ func plan(items []Item, o Options, fs FS, out func(Item) string, args func(it It
 	return plans
 }
 
-// PlanCompress plans the compression of games to .exfat, to .p5z or to folders (o.Mode).
+// PlanCompress plans the compression of games to .exfat, to .ffpkg, to .p5z or to folders (o.Mode).
 func PlanCompress(items []Item, o Options, fs FS) []Plan {
 	out := func(it Item) string {
 		switch o.Mode {
@@ -526,6 +544,8 @@ func PlanCompress(items []Item, o Options, fs FS) []Plan {
 			return consoleOut(it, o, fs)
 		case ModeExfat:
 			return filepath.Join(o.Dest, ExfatNameAs(it, o.NameTemplate))
+		case ModeFfpkg:
+			return filepath.Join(o.Dest, FfpkgNameAs(it, o.NameTemplate))
 		}
 		return filepath.Join(o.Dest, P5zNameAs(it, o.NameTemplate))
 	}
@@ -536,6 +556,8 @@ func PlanCompress(items []Item, o Options, fs FS) []Plan {
 			kind = "--folder"
 		case ModeExfat:
 			kind = "--exfat"
+		case ModeFfpkg:
+			kind = "--ffpkg"
 		}
 		a := []string{"pack", it.Path, "-o", target, kind, "--level", level(o)}
 		if it.PackedZstd() && o.KeepPacks {
@@ -558,11 +580,11 @@ func PlanCompress(items []Item, o Options, fs FS) []Plan {
 		}
 		return a
 	}
-	plans := plan(items, o, fs, out, args, nil, o.Mode == ModeP5z || o.Mode == ModeExfat)
+	plans := plan(items, o, fs, out, args, nil, o.Mode == ModeP5z || writesImage(o.Mode))
 	for i := range plans {
-		// a folder and an .exfat play with the runtime in their fakelib/; a .p5z is given ampr-emu-ng
+		// a folder and an image play with the runtime in their fakelib/; a .p5z is given ampr-emu-ng
 		// by MaxPack for the console when it plays it, so it never needs one
-		if (o.Mode == ModeFolder || o.Mode == ModeExfat) && (!plans[i].Item.HasZstdRuntime || plans[i].Item.PackedAlready()) && o.Runtime == "" {
+		if (o.Mode == ModeFolder || o.Mode == ModeExfat || o.Mode == ModeFfpkg) && (!plans[i].Item.HasZstdRuntime || plans[i].Item.PackedAlready()) && o.Runtime == "" {
 			plans[i].Warnings = append(plans[i].Warnings, "needs_runtime")
 		}
 		// the installer of the PS5 refuses a .p5z with no TITLE_ID
@@ -573,9 +595,21 @@ func PlanCompress(items []Item, o Options, fs FS) []Plan {
 	return plans
 }
 
-// notMaxpack tells whether it is an .exfat MaxPack did not make: with no maxpack.sums, there is nothing to verify
-// it against, nor to unpack it to its original dump with.
-func notMaxpack(it Item) bool { return it.Kind == "exfat" && !it.MaxpackImage }
+// maxpackImage tells whether it is an image MaxPack made (Ruling 6): an .exfat, or a .ffpkg when the engine writes
+// .ffpkg (else a UFS2 image is always another tool's), with the maxpack.sums the engine read.
+func maxpackImage(it Item) bool {
+	return it.MaxpackImage && (it.Kind == "exfat" || it.Kind == "ufs2" && CanFfpkg())
+}
+
+// namedImage tells whether an image has the extension of its kind (Ruling 6): an exFAT one named .exfat, a UFS2 one
+// named .ffpkg.
+func namedImage(it Item) bool {
+	return it.Kind == "exfat" && IsExfatName(it.Path) || it.Kind == "ufs2" && IsFfpkgName(it.Path)
+}
+
+// notMaxpack tells whether it is an image (an .exfat or a .ffpkg) MaxPack did not make: with no maxpack.sums, there
+// is nothing to verify it against, nor to unpack it to its original dump with.
+func notMaxpack(it Item) bool { return (it.Kind == "exfat" || it.Kind == "ufs2") && !maxpackImage(it) }
 
 // PlanDecompress plans the unpacking of .p5z files: the original dump (ModeOriginal) or a
 // folder for the console (ModeConsole). An .exfat MaxPack made goes to its original dump only, less the files of

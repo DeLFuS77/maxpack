@@ -453,7 +453,7 @@ func planWith(items []jobs.Item, o jobs.Options, drives jobs.FS) []jobs.Plan {
 		return jobs.PlanGrow(items, o, drives)
 	case jobs.ModeSend:
 		return jobs.PlanSend(items, o)
-	case jobs.ModeConvert:
+	case jobs.ModeConvert, jobs.ModeConvertFfpkg:
 		return jobs.PlanConvert(items, o, drives)
 	}
 	return jobs.PlanCompress(items, o, drives)

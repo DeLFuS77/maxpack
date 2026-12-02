@@ -83,6 +83,8 @@ class Console:
         self.v4 = False
         # an .ffpkg name, taken as an .exfat one (False: a console of 1.2.0, which knows no .ffpkg)
         self.v5_ffpkg = False
+        # .ffpfs and .ffpfsc names, taken as .exfat ones (False: a console of 1.3.0, which knows no PFS image)
+        self.v6_pfs = False
         self.finish_bodies = []    # (name, content type, body) of each finish
         # what the console says of a receive that failed (its status' error): set, the verify fails with it, and
         # with verify_bad as what it lists (none: its check found no item wrong); verify_null, its status has no verify
@@ -101,7 +103,8 @@ C = Console()
 
 
 def ok_name(name):
-    ok = name.endswith(".p5z") or (C.v4 and name.endswith(".exfat")) or (C.v5_ffpkg and name.endswith(".ffpkg"))
+    ok = name.endswith(".p5z") or (C.v4 and name.endswith(".exfat")) or (C.v5_ffpkg and name.endswith(".ffpkg")) \
+        or (C.v6_pfs and name.endswith((".ffpfs", ".ffpfsc")))
     return ok and "/" not in name and "\\" not in name
 
 
@@ -247,7 +250,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return self.refuse(409, "paused", reason=C.pause_reason, have=C.have())
                 if C.have() != C.size:
                     return self.refuse(409, "not_complete")
-                if (C.v4 and C.key[1].endswith(".exfat")) or (C.v5_ffpkg and C.key[1].endswith(".ffpkg")):
+                if (C.v4 and C.key[1].endswith(".exfat")) or (C.v5_ffpkg and C.key[1].endswith(".ffpkg")) \
+                        or (C.v6_pfs and C.key[1].endswith((".ffpfs", ".ffpfsc"))):
                     try:
                         want = json.loads(body or b"{}").get("sha256")
                     except ValueError:
@@ -1034,7 +1038,7 @@ def load_tool(name):
     return mod
 
 
-make_exfat, make_ufs2 = load_tool("make_exfat"), load_tool("make_ufs2")
+make_exfat, make_ufs2, make_pfs = load_tool("make_exfat"), load_tool("make_ufs2"), load_tool("make_pfs")
 BASIC = [(p, d) for p, d, _ in make_exfat.basic_files()]
 PAD = ("pad.bin", bytes(range(256)) * 4096)   # 1 MiB, so that size is not what refuses it
 
@@ -1058,6 +1062,90 @@ rc, so, err = run("send", other, ADDR, "--code", CODE, *BIG)
 check("send_third_party_ffpkg", rc == 0 and C.done.get(("internal", os.path.basename(other))) == img,
       "rc=%d %s" % (rc, err[-300:]))
 
+# ---- an .ffpfs and an .ffpfsc: sent as an .exfat (contract v4), by a console that takes them -----
+# pfsgame.exfat's game with 4 MiB that do not compress, so that each image is several chunks
+PFS_GAME = os.path.join(TMP, "pfsbig.exfat")
+NOISE = b"".join(hashlib.sha256(i.to_bytes(4, "little")).digest() for i in range(4 * MIB // 32))
+open(PFS_GAME, "wb").write(make_exfat.build(make_exfat.pfs_files() + [("noise.bin", NOISE, None)])[0])
+PFS = {}
+for ext in ("ffpfs", "ffpfsc"):
+    path = os.path.join(TMP, "Test Game [PPSA01234]." + ext)
+    if os.path.exists(path):
+        os.remove(path)
+    rc, _, err = run("pack", PFS_GAME, "--" + ext, "-o", path, "--threads", "2")
+    check("pack_" + ext, rc == 0, err[-300:])
+    PFS[ext] = (path, os.path.basename(path), open(path, "rb").read() if rc == 0 else b"")
+    check(ext + "_is_several_chunks", len(PFS[ext][2]) > 4 * MIB, str(len(PFS[ext][2])))
+
+
+def all_on():
+    C.reset()
+    C.v4 = C.v5_ffpkg = C.v6_pfs = True
+
+
+for ext in ("ffpfs", "ffpfsc"):
+    path, name, data = PFS[ext]
+    all_on()
+    rc, so, err = run("send", path, ADDR, "--code", CODE, "--json", *BIG)
+    res = result(events(so))
+    check("send_%s_whole" % ext, rc == 0 and res.get("ok") is True and C.done.get(("internal", name)) == data
+          and [b[2] for b in C.finish_bodies] == [b'{"sha256":"%s"}' % hashlib.sha256(data).hexdigest().encode()]
+          and C.finish_bodies[0][1] == "application/json", "rc=%d %s %s %s" % (rc, so[-300:], err[-300:],
+                                                                                C.finish_bodies))
+
+path, name, data = PFS["ffpfsc"]
+all_on()
+C.partial[("internal", name)] = bytearray(data[:3 * MIB])
+C.size = len(data)
+rc, so, err = run("send", path, ADDR, "--code", CODE, "--json", *BIG)
+evs = events(so)
+check("send_ffpfsc_resume", rc == 0 and C.put_offsets[:1] == [3 * MIB] and C.done.get(("internal", name)) == data
+      and hashes() == [hashlib.sha256(data).hexdigest()]
+      and any(e.get("event") == "progress" and e.get("phase") == "hashing" for e in evs),
+      "rc=%d %s %s %s" % (rc, C.put_offsets[:3], so[-300:], err[-300:]))
+
+# a console of 1.3.0 takes .exfat and .ffpkg images but no PFS image: it says bad_name, which here is
+# ffpfs_unsupported or ffpfsc_unsupported
+for ext, want in (("ffpfs", 21), ("ffpfsc", 22)):
+    C.reset()
+    C.v4 = C.v5_ffpkg = True
+    rc, so, err = run("send", PFS[ext][0], ADDR, "--code", CODE, "--json", *BIG)
+    res = result(events(so))
+    check("send_%s_old_console" % ext, rc == want and res.get("error") == ext + "_unsupported"
+          and "update MaxPack for the console" in err, "rc=%d %s %s" % (rc, so[-300:], err[-300:]))
+    C.reset()
+    C.v4 = C.v5_ffpkg = True
+    rc, so, err = run("send", "--discard", PFS[ext][0], ADDR, "--code", CODE)
+    check("discard_%s_old_console" % ext, rc == want and "update MaxPack for the console" in err,
+          "rc=%d %s" % (rc, err[-300:]))
+
+# what is not a PFS image is refused here, before any request
+for ext in ("ffpfs", "ffpfsc"):
+    junk = os.path.join(TMP, "x." + ext)
+    open(junk, "wb").write(os.urandom(2 * MIB))
+    all_on()
+    rc, so, err = run("send", junk, ADDR, "--code", CODE, "--json")
+    check("send_pfs_not_an_image_" + ext, rc == 1 and result(events(so)).get("error") == "invalid" and not C.requests,
+          "rc=%d %s %s" % (rc, so[-300:], err[-300:]))
+
+# a .ffpfsc from another tool goes too: a container holding a UFS2 image, stored as is (no maxpack.sums)
+other = os.path.join(TMP, "Other [PPSA01234].ffpfsc")
+inner, _ = make_ufs2.build(BASIC + [PAD], bsize=65536, fsize=65536)
+img, _ = make_pfs.build_single("Other.ffpkg", inner, compress=False)
+open(other, "wb").write(img)
+all_on()
+rc, so, err = run("send", other, ADDR, "--code", CODE, *BIG)
+check("send_foreign_ffpfsc", len(img) > MIB and rc == 0 and C.done.get(("internal", os.path.basename(other))) == img,
+      "rc=%d %s" % (rc, err[-300:]))
+
+# a container in a container: the console mounts one level only, so it is refused here, before any request
+nested = os.path.join(TMP, "Nested [PPSA01234].ffpfsc")
+open(nested, "wb").write(make_pfs.build_single("Other.ffpfsc", img, compress=False)[0])
+all_on()
+rc, so, err = run("send", nested, ADDR, "--code", CODE, "--json")
+check("send_nested_ffpfsc", rc == 1 and result(events(so)).get("error") == "invalid" and not C.requests,
+      "rc=%d %s %s" % (rc, so[-300:], err[-300:]))
+
 # ---- usage -------------------------------------------------------------------------------------
 rc, _, err = run("send", P5Z, ADDR)
 check("usage_needs_the_code", rc == 2 and "--code" in err, err[-300:])
@@ -1072,11 +1160,13 @@ check("usage_retry_wait_at_most_30_s", rc == 2, err[-300:])
 rc, _, err = run("send", P5Z, ADDR, "--code", CODE, "--chunk", "100")
 check("usage_chunk", rc == 2, err[-300:])
 rc, so, _ = run("--help")
-check("help_send", "maxpack send <game.p5z|game.exfat|game.ffpkg> <ps5-ip> --code" in so and "maxpack send --drives" in so, so[-3000:])
+check("help_send", "maxpack send <game.p5z|game.exfat|game.ffpkg|game.ffpfs|game.ffpfsc> <ps5-ip> --code" in so and "maxpack send --drives" in so, so[-3000:])
 rc, so, _ = run("--capabilities")
 check("capabilities_send", json.loads(so or "{}").get("send") is True, so)
 check("capabilities_send_exfat", json.loads(so or "{}").get("send_exfat") is True, so)
 check("capabilities_send_ffpkg", json.loads(so or "{}").get("send_ffpkg") is True, so)
+check("capabilities_send_pfs", json.loads(so or "{}").get("send_ffpfs") is True
+      and json.loads(so or "{}").get("send_ffpfsc") is True, so)
 
 server.shutdown()
 print("test_send: %d failures" % len(failures))

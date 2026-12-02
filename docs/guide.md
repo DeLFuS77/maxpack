@@ -1277,9 +1277,10 @@ image without
 the code `not_maxpack` and exit code 1. `info` still describes it. One whose layout or `maxpack.sums` is
 damaged cannot be checked against it either: both stop with what is wrong, the code `invalid` and exit code 1.
 
-### `send`: a `.p5z`, an `.exfat` or an `.ffpkg` to the console
+### `send`: a `.p5z` or an image to the console
 
-`maxpack send` sends a `.p5z`, an `.exfat` or an `.ffpkg` to MaxPack for the console over the network. The
+`maxpack send` sends a `.p5z` or an image (`.exfat`, `.ffpkg`, `.ffpfs`, `.ffpfsc`) to MaxPack for the console over
+the network. The
 console writes it to `<drive>/homebrew/` as `<name>.maxpack-recv`, runs the quick verify on it when it has it whole, and only
 then gives it its name, so its library never sees half a game; one that arrived damaged keeps its
 `.maxpack-recv` name and the console says what did not match. If the connection breaks, the PC or the
@@ -1318,19 +1319,27 @@ root: it is checked here before any request, and otherwise stops with exit code 
 the console before 1.3.0 takes no `.ffpkg` and answers `bad_name` to the name: it ends with exit code 20
 (`ffpkg_unsupported`, "update MaxPack for the console to 1.3.0 or later"), also with `--discard`.
 
+An `.ffpfs` and an `.ffpfsc` go exactly as an `.exfat` too (the same contract v4). An image of another tool can be
+sent, as long as it is at least 1 MiB with `eboot.bin` and `sce_sys/param.json` at the root of the game, and: an
+`.ffpfs`, a PFS image MaxPack reads; an `.ffpfsc`, a PFS container holding one exFAT, UFS2 or PFS image, one level
+deep, as the console mounts it (a container inside a container is refused). It is checked here before any request,
+and otherwise stops with exit code 1 (`invalid`). A MaxPack for the console before 1.4.0 takes no PFS image and
+answers `bad_name` to the name: it ends with exit code 21 for an `.ffpfs` (`ffpfs_unsupported`) or 22 for an
+`.ffpfsc` (`ffpfsc_unsupported`), "update MaxPack for the console to 1.4.0 or later", also with `--discard`.
+
 On the console, turn on Settings > **Receive games from the PC**: its page then shows a 6-digit pairing
 code. Without it the console takes nothing: anyone on the home network could write to its drives. The code
 travels in clear on the home network (there is no encryption), so another device there could read it.
 
 | Use | What it does | Example |
 |---|---|---|
-| `send <game.p5z\|game.exfat\|game.ffpkg> <ps5-ip> --code C` | Sends it to the console's internal storage (or its first drive). | `maxpack send "D:\games\MyGame [PPSA00000].p5z" 192.168.1.20 --code 482913` |
+| `send <game.p5z\|game.exfat\|game.ffpkg\|game.ffpfs\|game.ffpfsc> <ps5-ip> --code C` | Sends it to the console's internal storage (or its first drive). | `maxpack send "D:\games\MyGame [PPSA00000].p5z" 192.168.1.20 --code 482913` |
 | `--drive ID` | To another drive of the console: `internal`, `usb0`... | `--drive usb0` |
 | `send --drives <ps5-ip> --code C` | Lists the console's drives with their free space (`--json`: as JSON). | `maxpack send --drives 192.168.1.20 --code 482913` |
-| `send --discard <game.p5z\|game.exfat\|game.ffpkg> <ps5-ip> --code C` | Deletes what the console received of it (its `.maxpack-recv`) on that drive (`--drive`), with the console's own request for it: never a new receive, so a full drive does not refuse it. Only its name is used (the `.p5z` need not be on the PC any more). It says when nothing of it was there; a `.p5z` that is there whole is never touched. While the console lets go of a receive of it (409 `busy` with `retry_after`), it waits and asks again, up to 75 s (`--json`: `{"event":"waiting","seconds":N}` lines); still busy then, exit code 8. A console without that request: `discard_unsupported` (exit code 1). | `maxpack send --discard "D:\games\MyGame [PPSA00000].p5z" 192.168.1.20 --code 482913` |
+| `send --discard <game.p5z\|game.exfat\|game.ffpkg\|game.ffpfs\|game.ffpfsc> <ps5-ip> --code C` | Deletes what the console received of it (its `.maxpack-recv`) on that drive (`--drive`), with the console's own request for it: never a new receive, so a full drive does not refuse it. Only its name is used (the `.p5z` need not be on the PC any more). It says when nothing of it was there; a `.p5z` that is there whole is never touched. While the console lets go of a receive of it (409 `busy` with `retry_after`), it waits and asks again, up to 75 s (`--json`: `{"event":"waiting","seconds":N}` lines); still busy then, exit code 8. A console without that request: `discard_unsupported` (exit code 1). | `maxpack send --discard "D:\games\MyGame [PPSA00000].p5z" 192.168.1.20 --code 482913` |
 | `<ps5-ip>` | The console's IP address, as its page shows it (no leading zeros); `a.b.c.d:port` when it is not on port 8095. | `192.168.1.20` |
 | `MAXPACK_SEND_CODE` | The code can come in this environment variable instead of `--code`, so other programs of the PC do not see it on the command line (the window does that). | |
-| `--json` | One JSON line per event on stdout, as `--progress json`: `started` (the drive, and what the console had already), `progress` of the phases `hashing` (an `.exfat` or `.ffpkg` only: the bytes the console has already, read here to hash them), `sending` (with `rate` in bytes a second and `eta` in seconds) and `verifying` (the console's), `retry`, `paused`, and the `result` (with `kept` and `have` when it did not end: whether the console keeps what arrived, and how much; `slept` when this PC slept through it). With `--discard`, one line: `ok`, `deleted` (whether there was anything) and `had` (its bytes). | `--json` |
+| `--json` | One JSON line per event on stdout, as `--progress json`: `started` (the drive, and what the console had already), `progress` of the phases `hashing` (an image only: the bytes the console has already, read here to hash them), `sending` (with `rate` in bytes a second and `eta` in seconds) and `verifying` (the console's), `retry`, `paused`, and the `result` (with `kept` and `have` when it did not end: whether the console keeps what arrived, and how much; `slept` when this PC slept through it). With `--discard`, one line: `ok`, `deleted` (whether there was anything) and `had` (its bytes). | `--json` |
 | `--control stdin` | `cancel` stops it, and the console keeps what arrived; so does the end of the input (a window closed or gone). `pause` is not taken: the console would stop the receive. | |
 | `--delete-on-cancel` | With `--control stdin`: `cancel` makes the console delete what it received (the end of the input still keeps it). Off by default. | |
 | `--chunk N`, `--retries N`, `--retry-wait MS` | Bytes per request (default 32 MiB, at most 64 MiB); tries after a broken connection (10, but 1 while the console has never answered: "no answer" in about 11 s; any answer begins the count again); the wait after the first one (1 s, doubling up to 30 s; at most 30000). The connect waits 5 s at most. | `--retries 20` |
@@ -1353,9 +1362,9 @@ and message:
 | 8 | The console is busy (another receive, an install, a verify or a test compression; with `--discard`, a receive of that very file at work). |
 | 9 | Not enough free space on that drive (the file and 256 MiB more); when part of it is there already, how much (delete it with `--discard`). |
 | 10 | The drive is FAT32 and the `.p5z` is 4 GiB or more. |
-| 11 | A file name the console does not take: a plain `*.p5z`, `*.exfat` or `*.ffpkg` name of at most 200 bytes, without `/`, `\`, `..` or control characters. |
+| 11 | A file name the console does not take: a plain `*.p5z`, `*.exfat`, `*.ffpkg`, `*.ffpfs` or `*.ffpfsc` name of at most 200 bytes, without `/`, `\`, `..` or control characters. |
 | 12 | The console has no such drive. |
-| 13 | It arrived damaged: what did not match is listed (`FAILED: ...`); send it again. An `.exfat` or `.ffpkg` the console's check refused with nothing listed says the console's reason instead. |
+| 13 | It arrived damaged: what did not match is listed (`FAILED: ...`); send it again. An image the console's check refused with nothing listed says the console's reason instead. |
 | 14 | The receive was cancelled on the console. |
 | 15 | It was stopped on the console's page: the console keeps what arrived; send it again to go on. |
 | 16 | Nothing moved on the console for `--stall` seconds, or this PC slept that long while sending: it keeps what arrived. |
@@ -1363,6 +1372,8 @@ and message:
 | 18 | `--discard`: the console could not delete it (what it said follows). |
 | 19 | An `.exfat`: this MaxPack for the console takes no images (it answered `bad_name` to the name): update it to 1.2.0 or later. |
 | 20 | An `.ffpkg`: this MaxPack for the console takes no `.ffpkg` images (it answered `bad_name` to the name): update it to 1.3.0 or later. |
+| 21 | An `.ffpfs`: this MaxPack for the console takes no `.ffpfs` images (it answered `bad_name` to the name): update it to 1.4.0 or later. |
+| 22 | An `.ffpfsc`: this MaxPack for the console takes no `.ffpfsc` images (it answered `bad_name` to the name): update it to 1.4.0 or later. |
 | 130 | Cancelled or stopped here (`kept` in the JSON says whether the console keeps what arrived). |
 
 What the console answers, for anyone writing a client (port 8095, the same server as its page, every
@@ -1371,10 +1382,10 @@ request with the header `X-MaxPack-Code: <6 digits>`; refusals are JSON `{"error
 | Request | Answer |
 |---|---|
 | `GET /api/receive/drives` | `{"drives":[{"id":"internal","free":N,"total":N,"fs":"..."},...]}` |
-| `POST /api/receive/start` with `{"name","size","drive"}` | `{"id":"<token>","have":N}`; `have` > 0 when a `.maxpack-recv` of that name and size is there. 409 `exists` or `busy`, 507 `no_space` (with `have`, the bytes of a `.maxpack-recv` of that name there already, and `need`, how many more the drive would need), 400 `bad_name` or `fat32`, 404 `no_drive`. Names are `*.p5z` or `*.exfat` (ASCII case-insensitive); a console before 1.2.0 answers `bad_name` to an `.exfat` name, which the PC says as `exfat_unsupported` |
+| `POST /api/receive/start` with `{"name","size","drive"}` | `{"id":"<token>","have":N}`; `have` > 0 when a `.maxpack-recv` of that name and size is there. 409 `exists` or `busy`, 507 `no_space` (with `have`, the bytes of a `.maxpack-recv` of that name there already, and `need`, how many more the drive would need), 400 `bad_name` or `fat32`, 404 `no_drive`. Names are `*.p5z`, `*.exfat`, `*.ffpkg`, `*.ffpfs` or `*.ffpfsc` (ASCII case-insensitive); a console before 1.2.0 answers `bad_name` to an `.exfat` name, one before 1.3.0 to an `.ffpkg` name and one before 1.4.0 to an `.ffpfs` or `.ffpfsc` name, which the PC says as `exfat_unsupported`, `ffpkg_unsupported`, `ffpfs_unsupported` or `ffpfsc_unsupported` |
 | `PUT /api/receive/data?id=&offset=` with the bytes (64 MiB at most) | `{"have":N}`; `offset` must be `have`, else 409 `offset` with `{"have":N}` |
 | `GET /api/receive/status?id=` | `{"have","size","state":"receiving|verifying|done|failed|cancelled|paused","reason":"idle|write_error|stopped","verify":{"bytes","total","bad":[...]}}` |
-| `POST /api/receive/finish?id=` | 202: the console verifies it; `done` once it has its name, `failed` with what did not match. For an `.exfat` (v4) it carries `Content-Type: application/json` and `{"sha256":"<64 lowercase hex>"}`, the SHA-256 of the whole file (400 `bad_sha256` without it): the console verifies the file against it, and a mismatch is `failed` with `[{"path":<name>,"why":"sha256","expected":...,"found":...}]`. A `.p5z`'s finish has no body |
+| `POST /api/receive/finish?id=` | 202: the console verifies it; `done` once it has its name, `failed` with what did not match. For an image (v4: an `.exfat`, `.ffpkg`, `.ffpfs` or `.ffpfsc`) it carries `Content-Type: application/json` and `{"sha256":"<64 lowercase hex>"}`, the SHA-256 of the whole file (400 `bad_sha256` without it): the console verifies the file against it, and a mismatch is `failed` with `[{"path":<name>,"why":"sha256","expected":...,"found":...}]`. A `.p5z`'s finish has no body |
 | `POST /api/receive/cancel?id=` | The partial file goes; `cancelled` |
 | `POST /api/receive/leave?id=` | The PC stopped and keeps what arrived: the console pauses that receive (`reason: left`, resumed by `start` as an idle one) and answers `{"have":N}`; on one that is not receiving, it changes nothing. The PC tries once, 2 s, and reads nothing back |
 | `POST /api/receive/discard` with `{"name","drive"}` | Deletes `<name>.maxpack-recv` on that drive if it is there, whatever its size and with no space check, and ends a paused receive of it (one receiving with no request for 60 s is paused first): `{"deleted":true,"bytes":N}`, or `{"deleted":false}` when nothing is there. Never a `.p5z`. 409 `busy` while a receive of it is at work (`retry_after`: seconds until it lets go of it; none while it verifies), 400 `bad_name`, 404 `no_drive`, 500 `delete_failed` with the system's words in `detail` |
@@ -1615,7 +1626,7 @@ for those, or rename the file back first.
 | Command | What it does | Example |
 |---|---|---|
 | `--version` | The engine's version and the zstd and zlib versions. | `maxpack --version` prints `maxpack 1.0.0 (zstd 1.5.6, zlib 1.3.1)` |
-| `--capabilities` | What this version can do, in JSON. The window uses it to know whether its `maxpack-core` is good enough. `"ffpkg":true` says it writes and reads `.ffpkg` images, and `"send_ffpkg":true` that `send` takes them; `"ffpfs":true` and `"ffpfsc":true`, that `pack` writes `.ffpfs` and `.ffpfsc` images. | `maxpack --capabilities` |
+| `--capabilities` | What this version can do, in JSON. The window uses it to know whether its `maxpack-core` is good enough. `"ffpkg":true` says it writes and reads `.ffpkg` images, and `"send_ffpkg":true` that `send` takes them; `"ffpfs":true` and `"ffpfsc":true`, that `pack` writes `.ffpfs` and `.ffpfsc` images, and `"send_ffpfs":true` and `"send_ffpfsc":true` that `send` takes them. | `maxpack --capabilities` |
 | `--help` | The usage, with all the options (also `-h` or `help`). | `maxpack --help` |
 
 ## 7. Common problems
@@ -2050,7 +2061,7 @@ console repository, which identifies games only by these numbers.
   `.exfat`, and its tests check it against the layout FreeBSD's `newfs` gives. The CI check that runs
   `fsck_ffs` and a read-only kernel mount in a FreeBSD VM is written but has not run yet. In the window, it is
   made, read back, verified, repaired, unpacked, converted and sent as an `.exfat` is, against the real engine. A MaxPack for the
-  console before 1.3.0 takes no `.ffpkg` ([`send`](#send-a-p5z-an-exfat-or-an-ffpkg-to-the-console) says so).
+  console before 1.3.0 takes no `.ffpkg` ([`send`](#send-a-p5z-or-an-image-to-the-console) says so).
 - **Sending a `.p5z` to the console** (`maxpack send`, Send to the console): tested against a stand-in of
   the console's routes (start, a connection cut in the middle, going on from what the console has, every
   refusal, a verify that fails), and the quick verify against copies with a byte changed in a volume, a

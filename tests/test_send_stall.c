@@ -77,6 +77,11 @@ MP_TEST(name_rules) {
     MP_CHECK(mp_send_name_ok(".ffpkg") == 0);
     MP_CHECK(mp_send_name_ok("a.ffpkg.tmp") == 0);
     MP_CHECK(mp_send_name_ok("a/b.ffpkg") == 0);
+    MP_CHECK(mp_send_name_ok("a.ffpfs") == 1);
+    MP_CHECK(mp_send_name_ok("A.FFPFSC") == 1);
+    MP_CHECK(mp_send_name_ok(".ffpfs") == 0);
+    MP_CHECK(mp_send_name_ok("a.ffpfs.tmp") == 0);
+    MP_CHECK(mp_send_name_ok("a/b.ffpfsc") == 0);
 }
 
 int main(void) {

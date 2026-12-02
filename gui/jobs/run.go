@@ -400,8 +400,8 @@ func (r *Runner) RunQueue(ctx context.Context, q *Queue, o Options) Summary {
 // writesFolder tells whether the output of a mode is a folder (else it is a file: a .p5z or an image).
 func writesFolder(mode Mode) bool { return !(mode == ModeP5z || writesImage(mode)) }
 
-// readingBack is the hook of a pack to an image (.exfat or .ffpkg): then sees each line, and the first progress of
-// the engine's read-back of the image (its phase "verifying") says StateReadingBack.
+// readingBack is the hook of a pack to an image (.exfat, .ffpkg, .ffpfs or .ffpfsc): then sees each line, and the
+// first progress of the engine's read-back of the image (its phase "verifying") says StateReadingBack.
 func (r *Runner) readingBack(i int, then func(core.Event)) func(core.Event) {
 	said := false
 	return func(e core.Event) {
@@ -415,24 +415,34 @@ func (r *Runner) readingBack(i int, then func(core.Event)) func(core.Event) {
 
 // imageFailure is the detail of an image the engine did not make (mode says which), from its failure and what it
 // wrote on stderr: the names the image cannot hold go to OnNames, and the detail says how many there are
-// ("bad_names:<n>" of an .exfat, "bad_names_ffpkg:<n>" of a .ffpkg); what is not a game is "exfat_not_a_game" or
-// "ffpkg_not_a_game", as the window's not_a_game is Update's. Any other failure stays as it is.
+// ("bad_names:<n>" of an .exfat, "bad_names_ffpkg:<n>" of a .ffpkg, "bad_names_pfs:<n>" of an .ffpfs or an .ffpfsc);
+// what is not a game is "exfat_not_a_game", "ffpkg_not_a_game" or "pfs_not_a_game", as the window's not_a_game is
+// Update's. An .ffpfsc refused as its dump is not whole is "ffpfsc_not_whole", and as its source is damaged
+// "ffpfsc_source_damaged" (Ruling 5). Any other failure stays as it is.
 func (r *Runner) imageFailure(i int, mode Mode, failure, stderr string) string {
-	switch failure {
-	case "bad_names":
+	format := "exfat"
+	switch {
+	case ffpkgMode(mode):
+		format = "ffpkg"
+	case pfsMode(mode):
+		format = "pfs"
+	}
+	switch {
+	case failure == "bad_names":
 		names, total := parseBadNames(stderr)
 		if r.OnNames != nil {
 			r.OnNames(i, names)
 		}
-		if ffpkgMode(mode) {
-			return fmt.Sprintf("bad_names_ffpkg:%d", total)
+		if format == "exfat" {
+			return fmt.Sprintf("bad_names:%d", total)
 		}
-		return fmt.Sprintf("bad_names:%d", total)
-	case "not_a_game":
-		if ffpkgMode(mode) {
-			return "ffpkg_not_a_game"
-		}
-		return "exfat_not_a_game"
+		return fmt.Sprintf("bad_names_%s:%d", format, total)
+	case failure == "not_a_game":
+		return format + "_not_a_game"
+	case mode == ModeFfpfsc && failure == "not_whole":
+		return "ffpfsc_not_whole"
+	case mode == ModeFfpfsc && failure == "bad_input":
+		return "ffpfsc_source_damaged"
 	}
 	return failure
 }
@@ -520,7 +530,10 @@ func (r *Runner) one(ctx context.Context, i int, p Plan, o Options) outcome {
 	}
 
 	working, compress := StateUnpacking, Compresses(o.Mode)
-	// what makes an image (.exfat or .ffpkg): compressed, or the packs of a .p5z or another image copied into one
+	// whether its original may go once it is done (a .p5z made into an .ffpfsc keeps it: Ruling 14)
+	loses := LosesOriginal(p.Item, o.Mode)
+	// what makes an image (.exfat, .ffpkg, .ffpfs or .ffpfsc): compressed, or the packs of a .p5z or another image
+	// copied into one
 	image := writesImage(o.Mode)
 	switch {
 	case compress:
@@ -684,9 +697,9 @@ func (r *Runner) one(ctx context.Context, i int, p Plan, o Options) outcome {
 	}
 	end := outcome{saved: saved, state: StateOK}
 	switch {
-	case compress && p.Item.Watched:
+	case loses && p.Item.Watched:
 		notes = append(notes, "original_kept_watched") // the watched folder never takes an original away
-	case compress && ro.Originals != OriginalsKeep && !p.KeepOriginal && (skipped > 0 || !plain):
+	case loses && ro.Originals != OriginalsKeep && !p.KeepOriginal && (skipped > 0 || !plain):
 		// what was made lacks files of it, or may: the original is the only copy of them, and is never taken away
 		if plain {
 			r.log("Kept, %d of its files are not in %s (only a .p5z keeps them): %s", skipped, p.Out, p.Item.Path)
@@ -695,14 +708,14 @@ func (r *Runner) one(ctx context.Context, i int, p Plan, o Options) outcome {
 		}
 		end.original = originalFate{how: originalKept, note: "original_kept_not_stored"}
 		notes = append(notes, end.original.note)
-	case compress && ro.Originals != OriginalsKeep && !p.KeepOriginal:
+	case loses && ro.Originals != OriginalsKeep && !p.KeepOriginal:
 		end.original = r.removeOriginal(p, ro)
 		if end.original.note != "" {
 			notes = append(notes, end.original.note)
 		}
 	}
 	// the repair data comes last: the .p5z or image compressed is done and good whatever becomes of it
-	if (o.Mode == ModeP5z || o.Mode == ModeExfat || o.Mode == ModeFfpkg) && o.Repair > 0 {
+	if takesRepair(o.Mode) && o.Repair > 0 {
 		end.protect = true
 		r.item(i, StateProtecting, "")
 		made, note := r.protect(ctx, i, p.Out, o)

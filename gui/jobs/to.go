@@ -118,6 +118,12 @@ func Compresses(m Mode) bool {
 	return m == ModeP5z || m == ModeFolder || m == ModeExfat || m == ModeFfpkg || m == ModeFfpfs || m == ModeFfpfsc
 }
 
+// LosesOriginal tells whether game it, made by mode m, may lose its original: when m compresses, but a .p5z made into
+// an .ffpfsc keeps it (Ruling 14).
+func LosesOriginal(it Item, m Mode) bool {
+	return Compresses(m) && !(m == ModeFfpfsc && it.Kind == "p5z")
+}
+
 // OptionsFor are the options a plan of mode m runs with in a queue of options o, the ones the section that did it
 // before gave it: the originals go only when it compresses, repair data only for a .p5z or an image compressed,
 // and unpacking uses all the threads of the CPU.

@@ -476,8 +476,8 @@ func (a *App) Plan(section string, items []jobs.Item, opts Choices) ([]PlanView,
 		for _, path := range p.Replace {
 			views[i].ReplaceSize += jobs.SizeOf(path)
 		}
-		// only a game packed loses its original (jobs.OptionsFor)
-		if o.Originals != jobs.OriginalsKeep && p.Block == "" && jobs.Compresses(planMode(p, o.Mode)) {
+		// only a game packed loses its original (jobs.OptionsFor), and never a .p5z made into an .ffpfsc
+		if o.Originals != jobs.OriginalsKeep && p.Block == "" && jobs.LosesOriginal(p.Item, planMode(p, o.Mode)) {
 			views[i].SourceSize = jobs.SizeOf(p.Item.Path)
 			if o.Originals == jobs.OriginalsTrash {
 				views[i].NoBin = a.binOf(p.Item.Path)

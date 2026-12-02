@@ -761,6 +761,77 @@ func TestRealEngineFfpkg(t *testing.T) {
 	}
 }
 
+// With the engine: a game To .ffpfs and To .ffpfsc are an .ffpfs and an .ffpfsc MaxPack made; in one queue the
+// .ffpfs becomes an .exfat, its original dump and an .ffpfsc, and the .ffpfsc a .p5z and its original dump, the
+// sources as they were. An .ffpfs another tool made is no MaxPack image, and offers neither .ffpfs nor its original.
+func TestRealEnginePfs(t *testing.T) {
+	engine, fixtures := needCore(t)
+	can, err := core.Capabilities(engine)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !can["ffpfs"] || !can["ffpfsc"] || !can["ffpkg"] {
+		t.Skip("this engine does not write .ffpfs, .ffpfsc and .ffpkg")
+	}
+	useImages(t)
+	game := describe(t, engine, filepath.Join(fixtures, "game"))
+	o := Options{Mode: ModePerRow, Dest: t.TempDir(), Level: 3}
+	plans := PlanTo([]Item{withTo(game, ToFfpfs), withTo(game, ToFfpfsc)}, o, newFS())
+	rec := newRecorder()
+	(&Runner{Core: engine, OnItem: rec.item}).Run(context.Background(), plans, o)
+	for i, want := range []struct {
+		mode Mode
+		kind string
+	}{{ModeFfpfs, "pfs"}, {ModeFfpfsc, "pfsc"}} {
+		if state, detail := rec.last(i); state != StateOK || plans[i].Mode != want.mode {
+			t.Fatalf("%d (%s): %s %q, states %v", i, plans[i].Mode, state, detail, rec.states[i])
+		}
+		if made := describe(t, engine, plans[i].Out); made.Kind != want.kind || !made.MaxpackImage || !slices.Contains(rec.states[i], StateReadingBack) {
+			t.Fatalf("%d: %+v, states %v", i, made, rec.states[i])
+		}
+	}
+	ffpfs, ffpfsc := describe(t, engine, plans[0].Out), describe(t, engine, plans[1].Out)
+	sums := map[string][32]byte{}
+	for _, path := range []string{ffpfs.Path, ffpfsc.Path} {
+		sums[path], _ = fileState(t, path)
+	}
+	// the original dumps of both would have one name: each queue's own destination
+	for _, q := range []struct {
+		it    Item
+		tos   []string
+		modes []Mode
+	}{
+		{ffpfs, []string{ToExfat, ToOriginal, ToFfpfsc}, []Mode{ModeConvert, ModeOriginal, ModeFfpfsc}},
+		{ffpfsc, []string{ToP5z, ToOriginal}, []Mode{ModeP5z, ModeOriginal}},
+	} {
+		o = Options{Mode: ModePerRow, Dest: t.TempDir(), Level: 3}
+		var items []Item
+		for _, to := range q.tos {
+			items = append(items, withTo(q.it, to))
+		}
+		plans = PlanTo(items, o, newFS())
+		rec = newRecorder()
+		sum := (&Runner{Core: engine, OnItem: rec.item}).Run(context.Background(), plans, o)
+		for i, mode := range q.modes {
+			if state, detail := rec.last(i); state != StateOK || plans[i].Mode != mode {
+				t.Errorf("%s %d (%s): %s %q, states %v", q.it.Kind, i, plans[i].Mode, state, detail, rec.states[i])
+			}
+		}
+		if sum.Done != len(q.tos) {
+			t.Errorf("%s: %+v", q.it.Kind, sum)
+		}
+	}
+	for path, before := range sums {
+		if after, _ := fileState(t, path); after != before {
+			t.Errorf("%s changed", path)
+		}
+	}
+	other := describe(t, engine, filepath.Join(fixtures, "mkpfs_plain.ffpfs"))
+	if want := []string{ToExfat, ToP5z, ToFfpkg, ToFfpfsc, ToFolder}; other.Kind != "pfs" || other.MaxpackImage || !slices.Equal(Destinations(other), want) {
+		t.Errorf("mkpfs_plain.ffpfs: %+v, destinations %v", other, Destinations(other))
+	}
+}
+
 func TestSetFfpkg(t *testing.T) {
 	if CanFfpkg() {
 		t.Fatal("CanFfpkg is true before anything sets it")

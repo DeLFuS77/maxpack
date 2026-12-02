@@ -3,12 +3,20 @@
 package jobs
 
 import (
+	"bytes"
+	"context"
+	"encoding/binary"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
+
+	"github.com/DeLFuS77/maxpack/gui/core"
+	"github.com/DeLFuS77/maxpack/gui/internal/fakecore"
+	"github.com/DeLFuS77/maxpack/gui/internal/par2"
 )
 
 // usePfs says, for this test only, whether the engine writes .ffpfs and .ffpfsc, each on its own.
@@ -148,5 +156,230 @@ func TestPfscRoom(t *testing.T) {
 	it.UnpackedSize = 9 * gib
 	if got, want := pfscRoom(it), 9*gib+1000*128*1024+9*gib/8192+mib; got != want {
 		t.Errorf("packed already: pfscRoom %d, want %d", got, want)
+	}
+}
+
+// pfsHead is how the stand-in engine begins an .ffpfs or an .ffpfsc it writes: a PFS header, version 2 and the magic.
+var pfsHead = binary.LittleEndian.AppendUint64(binary.LittleEndian.AppendUint64(nil, 2), 20130315)
+
+// pfsPlan plans a game to an .ffpfs (ModeFfpfs) or an .ffpfsc (ModeFfpfsc) for the stand-in engine in mode exfat,
+// which fails as fail says ("" ends well).
+func pfsPlan(t *testing.T, mode Mode, fail string, it Item, o Options) (Plan, Options) {
+	t.Helper()
+	useImages(t)
+	t.Setenv(fakecore.Env, "exfat")
+	t.Setenv(fakecore.ExfatFailEnv, fail)
+	o.Mode = mode
+	if o.Dest == "" {
+		o.Dest = t.TempDir()
+	}
+	return PlanCompress([]Item{it}, o, newFS())[0], o
+}
+
+// A game to an .ffpfs or an .ffpfsc is packed, read back by the engine, verified by the window and given its repair
+// data, as one to an .exfat; a .p5z and an .exfat MaxPack made are converted to an .ffpfs, read back and verified.
+func TestRunPfsSteps(t *testing.T) {
+	t.Setenv(fakecore.Par2Env, "makes")
+	t.Setenv(fakecore.SkippedEnv, "")
+	for _, mode := range []Mode{ModeFfpfs, ModeFfpfsc} {
+		p, o := pfsPlan(t, mode, "", item("Copper Vale", "PPSA01234", 10), Options{Repair: 5})
+		rec := newRecorder()
+		sum := (&Runner{Core: os.Args[0], Par2: os.Args[0], OnItem: rec.item}).Run(context.Background(), []Plan{p}, o)
+		if got := strings.Join(rec.states[0], ","); got != "waiting,packing,reading_back,verifying,protecting,ok" || sum.Done != 1 || sum.Protected != 1 {
+			t.Fatalf("%s: states %s, %+v (%q)", mode, got, sum, rec.details[0])
+		}
+		if data, err := os.ReadFile(p.Out); err != nil || filepath.Ext(p.Out) != imageFormats[mode].ext || !bytes.HasPrefix(data, pfsHead) {
+			t.Errorf("%s: Out %s: %q %v", mode, p.Out, data, err)
+		}
+		if files := par2.Files(p.Out); len(files) != 2 {
+			t.Errorf("%s: the set of the image: %v", mode, files)
+		}
+		if !gone(p.Tmp) {
+			t.Errorf("%s: Tmp is still there: %s", mode, p.Tmp)
+		}
+	}
+	for name, it := range map[string]Item{
+		"p5z":  p5zItem(t, "Copper Vale [PPSA01234].p5z", 4096),
+		"mine": exfatItem(t, "Copper Vale [PPSA01234].exfat", true),
+	} {
+		o := Options{Mode: ModeConvertFfpfs, Threads: 2}
+		p := PlanConvert([]Item{it}, o, newFS())[0]
+		if p.Block != "" {
+			t.Fatalf("%s: %+v", name, p)
+		}
+		rec := newRecorder()
+		sum := (&Runner{Core: os.Args[0], OnItem: rec.item}).Run(context.Background(), []Plan{p}, o)
+		if got := strings.Join(rec.states[0], ","); got != "waiting,converting,reading_back,verifying,ok" || sum.Done != 1 {
+			t.Errorf("%s: states %s, %+v (%q)", name, got, sum, rec.details[0])
+		}
+		if data, err := os.ReadFile(p.Out); err != nil || !IsFfpfsName(p.Out) || !bytes.HasPrefix(data, pfsHead) {
+			t.Errorf("%s: Out %s: %q %v", name, p.Out, data, err)
+		}
+	}
+}
+
+// The names a PFS image cannot hold are told and counted with the PFS's code, what is not a game is the PFS's, and an
+// image the engine did not read back as it wrote it is verify_failed: nothing is left of any (Ruling 5).
+func TestRunPfsBadNames(t *testing.T) {
+	for _, mode := range []Mode{ModeFfpfs, ModeFfpfsc} {
+		for fail, want := range map[string]string{"bad_names": "bad_names_pfs:3", "not_a_game": "pfs_not_a_game", "verify_failed": "verify_failed"} {
+			p, o := pfsPlan(t, mode, fail, item("Copper Vale", "PPSA01234", 10), Options{})
+			rec := newRecorder()
+			var said []BadName
+			r := &Runner{Core: os.Args[0], OnItem: rec.item, OnNames: func(_ int, names []BadName) { said = names }}
+			r.Run(context.Background(), []Plan{p}, o)
+			if state, detail := rec.last(0); state != StateError || detail != want {
+				t.Errorf("%s %s: %s %q", mode, fail, state, detail)
+			}
+			if fail == "bad_names" && len(said) != 3 {
+				t.Errorf("%s: names %+v", mode, said)
+			}
+			if !gone(p.Out) || !gone(p.Tmp) {
+				t.Errorf("%s %s: left: Out %v, Tmp %v", mode, fail, !gone(p.Out), !gone(p.Tmp))
+			}
+		}
+	}
+}
+
+// An .ffpfsc the engine refuses as its dump is not whole, or as its source is damaged, says so with codes of its own.
+func TestRunFfpfscNotWhole(t *testing.T) {
+	for fail, want := range map[string]string{"not_whole": "ffpfsc_not_whole", "bad_input": "ffpfsc_source_damaged"} {
+		p, o := pfsPlan(t, ModeFfpfsc, fail, item("Copper Vale", "PPSA01234", 10), Options{})
+		rec := newRecorder()
+		(&Runner{Core: os.Args[0], OnItem: rec.item}).Run(context.Background(), []Plan{p}, o)
+		if state, detail := rec.last(0); state != StateError || detail != want {
+			t.Errorf("%s: %s %q", fail, state, detail)
+		}
+		if !gone(p.Out) || !gone(p.Tmp) {
+			t.Errorf("%s: left: Out %v, Tmp %v", fail, !gone(p.Out), !gone(p.Tmp))
+		}
+	}
+}
+
+// An .ffpfs or an .ffpfsc cancelled while the engine reads it back, with what it wrote still there, leaves nothing,
+// and its original stays.
+func TestRunPfsCancelLeavesNothing(t *testing.T) {
+	for _, mode := range []Mode{ModeFfpfs, ModeFfpfsc} {
+		it, bin := dumpSource(t)
+		p, o := pfsPlan(t, mode, "waits", it, Options{Originals: OriginalsDelete})
+		ctx, cancel := context.WithCancel(context.Background())
+		rec := newRecorder()
+		written := false
+		r := &Runner{Core: os.Args[0], OnItem: rec.item, OnEvent: func(_ int, e core.Event) {
+			if e.Phase == "verifying" {
+				_, err := os.Stat(p.Tmp)
+				written = written || err == nil
+				cancel()
+			}
+		}}
+		sum := r.Run(ctx, []Plan{p}, o)
+		cancel()
+		if state, detail := rec.last(0); sum.Cancelled != 1 || state != StateCancelled || detail != "cancelled" || !slices.Contains(rec.states[0], StateReadingBack) {
+			t.Errorf("%s: %+v %s %q, states %v", mode, sum, state, detail, rec.states[0])
+		}
+		if !written {
+			t.Errorf("%s: nothing was written before the cancel", mode)
+		}
+		if !gone(p.Out) || !gone(p.Tmp) {
+			t.Errorf("%s: left: Out %v, Tmp %v", mode, !gone(p.Out), !gone(p.Tmp))
+		}
+		if !untouched(it, bin) {
+			t.Errorf("%s: the original: %+v", mode, bin)
+		}
+	}
+}
+
+// With Delete originals and repair data on, in one Convert queue (the Review Focus's): only the dump to an .ffpfsc and
+// the MaxPack .ffpfsc to an .exfat, both compressed from a source that is no .p5z, lose their originals, once
+// verified; the .p5z (to an .ffpfsc and to an .ffpfs) and the MaxPack .ffpfs converted to a .ffpkg keep bytes and
+// date (Ruling 14). Repair data goes beside the three compressed, none beside the two conversions, and none of the
+// first four is given a level.
+func TestRunPfsOriginals(t *testing.T) {
+	useImages(t)
+	bin := &fakeBin{}
+	useBin(t, bin)
+	calls := filepath.Join(t.TempDir(), "calls")
+	t.Setenv(fakecore.Env, "exfat")
+	t.Setenv(fakecore.ExfatFailEnv, "")
+	t.Setenv(fakecore.CallsEnv, calls)
+	t.Setenv(fakecore.SkippedEnv, "")
+	t.Setenv(fakecore.Par2Env, "makes")
+	s := newSources(t)
+	s.dump.Name = "Copper Vale Dump"
+	p5z := p5zItem(t, "Copper Vale P5z.p5z", 4096)
+	p5z.Name = "Copper Vale P5z"
+	old := time.Now().Add(-time.Hour).Truncate(time.Second)
+	sums := map[string][32]byte{}
+	for _, path := range []string{p5z.Path, s.mineS.Path} {
+		os.Chtimes(path, old, old)
+		sums[path], _ = fileState(t, path)
+	}
+	o := Options{Mode: ModePerRow, Dest: t.TempDir(), Originals: OriginalsDelete, Repair: 5, Level: 19}
+	plans := PlanTo([]Item{withTo(s.dump, ToFfpfsc), withTo(p5z, ToFfpfsc), withTo(p5z, ToFfpfs), withTo(s.mineS, ToFfpkg),
+		withTo(s.mineC, ToExfat)}, o, newFS())
+	for i, want := range []Mode{ModeFfpfsc, ModeFfpfsc, ModeConvertFfpfs, ModeConvertFfpkg, ModeExfat} {
+		if p := plans[i]; p.Block != "" || p.Mode != want || hasWarning(p, "duplicate_target") {
+			t.Fatalf("%d: %+v", i, p)
+		}
+	}
+	rec := newRecorder()
+	atVerify := map[int]string{}
+	r := &Runner{Core: os.Args[0], Par2: os.Args[0], OnItem: func(i int, state, detail string) {
+		rec.item(i, state, detail)
+		if state == StateVerifying {
+			atVerify[i] = strings.Join(bin.deleted, ",")
+		}
+	}}
+	sum := r.Run(context.Background(), plans, o)
+	if sum.Done != 5 || sum.Deleted != 2 || sum.Trashed+sum.Kept != 0 || sum.Protected != 3 {
+		t.Errorf("%+v %v %v", sum, rec.states, rec.details)
+	}
+	if !slices.Equal(bin.deleted, []string{s.dump.Path, s.mineC.Path}) || len(bin.trashed) != 0 || !gone(s.dump.Path) || !gone(s.mineC.Path) {
+		t.Errorf("deleted %v, trashed %v", bin.deleted, bin.trashed)
+	}
+	// each original went after its own verify, never before
+	if v0, ok0 := atVerify[0]; !ok0 || v0 != "" || atVerify[4] != s.dump.Path {
+		t.Errorf("deleted at each verify %v", atVerify)
+	}
+	for path, sum := range sums {
+		if got, at := fileState(t, path); got != sum || !at.Equal(old) {
+			t.Errorf("%s changed (%v)", path, at)
+		}
+	}
+	for i, p := range plans {
+		if gone(p.Out) {
+			t.Errorf("%d: nothing at %s", i, p.Out)
+		}
+		if files := par2.Files(p.Out); (i == 0 || i == 1 || i == 4) != (len(files) > 0) {
+			t.Errorf("%d (%s): repair data %v", i, p.Mode, files)
+		}
+	}
+	logged, _ := os.ReadFile(calls)
+	for _, line := range strings.Split(string(logged), "\n") {
+		for _, p := range plans[:4] {
+			if strings.HasPrefix(line, "pack\t"+p.Item.Path+"\t") && strings.Contains(line, "--level") {
+				t.Errorf("given a level: %q", line)
+			}
+		}
+	}
+	if strings.Count(string(logged), "pack\t") != 5 {
+		t.Errorf("the calls: %q", logged)
+	}
+}
+
+// LosesOriginal is Compresses but for a .p5z made into an .ffpfsc, which keeps it (Ruling 14).
+func TestLosesOriginal(t *testing.T) {
+	p5z, dump := Item{Kind: "p5z"}, Item{Kind: "folder"}
+	for _, c := range []struct {
+		it   Item
+		mode Mode
+		want bool
+	}{
+		{dump, ModeFfpfsc, true}, {p5z, ModeFfpfsc, false}, {dump, ModeFfpfs, true}, {p5z, ModeConvertFfpfs, false},
+		{dump, ModeExfat, true}, {dump, ModeOriginal, false}, {Item{Kind: "pfsc"}, ModeExfat, true},
+	} {
+		if got := LosesOriginal(c.it, c.mode); got != c.want {
+			t.Errorf("%s %s: %v", c.it.Kind, c.mode, got)
+		}
 	}
 }

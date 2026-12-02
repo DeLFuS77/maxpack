@@ -114,7 +114,7 @@ console.log(vm.runInContext(` + "`" + `(() => {
   if (libraryGame({ path: "D:/g/a.p5z", size: 7 }, "").Kind !== "p5z" || libraryGame({ path: "D:/g/a.p5z", size: 7 }, "").P5zSize !== 7) say("libraryGame of a .p5z");
   if (sendSize({ game: libraryGame({ path: "D:/g/x.exfat", kind: "exfat", size: 5 }, "") }) !== 5) say("sendSize of an .exfat");
   if (!leftOnConsole({ section: "console", game: { Kind: "exfat" }, detail: "send_kept" })) say("an .exfat left on the console");
-  if (!sendable("a.p5z") || !sendable("b.EXFAT") || sendable("c.txt") || sendable("") || sendable(undefined)) say("sendable");
+  if (!sendable("a.p5z") || !sendable("b.EXFAT") || !sendable("c.ffpkg") || sendable("c.txt") || sendable("") || sendable(undefined)) say("sendable");
   // a console game held by another tool, and the images it does not play
   const held = consoleGameMarks({ titleId: "PPSA01234", heldBy: "ShadowMount+" }, []);
   if (!held.some(([tone, text]) => tone === "warn" && text === t("consoleHeldBy")("ShadowMount+"))) say("a held image's mark: " + JSON.stringify(held));

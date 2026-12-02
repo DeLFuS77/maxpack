@@ -420,7 +420,7 @@ texts.it = {
   repairOtherShort: "di un altro file: mai usati",
   repairButton: "Ripara",
   addRepair: "Aggiungi dati di riparazione",
-  addRepairHint: "Ogni .p5z e ogni immagine di MaxPack della lista viene prima verificato, e solo quelli integri ricevono dati di riparazione della parte scelta sopra. Chi ha già i suoi di quella parte li tiene.",
+  addRepairHint: "Ogni file .p5z e ogni file immagine di MaxPack della lista viene prima verificato, e solo quelli integri ricevono dati di riparazione della parte scelta sopra. Chi ha già i suoi di quella parte li tiene.",
   repairDamaged: "Ripara quelli danneggiati",
   repairDamagedHint: "Un .p5z o un'immagine che Verifica ha trovato danneggiati e che hanno i propri dati di riparazione tornano ai byte con cui sono stati fatti e vengono verificati di nuovo. Serve spazio per una copia intera sulla loro unità.",
   repairNothing: "Nessun file di questa lista è danneggiato e ha i propri dati di riparazione: verificali prima.",

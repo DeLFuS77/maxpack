@@ -18,7 +18,7 @@ import (
 // not one, and the names are the ones of the default.
 type NamePreview struct {
 	P5z, Exfat, Ffpkg, Original, Folder string
-	Error                        bool
+	Error                               bool
 }
 
 // sampleGame is the game of the preview when the lists have none: an invented one, from Europe.

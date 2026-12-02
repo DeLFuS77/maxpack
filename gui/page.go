@@ -49,7 +49,7 @@ type GameDetails struct {
 	Repair               RepairView
 }
 
-// RepairView is the repair data of a .p5z or an .exfat as the page tells it: State is "none" (it has none),
+// RepairView is the repair data of a .p5z, an .exfat or an .ffpkg as the page tells it: State is "none" (it has none),
 // "match" (its own), "other" (a set of another file, named as its own: never used) or "unreadable";
 // "" for what is neither. For its own set: the percentage of the .p5z it is, how many blocks it
 // can repair and of what size, what that is in all (Capacity) and what its files take (Bytes).
@@ -62,7 +62,7 @@ type RepairView struct {
 	Bytes     uint64 `json:"bytes"`
 }
 
-// repairView is the repair data next to the .p5z or the .exfat at path.
+// repairView is the repair data next to the .p5z, the .exfat or the .ffpkg at path.
 func repairView(path string) RepairView {
 	if !strings.EqualFold(filepath.Ext(path), ".p5z") && !jobs.IsExfatName(path) && !jobs.IsFfpkgName(path) {
 		return RepairView{}
@@ -75,7 +75,7 @@ func repairView(path string) RepairView {
 	return view
 }
 
-// RepairInfo gives the repair data next to a .p5z or an .exfat, for Verify and Details.
+// RepairInfo gives the repair data next to a .p5z, an .exfat or an .ffpkg, for Verify and Details.
 func (a *App) RepairInfo(path string) RepairView { return repairView(path) }
 
 // Choices are the options of a queue as the page sends them: the ones jobs plans with, the
@@ -110,7 +110,7 @@ type PlanView struct {
 	WatchRedo   bool
 }
 
-// takes are the games a section works on: an .exfat is taken by one that takes the images, or .exfat alone.
+// takes are the games a section works on: an .exfat or an .ffpkg is taken by one that takes the images, or by exfat alone (which says both).
 type takes struct{ dumps, images, p5z, exfat bool }
 
 // The images are the ones ShadowMountPlus mounts, a package and a .zstd (jobs.TakenExts).
@@ -119,7 +119,7 @@ var sectionTakes = map[string]takes{
 	"convert": {dumps: true, images: true, p5z: true, exfat: true},
 	// Rename names .p5z files, dump folders and images by what they are
 	"rename": {dumps: true, images: true, p5z: true},
-	// .p5z, compressed folders and .exfat; the page tells a folder that is not compressed, and an .exfat that
+	// .p5z, compressed folders, .exfat and .ffpkg; the page tells a folder that is not compressed, and an image that
 	// MaxPack did not make
 	"verify":  {dumps: true, p5z: true, exfat: true},
 	"details": {dumps: true, images: true, p5z: true},
@@ -363,7 +363,7 @@ func (a *App) plans(section string, items []jobs.Item, choices Choices) ([]jobs.
 	if convert || o.Mode == jobs.ModeRepair || o.Mode == jobs.ModeProtect || grows {
 		o.Threads = saved.Threads
 	}
-	// repair data only for a .p5z and an .exfat, of a percentage the window offers; in Convert, the share of the
+	// repair data only for a .p5z, an .exfat and an .ffpkg, of a percentage the window offers; in Convert, the share of the
 	// games packed to one (jobs.OptionsFor gives the others none)
 	if (!convert && o.Mode != jobs.ModeProtect) || !par2.ValidPercent(o.Repair) {
 		o.Repair = 0

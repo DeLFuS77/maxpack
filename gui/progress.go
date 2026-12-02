@@ -14,9 +14,9 @@ import (
 
 // itemEvent is "job:item": game i of the queue is in state now, and why when it failed or was
 // skipped. Once done, out is what it made and size what that takes; a folder for the console
-// says whether it is in homebrew/ at the root of its drive, where ShadowMountPlus sees it; a .p5z or
-// an .exfat that got repair data (made with it, or added to it), what its set takes. A game whose names
-// an .exfat cannot hold has the first of them (the detail "bad_names:<n>" says how many there are).
+// says whether it is in homebrew/ at the root of its drive, where ShadowMountPlus sees it; a .p5z,
+// an .exfat or an .ffpkg that got repair data (made with it, or added to it), what its set takes. A game whose names
+// an image cannot hold has the first of them (the detail "bad_names:<n>" says how many there are).
 type itemEvent struct {
 	I        int            `json:"i"`
 	State    string         `json:"state"`
@@ -105,7 +105,7 @@ func writesOut(mode jobs.Mode) bool {
 		mode != jobs.ModeUpdate && mode != jobs.ModeSend
 }
 
-// setSize is what the repair data of a .p5z or an .exfat takes, 0 when it has none of its own.
+// setSize is what the repair data of a .p5z, an .exfat or an .ffpkg takes, 0 when it has none of its own.
 func setSize(p5z string) uint64 {
 	var size uint64
 	if par2.Inspect(p5z).State == par2.StateMatch {

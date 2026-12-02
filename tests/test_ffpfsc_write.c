@@ -25,39 +25,6 @@
 #define STREAM (6 * BS)   // where the PFSC stream starts in the outer image
 #define TABLE 0x400u      // where its table starts in the stream
 
-static uint32_t rd32(const uint8_t *p) {
-    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
-}
-static uint64_t rd64(const uint8_t *p) { return (uint64_t)rd32(p) | (uint64_t)rd32(p + 4) << 32; }
-static void wr32(uint8_t *p, uint32_t v) {
-    for (int i = 0; i < 4; i++) p[i] = (uint8_t)(v >> (8 * i));
-}
-static void wr64(uint8_t *p, uint64_t v) {
-    wr32(p, (uint32_t)v);
-    wr32(p + 4, (uint32_t)(v >> 32));
-}
-
-// n bytes of the file at off, malloc'd (zeros past its end).
-static uint8_t *read_at(const char *path, uint64_t off, size_t n) {
-    uint8_t *b = calloc(1, n ? n : 1);
-    mp_file *f = NULL;
-    size_t got = 0;
-    if (!b || mp_file_open_read(path, &f, NULL) != 0) {
-        MP_FAIL_("cannot read %s", path);
-        return b;
-    }
-    mp_file_pread(f, b, n, off, &got, NULL);
-    mp_file_close(f);
-    return b;
-}
-
-static void write_at(const char *path, uint64_t off, const void *p, size_t n) {
-    mp_wfile *f = NULL;
-    if (mp_wfile_reopen(path, &f, NULL) != 0 || mp_wfile_pwrite(f, p, n, off, NULL) != 0)
-        MP_FAIL_("cannot write %s", path);
-    if (f) mp_wfile_close(f, NULL);
-}
-
 static uint64_t file_size(const char *path) {
     uint64_t size = 0;
     int64_t mt = 0;
@@ -66,8 +33,8 @@ static uint64_t file_size(const char *path) {
 
 // The offset of block b in the PFSC stream of the .ffpfsc at path (relative to the stream), from its table.
 static uint64_t block_at(const char *path, uint64_t b) {
-    uint8_t *p = read_at(path, STREAM + TABLE + 8 * b, 8);
-    uint64_t v = rd64(p);
+    uint8_t *p = mpt_pfs_read_at(path, STREAM + TABLE + 8 * b, 8);
+    uint64_t v = mpt_pfs_rd64(p);
     free(p);
     return v;
 }
@@ -100,8 +67,7 @@ static uint32_t ino_of(const char *const *paths, size_t n, size_t k, uint64_t *b
     return ino;
 }
 
-static const char *const tiny_paths[] = {"data/exact.bin", "data/one.bin", "data/three.bin", "deep/a/b/c/d.bin",
-                                         "eboot.bin", "empty.txt", "sce_sys/param.json"};
+static const char *const tiny_paths[] = {MPT_PFS_TINY_PATHS};
 #define TINY_FILES (sizeof tiny_paths / sizeof *tiny_paths)
 
 static int tiny_state = 0;   // 1 written, -1 failed
@@ -132,19 +98,19 @@ MP_TEST(tiny_layout) {
     // the outer image's inner file: flags 0x11, size the stream, size2 the inner image, from block 6
     uint8_t di[0xA8];
     MP_CHECK(mpt_pfs_inode(TINY, 3, di) == 0);
-    MP_CHECK_EQ_U64(rd32(di + 4), 0x11);
-    MP_CHECK_EQ_U64(rd64(di + 8), l.stored);
-    MP_CHECK_EQ_U64(rd64(di + 0x10), l.nblocks * BS);
-    MP_CHECK_EQ_U64(rd32(di + 0x64), 6);
+    MP_CHECK_EQ_U64(mpt_pfs_rd32(di + 4), 0x11);
+    MP_CHECK_EQ_U64(mpt_pfs_rd64(di + 8), l.stored);
+    MP_CHECK_EQ_U64(mpt_pfs_rd64(di + 0x10), l.nblocks * BS);
+    MP_CHECK_EQ_U64(mpt_pfs_rd32(di + 0x64), 6);
     // the PFSC header
-    uint8_t *h = read_at(TINY, STREAM, 0x30);
+    uint8_t *h = mpt_pfs_read_at(TINY, STREAM, 0x30);
     MP_CHECK(!memcmp(h, "PFSC", 4));
-    MP_CHECK_EQ_U64(rd32(h + 8), 6);
-    MP_CHECK_EQ_U64(rd32(h + 0xC), BS);
-    MP_CHECK_EQ_U64(rd64(h + 0x10), BS);
-    MP_CHECK_EQ_U64(rd64(h + 0x18), TABLE);
-    MP_CHECK_EQ_U64(rd64(h + 0x20), 0x10000);
-    MP_CHECK_EQ_U64(rd64(h + 0x28), l.nblocks * BS);
+    MP_CHECK_EQ_U64(mpt_pfs_rd32(h + 8), 6);
+    MP_CHECK_EQ_U64(mpt_pfs_rd32(h + 0xC), BS);
+    MP_CHECK_EQ_U64(mpt_pfs_rd64(h + 0x10), BS);
+    MP_CHECK_EQ_U64(mpt_pfs_rd64(h + 0x18), TABLE);
+    MP_CHECK_EQ_U64(mpt_pfs_rd64(h + 0x20), 0x10000);
+    MP_CHECK_EQ_U64(mpt_pfs_rd64(h + 0x28), l.nblocks * BS);
     free(h);
     MP_CHECK_EQ_U64(block_at(TINY, 0), 0x10000);
     MP_CHECK_EQ_U64(block_at(TINY, l.nblocks), l.stored);
@@ -224,7 +190,7 @@ MP_TEST(metadata_compressed) {
 static int same_bytes(const char *a, const char *b) {
     uint64_t n = file_size(a);
     if (file_size(b) != n) return 0;
-    uint8_t *x = read_at(a, 0, (size_t)n), *y = read_at(b, 0, (size_t)n);
+    uint8_t *x = mpt_pfs_read_at(a, 0, (size_t)n), *y = mpt_pfs_read_at(b, 0, (size_t)n);
     int same = !memcmp(x, y, (size_t)n);
     free(x);
     free(y);
@@ -310,8 +276,8 @@ MP_TEST(edges) {
     for (size_t i = 0; i < EDGE_ITEMS; i++) paths[i] = it[i].path;
     uint8_t di[0xA8];
     if (layout(path, &l) && inner_inode(path, &l, ino_of(paths, EDGE_ITEMS, EDGE_RANDOM, NULL), di) == 0) {
-        uint64_t db0 = rd32(di + 0x64);
-        MP_CHECK_EQ_U64(rd32(di + 0x60), 16);
+        uint64_t db0 = mpt_pfs_rd32(di + 0x64);
+        MP_CHECK_EQ_U64(mpt_pfs_rd32(di + 0x60), 16);
         for (uint64_t b = db0; b < db0 + 16; b++)
             if (span(path, b) != BS) MP_FAIL_("block %llu of the random file is not raw", (unsigned long long)b);
         MP_CHECK(l.raw_blocks >= 17);
@@ -619,25 +585,25 @@ MP_TEST(layout_refuses_damage) {
     {   // the outer image's inner file without its compressed flag
         const char *copy = DMG "/outer_flags.ffpfsc";
         uint8_t f[4];
-        wr32(f, 0x10);
+        mpt_pfs_wr32(f, 0x10);
         fresh_copy(copy);
-        write_at(copy, BS + 3 * 0xA8 + 4, f, 4);
+        mpt_pfs_write_at(copy, BS + 3 * 0xA8 + 4, f, 4);
         refused(copy, "(outer: ");
     }
     {   // the table's offset of block 2 below that of block 1
         const char *copy = DMG "/pfsc_table.ffpfsc";
         uint8_t v[8];
-        wr64(v, block_at(TINY, 1) - 1);
+        mpt_pfs_wr64(v, block_at(TINY, 1) - 1);
         fresh_copy(copy);
-        write_at(copy, STREAM + TABLE + 8 * 2, v, 8);
+        mpt_pfs_write_at(copy, STREAM + TABLE + 8 * 2, v, 8);
         refused(copy, "(pfsc: ");
     }
     {   // data_start not where the formula puts it for N blocks
         const char *copy = DMG "/pfsc_data_start.ffpfsc";
         uint8_t v[8];
-        wr64(v, 0x8000);   // past the table and inside the stream: only the formula refuses it
+        mpt_pfs_wr64(v, 0x8000);   // past the table and inside the stream: only the formula refuses it
         fresh_copy(copy);
-        write_at(copy, STREAM + 0x20, v, 8);
+        mpt_pfs_write_at(copy, STREAM + 0x20, v, 8);
         refused(copy, "(pfsc: where the data starts)");
     }
     {   // a record of the inner path table: its hash + 1. Its block is deflated, so it is inflated, changed and
@@ -645,25 +611,25 @@ MP_TEST(layout_refuses_damage) {
         const char *copy = DMG "/inner_fpt.ffpfsc";
         uint8_t di[0xA8];
         if (inner_inode(TINY, &l, 1, di) != 0) return;
-        uint64_t b = rd32(di + 0x64), at = block_at(TINY, b), room = span(TINY, b);
+        uint64_t b = mpt_pfs_rd32(di + 0x64), at = block_at(TINY, b), room = span(TINY, b);
         MP_CHECK(room < BS);
-        uint8_t *z = read_at(TINY, STREAM + at, (size_t)room), *blk = malloc(BS), *again = malloc(BS);
+        uint8_t *z = mpt_pfs_read_at(TINY, STREAM + at, (size_t)room), *blk = malloc(BS), *again = malloc(BS);
         uLongf n = BS, m = 0;
         int fits = 0;
         if (blk && again && uncompress(blk, &n, z, (uLong)room) == Z_OK && n == BS) {
             for (uint32_t d = 1; d < 256 && !fits; d++) {
                 uint8_t *rec = blk + 8;
-                wr32(rec, rd32(rec) + d);
+                mpt_pfs_wr32(rec, mpt_pfs_rd32(rec) + d);
                 m = BS;
                 fits = compress2(again, &m, blk, BS, 9) == Z_OK && m <= room;
-                wr32(rec, rd32(rec) - d);
+                mpt_pfs_wr32(rec, mpt_pfs_rd32(rec) - d);
             }
         }
         MP_CHECK(fits);
         if (fits) {
             memset(again + m, 0, (size_t)(room - m));
             fresh_copy(copy);
-            write_at(copy, STREAM + at, again, (size_t)room);
+            mpt_pfs_write_at(copy, STREAM + at, again, (size_t)room);
             refused(copy, "(inner: flat_path_table)");
         }
         free(z);

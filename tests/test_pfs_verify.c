@@ -18,67 +18,12 @@
 #define TABLE 0x400u      // where its table starts in the stream
 #define UROOT 2           // uroot's inode in an image without a collision resolver
 
-static uint32_t rd32(const uint8_t *p) {
-    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
-}
-static uint64_t rd64(const uint8_t *p) { return (uint64_t)rd32(p) | (uint64_t)rd32(p + 4) << 32; }
-#define DI_SIZE(d) rd64((d) + 0x08)
-#define DI_DB(d, k) rd32((d) + 0x64 + 4 * (k))
-
-// n bytes of the file at off, malloc'd (zeros past its end).
-static uint8_t *read_at(const char *path, uint64_t off, size_t n) {
-    uint8_t *b = calloc(1, n ? n : 1);
-    mp_file *f = NULL;
-    size_t got = 0;
-    if (!b || mp_file_open_read(path, &f, NULL) != 0) {
-        MP_FAIL_("cannot read %s", path);
-        return b;
-    }
-    mp_file_pread(f, b, n, off, &got, NULL);
-    mp_file_close(f);
-    return b;
-}
-
-static void put_byte(const char *path, uint64_t off, uint8_t v) {
-    mp_wfile *f = NULL;
-    if (mp_wfile_reopen(path, &f, NULL) != 0) {
-        MP_FAIL_("cannot reopen %s", path);
-        return;
-    }
-    if (mp_wfile_pwrite(f, &v, 1, off, NULL) != 0) MP_FAIL_("cannot write %s", path);
-    mp_wfile_close(f, NULL);
-}
-
 // Flips the byte at off (xor 0x01).
 static void flip(const char *path, uint64_t off) {
-    uint8_t *b = read_at(path, off, 1);
-    put_byte(path, off, (uint8_t)(b[0] ^ 1));
+    uint8_t *b = mpt_pfs_read_at(path, off, 1);
+    b[0] ^= 1;
+    mpt_pfs_write_at(path, off, b, 1);
     free(b);
-}
-
-// The inode of name in the folder whose inode is dir of the .ffpfs img, and where its entry's name starts (or 0).
-static uint32_t lookup(const char *img, uint32_t dir, const char *name, uint64_t *name_at) {
-    uint8_t di[0xA8];
-    if (mpt_pfs_inode(img, dir, di) != 0) {
-        MP_FAIL_("cannot read inode %u of %s", dir, img);
-        return 0;
-    }
-    uint64_t base = (uint64_t)DI_DB(di, 0) * BS, n = DI_SIZE(di);
-    uint8_t *d = read_at(img, base, (size_t)n);
-    uint32_t ino = 0;
-    for (uint64_t at = 0; d && at + 16 <= n;) {
-        uint32_t namelen = rd32(d + at + 8), size = rd32(d + at + 12);
-        if (size < 16 || at + size > n) break;
-        if (namelen == strlen(name) && !memcmp(d + at + 16, name, namelen)) {
-            ino = rd32(d + at);
-            if (name_at) *name_at = base + at + 16;
-            break;
-        }
-        at += size;
-    }
-    free(d);
-    if (!ino) MP_FAIL_("no %s in inode %u of %s", name, dir, img);
-    return ino;
 }
 
 // The offset in the .ffpfs img of byte at of the file path (a root file, or one in a folder at the root), or 0.
@@ -88,12 +33,13 @@ static uint64_t file_at(const char *img, const char *path, uint64_t at) {
     if (slash) {
         char dir[64];
         snprintf(dir, sizeof dir, "%.*s", (int)(slash - path), path);
-        ino = lookup(img, ino, dir, NULL);
+        ino = mpt_pfs_lookup(img, ino, dir, NULL);
     }
-    if (ino) ino = lookup(img, ino, slash ? slash + 1 : path, NULL);
+    if (ino) ino = mpt_pfs_lookup(img, ino, slash ? slash + 1 : path, NULL);
+    if (!ino) MP_FAIL_("no %s in %s", path, img);
     uint8_t di[0xA8];
     if (!ino || mpt_pfs_inode(img, ino, di) != 0) return 0;
-    return (uint64_t)DI_DB(di, 0) * BS + at;
+    return (uint64_t)MPT_PFS_DI_DB(di, 0) * BS + at;
 }
 
 // The tiny .ffpfs at FV/<name>.ffpfs, or the tiny .ffpfsc at FV/<name>.ffpfsc.
@@ -191,8 +137,11 @@ MP_TEST(ffpfs_renamed) {
     char p[512];
     tiny_ffpfs("renamed", p, sizeof p);
     uint64_t at = 0;
-    if (!lookup(p, UROOT, "empty.txt", &at)) return;
-    put_byte(p, at + 3, 'x');   // the 4th letter: empxy.txt
+    if (!mpt_pfs_lookup(p, UROOT, "empty.txt", &at)) {
+        MP_FAIL_("no empty.txt in %s", p);
+        return;
+    }
+    mpt_pfs_write_at(p, at + 3, "x", 1);   // the 4th letter: empxy.txt
     mp_qv_report r;
     mp_err e = {{0}};
     MP_CHECK(mp_ffpfs_verify_quick(p, NULL, NULL, &r, &e) == MP_QV_ERROR);
@@ -230,8 +179,7 @@ MP_TEST(damaged_sums) {
 
 // ---- .ffpfsc --------------------------------------------------------------------------------------------------
 
-static const char *const tiny_paths[] = {"data/exact.bin", "data/one.bin", "data/three.bin", "deep/a/b/c/d.bin",
-                                         "eboot.bin", "empty.txt", "sce_sys/param.json"};
+static const char *const tiny_paths[] = {MPT_PFS_TINY_PATHS};
 #define TINY_FILES (sizeof tiny_paths / sizeof *tiny_paths)
 
 MP_TEST(ffpfsc_quick_ok) {
@@ -265,10 +213,10 @@ MP_TEST(ffpfsc_data_byte) {
         MP_FAIL_("no inode for data/three.bin: %s", e.msg);
         return;
     }
-    uint64_t found = UINT64_MAX, first = DI_DB(di, 0), end = first + (DI_SIZE(di) + BS - 1) / BS;
+    uint64_t found = UINT64_MAX, first = MPT_PFS_DI_DB(di, 0), end = first + (MPT_PFS_DI_SIZE(di) + BS - 1) / BS;
     for (uint64_t b = first; b < end && found == UINT64_MAX; b++) {
-        uint8_t *t = read_at(p, STREAM + TABLE + 8 * b, 16);
-        uint64_t from = rd64(t), to = rd64(t + 8);
+        uint8_t *t = mpt_pfs_read_at(p, STREAM + TABLE + 8 * b, 16);
+        uint64_t from = mpt_pfs_rd64(t), to = mpt_pfs_rd64(t + 8);
         free(t);
         if (to - from < BS) found = from + (to - from) / 2;   // deflated
     }
@@ -326,8 +274,29 @@ MP_TEST(cancel) {
 typedef int (*quick_fn)(const char *path, const mp_qv_progress *progress, const mp_qv_cancel *cancel,
                         mp_qv_report *report, mp_err *e);
 
+// The tiny tree into the .ffpfs (c 0, o) or the .ffpfsc (c 1, oc; its loose files) at path, through the fixture's
+// writers but keeping the output's error: 0, or -1 with e set.
+static int tiny_with_err(int c, const char *path, const mp_ffpfs_opts *o, const mp_ffpfsc_opts *oc, mp_err *e) {
+    mpt_tiny t;
+    int rc = -1;
+    if (mpt_tiny_build(&t, 0) != 0) {
+        mp_err_set(e, "out of memory");
+    } else if (c) {
+        size_t n = 0;
+        while (n < t.n && t.it[n].role == MP_ROLE_LOOSE) n++;
+        rc = mpt_ffpfsc_items(path, oc, t.it, n, "PPSA01234", e);
+    } else {
+        mp_plan_file pf[MPT_TINY_ITEMS];
+        mp_pack_plan pl;
+        mpt_xf_plan(t.it, t.n, &t.man, MPT_XF_MTIME, pf, &pl);
+        rc = mpt_image_write(mp_pack_out_ffpfs, path, o, t.it, t.n, &pl, &t.man, e);
+    }
+    mpt_tiny_free(&t);
+    return rc;
+}
+
 // finish reads the image back with the output's progress (its last call done == total, the verify's total) and
-// cancel (a cancelled read-back stops the image, and the file goes), for both outputs.
+// cancel (a cancelled read-back stops the image with "cancelled", and the file goes), for both outputs.
 MP_TEST(read_back_in_finish) {
     for (int c = 0; c < 2; c++) {
         char p[512];
@@ -354,7 +323,9 @@ MP_TEST(read_back_in_finish) {
         memset(&oc, 0, sizeof oc);
         o.verify_cancel = oc.verify_cancel = stop;
         snprintf(p, sizeof p, FV "/finish_fail%s", c ? ".ffpfsc" : ".ffpfs");
-        MP_CHECK((c ? mpt_ffpfsc_tiny(p, &oc) : mpt_ffpfs_tiny(p, &o, 0)) == -1);
+        e.msg[0] = 0;
+        MP_CHECK(tiny_with_err(c, p, &o, &oc, &e) == -1);
+        MP_CHECK_STR(e.msg, "cancelled");
         MP_CHECK_EQ_U64(mp_path_kind(p), 0);
     }
 }

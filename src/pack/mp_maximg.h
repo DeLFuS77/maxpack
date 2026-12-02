@@ -134,7 +134,7 @@ int mp_maximg_has_sums(const char *path);
 int mp_maximg_verify_source(mp_source *src, const char *path, const mp_qv_progress *progress,
                             const mp_qv_cancel *cancel, mp_qv_report *report, mp_err *e);
 
-// The quick verify of an image of kind (but an .exfat) whose layout check is layout (0, or -1 with e): the layout,
+// The quick verify of an image of kind whose layout check is layout (0, or -1 with e): the layout,
 // then mp_maximg_verify_source on it opened by mp_maximg_open. A layout that fails on an image without
 // maxpack.sums is another tool's: MP_QV_NOT_MAXPACK ("<path> cannot be verified: it was not made by MaxPack (it has
 // no maxpack.sums)"); on one with it, MP_QV_ERROR with layout's e. Results otherwise as mp_maximg_verify_source.

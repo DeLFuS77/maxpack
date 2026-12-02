@@ -20,78 +20,10 @@
 #define TINY FD "/tiny.ffpfs"
 #define BS 65536ull
 
-static uint16_t rd16(const uint8_t *p) { return (uint16_t)(p[0] | p[1] << 8); }
-static uint32_t rd32(const uint8_t *p) {
-    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
-}
-static uint64_t rd64(const uint8_t *p) { return (uint64_t)rd32(p) | (uint64_t)rd32(p + 4) << 32; }
-static void wr32(uint8_t *p, uint32_t v) {
-    for (int i = 0; i < 4; i++) p[i] = (uint8_t)(v >> (8 * i));
-}
-
-// Fields of an inode.
-#define DI_MODE(d) rd16((d) + 0)
-#define DI_FLAGS(d) rd32((d) + 4)
-#define DI_SIZE(d) rd64((d) + 0x08)
-#define DI_TIME(d, k) ((int64_t)rd64((d) + 0x18 + 8 * (k)))
-#define DI_BLOCKS(d) rd32((d) + 0x60)
-#define DI_DB(d, k) rd32((d) + 0x64 + 4 * (k))
-
-// n bytes of the file at off, malloc'd (zeros past its end).
-static uint8_t *read_at(const char *path, uint64_t off, size_t n) {
-    uint8_t *b = calloc(1, n ? n : 1);
-    mp_file *f = NULL;
-    size_t got = 0;
-    if (!b || mp_file_open_read(path, &f, NULL) != 0) {
-        MP_FAIL_("cannot read %s", path);
-        return b;
-    }
-    mp_file_pread(f, b, n, off, &got, NULL);
-    mp_file_close(f);
-    return b;
-}
-
-static void write_at(const char *path, uint64_t off, const void *p, size_t n) {
-    mp_wfile *f = NULL;
-    if (mp_wfile_reopen(path, &f, NULL) != 0 || mp_wfile_pwrite(f, p, n, off, NULL) != 0)
-        MP_FAIL_("cannot write %s", path);
-    if (f) mp_wfile_close(f, NULL);
-}
-
 static uint64_t file_size(const char *path) {
     uint64_t size = 0;
     int64_t mt = 0;
     return mp_stat(path, &size, &mt) == 0 ? size : 0;
-}
-
-// The bytes of the file or folder whose inode is ino (contiguous from db[0]), malloc'd; *n its size.
-static uint8_t *read_ino(const char *img, uint32_t ino, uint64_t *n) {
-    uint8_t di[0xA8];
-    *n = 0;
-    if (mpt_pfs_inode(img, ino, di) != 0) {
-        MP_FAIL_("cannot read inode %u of %s", ino, img);
-        return NULL;
-    }
-    *n = DI_SIZE(di);
-    return read_at(img, (uint64_t)DI_DB(di, 0) * BS, (size_t)*n);
-}
-
-// The inode of name in the folder whose inode is dir (entries back to back, up to the first empty one), or 0.
-static uint32_t lookup(const char *img, uint32_t dir, const char *name) {
-    uint64_t n = 0;
-    uint8_t *d = read_ino(img, dir, &n);
-    uint32_t ino = 0;
-    for (uint64_t at = 0; d && at + 16 <= n;) {
-        uint32_t namelen = rd32(d + at + 8), size = rd32(d + at + 12);
-        if (size < 16 || at + size > n) break;
-        if (namelen == strlen(name) && !memcmp(d + at + 16, name, namelen)) {
-            ino = rd32(d + at);
-            break;
-        }
-        at += size;
-    }
-    free(d);
-    return ino;
 }
 
 static int tiny_state = 0;   // 1 written, -1 failed
@@ -120,8 +52,8 @@ MP_TEST(tiny_layout) {
     // the image ends at the last block of maxpack.sums (19)
     uint8_t di[0xA8];
     MP_CHECK(mpt_pfs_inode(TINY, 19, di) == 0);
-    MP_CHECK(DI_SIZE(di) > 0);
-    MP_CHECK_EQ_U64((uint64_t)DI_DB(di, 0) + DI_BLOCKS(di), l.ndblock);
+    MP_CHECK(MPT_PFS_DI_SIZE(di) > 0);
+    MP_CHECK_EQ_U64((uint64_t)MPT_PFS_DI_DB(di, 0) + MPT_PFS_DI_BLOCKS(di), l.ndblock);
 }
 
 MP_TEST(tiny_raw_bytes) {
@@ -129,32 +61,33 @@ MP_TEST(tiny_raw_bytes) {
     uint8_t di[0xA8];
     // eboot.bin
     MP_CHECK(mpt_pfs_inode(TINY, 17, di) == 0);
-    MP_CHECK_EQ_U64(DI_MODE(di), 0100555);
-    MP_CHECK_EQ_U64(DI_FLAGS(di), 0x10);
-    MP_CHECK_EQ_U64(DI_SIZE(di), 10000);
-    MP_CHECK_EQ_U64(DI_BLOCKS(di), 1);
-    MP_CHECK_EQ_U64(DI_DB(di, 1), 0xFFFFFFFFu);
-    for (int k = 0; k < 4; k++) MP_CHECK_EQ_U64((uint64_t)DI_TIME(di, k), MPT_XF_MTIME);
+    MP_CHECK_EQ_U64(MPT_PFS_DI_MODE(di), 0100555);
+    MP_CHECK_EQ_U64(MPT_PFS_DI_FLAGS(di), 0x10);
+    MP_CHECK_EQ_U64(MPT_PFS_DI_SIZE(di), 10000);
+    MP_CHECK_EQ_U64(MPT_PFS_DI_BLOCKS(di), 1);
+    MP_CHECK_EQ_U64(MPT_PFS_DI_DB(di, 1), 0xFFFFFFFFu);
+    for (int k = 0; k < 4; k++) MP_CHECK_EQ_U64((uint64_t)MPT_PFS_DI_TIME(di, k), MPT_XF_MTIME);
     // data/one.bin, dated on its own
     MP_CHECK(mpt_pfs_inode(TINY, 14, di) == 0);
-    for (int k = 0; k < 4; k++) MP_CHECK_EQ_U64((uint64_t)DI_TIME(di, k), MPT_XF_MTIME_ONE);
+    for (int k = 0; k < 4; k++) MP_CHECK_EQ_U64((uint64_t)MPT_PFS_DI_TIME(di, k), MPT_XF_MTIME_ONE);
     // empty.txt: one block all the same
     MP_CHECK(mpt_pfs_inode(TINY, 18, di) == 0);
-    MP_CHECK_EQ_U64(DI_SIZE(di), 0);
-    MP_CHECK_EQ_U64(DI_BLOCKS(di), 1);
+    MP_CHECK_EQ_U64(MPT_PFS_DI_SIZE(di), 0);
+    MP_CHECK_EQ_U64(MPT_PFS_DI_BLOCKS(di), 1);
     // maxpack.sums takes the last blocks of the files
     uint8_t sums[0xA8];
     MP_CHECK(mpt_pfs_inode(TINY, 19, sums) == 0);
     for (uint32_t ino = 9; ino <= 20; ino++) {
         if (ino == 19 || mpt_pfs_inode(TINY, ino, di) != 0) continue;
-        if ((uint64_t)DI_DB(di, 0) + DI_BLOCKS(di) > DI_DB(sums, 0)) MP_FAIL_("inode %u ends after maxpack.sums", ino);
+        if ((uint64_t)MPT_PFS_DI_DB(di, 0) + MPT_PFS_DI_BLOCKS(di) > MPT_PFS_DI_DB(sums, 0))
+            MP_FAIL_("inode %u ends after maxpack.sums", ino);
     }
     // the names of the inodes, as MkPFS numbers them
-    MP_CHECK_EQ_U64(lookup(TINY, 2, "eboot.bin"), 17);
-    MP_CHECK_EQ_U64(lookup(TINY, 2, "empty.txt"), 18);
-    MP_CHECK_EQ_U64(lookup(TINY, 2, "maxpack.sums"), 19);
-    uint32_t data = lookup(TINY, 2, "data");
-    MP_CHECK(data != 0 && lookup(TINY, data, "one.bin") == 14);
+    MP_CHECK_EQ_U64(mpt_pfs_lookup(TINY, 2, "eboot.bin", NULL), 17);
+    MP_CHECK_EQ_U64(mpt_pfs_lookup(TINY, 2, "empty.txt", NULL), 18);
+    MP_CHECK_EQ_U64(mpt_pfs_lookup(TINY, 2, "maxpack.sums", NULL), 19);
+    uint32_t data = mpt_pfs_lookup(TINY, 2, "data", NULL);
+    MP_CHECK(data != 0 && mpt_pfs_lookup(TINY, data, "one.bin", NULL) == 14);
 }
 
 MP_TEST(tiny_reads_back) {
@@ -216,7 +149,7 @@ static int same_bytes(const char *a, const char *b) {
     const size_t piece = 4u << 20;
     for (uint64_t off = 0; off < n; off += piece) {
         size_t k = n - off < piece ? (size_t)(n - off) : piece;
-        uint8_t *x = read_at(a, off, k), *y = read_at(b, off, k);
+        uint8_t *x = mpt_pfs_read_at(a, off, k), *y = mpt_pfs_read_at(b, off, k);
         int same = !memcmp(x, y, k);
         free(x);
         free(y);
@@ -274,14 +207,14 @@ MP_TEST(unused_volumes) {
     for (uint32_t ino = 0; ino < l.ninodes; ino++) {
         uint8_t di[0xA8];
         if (mpt_pfs_inode(path, ino, di) != 0) continue;
-        uint64_t db0 = DI_DB(di, 0);
-        for (uint64_t b = db0; b < db0 + DI_BLOCKS(di) && b < l.ndblock; b++) used[b] = 1;
+        uint64_t db0 = MPT_PFS_DI_DB(di, 0);
+        for (uint64_t b = db0; b < db0 + MPT_PFS_DI_BLOCKS(di) && b < l.ndblock; b++) used[b] = 1;
         if (ino >= 9 && db0 < first) first = db0;
     }
     MP_CHECK_EQ_U64(first, 13);   // the planned metadata: one block of inodes more
     for (uint64_t b = l.meta_blocks; b < first; b++) {
         if (used[b]) MP_FAIL_("block %llu, kept by the plan, is in an inode", (unsigned long long)b);
-        uint8_t *blk = read_at(path, b * BS, (size_t)BS);
+        uint8_t *blk = mpt_pfs_read_at(path, b * BS, (size_t)BS);
         size_t i = 0;
         while (i < BS && blk[i] == 0) i++;
         if (i < BS) MP_FAIL_("block %llu, kept by the plan, is not zero", (unsigned long long)b);
@@ -346,10 +279,10 @@ MP_TEST(big_folder_crosses_block) {
                            memcmp(buf, it[i].data, it[i].size) != 0))
             MP_FAIL_("%s does not read back as written", it[i].path);
     }
-    uint32_t many = lookup(path, 2, "many");
+    uint32_t many = mpt_pfs_lookup(path, 2, "many", NULL);
     uint8_t di[0xA8];
     MP_CHECK(many && mpt_pfs_inode(path, many, di) == 0);
-    MP_CHECK_EQ_U64(DI_SIZE(di), 131072);
+    MP_CHECK_EQ_U64(MPT_PFS_DI_SIZE(di), 131072);
 done:
     if (s) mp_source_close(s);
     free(it);
@@ -517,7 +450,7 @@ static void refused_copy(const char *copy, uint64_t off, const void *p, size_t n
     mpt_clear(copy);
     mpt_parent_dirs(copy);
     mpt_copy_file(TINY, copy);
-    write_at(copy, off, p, n);
+    mpt_pfs_write_at(copy, off, p, n);
     mp_pfs_layout l;
     mp_err e = {{0}};
     MP_CHECK(mp_ffpfs_check_layout(copy, &l, &e) == -1);
@@ -539,24 +472,24 @@ MP_TEST(layout_refuses_damage) {
     {   // inode 17's db[0] into inode 16's blocks
         uint8_t di[0xA8], db[4];
         MP_CHECK(mpt_pfs_inode(TINY, 16, di) == 0);
-        wr32(db, DI_DB(di, 0));
+        mpt_pfs_wr32(db, MPT_PFS_DI_DB(di, 0));
         refused_copy(DMG "/overlap.ffpfs", inode_at(17, 0x64), db, 4,
                      "(inode 17: its blocks overlap those of inode 16)");
     }
     {   // a record of the flat path table: its hash + 1
         uint8_t di[0xA8], h[4];
         MP_CHECK(mpt_pfs_inode(TINY, 1, di) == 0);
-        uint64_t at = (uint64_t)DI_DB(di, 0) * BS + 8;
-        uint8_t *b = read_at(TINY, at, 4);
-        wr32(h, rd32(b) + 1);
+        uint64_t at = (uint64_t)MPT_PFS_DI_DB(di, 0) * BS + 8;
+        uint8_t *b = mpt_pfs_read_at(TINY, at, 4);
+        mpt_pfs_wr32(h, mpt_pfs_rd32(b) + 1);
         free(b);
         refused_copy(DMG "/fpt.ffpfs", at, h, 4, "(flat_path_table)");
     }
     {   // uroot's entries data and deep swapped (24 bytes each, after "." and "..")
         uint8_t di[0xA8];
         MP_CHECK(mpt_pfs_inode(TINY, 2, di) == 0);
-        uint64_t at = (uint64_t)DI_DB(di, 0) * BS;
-        uint8_t *b = read_at(TINY, at, 96), sw[48];
+        uint64_t at = (uint64_t)MPT_PFS_DI_DB(di, 0) * BS;
+        uint8_t *b = mpt_pfs_read_at(TINY, at, 96), sw[48];
         MP_CHECK(!memcmp(b + 48 + 16, "data", 4) && !memcmp(b + 72 + 16, "deep", 4));
         memcpy(sw, b + 72, 24);
         memcpy(sw + 24, b + 48, 24);
@@ -606,8 +539,8 @@ MP_TEST(kinds) {
         mpt_clear(copy);
         mpt_parent_dirs(copy);
         mpt_copy_file(FX "/mkpfs_pfs.ffpfsc", copy);
-        MP_CHECK(mpt_pfs_inode(copy, 3, di) == 0 && (DI_FLAGS(di) & 1));   // the inner file
-        write_at(copy, (uint64_t)DI_DB(di, 0) * BS + 0x400, junk, sizeof junk);
+        MP_CHECK(mpt_pfs_inode(copy, 3, di) == 0 && (MPT_PFS_DI_FLAGS(di) & 1));   // the inner file
+        mpt_pfs_write_at(copy, (uint64_t)MPT_PFS_DI_DB(di, 0) * BS + 0x400, junk, sizeof junk);
         mp_source *bad = NULL;
         mp_err be = {{0}};
         MP_CHECK(mp_source_open(copy, &bad, &be) != 0);

@@ -31,6 +31,84 @@ static inline int mpt_pfs_inode(const char *img, uint32_t ino, uint8_t out[0xA8]
     return rc;
 }
 
+// ---- bytes of an image ----------------------------------------------------------------------------------------
+
+static inline uint16_t mpt_pfs_rd16(const uint8_t *p) { return (uint16_t)(p[0] | p[1] << 8); }
+static inline uint32_t mpt_pfs_rd32(const uint8_t *p) {
+    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+}
+static inline uint64_t mpt_pfs_rd64(const uint8_t *p) {
+    return (uint64_t)mpt_pfs_rd32(p) | (uint64_t)mpt_pfs_rd32(p + 4) << 32;
+}
+static inline void mpt_pfs_wr32(uint8_t *p, uint32_t v) {
+    for (int i = 0; i < 4; i++) p[i] = (uint8_t)(v >> (8 * i));
+}
+static inline void mpt_pfs_wr64(uint8_t *p, uint64_t v) {
+    mpt_pfs_wr32(p, (uint32_t)v);
+    mpt_pfs_wr32(p + 4, (uint32_t)(v >> 32));
+}
+
+// Fields of an inode.
+#define MPT_PFS_DI_MODE(d) mpt_pfs_rd16((d) + 0)
+#define MPT_PFS_DI_FLAGS(d) mpt_pfs_rd32((d) + 4)
+#define MPT_PFS_DI_SIZE(d) mpt_pfs_rd64((d) + 0x08)
+#define MPT_PFS_DI_TIME(d, k) ((int64_t)mpt_pfs_rd64((d) + 0x18 + 8 * (k)))
+#define MPT_PFS_DI_BLOCKS(d) mpt_pfs_rd32((d) + 0x60)
+#define MPT_PFS_DI_DB(d, k) mpt_pfs_rd32((d) + 0x64 + 4 * (k))
+
+// n bytes of the file at off, malloc'd (zeros past its end).
+static inline uint8_t *mpt_pfs_read_at(const char *path, uint64_t off, size_t n) {
+    uint8_t *b = calloc(1, n ? n : 1);
+    mp_file *f = NULL;
+    size_t got = 0;
+    if (!b || mp_file_open_read(path, &f, NULL) != 0) {
+        MP_FAIL_("cannot read %s", path);
+        return b;
+    }
+    mp_file_pread(f, b, n, off, &got, NULL);
+    mp_file_close(f);
+    return b;
+}
+
+// The n bytes p written over the file at off.
+static inline void mpt_pfs_write_at(const char *path, uint64_t off, const void *p, size_t n) {
+    mp_wfile *f = NULL;
+    if (mp_wfile_reopen(path, &f, NULL) != 0 || mp_wfile_pwrite(f, p, n, off, NULL) != 0)
+        MP_FAIL_("cannot write %s", path);
+    if (f) mp_wfile_close(f, NULL);
+}
+
+// The inode of name in the folder whose inode is dir of the .ffpfs img (entries back to back, up to the first empty
+// one), or 0; *name_at (when not NULL) the byte of the image where its entry's name starts.
+static inline uint32_t mpt_pfs_lookup(const char *img, uint32_t dir, const char *name, uint64_t *name_at) {
+    uint8_t di[0xA8];
+    if (mpt_pfs_inode(img, dir, di) != 0) {
+        MP_FAIL_("cannot read inode %u of %s", dir, img);
+        return 0;
+    }
+    uint64_t n = MPT_PFS_DI_SIZE(di), base = (uint64_t)MPT_PFS_DI_DB(di, 0) * 65536;
+    uint8_t *d = mpt_pfs_read_at(img, base, (size_t)n);
+    uint32_t ino = 0;
+    for (uint64_t at = 0; d && at + 16 <= n;) {
+        uint32_t namelen = mpt_pfs_rd32(d + at + 8), size = mpt_pfs_rd32(d + at + 12);
+        if (size < 16 || at + size > n) break;
+        if (namelen == strlen(name) && !memcmp(d + at + 16, name, namelen)) {
+            ino = mpt_pfs_rd32(d + at);
+            if (name_at) *name_at = base + at + 16;
+            break;
+        }
+        at += size;
+    }
+    free(d);
+    return ino;
+}
+
+// The paths of the tiny tree's loose files (those mpt_ffpfsc_tiny writes), in mp_pfs_path_cmp order, as the
+// initializer of an array.
+#define MPT_PFS_TINY_PATHS                                                                                          \
+    "data/exact.bin", "data/one.bin", "data/three.bin", "deep/a/b/c/d.bin", "eboot.bin", "empty.txt",                \
+        "sce_sys/param.json"
+
 // Packs src with o into the image dst (removed first, only inside MP_TEST_TMP) by mp_pack_run.
 static inline mpt_xpack mpt_pack_ffpfs_with(const char *src, const char *dst, const mp_pack_opts *o) {
     return mpt_pack_image_with(mp_pack_out_ffpfs, mp_pack_out_ffpfs_code, src, dst, o);

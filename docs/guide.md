@@ -771,7 +771,8 @@ maxpack pack "D:\dumps\MyGame.exfat" -o "D:\games\MyGame [PPSA00000].p5z" --p5z 
 
 What it guarantees:
 - It never writes to the source, and the output cannot be the game or inside it.
-- It does not accept an output that is not empty, or a `.p5z`, `.exfat` or `.ffpkg` that already exists.
+- It does not accept an output that is not empty, or a `.p5z`, `.exfat`, `.ffpkg`, `.ffpfs` or `.ffpfsc` that
+  already exists.
 - A game packed already with zstd or LZ4 packs is packed from the files it was made of (below); one with
   damaged packs or a file missing is refused. It refuses paths that differ only in letter case.
 - An interrupted pack does not mount, and an interrupted or damaged `.p5z` is detected when opened.
@@ -996,8 +997,8 @@ maxpack pack "D:\dumps\MyGame.exfat" -o "E:\images\PPSA00000.ffpfsc" --ffpfsc
 `--ffpfsc` writes the game's own files, the dump as it was with nothing packed and no runtime added, into an
 `.ffpfs` that is stored compressed (PFSC, 64 KiB zlib blocks) inside a second PFS image, as MkPFS's two
 passes make it. The inner image is named `<TITLE_ID>.ffpfs` (`game.ffpfs` without one) and holds
-`maxpack.sums`, which lists every file as an original, with level 0. A console mounts it without ampr-emu-ng:
-it is a smaller copy of the dump, not a packed game.
+`maxpack.sums`, which lists every file as an original, with level 0. It is made to be mounted without
+ampr-emu-ng: it is a smaller copy of the dump, not a packed game.
 
 - Its source is any that gives the dump whole: a dump, another tool's image or package, a game packed by
   another tool (read from its packs), a `.p5z` (the files it was made of), or a MaxPack image that keeps every
@@ -1325,10 +1326,11 @@ the console before 1.3.0 takes no `.ffpkg` and answers `bad_name` to the name: i
 An `.ffpfs` and an `.ffpfsc` go exactly as an `.exfat` too (the same contract v4). An image of another tool can be
 sent, as long as it is at least 1 MiB with `eboot.bin` and `sce_sys/param.json` at the root of the game, and: an
 `.ffpfs`, a PFS image MaxPack reads; an `.ffpfsc`, a PFS container holding one exFAT, UFS2 or PFS image, one level
-deep, as the console mounts it (a container inside a container is refused). It is checked here before any request,
-and otherwise stops with exit code 1 (`invalid`). A MaxPack for the console before 1.4.0 takes no PFS image and
-answers `bad_name` to the name: it ends with exit code 21 for an `.ffpfs` (`ffpfs_unsupported`) or 22 for an
-`.ffpfsc` (`ffpfsc_unsupported`), "update MaxPack for the console to 1.4.0 or later", also with `--discard`.
+deep, as MaxPack for the console is made to mount it (a container inside a container is refused). It is checked
+here before any request, and otherwise stops with exit code 1 (`invalid`). A MaxPack for the console before 1.4.0
+takes no PFS image and answers `bad_name` to the name: it ends with exit code 21 for an `.ffpfs`
+(`ffpfs_unsupported`) or 22 for an `.ffpfsc` (`ffpfsc_unsupported`), "update MaxPack for the console to 1.4.0 or
+later", also with `--discard`.
 
 On the console, turn on Settings > **Receive games from the PC**: its page then shows a 6-digit pairing
 code. Without it the console takes nothing: anyone on the home network could write to its drives. The code

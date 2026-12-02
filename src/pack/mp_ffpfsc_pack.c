@@ -138,11 +138,12 @@ static int open_source(const char *src, int progress, mp_p5z **p5z, mp_source **
     return 0;
 }
 
-// The originals to write: it[0..*n) in strcmp order of path, without the leftovers when they are left out; for a
-// MaxPack image, the originals its maxpack.sums lists, each found in s with its size. 0, or -1 with e set (*code
-// "bad_input" for an image that lacks one).
+// The originals to write: it[0..*n) in strcmp order of path, without the leftovers when they are proven not the
+// game's and left out; for a MaxPack image, the originals its maxpack.sums lists, each found in s with its size.
+// *checked the completeness of s (counts only). 0, or -1 with e set (*code "bad_input" for an image that lacks
+// one).
 static int gather(mp_source *s, const mp_sums *sums, int maxpack, int leave_out, item *it, size_t *n,
-                  const char **code, mp_err *e) {
+                  mp_complete *checked, const char **code, mp_err *e) {
     size_t ns = mp_source_count(s);
     uint8_t *cls = malloc(ns ? ns : 1);
     mp_complete c;
@@ -170,7 +171,8 @@ static int gather(mp_source *s, const mp_sums *sums, int maxpack, int leave_out,
     }
     rc = 0;
 done:
-    mp_complete_free(&c);
+    mp_complete_counts_only(&c);
+    *checked = c;
     free(cls);
     return rc;
 }
@@ -214,7 +216,7 @@ int mp_ffpfsc_pack(const char *src, const char *dst, const mp_ffpfsc_pack_opts *
         !(pf = malloc((ns ? ns : 1) * sizeof *pf)) || !(man.v = calloc(ns ? ns : 1, sizeof *man.v)) ||
         !(buf = malloc(PIECE)))
         goto oom;
-    if (gather(s, &sums, maxpack, o->leave_out_leftovers, it, &n, &r->code, e) != 0) goto done;
+    if (gather(s, &sums, maxpack, o->leave_out_leftovers, it, &n, &r->complete, &r->code, e) != 0) goto done;
     if (n == 0) {
         mp_err_set(e, "the source has no files: %s", src);
         goto done;

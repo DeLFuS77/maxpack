@@ -145,10 +145,13 @@ typedef struct {
 } mp_ffpfsc_pack_opts;
 
 // What it wrote: the original files and their bytes, the .ffpfsc's size, the TITLE_ID of sce_sys/param.json ("" if
-// it gives none), and why it stopped, as a code for a front end (NULL when it says none).
+// it gives none), the completeness of the source (counts only, as mp_pack_result's: a front end warns of what it
+// lacks and of leftovers kept because nothing proves them not the game's), and why it stopped, as a code for a
+// front end (NULL when it says none).
 typedef struct {
     uint64_t files, bytes, output_size;
     char title_id[16];
+    mp_complete complete;
     const char *code;
 } mp_ffpfsc_pack_result;
 

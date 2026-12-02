@@ -1026,6 +1026,7 @@ static int pack_ffpfsc(const char *src, const char *dst, const mp_pack_opts *po)
                  (unsigned long long)r.bytes, (unsigned long long)r.output_size, (unsigned long long)r.files);
         json_result(1, NULL, extra);
     }
+    complete_warnings(&r.complete, po->leave_out_leftovers);
     if (!r.title_id[0]) fprintf(stderr, "warning: sce_sys/param.json gives no TITLE_ID for the game (titleId)\n");
     return 0;
 }

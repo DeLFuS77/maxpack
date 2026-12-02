@@ -1131,6 +1131,21 @@ rc, so, err = run("pack", os.path.join(PG, "notable"), "-o", np5, "--p5z", "--le
                   "--leave-out-leftovers")
 check("pack_keeps_unproven_leftovers", rc == 0 and "note: kept: 1 file" in err and "playgo-hash-table.dat" in err,
       err[-400:])
+# the same of --ffpfsc, with the game's one name that is not ASCII left out (a PFS image MaxPack writes holds none)
+nfg, nfc = os.path.join(TMP, "pg_notable_ascii"), os.path.join(TMP, "pg_notable.ffpfsc")
+shutil.rmtree(nfg, ignore_errors=True)
+shutil.copytree(os.path.join(PG, "notable"), nfg)
+for name in os.listdir(os.path.join(nfg, "data")):
+    if not name.isascii():
+        os.remove(os.path.join(nfg, "data", name))
+if os.path.exists(nfc):
+    os.remove(nfc)
+rc, so, err = run("pack", nfg, "-o", nfc, "--ffpfsc", "--threads", "2", "--leave-out-leftovers")
+check("pack_ffpfsc_keeps_unproven_leftovers", rc == 0 and "note: kept: 1 file" in err
+      and "playgo-hash-table.dat" in err, err[-400:])
+shutil.rmtree(nfg, ignore_errors=True)
+if os.path.exists(nfc):
+    os.remove(nfc)
 _, c, _ = info_complete(np5)
 check("info_json_p5z_no_table", c and c["checkable"] is False and c["leftover_count"] == 1, str(c))
 rc, so, _ = run("--help")

@@ -558,10 +558,10 @@ func TestPageSections(t *testing.T) {
 			t.Errorf("the section %s is still there", section)
 		}
 	}
-	if strings.Join(convertAllOrder, ",") != "exfat,p5z,ffpkg,folder,original" || len(convertAll) != 5 {
-		t.Errorf("Convert all to: %v (exfat, p5z, ffpkg, folder and original, in this order)", convertAllOrder)
+	if strings.Join(convertAllOrder, ",") != "exfat,p5z,ffpkg,ffpfs,ffpfsc,folder,original" || len(convertAll) != 7 {
+		t.Errorf("Convert all to: %v (exfat, p5z, ffpkg, ffpfs, ffpfsc, folder and original, in this order)", convertAllOrder)
 	}
-	if !convertAll["exfat"] || convertAll["p5z"] || convertAll["ffpkg"] || convertAll["folder"] || convertAll["original"] {
+	if !convertAll["exfat"] || convertAll["p5z"] || convertAll["ffpkg"] || convertAll["ffpfs"] || convertAll["ffpfsc"] || convertAll["folder"] || convertAll["original"] {
 		t.Errorf("Convert all to checked: %v (only exfat)", convertAll)
 	}
 	for _, name := range []string{"made-for", "unpack-to", "to-decompress"} {

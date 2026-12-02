@@ -19,7 +19,7 @@ const ffpkgFixture = convertFixture + `
   state.setup = { canFfpkg: true };
 `
 
-// TestPageFfpkgTo: Convert all to offers .ffpkg between .p5z and folder; the pairs to and from .ffpkg run as Ruling 2
+// TestPageFfpkgTo: Convert all to offers .ffpkg after .p5z; the pairs to and from .ffpkg run as Ruling 2
 // says, and only a game packed to an .ffpkg takes its DLC.
 func TestPageFfpkgTo(t *testing.T) {
 	page, err := html.Parse(strings.NewReader(readPage(t, "index.html")))
@@ -36,12 +36,12 @@ func TestPageFfpkgTo(t *testing.T) {
 			value, _ := attr(node, "value")
 			radios = append(radios, value)
 		}
-		if need, ok := attr(node, "data-needs"); ok {
+		if need, ok := attr(node, "data-needs"); ok && need == "ffpkg" {
 			id, _ := attr(node, "id")
 			needs[node.Data+"#"+id] = need
 		}
 	})
-	if got := strings.Join(radios, ","); got != "exfat,p5z,ffpkg,folder,original" {
+	if got := strings.Join(radios, ","); got != "exfat,p5z,ffpkg,ffpfs,ffpfsc,folder,original" {
 		t.Errorf("Convert all to: %s", got)
 	}
 	for _, key := range []string{"label#", "dt#", "dd#preview-ffpkg"} {

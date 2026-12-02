@@ -57,9 +57,10 @@ const takes = {
   // the Console section sends .p5z, .exfat and .ffpkg, from the library folder and from elsewhere
   console: [[".p5z", ""], [".exfat", ""], [".ffpkg", ""]],
 };
-// an image MaxPack made: an .exfat or an .ffpkg (kind ufs2) with its maxpack.sums
-// (an .ffpkg only with an engine that writes it: without one, every .ffpkg is another tool's)
-const maxpackImage = game => !!game && (game.Kind === "exfat" || game.Kind === "ufs2" && canFfpkg()) && !!game.MaxpackImage;
+// an image MaxPack made: an .exfat, an .ffpkg (kind ufs2), an .ffpfs (pfs) or an .ffpfsc (pfsc) with its maxpack.sums
+// (all but the .exfat only with an engine that writes them: without one, every such image is another tool's)
+const maxpackImage = game => !!game && !!game.MaxpackImage
+  && (game.Kind === "exfat" || game.Kind === "ufs2" && canFfpkg() || game.Kind === "pfs" && canFfpfs() || game.Kind === "pfsc" && canFfpfsc());
 // what Verify verifies: an image MaxPack made (one of another tool has no maxpack.sums to be verified against), a
 // .p5z or a compressed folder
 const verifiable = game => !!game && (game.Kind === "exfat" || game.Kind === "ufs2" ? maxpackImage(game) : !!game.Packed);
@@ -158,11 +159,15 @@ const canPause = () => running() && queues.includes(state.job.section) && !state
 // else that one (the window puts it in, see plans in page.go)
 const builtInRuntime = () => (state.setup && state.setup.builtInRuntime) || "";
 const runtimeInUse = () => state.settings.Runtime || builtInRuntime();
-// what Convert makes that plays with ampr-emu-ng in its fakelib/: a folder, an .exfat and an .ffpkg, packed or converted
-// (a .p5z is given its own by MaxPack for the console when it plays it)
-const needsRuntime = mode => ["folder", "exfat", "convert", "ffpkg", "convert_ffpkg"].includes(mode);
-// whether the engine writes .ffpkg images (Setup's canFfpkg): without it, nothing offers one
+// what Convert makes that plays with ampr-emu-ng in its fakelib/: a folder, an .exfat, an .ffpkg and an .ffpfs, packed or
+// converted (a .p5z is given its own by MaxPack for the console when it plays it; an .ffpfsc holds the game's own files
+// only, with no fakelib/)
+const needsRuntime = mode => ["folder", "exfat", "convert", "ffpkg", "convert_ffpkg", "ffpfs", "convert_ffpfs"].includes(mode);
+// whether the engine writes .ffpkg, .ffpfs and .ffpfsc images (Setup's canFfpkg, canFfpfs, canFfpfsc): without one,
+// nothing offers that image
 const canFfpkg = () => !!(state.setup && state.setup.canFfpkg);
+const canFfpfs = () => !!(state.setup && state.setup.canFfpfs);
+const canFfpfsc = () => !!(state.setup && state.setup.canFfpfsc);
 // maxpack-par2, which makes and uses the repair data, as Setup tells it: without it (a build of the
 // window alone) the page offers no repair data, and says why
 const hasPar2 = () => !!(state.setup && state.setup.par2);
@@ -414,11 +419,11 @@ function clearList() {
 
 // the steps of a game in a queue, each a part of its bar (stepsOf in progress.go): what is made is
 // verified before it takes its name, but the original dump, which the engine checks as it writes
-// it; an .exfat or .ffpkg is read back by the engine first; a .p5z or an image with repair data gets it once
+// it; an image is read back by the engine first; a .p5z or an image with repair data gets it once
 // in its place; a .p5z is verified before it gets repair data, and after it is repaired
 function stepsOf(job) {
-  // an .ffpkg is made as an .exfat is, and converted to as an .exfat is
-  const mode = job.mode === "ffpkg" ? "exfat" : job.mode === "convert_ffpkg" ? "convert" : job.mode;
+  // an .ffpkg, an .ffpfs and an .ffpfsc are made as an .exfat is, and converted to as an .exfat is
+  const mode = ["ffpkg", "ffpfs", "ffpfsc"].includes(job.mode) ? "exfat" : converts(job.mode) ? "convert" : job.mode;
   if (mode === "p5z") return job.repair ? ["packing", "verifying", "protecting"] : ["packing", "verifying"];
   if (mode === "exfat") return job.repair ? ["packing", "reading_back", "verifying", "protecting"] : ["packing", "reading_back", "verifying"];
   // a .p5z or a MaxPack image converted to an image: its packs copied as they are, read back by the engine, then verified
@@ -560,15 +565,17 @@ function vsImage(game, made) {
 
 // ---- what a game of Convert becomes: its To -------------------------------------------------------
 
-// what Settings makes: an .exfat image unless Mode says a .p5z, a folder or an .ffpkg the engine writes (any other mode,
-// an old or a broken one, is the .exfat, as the window reads it, and nothing is written). Convert all to starts at it,
-// and the watched folder makes it (it never unpacks a game)
+// what Settings makes: an .exfat image unless Mode says a .p5z, a folder or an .ffpkg, .ffpfs or .ffpfsc the engine
+// writes (any other mode, an old or a broken one, is the .exfat, as the window reads it, and nothing is written: Ruling 8,
+// as effectiveMode in page.go). Convert all to starts at it, and the watched folder makes it (it never unpacks a game)
 const savedMode = () => {
   const mode = state.settings.Mode;
-  return mode === "folder" || mode === "p5z" || (mode === "ffpkg" && canFfpkg()) ? mode : "exfat";
+  const writes = { folder: true, p5z: true, ffpkg: canFfpkg(), ffpfs: canFfpfs(), ffpfsc: canFfpfsc() };
+  return writes[mode] ? mode : "exfat";
 };
 // the name of what a game becomes, as Convert all to and the To of a row say it
-const toLabel = to => t({ exfat: "forExfat", p5z: "forP5z", ffpkg: "forFfpkg", folder: "toConsole", original: "toOriginal" }[to]) || "";
+const toLabel = to => t({ exfat: "forExfat", p5z: "forP5z", ffpkg: "forFfpkg", ffpfs: "forFfpfs", ffpfsc: "forFfpfsc",
+  folder: "toConsole", original: "toOriginal" }[to]) || "";
 // what a game can become, as the window says it (jobs.Destinations), in the order offered: none for a DLC, which goes
 // inside its game, nor for a game Convert does not take
 const gameDestinations = game => (game && !isDlc(game) && Array.isArray(game.Destinations) && game.Destinations) || [];
@@ -578,22 +585,29 @@ function defaultTo(row, all) {
   const list = destinationsOf(row);
   return list.includes(all) ? all : list[0] || "";
 }
-// the mode a game runs with to become to (jobs.PairMode): a .p5z to an .exfat is "convert", to an .ffpkg
-// "convert_ffpkg", to a folder "console"; a MaxPack .exfat to an .ffpkg is "convert_ffpkg" and a MaxPack .ffpkg to an
-// .exfat "convert"; anything to its original dump "original"; else what it becomes ("exfat", "p5z", "ffpkg", "folder");
-// "" for no pair
+// the mode a game runs with to become to (jobs.PairMode, Ruling 2): a .p5z, or a MaxPack image but an .ffpfsc, to an
+// .exfat is "convert", to an .ffpkg "convert_ffpkg", to an .ffpfs "convert_ffpfs" (never to its own format, which its
+// Destinations do not offer); a .p5z to a folder is "console"; anything else is what it becomes ("exfat", "p5z",
+// "ffpkg", "ffpfs", "ffpfsc", "folder", "original"); "" for no pair
 function modeOfPair(game, to) {
   if (!gameDestinations(game).includes(to)) return "";
-  if (to === "original") return "original";
-  if (game.Kind === "p5z") return to === "exfat" ? "convert" : to === "ffpkg" ? "convert_ffpkg" : "console";
-  if (game.MaxpackImage && game.Kind === "exfat" && to === "ffpkg") return "convert_ffpkg";
-  if (game.MaxpackImage && game.Kind === "ufs2" && to === "exfat") return "convert";
+  const converted = { exfat: "convert", ffpkg: "convert_ffpkg", ffpfs: "convert_ffpfs" }[to];
+  const image = maxpackImage(game) && game.Kind !== "pfsc" && imageKinds[game.Kind] !== "." + to;
+  if (converted && (game.Kind === "p5z" || image)) return converted;
+  if (game.Kind === "p5z" && to === "folder") return "console";
   return to;
 }
-// a mode that packs a game: only those take its DLC, its level and its packs, and may take its original away
-const packs = mode => ["exfat", "p5z", "ffpkg", "folder"].includes(mode);
+// a mode that packs a game: only those take its DLC, its level and its packs
+const packs = mode => ["exfat", "p5z", "ffpkg", "ffpfs", "folder"].includes(mode);
+// a mode that compresses a game (jobs.Compresses): one that packs, or an .ffpfsc (the game's own files, with zlib)
+const compresses = mode => packs(mode) || mode === "ffpfsc";
+// whether a game made by mode may lose its original (jobs.LosesOriginal, Ruling 14): when the mode compresses, but a
+// .p5z made into an .ffpfsc keeps it
+const losesOriginal = (game, mode) => compresses(mode) && !(mode === "ffpfsc" && !!game && game.Kind === "p5z");
+// a mode whose .p5z or image Convert gives repair data: one made by compressing, but a folder
+const takesRepair = mode => compresses(mode) && mode !== "folder";
 // a mode that converts a .p5z or a MaxPack image to an image without packing it again
-const converts = mode => mode === "convert" || mode === "convert_ffpkg";
+const converts = mode => ["convert", "convert_ffpkg", "convert_ffpfs"].includes(mode);
 // what a row packs to: its To when its pair packs, else ""
 const packTo = row => (row && packs(modeOfPair(row.game, row.to)) ? row.to : "");
 // a row whose To cannot change now: a game made; any while a queue is planned and asked about (from Plan to Start), or a
@@ -670,7 +684,8 @@ function rowWarnings(row) {
     if (dlcErrorOf(row)) return list;   // said as the error of its row
     const { games, late } = dlcStatus(row);
     if (!firstOfItsId(row)) list.push(t("dlcTwin"));
-    else if (!games.length) list.push(t("dlcNoGame")(titleOf(game)));
+    // its game goes to an .ffpfsc, which takes none (Ruling 11)
+    else if (!games.length) list.push(ffpfscGamesOf(row).length ? t("detail_dlc_not_in_ffpfsc") : t("dlcNoGame")(titleOf(game)));
     if (late.length) list.push(t("dlcLate")(namesOf(late)));
     return list;
   }
@@ -720,9 +735,9 @@ function partText(part) {
   if (found) return t("detail_exit")(+found[1]);
   found = /^from_packed_kept:(\d+)$/.exec(part);
   if (found) return t("detail_from_packed_kept")(+found[1]);
-  // an .exfat or an .ffpkg: how many names it cannot hold (listed on the row), and how many files of the dump it lacks
-  found = /^bad_names(_ffpkg)?:(\d+)$/.exec(part);
-  if (found) return t(found[1] ? "detail_bad_names_ffpkg" : "detail_bad_names")(+found[2]);
+  // an image: how many names it cannot hold (listed on the row), and how many files of the dump it lacks
+  found = /^bad_names(_ffpkg|_pfs)?:(\d+)$/.exec(part);
+  if (found) return t("detail_bad_names" + (found[1] || ""))(+found[2]);
   found = /^files_skipped:(\d+)$/.exec(part);
   if (found) return t("detail_files_skipped")(+found[1]);
   // the original dump of an .exfat: how many files of the dump the image did not keep
@@ -846,12 +861,22 @@ function gameRowsOf(row) {
   if (!id || !goodDlc(row) || !firstOfItsId(row)) return [];
   return state.lists.convert.filter(other => readRow(other) && !isDlc(other.game) && !cannotCompress(other.game) && !!packTo(other) && titleOf(other.game) === id);
 }
-// the DLC rows that go inside a game of Convert that packs, in the order of the list, once each
-function dlcRowsOf(row) {
-  if (row.section !== "convert" || !readRow(row) || isDlc(row.game) || cannotCompress(row.game) || !packTo(row)) return [];
+// the DLC rows of the title of a game of Convert, in the order of the list, once each
+function titleDlcRows(row) {
   const id = titleOf(row.game);
   return id ? state.lists.convert.filter(other => goodDlc(other) && titleOf(other.game) === id && firstOfItsId(other)) : [];
 }
+// the DLC rows that go inside a game of Convert that packs
+function dlcRowsOf(row) {
+  if (row.section !== "convert" || !readRow(row) || isDlc(row.game) || cannotCompress(row.game) || !packTo(row)) return [];
+  return titleDlcRows(row);
+}
+// a game of Convert To .ffpfsc, which holds the game's own files only and takes no DLC (Ruling 11)
+const toFfpfsc = row => row.section === "convert" && readRow(row) && !isDlc(row.game) && modeOfPair(row.game, row.to) === "ffpfsc";
+// the games of Convert To .ffpfsc a DLC row would have gone inside
+const ffpfscGamesOf = row => state.lists.convert.filter(other => toFfpfsc(other) && titleOf(other.game) === titleOf(row.game));
+// what the DLC with files of their own take
+const dlcSize = list => list.filter(other => other.game.DLCData).reduce((sum, other) => sum + (Number(other.game.OriginalSize) || 0), 0);
 // the rows of a section still being read: Convert waits for them, as a DLC of a game may be among them
 const readingRows = section => (state.lists[section] || []).filter(row => !row.game && !row.error);
 // whether what a game of Convert is made with is set: it is made, or in the queue that runs (its DLC
@@ -1076,7 +1101,7 @@ function paintRow(row) {
   }
   // the names an image cannot hold, each with why, and that a .p5z holds them
   const badNames = tr.querySelector(".bad-names"), names = row.names || [];
-  const badCount = /^bad_names(?:_ffpkg)?:(\d+)$/.exec(row.detail || "");
+  const badCount = /^bad_names(?:_ffpkg|_pfs)?:(\d+)$/.exec(row.detail || "");
   badNames.hidden = !names.length;
   if (names.length) {
     // a .p5z converted stays a .p5z, which holds them; a game packed, or an image converted, can be made a .p5z instead
@@ -1305,15 +1330,17 @@ function paintOptions() {
   $("rename-template").textContent = s.NameTemplate || defaultTemplate;
   const all = state.convertAll;
   for (const input of document.querySelectorAll('input[name="convert-all"]')) input.checked = input.value === all;
-  // the .ffpkg is offered (Convert all to, the names preview) only by an engine that writes it
-  for (const element of document.querySelectorAll('[data-needs="ffpkg"]')) element.hidden = !canFfpkg();
+  // an .ffpkg, .ffpfs or .ffpfsc is offered (Convert all to, the names preview) only by an engine that writes it
+  for (const [needs, can] of [["ffpkg", canFfpkg], ["ffpfs", canFfpfs], ["ffpfsc", canFfpfsc]])
+    for (const element of document.querySelectorAll('[data-needs="' + needs + '"]')) element.hidden = !can();
   paintPackedChoice();
   paintLevel(s.Level);
   $("dest").textContent = s.LastDest ? ltr(s.LastDest) : t("destNone");
   $("dest").classList.toggle("empty", !s.LastDest);
   $("dest").title = s.LastDest || "";
   // where Convert all to puts each game
-  $("dest-hint").textContent = t({ exfat: "destExfatHint", p5z: "destP5zHint", ffpkg: "destFfpkgHint", folder: "destFolderHint", original: "destOriginalHint" }[all] || "destExfatHint");
+  $("dest-hint").textContent = t({ exfat: "destExfatHint", p5z: "destP5zHint", ffpkg: "destFfpkgHint", ffpfs: "destFfpfsHint", ffpfsc: "destFfpfscHint",
+    folder: "destFolderHint", original: "destOriginalHint" }[all] || "destExfatHint");
   // the runtime in use: the one chosen, else the built-in one; with neither, only a folder or an .exfat is at a loss
   const runtime = $("runtime-state"), builtIn = !s.Runtime && builtInRuntime();
   runtime.classList.toggle("ok", !!runtimeInUse());
@@ -1705,6 +1732,8 @@ async function previewNames(template) {
   $("preview-exfat").textContent = preview.Exfat;
   $("preview-p5z").textContent = preview.P5z;
   $("preview-ffpkg").textContent = preview.Ffpkg || "";
+  $("preview-ffpfs").textContent = preview.Ffpfs || "";
+  $("preview-ffpfsc").textContent = preview.Ffpfsc || "";
   $("preview-original").textContent = preview.Original;
   $("preview-folder").textContent = preview.Folder;
   $("template-bad").hidden = !preview.Error;
@@ -1755,11 +1784,12 @@ function itemOf(row) {
   return itemWith(row, dlcRowsOf(row));
 }
 function itemWith(row, dlc) {
-  // a DLC goes inside a game that packs only (a .p5z converted, or a game unpacked, takes none)
-  if (!packTo(row)) dlc = [];
+  // a DLC goes inside a game that packs only (a .p5z converted, or a game unpacked, takes none); a game To .ffpfsc is
+  // given the DLC of its title only for the window to leave them out and say so (Ruling 11)
+  if (!packTo(row)) dlc = toFfpfsc(row) ? titleDlcRows(row) : [];
   // a license adds no files: only the ones with files of their own take room
   return Object.assign({}, row.game, { Icon: "", To: row.section === "convert" ? row.to || "" : "", AddDLC: dlc.map(other => other.path),
-    AddDLCSize: dlc.filter(other => other.game.DLCData).reduce((sum, other) => sum + (Number(other.game.OriginalSize) || 0), 0),
+    AddDLCSize: dlcSize(dlc),
     // a .p5z of Details that grows: the DLC to add, or the new dump, and whether to go on with most of it changed
     Grow: row.section === "details" && row.grow ? row.grow.slice() : [], Force: row.section === "details" && !!row.force,
     // the watched folder brought it: its original is always kept (jobs/watched.go)
@@ -1770,7 +1800,7 @@ function itemWith(row, dlc) {
 function itemsOf(rows) {
   const dlc = rows.map(row => dlcRowsOf(row));
   const items = rows.map((row, n) => itemWith(row, dlc[n]));
-  rows.forEach((row, n) => Object.assign(row, { dlcSent: items[n].AddDLC, dlcSentSize: items[n].AddDLCSize,
+  rows.forEach((row, n) => Object.assign(row, { dlcSent: dlc[n].map(other => other.path), dlcSentSize: dlcSize(dlc[n]),
     dlcSentData: dlc[n].filter(other => other.game.DLCData).length }));
   return items;
 }
@@ -1795,12 +1825,13 @@ function readyRows(section, kind) {
 }
 
 // the words of the FAT32 dialog, as [text, anyway], by what the games too big make (their modes, or one mode): a
-// conversion's own when all are converted (an image's anyway when one becomes an .ffpkg), an image's when one is an
-// .ffpkg (packed or converted), an .exfat's when one is an .exfat (packed, or converted), else the .p5z's
+// conversion's own when all are converted (an image's anyway when one becomes an .ffpkg or an .ffpfs), an image's when
+// one is an .ffpkg, an .ffpfs or an .ffpfsc (made or converted), an .exfat's when one is an .exfat (packed, or
+// converted), else the .p5z's
 function fat32Texts(modes) {
-  const list = [].concat(modes), ffpkg = list.some(mode => mode === "ffpkg" || mode === "convert_ffpkg");
-  if (list.length && list.every(converts)) return ["fat32TextConvert", ffpkg ? "fat32AnywayImage" : "fat32AnywayExfat"];
-  if (ffpkg) return ["fat32TextImage", "fat32AnywayImage"];
+  const list = [].concat(modes), image = list.some(mode => ["ffpkg", "convert_ffpkg", "ffpfs", "convert_ffpfs", "ffpfsc"].includes(mode));
+  if (list.length && list.every(converts)) return ["fat32TextConvert", image ? "fat32AnywayImage" : "fat32AnywayExfat"];
+  if (image) return ["fat32TextImage", "fat32AnywayImage"];
   return list.some(mode => mode === "exfat" || mode === "convert") ? ["fat32TextExfat", "fat32AnywayExfat"] : ["fat32Text", "fat32Anyway"];
 }
 
@@ -1811,8 +1842,8 @@ async function plan(section, rows, opts, auto) {
   for (;;) {
     const plans = await go.call("Plan", section, rows.map(itemOf), opts);
     const names = n => plans[n].Item.Name;
-    // FAT32: a .p5z, an .exfat or an .ffpkg of more than 4 GiB does not fit; the folder does
-    const big = plans.map((p, n) => n).filter(n => ["fat32_too_big", "fat32_too_big_exfat", "fat32_too_big_ffpkg"].includes(plans[n].Block));
+    // FAT32: a .p5z or an image of more than 4 GiB does not fit; the folder does
+    const big = plans.map((p, n) => n).filter(n => ["fat32_too_big", "fat32_too_big_exfat", "fat32_too_big_ffpkg", "fat32_too_big_pfs"].includes(plans[n].Block));
     // the watched folder asks nothing: what cannot go is left out, with why
     if (big.length && !auto) {
       // each by what its plan makes (a queue of Convert goes per row)
@@ -1827,7 +1858,7 @@ async function plan(section, rows, opts, auto) {
       $("fat32-list").replaceChildren(...big.map(n => line(names(n), size(converts(modeAt(n)) ? plans[n].Need : plans[n].Item.OriginalSize))));
       // only Convert can make a folder instead, of the games too big that pack (a .p5z converted is never turned into
       // an unpack: its words say where the .p5z can go, and it is asked about again)
-      const packing = big.filter(n => packs(modeAt(n)));
+      const packing = big.filter(n => compresses(modeAt(n)));
       const folder = section === "convert" && packing.length > 0;
       $("fat32-folder").hidden = !folder;
       const answer = await ask($("fat32-dialog"));
@@ -1897,7 +1928,7 @@ async function startQueue(kind, only, extra, auto) {
   const mode = kind || modeOf(section);
   // a .p5z that grows gets its repair data made again when it had some of its own: the bar counts that step
   const own = grows.includes(mode) && rows[0].repair && rows[0].repair.state === "match" ? Number(rows[0].repair.percent) || 0 : 0;
-  // Convert: the share of the games packed to a .p5z, an .exfat or an .ffpkg (the window gives the others none)
+  // Convert: the share of the games compressed to a .p5z or an image (the window gives the others none)
   const repair = mode === "per_row" || mode === "p5z" || mode === "exfat" ? repairOf() : mode === "protect" ? Number(state.settings.RepairPercent) || 5 : own;
   const opts = { Mode: mode, Dest: "", Level: Number(state.settings.Level) || 19, Runtime: state.settings.Runtime || "", ContinueFat32: false, Replace: [], Redo: [],
     // the watched folder never takes an original away (jobs/watched.go)
@@ -1919,7 +1950,7 @@ async function startQueue(kind, only, extra, auto) {
     const plans = await plan(section, rows, opts, auto);
     if (!plans) return;
     // each game of Convert keeps the mode its plan runs with, and the repair data its pair gets
-    if (section === "convert") plans.forEach((p, n) => Object.assign(rows[n], { mode: p.Mode || "", repair: ["p5z", "exfat", "ffpkg"].includes(p.Mode) ? opts.Repair : 0 }));
+    if (section === "convert") plans.forEach((p, n) => Object.assign(rows[n], { mode: p.Mode || "", repair: takesRepair(p.Mode) ? opts.Repair : 0 }));
     // what is in the way: replaced (said what goes and how much it takes) or skipped
     const going = [], skipped = [];
     const inTheWay = plans.filter(p => !p.Block && (p.Replace || []).length).length;
@@ -1955,10 +1986,10 @@ async function startQueue(kind, only, extra, auto) {
       if (!auto) toast(t("nothingToDo"));
       return;
     }
-    // the originals that go once checked: said with what each takes and where it goes; only a game packed loses its
-    // original (a .p5z converted or unpacked and an .exfat unpacked keep theirs); what the watched folder brought keeps
-    // its original whatever this queue does (jobs/watched.go), and is not listed
-    const goes = going.filter(n => !rows[n].watched && packs(plans[n].Mode || opts.Mode));
+    // the originals that go once checked: said with what each takes and where it goes; only a game compressed loses its
+    // original (a .p5z converted, unpacked or made an .ffpfsc and an image unpacked keep theirs: losesOriginal); what the
+    // watched folder brought keeps its original whatever this queue does (jobs/watched.go), and is not listed
+    const goes = going.filter(n => !rows[n].watched && losesOriginal(rows[n].game, plans[n].Mode || opts.Mode));
     if (opts.DeleteOriginals && !auto && goes.length) {
       const answer = await askOriginals(goes.map(n => plans[n]), opts);
       if (answer === "cancel") return;
@@ -2073,8 +2104,8 @@ async function joinQueue() {
     // does with the others (jobs/watched.go)
     if (job.deletes && !rows.every(row => row.watched)) {
       const planned = await go.call("Plan", job.section, rows.map(itemOf), Object.assign({}, job.opts, { DeleteOriginals: true }));
-      // only a game packed loses its original: the others are not asked about
-      const plans = planned.filter(p => packs(p.Mode || job.mode));
+      // only a game compressed loses its original (losesOriginal): the others are not asked about
+      const plans = planned.filter(p => losesOriginal(p.Item, p.Mode || job.mode));
       const opts = { DeleteNoBin: false };
       const answer = plans.length ? await askOriginals(plans, opts) : "delete";
       if (answer === "cancel" || !running()) return;
@@ -2087,7 +2118,7 @@ async function joinQueue() {
       // a game of Convert runs by its own pair, with the repair data of its pair
       if (job.section === "convert") {
         const mode = modeOfPair(row.game, row.to);
-        Object.assign(row, { mode, repair: ["p5z", "exfat", "ffpkg"].includes(mode) ? job.repair : 0 });
+        Object.assign(row, { mode, repair: takesRepair(mode) ? job.repair : 0 });
       }
       // what the window told of it before the page knew its place
       for (const event of job.early[first + n] || []) onItem(event);
@@ -2153,10 +2184,10 @@ function sendErrorText(code, words) {
   const key = code === "no_console" ? "detail_no_console" : "detail_send_" + code;
   return typeof texts.en[key] === "string" ? t(key) : t("detail_other") + ": " + (words || code || "");
 }
-// the .p5z, .exfat and .ffpkg a queue of Convert made well (packed, or converted), which its end card can send
+// the .p5z and images a queue of Convert made well (compressed, or converted), which its end card can send
 function madeSendable(job) {
   if (!job || job.section !== "convert") return [];
-  const made = ["p5z", "exfat", "ffpkg", "convert", "convert_ffpkg"];
+  const made = ["p5z", "exfat", "ffpkg", "ffpfs", "ffpfsc", "convert", "convert_ffpkg", "convert_ffpfs"];
   return inQueue(job).filter(row => row.state === "ok" && made.includes(row.mode || job.mode) && sendable(row.out)).map(row => row.out);
 }
 
@@ -3024,7 +3055,7 @@ function showDone(job, summary) {
   $("done-stats").textContent = summaryLine(summary);
   // the time it took, the games done, and how fast it went through them on average
   // (a .p5z that grew went through what was added to it, not the whole game: no speed is claimed)
-  // (a conversion, to an .exfat or an .ffpkg, went through the image it made, not the game unpacked)
+  // (a conversion to an image went through the image it made, not the game unpacked)
   const through = grows.includes(job.mode) ? 0 : inQueue(job).filter(row => row.state === "ok" && row.game)
     .reduce((sum, row) => sum + (job.mode === "send" ? sendSize(row) : converts(row.mode || job.mode) ? row.outSize || 0 : row.game.OriginalSize), 0);
   $("done-tile-time").textContent = time(seconds);
@@ -3077,7 +3108,7 @@ function doneSizes(job) {
   if (job.section !== "convert") return null;
   let before = 0, after = 0;
   for (const row of job.rows) {
-    if (!row || row.state !== "ok" || !packs(row.mode || job.mode)) continue;
+    if (!row || row.state !== "ok" || !compresses(row.mode || job.mode)) continue;
     if (!row.game || !row.outSize || !beforeOf(row)) return null;
     before += beforeOf(row);
     after += row.outSize;
@@ -3134,13 +3165,12 @@ function nextStep(job) {
   // a queue of Convert: what to do with each mode made, in this order (a folder packed or unpacked says one thing)
   if (job.mode === "per_row") {
     const made = job.rows.filter(row => row && row.state === "ok");
-    const kind = row => (row.mode === "console" ? "folder" : row.mode === "convert_ffpkg" ? "convert" : row.mode);
-    return ["exfat", "ffpkg", "convert", "p5z", "folder", "original"].filter(mode => made.some(row => kind(row) === mode))
+    const kind = row => (row.mode === "console" ? "folder" : converts(row.mode) ? "convert" : row.mode);
+    return ["exfat", "ffpkg", "ffpfs", "ffpfsc", "convert", "p5z", "folder", "original"].filter(mode => made.some(row => kind(row) === mode))
       .map(mode => nextStep(Object.assign({}, job, { mode, rows: made.filter(row => kind(row) === mode) }))).join(" ");
   }
-  if (job.mode === "p5z") return t("nextP5z");
-  if (job.mode === "exfat") return t("nextExfat");
-  if (job.mode === "ffpkg") return t("nextFfpkg");
+  const next = { p5z: "nextP5z", exfat: "nextExfat", ffpkg: "nextFfpkg", ffpfs: "nextFfpfs", ffpfsc: "nextFfpfsc" }[job.mode];
+  if (next) return t(next);
   if (converts(job.mode)) return t("nextConvert");
   if (grows.includes(job.mode)) return t("nextGrow");
   if (job.mode === "send") return t("nextSend");
@@ -3275,9 +3305,11 @@ const compressedFile = game => !!imageKinds[game.Kind] && Number(game.ImageSize)
   && (game.Kind === "pfsc" || game.Kind === "fpkg" || !!game.Compressed || packedAlready(game));
 // a row the Estimate button estimates: a game of Convert read, not a DLC, one its To packs, not in a queue
 const estimable = row => row.section === "convert" && readRow(row) && !isDlc(row.game) && !!packTo(row) && !row.state;
-// what a row packs to that is a file, whose size an estimate can compare with its own: an .exfat, a .p5z or an .ffpkg,
-// "" else
-const packedFile = row => (["exfat", "p5z", "ffpkg"].includes(packTo(row)) ? packTo(row) : "");
+// what a row packs to that is a file, whose size an estimate can compare with its own: an .exfat, a .p5z, an .ffpkg or
+// an .ffpfs, "" else (an .ffpfsc is not estimated: notFfpfscRow)
+const packedFile = row => (["exfat", "p5z", "ffpkg", "ffpfs"].includes(packTo(row)) ? packTo(row) : "");
+// a row of Convert To .ffpfsc, which no estimate measures (zlib, Ruling 12): its line says so
+const notFfpfscRow = row => row.section === "convert" && readRow(row) && !isDlc(row.game) && !row.state && modeOfPair(row.game, row.to) === "ffpfsc";
 // whether a row of Convert is to be estimated on its own now: such a file, not asked of this level and its To yet, packed
 // to an .exfat, a .p5z or an .ffpkg. A game packed already with zstd packs is not: the engine samples none (analyze
 // refuses it), and its row says without one that what its To makes would take about the same (packedSame)
@@ -3319,6 +3351,7 @@ function estimateWarning(row) {
 function estimateLineText(row) {
   const estimate = estimateOf(row);
   if (row.section !== "convert" || row.state) return "";
+  if (notFfpfscRow(row)) return t("estimateNotFfpfsc");
   if (estimate && typeof estimate === "object" && estimate.Packed) return packedLineText(row);
   if (estimate && typeof estimate === "object" && estimate.Error) return t("estimateNone")(detailText(estimate.Error));
   const figures = estimateFigures(row);
@@ -3464,12 +3497,14 @@ function paintTool() {
 }
 
 // what a level of Compare levels makes for what a game packs to, and how long it takes: the .p5z's figures; the folder's; or
-// for an .exfat or an .ffpkg the folder's with the room of the image (the engine packs the same and writes it in an
-// image), files being how many files the game has
+// for an .exfat, an .ffpkg or an .ffpfs the folder's with the room of the image (the engine packs the same and writes it
+// in an image), files being how many files the game has; null for an .ffpfsc, compressed with zlib, which no level
+// measures (Ruling 12)
 function levelMade(level, mode, files) {
+  if (mode === "ffpfsc") return null;
   if (mode === "p5z") return { made: Number(level.P5zSize) || 0, seconds: Number(level.P5zSeconds) || 0 };
   const folder = Number(level.FolderSize) || 0;
-  return { made: mode === "exfat" || mode === "ffpkg" ? folder + exfatRoom(folder, files) : folder, seconds: Number(level.FolderSeconds) || 0 };
+  return { made: ["exfat", "ffpkg", "ffpfs"].includes(mode) ? folder + exfatRoom(folder, files) : folder, seconds: Number(level.FolderSeconds) || 0 };
 }
 function paintLevels(tool) {
   // what the game packs to: its To (Compare levels takes only a game that packs, and its To waits while it works)

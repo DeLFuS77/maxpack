@@ -6,6 +6,10 @@ All notable changes to MaxPack are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.5.0-beta.1] - 2026-12-02
+
+A pre-release, with the changes below to 1.4.0-beta.2. The `.ffpfs` and `.ffpfsc` images have passed their tests on the PC and MkPFS's own checks, but have not been tried on a console yet.
+
 ### Added
 
 - **`pack --ffpfs`** writes a game as a single `.ffpfs` image (an unsigned PFS image, in the layout of MkPFS 1.1.0, made to be mounted by ShadowMountPlus), in one pass from the dump: the same tree `--folder` makes, `maxpack.sums` at its root, and the same bytes for the same dump whatever `--threads` is. Once written, the image is read back (its layout, then every file against `maxpack.sums`) and deleted if it does not read back as written. Not tried on a console yet.
@@ -970,7 +974,8 @@ risk. The authors are not responsible for data loss, lost saves, damage to the c
 bans or any other problem. MaxPack is not affiliated with or endorsed by Sony Interactive
 Entertainment. Full text: [Legal and disclaimer](README.md#legal-and-disclaimer).
 
-[Unreleased]: https://github.com/DeLFuS77/maxpack/compare/v1.4.0-beta.2...HEAD
+[Unreleased]: https://github.com/DeLFuS77/maxpack/compare/v1.5.0-beta.1...HEAD
+[1.5.0-beta.1]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.5.0-beta.1
 [1.4.0-beta.2]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.4.0-beta.2
 [1.3.0-beta.3]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.3.0-beta.3
 [1.3.0-beta.2]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.3.0-beta.2

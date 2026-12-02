@@ -397,11 +397,11 @@ func (r *Runner) RunQueue(ctx context.Context, q *Queue, o Options) Summary {
 	return sum
 }
 
-// writesFolder tells whether the output of a mode is a folder (else it is a file: a .p5z or an .exfat).
-func writesFolder(mode Mode) bool { return mode != ModeP5z && mode != ModeExfat && mode != ModeConvert }
+// writesFolder tells whether the output of a mode is a folder (else it is a file: a .p5z or an image).
+func writesFolder(mode Mode) bool { return !(mode == ModeP5z || writesImage(mode)) }
 
-// readingBack is the hook of a pack to an .exfat: then sees each line, and the first progress of the engine's
-// read-back of the image (its phase "verifying") says StateReadingBack.
+// readingBack is the hook of a pack to an image (.exfat or .ffpkg): then sees each line, and the first progress of
+// the engine's read-back of the image (its phase "verifying") says StateReadingBack.
 func (r *Runner) readingBack(i int, then func(core.Event)) func(core.Event) {
 	said := false
 	return func(e core.Event) {
@@ -413,18 +413,25 @@ func (r *Runner) readingBack(i int, then func(core.Event)) func(core.Event) {
 	}
 }
 
-// imageFailure is the detail of an .exfat the engine did not make, from its failure and what it wrote on stderr:
-// the names the image cannot hold go to OnNames, and the detail says how many there are ("bad_names:<n>"); what
-// is not a game is "exfat_not_a_game", as the window's not_a_game is Update's. Any other failure stays as it is.
-func (r *Runner) imageFailure(i int, failure, stderr string) string {
+// imageFailure is the detail of an image the engine did not make (mode says which), from its failure and what it
+// wrote on stderr: the names the image cannot hold go to OnNames, and the detail says how many there are
+// ("bad_names:<n>" of an .exfat, "bad_names_ffpkg:<n>" of a .ffpkg); what is not a game is "exfat_not_a_game" or
+// "ffpkg_not_a_game", as the window's not_a_game is Update's. Any other failure stays as it is.
+func (r *Runner) imageFailure(i int, mode Mode, failure, stderr string) string {
 	switch failure {
 	case "bad_names":
 		names, total := parseBadNames(stderr)
 		if r.OnNames != nil {
 			r.OnNames(i, names)
 		}
+		if ffpkgMode(mode) {
+			return fmt.Sprintf("bad_names_ffpkg:%d", total)
+		}
 		return fmt.Sprintf("bad_names:%d", total)
 	case "not_a_game":
+		if ffpkgMode(mode) {
+			return "ffpkg_not_a_game"
+		}
 		return "exfat_not_a_game"
 	}
 	return failure
@@ -452,9 +459,9 @@ func (r *Runner) one(ctx context.Context, i int, p Plan, o Options) outcome {
 		return r.sendOne(ctx, i, p, o)
 	}
 	// the drive may be gone (a USB taken out): say so instead of making its folders again. A conversion is made
-	// where its Out is: the destination, or next to its .p5z when there is none
+	// where its Out is: the destination, or next to its source when there is none
 	dest := o.Dest
-	if o.Mode == ModeConvert {
+	if isConversion(o.Mode) {
 		dest = filepath.Dir(p.Out)
 	}
 	if info, err := os.Stat(dest); err != nil || !info.IsDir() {
@@ -498,7 +505,7 @@ func (r *Runner) one(ctx context.Context, i int, p Plan, o Options) outcome {
 		return fail(StateError, "io: "+err.Error())
 	}
 	// what is made is hidden until it is verified and has its name: a folder is made here (the
-	// engine writes in an empty one), a file (a .p5z, an .exfat) as soon as the engine tells its first progress
+	// engine writes in an empty one), a file (a .p5z, an image) as soon as the engine tells its first progress
 	hidden := false
 	if writesFolder(o.Mode) {
 		if err := os.Mkdir(p.Tmp, 0o755); err != nil {
@@ -512,13 +519,13 @@ func (r *Runner) one(ctx context.Context, i int, p Plan, o Options) outcome {
 		}
 	}
 
-	working, compress := StateUnpacking, o.Mode == ModeP5z || o.Mode == ModeFolder || o.Mode == ModeExfat
-	// what makes an image: compressed, or a .p5z's packs copied into one
-	image := o.Mode == ModeExfat || o.Mode == ModeConvert
+	working, compress := StateUnpacking, Compresses(o.Mode)
+	// what makes an image (.exfat or .ffpkg): compressed, or the packs of a .p5z or another image copied into one
+	image := writesImage(o.Mode)
 	switch {
 	case compress:
 		working = StatePacking
-	case o.Mode == ModeConvert:
+	case isConversion(o.Mode):
 		working = StateConverting
 	}
 	r.item(i, working, "")
@@ -527,7 +534,7 @@ func (r *Runner) one(ctx context.Context, i int, p Plan, o Options) outcome {
 	if compress && p.Item.Watched && !redo {
 		before, beforeBusy, _ = watch.Signature(p.Item.Path)
 	}
-	// an .exfat is read back by the engine before it ends, a step of its own; and the names it cannot hold are
+	// an image is read back by the engine before it ends, a step of its own; and the names it cannot hold are
 	// only on the engine's stderr
 	onPack, said := hide, &bytes.Buffer{}
 	var stderr io.Writer
@@ -537,7 +544,7 @@ func (r *Runner) one(ctx context.Context, i int, p Plan, o Options) outcome {
 	result, ok, failure := r.engineStderr(ctx, i, p.Args, o, onPack, stderr)
 	if !ok {
 		if image {
-			failure = r.imageFailure(i, failure, said.String())
+			failure = r.imageFailure(i, o.Mode, failure, said.String())
 		}
 		return fail(endState(false, failure), discard(failure))
 	}
@@ -546,7 +553,7 @@ func (r *Runner) one(ctx context.Context, i int, p Plan, o Options) outcome {
 	var notes []string
 	// a .p5z that grew has its packs laid out again in the image, in the order of a .p5z made at once (nothing is
 	// compressed again): said
-	if relaid, _ := result.Raw["relaid"].(bool); relaid && o.Mode == ModeConvert {
+	if relaid, _ := result.Raw["relaid"].(bool); relaid && isConversion(o.Mode) {
 		notes = append(notes, "relaid")
 	}
 	if bad, _ := result.Raw["runtime_without_zstd"].(bool); bad && (o.Mode == ModeFolder || image) {
@@ -582,9 +589,9 @@ func (r *Runner) one(ctx context.Context, i int, p Plan, o Options) outcome {
 			}
 			return fail(state, discard(failure))
 		}
-		// the files of the dump an .exfat does not hold, which only a .p5z keeps (the dump tool's
+		// the files of the dump an image does not hold, which only a .p5z keeps (the dump tool's
 		// ampr_emu.index, a fakelib/libSceAmpr.sprx the runtime replaced): said, and its original stays
-		if o.Mode == ModeExfat {
+		if o.Mode == ModeExfat || o.Mode == ModeFfpkg {
 			skipped, plain, unsaid = skippedOf(checked)
 		} else {
 			skipped = number(checked, "files_skipped")
@@ -694,8 +701,8 @@ func (r *Runner) one(ctx context.Context, i int, p Plan, o Options) outcome {
 			notes = append(notes, end.original.note)
 		}
 	}
-	// the repair data comes last: the .p5z or .exfat is done and good whatever becomes of it
-	if (o.Mode == ModeP5z || o.Mode == ModeExfat) && o.Repair > 0 {
+	// the repair data comes last: the .p5z or image compressed is done and good whatever becomes of it
+	if (o.Mode == ModeP5z || o.Mode == ModeExfat || o.Mode == ModeFfpkg) && o.Repair > 0 {
 		end.protect = true
 		r.item(i, StateProtecting, "")
 		made, note := r.protect(ctx, i, p.Out, o)

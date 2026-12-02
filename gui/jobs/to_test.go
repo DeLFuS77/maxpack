@@ -574,6 +574,67 @@ func TestRealEnginePerRow(t *testing.T) {
 	}
 }
 
+// With the engine: a game To .ffpkg is a .ffpkg MaxPack made; in one queue that .ffpkg becomes an .exfat MaxPack
+// made, its original dump and a .p5z, and a .p5z becomes a .ffpkg, the sources as they were. A .ffpkg another tool
+// made is no MaxPack image, and offers no .ffpkg nor its original.
+func TestRealEngineFfpkg(t *testing.T) {
+	engine, fixtures := needCore(t)
+	can, err := core.Capabilities(engine)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !can["ffpkg"] {
+		t.Skip("this engine does not write .ffpkg")
+	}
+	useFfpkg(t, true)
+	game := describe(t, engine, filepath.Join(fixtures, "game"))
+	o := Options{Mode: ModePerRow, Dest: t.TempDir(), Level: 3}
+	plans := PlanTo([]Item{withTo(game, ToFfpkg), withTo(game, ToP5z)}, o, newFS())
+	rec := newRecorder()
+	(&Runner{Core: engine, OnItem: rec.item}).Run(context.Background(), plans, o)
+	for i := range plans {
+		if state, detail := rec.last(i); state != StateOK {
+			t.Fatalf("%d (%s): %s %q, states %v", i, plans[i].Mode, state, detail, rec.states[i])
+		}
+	}
+	ffpkg := describe(t, engine, plans[0].Out)
+	if plans[0].Mode != ModeFfpkg || ffpkg.Kind != "ufs2" || !ffpkg.MaxpackImage || !slices.Contains(rec.states[0], StateReadingBack) {
+		t.Fatalf("the .ffpkg: %s, %+v, states %v", plans[0].Mode, ffpkg, rec.states[0])
+	}
+	p5z := describe(t, engine, plans[1].Out)
+	sums := map[string][32]byte{}
+	for _, path := range []string{ffpkg.Path, p5z.Path} {
+		sums[path], _ = fileState(t, path)
+	}
+	o = Options{Mode: ModePerRow, Dest: t.TempDir(), Level: 3}
+	plans = PlanTo([]Item{withTo(ffpkg, ToExfat), withTo(ffpkg, ToOriginal), withTo(ffpkg, ToP5z), withTo(p5z, ToFfpkg)}, o, newFS())
+	rec = newRecorder()
+	sum := (&Runner{Core: engine, OnItem: rec.item}).Run(context.Background(), plans, o)
+	for i, mode := range []Mode{ModeConvert, ModeOriginal, ModeP5z, ModeConvertFfpkg} {
+		if state, detail := rec.last(i); state != StateOK || plans[i].Mode != mode {
+			t.Errorf("%d (%s): %s %q, states %v", i, plans[i].Mode, state, detail, rec.states[i])
+		}
+	}
+	if sum.Done != 4 {
+		t.Errorf("%+v", sum)
+	}
+	if made := describe(t, engine, plans[0].Out); made.Kind != "exfat" || !made.MaxpackImage {
+		t.Errorf("the .exfat: %+v", made)
+	}
+	if made := describe(t, engine, plans[3].Out); made.Kind != "ufs2" || !made.MaxpackImage {
+		t.Errorf("the .ffpkg of the .p5z: %+v", made)
+	}
+	for path, before := range sums {
+		if after, _ := fileState(t, path); after != before {
+			t.Errorf("%s changed", path)
+		}
+	}
+	other := describe(t, engine, filepath.Join(fixtures, "basic.ffpkg"))
+	if other.Kind != "ufs2" || other.MaxpackImage || !slices.Equal(Destinations(other), []string{ToExfat, ToP5z, ToFolder}) {
+		t.Errorf("basic.ffpkg: %+v, destinations %v", other, Destinations(other))
+	}
+}
+
 func TestSetFfpkg(t *testing.T) {
 	if CanFfpkg() {
 		t.Fatal("CanFfpkg is true before anything sets it")

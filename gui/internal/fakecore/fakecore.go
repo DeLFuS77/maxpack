@@ -71,9 +71,12 @@ import (
 //     unpack … --original -o OUT writes OUT/eboot.bin and ends well, saying the SkippedEnv files of the dump it
 //     does not hold (not_stored, a list of their names; none by default). Given a source that ends in .p5z, pack
 //     converts it, as the real one does: it tells the progress of copying its packs and then of its read-back, and
-//     its result adds relaid (as RelaidEnv says), bytes and runtime_without_zstd. Any other pack or unpack (a .p5z, a
-//     folder) does as "writes" does, so one queue can hold every pair of Convert. Each call of it goes to CallsEnv
-//     when that is set.
+//     its result adds relaid (as RelaidEnv says), bytes and runtime_without_zstd. pack … --ffpkg -o OUT does all that
+//     --exfat does (ExfatFailEnv, its read-back), writing the head of a UFS2 image instead; the names it cannot hold
+//     are those "a UFS2 image cannot hold". A source that ends in .exfat or .ffpkg, given the flag of the other format
+//     and with a name that does not start with "foreign" (an image MaxPack made), is converted as a .p5z is; and
+//     verify of a "foreign*.ffpkg" fails with not_maxpack too. Any other pack or unpack (a .p5z, a folder) does as
+//     "writes" does, so one queue can hold every pair of Convert. Each call of it goes to CallsEnv when that is set.
 const Env = "MP_FAKE_CORE"
 
 // ExfatFailEnv makes pack --exfat of the mode "exfat" fail as the real one does (and "files_bad:<part>" makes only
@@ -506,8 +509,9 @@ func exfat(args []string) int {
 		return 0
 	}
 	out := output(args)
+	ffpkg := hasArg(args, "--ffpkg")
 	// a .p5z, a folder, an original dump: as "writes"
-	if len(args) > 1 && (args[0] == "pack" && !hasArg(args, "--exfat") || args[0] == "unpack") && out != "" {
+	if len(args) > 1 && (args[0] == "pack" && !hasArg(args, "--exfat") && !ffpkg || args[0] == "unpack") && out != "" {
 		if err := writePart(out, hasArg(args, "--p5z")); err != nil {
 			fmt.Fprintln(os.Stderr, "error:", err)
 			return 1
@@ -516,9 +520,13 @@ func exfat(args []string) int {
 		fmt.Println(`{"event":"result","ok":true,"original_size":10,"output_size":8}`)
 		return 0
 	}
-	if len(args) < 2 || args[0] != "pack" || !hasArg(args, "--exfat") || out == "" {
-		fmt.Fprintln(os.Stderr, "error: not pack <source> -o <image> --exfat:", args)
+	if len(args) < 2 || args[0] != "pack" || !hasArg(args, "--exfat") && !ffpkg || out == "" {
+		fmt.Fprintln(os.Stderr, "error: not pack <source> -o <image> --exfat (or --ffpkg):", args)
 		return 2
+	}
+	kind, head := "an exFAT", "\xEB\x76\x90EXFAT   an image"
+	if ffpkg {
+		kind, head = "a UFS2", "\x19\x01\x54\x19UFS2 an image"
 	}
 	fail := os.Getenv(ExfatFailEnv)
 	switch fail {
@@ -526,7 +534,7 @@ func exfat(args []string) int {
 		fmt.Fprintln(os.Stderr, "bad name: a:b.bin: forbidden_char")
 		fmt.Fprintln(os.Stderr, "bad name: q?.bin: forbidden_char")
 		fmt.Fprintln(os.Stderr, "bad name: x/ä.bin: case_clash")
-		fmt.Fprintln(os.Stderr, "\nerror: 3 names an exFAT image cannot hold: a:b.bin, q?.bin, x/ä.bin")
+		fmt.Fprintln(os.Stderr, "\nerror: 3 names "+kind+" image cannot hold: a:b.bin, q?.bin, x/ä.bin")
 		fmt.Println(`{"event":"result","ok":false,"error":"bad_names"}`)
 		return 1
 	case "not_a_game":
@@ -534,12 +542,15 @@ func exfat(args []string) int {
 		fmt.Println(`{"event":"result","ok":false,"error":"not_a_game"}`)
 		return 1
 	}
-	if err := os.WriteFile(out, []byte("\xEB\x76\x90EXFAT   an image"), 0o644); err != nil {
+	if err := os.WriteFile(out, []byte(head), 0o644); err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		return 1
 	}
-	// a .p5z is converted: its packs copied as they are, then the image read back
-	if strings.EqualFold(filepath.Ext(args[1]), ".p5z") {
+	// a .p5z, or an image MaxPack made of the other format, is converted: its packs copied as they are, then the
+	// image read back
+	ext := strings.ToLower(filepath.Ext(args[1]))
+	mine := !strings.HasPrefix(filepath.Base(args[1]), "foreign")
+	if ext == ".p5z" || mine && (ext == ".exfat" && ffpkg || ext == ".ffpkg" && !ffpkg) {
 		fmt.Println(`{"event":"progress","phase":"copying","done":1,"total":2}`)
 		fmt.Println(`{"event":"progress","phase":"verifying","done":1,"total":1}`)
 		fmt.Printf("{\"event\":\"result\",\"ok\":true,\"original_size\":10,\"output_size\":8,\"bytes\":8,\"relaid\":%v,\"runtime_without_zstd\":false}\n",

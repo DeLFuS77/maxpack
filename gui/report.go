@@ -293,7 +293,7 @@ func (a *App) reportText(r ReportRequest) string {
 	}
 	mode := r.Mode
 	if mode == "" {
-		mode = string(saved.Mode)
+		mode = string(effectiveMode(saved.Mode))
 	}
 	modeText := modeWords[mode]
 	if modeText == "" {

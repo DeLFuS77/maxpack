@@ -349,7 +349,7 @@ func (a *App) plans(section string, items []jobs.Item, choices Choices) ([]jobs.
 	}
 	saved, _ := settings.Load()
 	if convert {
-		items = fillTo(items, saved.Mode)
+		items = fillTo(items, effectiveMode(saved.Mode))
 	}
 	o.NameTemplate, o.LowPriority, o.KeepLeftovers, o.KeepPacks = saved.NameTemplate, saved.LowPriority, saved.KeepLeftovers, saved.KeepPacks
 	// the console is the one of Settings, whatever the page sent; its drive is the page's choice
@@ -387,7 +387,7 @@ func (a *App) plans(section string, items []jobs.Item, choices Choices) ([]jobs.
 	}
 	plans := planWith(items, o, a.drives())
 	if convert {
-		watchedOnlyPacks(plans, saved.Mode)
+		watchedOnlyPacks(plans, effectiveMode(saved.Mode))
 		a.watchRedo(plans)
 	}
 	return plans, o, nil
@@ -619,11 +619,11 @@ func (a *App) Append(section string, items []jobs.Item, replace, redo []string, 
 	convert := section == "convert"
 	saved, _ := settings.Load()
 	if convert {
-		items = fillTo(items, saved.Mode)
+		items = fillTo(items, effectiveMode(saved.Mode))
 	}
 	plans := planWith(items, q.o, a.drives())
 	if convert {
-		watchedOnlyPacks(plans, saved.Mode)
+		watchedOnlyPacks(plans, effectiveMode(saved.Mode))
 		a.watchRedo(plans)
 	}
 	q.mutex.Lock()
@@ -890,4 +890,13 @@ func readsZstd(path string) error {
 		return fmt.Errorf("runtime_not_zstd: %s does not read zstd: it is not ampr-emu-ng's libSceAmpr.sprx", path)
 	}
 	return nil
+}
+
+// effectiveMode is the saved Mode as the window reads it: an "ffpkg" kept while the engine does not write .ffpkg reads
+// as exfat (as the page does); nothing is written back to Settings.
+func effectiveMode(mode jobs.Mode) jobs.Mode {
+	if mode == jobs.ModeFfpkg && !jobs.CanFfpkg() {
+		return jobs.ModeExfat
+	}
+	return mode
 }

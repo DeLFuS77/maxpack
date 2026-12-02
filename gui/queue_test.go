@@ -635,3 +635,27 @@ func TestWatchedOnlyPacks(t *testing.T) {
 		t.Errorf("the log names a game that went:\n%s", log)
 	}
 }
+
+// A saved Mode of ffpkg with an engine that does not write .ffpkg reads as exfat: a watched game is planned To exfat
+// and not blocked, and Settings keeps what it had.
+func TestWatchedSavedFfpkgWithoutEngine(t *testing.T) {
+	before := jobs.CanFfpkg()
+	jobs.SetFfpkg(false)
+	t.Cleanup(func() { jobs.SetFfpkg(before) })
+	folder := t.TempDir()
+	useSettings(t, folder)
+	saveSettings(t, func(s *settings.Settings) { s.Mode = jobs.ModeFfpkg })
+	dump := jobs.Item{Path: makeDump(t, t.TempDir(), "Copper Vale", "PPSA01236", "Copper Vale"), TitleID: "PPSA01236", Name: "Copper Vale",
+		Kind: "folder", OriginalSize: 10, HasZstdRuntime: true, Watched: true}
+	a := &App{fs: realFS{}}
+	views, err := a.Plan("convert", []jobs.Item{dump}, Choices{Options: jobs.Options{Dest: t.TempDir()}})
+	if err != nil || len(views) != 1 {
+		t.Fatal(views, err)
+	}
+	if views[0].Block != "" || views[0].Item.To != jobs.ToExfat {
+		t.Errorf("block %q, To %q", views[0].Block, views[0].Item.To)
+	}
+	if saved, _ := settings.Load(); saved.Mode != jobs.ModeFfpkg {
+		t.Errorf("Settings changed: %q", saved.Mode)
+	}
+}

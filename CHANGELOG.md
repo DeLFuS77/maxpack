@@ -6,6 +6,10 @@ All notable changes to MaxPack are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **When done** (next to **Start**): **Do nothing**, **Shut down** or **Hibernate** the PC once the queue ends, to leave a library compressing at night. A banner counts down 60 seconds first, with **Keep it on**; starting other work, or turning the watched folder on, also keeps it on. It does nothing after a queue you cancelled, or one where no game ran, and it is hidden while the watched folder is on. **Close open programs** (Windows and Linux) closes the programs that would otherwise keep the PC on, without saving their work. **Hibernate** is offered only when the PC can hibernate, so never on macOS. The choice is not saved: MaxPack always opens with **Do nothing**. If the PC does not shut down, the status line says so.
+
 ## [1.5.0-beta.1] - 2026-12-02
 
 A pre-release, with the changes below to 1.4.0-beta.2. The `.ffpfs` and `.ffpfsc` images have passed their tests on the PC and MkPFS's own checks, but have not been tried on a console yet.

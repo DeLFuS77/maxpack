@@ -275,6 +275,21 @@ without losing anything:
 
 Low priority (Settings) is still there apart: it keeps the work going, but behind everything else.
 
+**When done** (next to **Start**) says what the PC does once the queue ends: **Do nothing**, **Shut down**
+or **Hibernate**. It can be changed while the queue runs.
+- When the queue ends, a banner counts down 60 seconds, "The PC shuts down in 42 s", with **Keep it on**.
+  Starting other work, or turning the watched folder on, also keeps it on, and so does closing MaxPack.
+- It does nothing after a queue you cancelled, or one where no game ran, and it is hidden while the
+  watched folder is on, whose queues never really end. Games that failed do not stop it: they are in the
+  end card and the log.
+- **Close open programs** (only with **Shut down**, on Windows and Linux) closes them without saving their
+  work, so a program with unsaved work cannot keep the PC on.
+- **Hibernate** is offered only when the PC can hibernate (Windows with hibernation on, Linux when
+  `systemctl can-hibernate` says yes), so never on macOS.
+- If the PC is still on a while after it was asked to shut down, the status line says so.
+- The choice is not saved: MaxPack always opens with **Do nothing**, so it never shuts the PC down by
+  surprise.
+
 Cancelling, or closing the window while work is running, stops the current game without leaving
 anything half made or unverified:
 - what it had written is deleted, and the destination is left as it was: without the game if it was

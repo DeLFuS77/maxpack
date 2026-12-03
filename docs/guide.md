@@ -345,6 +345,8 @@ What it does by itself:
 - **Pause** stops the work at its next batch, so the CPU and the disk are free for something else, and
   starts nothing new; **Resume** goes on from there. It is in Verify too. A paused queue
   cannot be resumed after MaxPack closes.
+- **When done**, next to **Start**, shuts down or hibernates the PC once the queue ends, after a 60-second
+  countdown with **Keep it on**. It is not saved: MaxPack always opens with **Do nothing**.
 
 **Unpacking** is a **To** too. A `.p5z` becomes the **Original dump**, with every file
 checked against its SHA-256, or the **Folder for the PS5**. An image MaxPack made becomes the

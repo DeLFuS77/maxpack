@@ -314,8 +314,9 @@ async function readRepair(row) {
   if (state.section === row.section) paintOptions();
 }
 
-// addPaths adds games to the list of a section, each once
-function addPaths(section, paths) {
+// addPaths adds games to the list of a section, each once; what was added is never hidden by the section's find or
+// filter (they go back to all), but for the watched folder's games (watched), which come unasked
+function addPaths(section, paths, watched) {
   const list = state.lists[section];
   const have = new Set(list.map(row => pathKey(row.path)));
   let added = 0;
@@ -329,6 +330,7 @@ function addPaths(section, paths) {
     describe(row);
     added++;
   }
+  if (added && !watched) resetView(section);
   if (added) render();
   return added;
 }
@@ -3136,7 +3138,7 @@ function onWatchFound(event) {
     Object.assign(row, { state: "", detail: "", game: null, error: "", watchHeld: false, watchTold: "" });
     describe(row);
   }
-  addPaths("convert", paths);
+  addPaths("convert", paths, true);
   for (const row of state.lists.convert) if (wanted.has(pathKey(row.path))) row.watched = true;
   toast(t("watchFound")(paths.length));
   watchSoon();

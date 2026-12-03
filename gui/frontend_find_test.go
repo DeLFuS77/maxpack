@@ -367,3 +367,36 @@ func TestPageEmptiedKeepsNoFind(t *testing.T) {
   if (view().find !== "" || view().filter !== "") say("an emptied list keeps its view: " + JSON.stringify(view()));
 `)
 }
+
+// TestPageAddedShows: games added to a section (dropped, Add files, Add folder, also into the section open) empty its
+// find and set its filter to all, so they never arrive hidden; the watched folder's do not touch it.
+func TestPageAddedShows(t *testing.T) {
+	runPage(t, findFixture+`
+  render = () => paintList();
+  toast = () => {};
+  copper.state = "error";
+  paintList();
+  const narrow = () => { chooseFilter("error"); typeFind("copper"); };
+  // dropped on the section open
+  narrow();
+  window.answers = { Expand: ["H:/Dropped/Quiet Tide.p5z"] };
+  await dropped(["H:/Dropped"]);
+  const dropped1 = state.lists.verify.find(r => r.path === "H:/Dropped/Quiet Tide.p5z");
+  if (!dropped1 || view().find !== "" || view().filter !== "" || dropped1.tr.classList.contains("find-out")) say("dropped: " + JSON.stringify(view()));
+  // Add files and Add folder (and their keys) add what was chosen to the section open
+  narrow();
+  addPaths("verify", ["H:/Chosen/Amber Fields.p5z"]);
+  if (view().find !== "" || view().filter !== "") say("Add files: " + JSON.stringify(view()));
+  // nothing new (a game already there) leaves the view as it is
+  narrow();
+  addPaths("verify", [racing.path]);
+  if (view().find !== "copper" || view().filter !== "error") say("a game already there emptied the view: " + JSON.stringify(view()));
+  // the watched folder's games do not touch Convert's view
+  watchSoon = () => {};
+  state.view.convert.find = "kept";
+  state.view.convert.filter = "error";
+  onWatchFound({ paths: ["W:/Watched/New Game"] });
+  if (!state.lists.convert.some(r => r.path === "W:/Watched/New Game")) say("the watched folder's game was not added");
+  if (state.view.convert.find !== "kept" || state.view.convert.filter !== "error") say("the watched folder emptied the view: " + JSON.stringify(state.view.convert));
+`)
+}

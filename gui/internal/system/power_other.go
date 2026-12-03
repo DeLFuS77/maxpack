@@ -5,10 +5,12 @@
 package system
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"runtime"
 	"strconv"
+	"strings"
 )
 
 // preventSleep keeps the computer from going to sleep until the function it gives is called:
@@ -28,4 +30,34 @@ func preventSleep() func() {
 		command.Process.Kill()
 		command.Wait()
 	}
+}
+
+// ShutDown turns the computer off; forced, on Linux the programs that hold it on are not waited
+// for (macOS has no such choice: it asks them).
+func ShutDown(force bool) error {
+	if runtime.GOOS == "darwin" {
+		return exec.Command("osascript", "-e", `tell application "System Events" to shut down`).Run()
+	}
+	if force {
+		return exec.Command("systemctl", "poweroff", "-i").Run()
+	}
+	return exec.Command("systemctl", "poweroff").Run()
+}
+
+// CanHibernate tells whether the computer can hibernate: on Linux as systemd says; macOS has no
+// hibernation to ask for.
+func CanHibernate() bool {
+	if runtime.GOOS == "darwin" {
+		return false
+	}
+	answer, err := exec.Command("systemctl", "can-hibernate").Output()
+	return err == nil && strings.TrimSpace(string(answer)) == "yes"
+}
+
+// Hibernate keeps what is open on the disk and turns the computer off, on Linux.
+func Hibernate() error {
+	if runtime.GOOS == "darwin" {
+		return errors.New("macOS cannot be asked to hibernate")
+	}
+	return exec.Command("systemctl", "hibernate").Run()
 }

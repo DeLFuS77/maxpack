@@ -557,7 +557,12 @@ func (a *App) Start(section string, items []jobs.Item, opts Choices) error {
 		estimateEnded = a.estimateEnded
 	}
 	a.queue = q
+	// new work called off a shutdown still to come
+	cancelled := a.stopShutdown()
 	a.mutex.Unlock()
+	if cancelled {
+		a.send("shutdown:cancelled", nil)
+	}
 	a.logWatchedLeft(plans)
 	if estimateEnded != nil {
 		select {

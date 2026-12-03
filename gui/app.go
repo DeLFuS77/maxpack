@@ -47,6 +47,11 @@ type App struct {
 	estimateList bool
 	estimates    map[string]estimateKept
 
+	// the shutdown or hibernation still to come once a queue ended (see power.go), nil when
+	// none is, and which request it is, so a late timer knows it was replaced
+	shutdown      *time.Timer
+	shutdownRound int
+
 	// closing while a queue runs (see closing.go): the words the page told for the question,
 	// and whether the user said to cancel and close
 	closeAsk, closeYes, closeNo string
@@ -159,6 +164,8 @@ type Setup struct {
 	Par2Error   string `json:"par2Error"`
 	// UpdateKey: this build has the key that checks new versions, so Settings can offer to look for them
 	UpdateKey bool `json:"updateKey"`
+	// Hibernate: this PC can hibernate, so the page offers it as what to do when done
+	Hibernate bool `json:"hibernate"`
 }
 
 func (a *App) startup(ctx context.Context) {
@@ -185,7 +192,7 @@ func (a *App) Setup() (setup Setup) {
 	saved, _ := settings.Load()
 	core.SetPasscode(saved.Passcode)
 	setup = Setup{Version: version, Lang: saved.EffectiveLang(), Theme: saved.Theme, LogFile: logFile(), Templates: jobs.Templates, CPUThreads: runtime.NumCPU(),
-		Explorer: shell.available(), Portable: isPortable(), UpdateKey: a.updateAvailable()}
+		Explorer: shell.available(), Portable: isPortable(), UpdateKey: a.updateAvailable(), Hibernate: system.CanHibernate()}
 	if builtIn := a.builtInRuntime(); builtIn != "" {
 		setup.BuiltInRuntime, setup.BuiltInRuntimeVersion = builtIn, bundled.Version()
 	}

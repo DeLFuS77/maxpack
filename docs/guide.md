@@ -268,6 +268,10 @@ sets every row that has it and leaves the others as they were, saying so. It sta
    A game's DLC (their `.pkg`, or dumped DLC folders) can come along: drop them with it, or use
    **Add DLC** under the game. Each one goes inside every game of the list with its title ID, and the
    game's row says how many ("with 2 DLC"); see [DLC inside the `.p5z`](#dlc-inside-the-p5z).
+   With a long list, **Find in the list** (Ctrl+F) shows only the games whose name, title or path hold what
+   you type, and the filter beside it (**All**, **Not finished**, **OK**, **Error**...) narrows it by result.
+   Click **Game**, **Size** or **State** to sort. Hidden rows still run, and the work follows the order you see.
+   See [Find, filter and sort](pc-window.md#find-filter-and-sort).
 2. Check each row's **To**, or choose **Convert all to**: ".exfat" (one `.exfat`, the
    first time), ".p5z" (one `.p5z`), ".ffpkg" (one `.ffpkg`), ".ffpfs" (one `.ffpfs`), ".ffpfsc" (one
    `.ffpfsc`), "Folder for the PS5" (a folder in `homebrew/`) or "Original dump" (from a `.p5z` or a MaxPack
@@ -456,8 +460,8 @@ only accepts a `libSceAmpr.sprx` that reads zstd.
 - **Sound and notice at the end** (in While working, on by default): when a queue ends while MaxPack is
   not in front, a notice of the system with its sound (a short sound of MaxPack where there is no notice).
 - **Keyboard:** **Ctrl+O** add files, **Ctrl+Shift+O** add a folder, **Ctrl+Enter** start, **Esc** cancel
-  (it asks first), **Ctrl+P** pause or resume, **Ctrl+1** to **Ctrl+4** Convert, Verify, Details and
-  Rename (⌘ on macOS).
+  (it asks first), **Ctrl+P** pause or resume, **Ctrl+F** find in the list, **Ctrl+1** to **Ctrl+4** Convert,
+  Verify, Details and Rename (⌘ on macOS).
 - **Internet:** MaxPack's window goes on the internet for nothing, unless you turn on **Look for new
   versions** (off by default): then, once each time it starts, it asks GitHub for the latest release, and
   offers a newer one only once its list of files is signed by the author (on Windows, with its installer

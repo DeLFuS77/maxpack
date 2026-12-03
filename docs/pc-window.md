@@ -316,6 +316,28 @@ and what to do next. If the system asks for less motion, the final numbers show 
 
 ![The result: what saved the most and what to do next](img/window-result.jpg)
 
+### Find, filter and sort
+
+Every section's list (Convert, Verify, Details and Rename) has its own find, filter and sort, so changing section
+does not change them.
+
+- **Find in the list** (Ctrl+F) shows only the rows whose name, title or path hold every word you type, in any
+  order, ignoring case and accents. Esc in the box empties it. "Showing 3 of 40" says how many are shown, and
+  "Nothing matches" comes with **Show all**.
+- The filter beside it appears once a game has ended: **All**, **Not finished** (everything that has not ended
+  yet) and each result there is (**OK**, **Error**, **Skipped**, **Cancelled**), each with its count. A choice that
+  has no rows left goes back to **All**.
+- Hidden rows are not skipped. They stay in the list and still run, and **Start**, **Clear list** and the
+  counts work on the whole list.
+- Rows you add yourself (dropped, **Add files**, **Add folder**, sent from Details or the Explorer, or a DLC
+  chosen) empty that section's find and set the filter to **All**, so you see what you added. Rows that come from
+  the watched folder do not, so a find stays while it fills the list.
+- Click **Game**, **Size** or **State** to sort up, again to sort down, and a third time to go back to the
+  order added. A row that could not be read sorts with **Error**.
+- The work follows the order you see: what you sort is what runs, first to last. That order is kept from the plan
+  to **Start** and while that section's queue runs, and the headings are off then ("The order is kept while the
+  queue runs"). With a sort chosen, rows still being read are put in place once the reads stop.
+
 ### Games packed already
 
 When the list has a game packed already with zstd packs, the panel shows **Games packed already**:
@@ -829,6 +851,7 @@ least in both themes, and nothing moves when the system asks for less motion.
   - **Esc** cancels the queue running, once you say yes (also with a checkbox, a choice or a slider in focus;
     not while you type in a field); with a card open, Esc closes the card instead;
   - **Ctrl+P** pauses or resumes the queue;
+  - **Ctrl+F** puts the cursor in **Find in the list**;
   - **Ctrl+1** to **Ctrl+4** open Convert, Verify, Details and Rename.
 - **Internet.** MaxPack's window goes on the internet for nothing, unless you turn on **Look for new
   versions** (off by default; see [What goes on the internet](../README.md#what-goes-on-the-internet)):

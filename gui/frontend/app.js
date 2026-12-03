@@ -1753,7 +1753,8 @@ function hideCountdown() {
   state.shutdownAt = 0;
   $("shutdown-banner").hidden = true;
 }
-// the PC stays on: Keep it on, Do nothing chosen during the count, or something started during it
+// the PC stays on: Keep it on, Do nothing chosen during the count, the watched folder turned on, or something
+// started during it
 function keepOn() {
   go.call("CancelShutDown").catch(() => {});
   hideCountdown();
@@ -2935,6 +2936,15 @@ function paintDriveSelect() {
 
 // ---- the watched folder ------------------------------------------------------------------------------
 
+// the watched folder turned on or off in Settings; turned on, a count to shut the PC down stops, as its queues never
+// really end
+function toggleWatch() {
+  if ($("pref-watch").checked && state.shutdownAt) keepOn();
+  keep({ WatchOn: $("pref-watch").checked });
+  state.watch.error = "";
+  render();
+}
+
 // what Settings says of the watched folder at work: why it cannot be looked at, else the games that wait for a
 // program that keeps writing into them
 function paintWatchStatus(s) {
@@ -3988,7 +3998,7 @@ function wire() {
   $("pref-watch-choose").addEventListener("click", () => go.call("ChooseWatchFolder").then(path => {
     if (path) { keep({ WatchFolder: path }); state.watch.error = ""; render(); }
   }, error => toast(message(error))));
-  $("pref-watch").addEventListener("change", () => { keep({ WatchOn: $("pref-watch").checked }); state.watch.error = ""; render(); });
+  $("pref-watch").addEventListener("change", toggleWatch);
   $("pref-watch-send").addEventListener("change", () => keep({ WatchSend: $("pref-watch-send").checked }));
   $("pref-watch-existing").addEventListener("click", takeExisting);
   // the end card of Convert sends what it made

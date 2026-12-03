@@ -224,3 +224,36 @@ func TestPageShutdownFailed(t *testing.T) {
   if (toasts.length || $("shutdown-banner").hidden) say("a late failure is said: " + toasts);
 `)
 }
+
+// TestPageWatchStopsShutdown: turning the watched folder on during the count keeps the PC on.
+func TestPageWatchStopsShutdown(t *testing.T) {
+	runPage(t, powerQueue+`
+  $("when-done").value = "off";
+  queueOf(false);
+  onDone({ Done: 1, Failed: 0, Skipped: 0 });
+  if (!state.shutdownAt) say("no count");
+  calls.length = 0;
+  state.settings.WatchFolder = "D:/watch";
+  $("pref-watch").checked = true;
+  toggleWatch();
+  if (!calls.includes("CancelShutDown") || !$("shutdown-banner").hidden || state.shutdownAt) say("the watched folder turned on, and the count goes on: " + calls);
+  if (!state.settings.WatchOn) say("the watched folder is not on");
+  // turned off, nothing is asked
+  calls.length = 0;
+  $("pref-watch").checked = false;
+  toggleWatch();
+  if (calls.includes("CancelShutDown")) say("turned off, it asks: " + calls);
+`)
+}
+
+// TestPageShutdownForceMac: on macOS the PC is never asked to close the open programs, even with the box checked.
+func TestPageShutdownForceMac(t *testing.T) {
+	runPage(t, powerQueue+`
+  navigator.platform = "MacIntel";
+  $("when-done").value = "off";
+  $("shutdown-force").checked = true;
+  queueOf(false);
+  onDone({ Done: 1, Failed: 0, Skipped: 0 });
+  if (!calls.includes("ShutDownIn [60,false]")) say("macOS, the box checked: " + calls);
+`)
+}

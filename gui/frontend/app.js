@@ -1371,8 +1371,11 @@ function paintList() {
 const folded = text => String(text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 // whether a row shows with a section's view: its state is the filter's ("pending": not ended), and every word of the
 // find is in its name (the file's until it is read), its title ID or its path, so a folder's name finds its games
+// the result of a row for the filter: its state once ended, Error for a game that could not be read (as it sorts),
+// else "pending"
+const resultOf = row => (ended.includes(row.state) ? row.state : row.error ? "error" : "pending");
 function rowMatches(row, view) {
-  if (view.filter === "pending" ? ended.includes(row.state) : view.filter && row.state !== view.filter) return false;
+  if (view.filter && resultOf(row) !== view.filter) return false;
   const words = folded(view.find).split(/\s+/).filter(Boolean);
   if (!words.length) return true;
   const text = folded([(row.game && row.game.Name) || baseName(row.path), titleOf(row.game), row.path].join(" "));
@@ -1404,7 +1407,7 @@ function paintFind() {
   const list = state.lists[state.section] || [];
   const count = { pending: 0 };
   for (const row of list) {
-    const key = ended.includes(row.state) ? row.state : "pending";
+    const key = resultOf(row);
     count[key] = (count[key] || 0) + 1;
   }
   const offered = list.length > count.pending;
@@ -1503,7 +1506,7 @@ function placeSorted(section) {
   sortList(section);
   if (section === state.section) placeChildren($("rows"), state.lists[section].map(row => row.tr));
 }
-// sortSoon sorts a section once its rows stop being read for 400 ms (as NXPress's sortSoon), not once per row read
+// sortSoon sorts a section once its rows stop being read for 400 ms not once per row read
 const sortTimers = {};
 function sortSoon(section) {
   if (!sortFree(section)) return;
@@ -2405,12 +2408,26 @@ function join(row) {
   clearTimeout(joinTimer);
   joinTimer = setTimeout(joinQueue, 250);
 }
+// keepQueueOrder puts the rows of a queue in the list in the order they run, in the places they already hold there (the
+// other rows stay where they are): a game that joined in a later go comes after the ones queued before it, so the
+// table shows the order of the work. A row taken out and queued again runs at its last place in the queue
+function keepQueueOrder(job) {
+  const list = state.lists[job.section], at = new Map();
+  job.rows.forEach((row, n) => { if (row) at.set(row, n); });
+  const queued = list.filter(row => at.has(row));
+  const slots = queued.map(row => list.indexOf(row));
+  queued.sort((a, b) => at.get(a) - at.get(b));
+  slots.forEach((slot, n) => { list[slot] = queued[n]; });
+}
 async function joinQueue() {
   const job = state.job;
   if (!running() || job.joining) return;
   let rows = toJoin.splice(0).filter(row => row.game && state.lists[job.section].includes(row) && !job.rows.includes(row)
     && row.state !== "ok" && !(job.section === "convert" && (isDlc(row.game) || !row.to)) && !(job.section === "verify" && !row.game.Packed));
   if (!rows.length) return;
+  // they join in the order the list shows them, not the order their reads ended
+  const listed = new Map(state.lists[job.section].map((row, n) => [row, n]));
+  rows.sort((a, b) => listed.get(a) - listed.get(b));
   job.joining = true;
   try {
     // what the watched folder brings and is in the destination already, as when it starts a queue: the .p5z it
@@ -2459,6 +2476,7 @@ async function joinQueue() {
       // what the window told of it before the page knew its place
       for (const event of job.early[first + n] || []) onItem(event);
     });
+    keepQueueOrder(job);
     toast(t("queuedAdded")(rows.length));
     const short = await go.call("Space", job.section, [], job.opts).catch(() => []);
     if (short && short.length) toast(t("spaceQueued")(ltr(short[0].Root), size(short[0].Need), size(short[0].Free)));

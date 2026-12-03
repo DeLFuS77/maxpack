@@ -2,7 +2,12 @@
 
 package main
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"testing"
+)
 
 // findFixture is a list of Verify with three games in folders, made as the page makes its rows. The timers are kept
 // in timers (runTimers runs the ones still due), typeFind writes in the box as the user would, chooseFilter picks a
@@ -428,5 +433,41 @@ func TestPageFindCostLinear(t *testing.T) {
   for (const r of state.lists.convert) r.watched = true;
   watchTick();
   if (applied > 1) say("a tick of the watched folder ran the find " + applied + " times");
+`)
+}
+
+// TestPageFilterUnreadable: a game that could not be read counts as Error in the filter (its count and its choice), as
+// it sorts with Error.
+func TestPageFilterUnreadable(t *testing.T) {
+	runPage(t, findFixture+`
+  const unreadable = newRow("F:/Broken/Lost Dump", "verify");
+  unreadable.error = "not a game";
+  state.lists.verify.push(unreadable);
+  racing.state = "ok";
+  paintList();
+  const options = (select => (select.children || []).map(option => option.value + "=" + option.textContent).join("|"))($("list-filter"));
+  if (options !== "=All (4)|pending=Not finished (2)|ok=OK (1)|error=Error (1)") say("the choices: " + options);
+  chooseFilter("error");
+  if (shown() !== unreadable.path) say("Error: " + shown());
+  chooseFilter("pending");
+  if (shown() !== paths([garden, copper])) say("Not finished: " + shown());
+  // with only a game that could not be read ended, the filter is offered
+  racing.state = "";
+  paintList();
+  if ($("list-filter").hidden) say("the filter is hidden with a game that could not be read");
+`)
+}
+
+// TestPageFilterLabel: the filter's selector says what it does to a screen reader, not the column it filters by.
+func TestPageFilterLabel(t *testing.T) {
+	page, err := os.ReadFile(filepath.Join("frontend", "index.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !regexp.MustCompile(`<select id="list-filter"[^>]*data-t-label="filterLabel"`).Match(page) {
+		t.Error(`the filter's selector has no data-t-label="filterLabel"`)
+	}
+	runPage(t, `
+  if (t("filterLabel") !== "Filter by result") say("filterLabel: " + t("filterLabel"));
 `)
 }

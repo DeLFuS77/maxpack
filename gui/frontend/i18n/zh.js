@@ -22,6 +22,7 @@ texts.zh = {
   findPlaceholder: "在列表中查找",
   filterAll: n => "全部 (" + n + ")",
   filterPending: "未完成",
+  filterLabel: "按结果筛选",
   listFound: (shown, total) => "显示 " + shown + " 项，共 " + total + " 项",
   nothingFound: "没有匹配项",
   showAll: "全部显示",

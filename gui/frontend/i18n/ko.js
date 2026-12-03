@@ -22,6 +22,7 @@ texts.ko = {
   findPlaceholder: "목록에서 찾기",
   filterAll: n => "전체 (" + n + ")",
   filterPending: "완료되지 않음",
+  filterLabel: "결과별 필터",
   listFound: (shown, total) => total + "개 중 " + shown + "개 표시",
   nothingFound: "일치하는 항목 없음",
   showAll: "모두 표시",

@@ -22,6 +22,7 @@ texts.ja = {
   findPlaceholder: "リスト内を検索",
   filterAll: n => "すべて (" + n + ")",
   filterPending: "未完了",
+  filterLabel: "結果で絞り込む",
   listFound: (shown, total) => total + " 件中 " + shown + " 件を表示",
   nothingFound: "一致するものはありません",
   showAll: "すべて表示",

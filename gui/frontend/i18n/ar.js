@@ -25,6 +25,7 @@ texts.ar = {
   findPlaceholder: "البحث في القائمة",
   filterAll: n => "الكل (" + n + ")",
   filterPending: "لم تكتمل",
+  filterLabel: "التصفية حسب النتيجة",
   listFound: (shown, total) => "عرض " + shown + " من " + total,
   nothingFound: "لا شيء مطابق",
   showAll: "عرض الكل",

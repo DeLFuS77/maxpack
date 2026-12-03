@@ -22,6 +22,7 @@ texts.en = {
   findPlaceholder: "Find in the list",
   filterAll: n => "All (" + n + ")",
   filterPending: "Not finished",
+  filterLabel: "Filter by result",
   listFound: (shown, total) => "Showing " + shown + " of " + total,
   nothingFound: "Nothing matches",
   showAll: "Show all",

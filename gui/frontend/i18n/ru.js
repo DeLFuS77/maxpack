@@ -25,6 +25,7 @@ texts.ru = {
   findPlaceholder: "Поиск в списке",
   filterAll: n => "Все (" + n + ")",
   filterPending: "Не завершены",
+  filterLabel: "Фильтр по результату",
   listFound: (shown, total) => "Показано " + shown + " из " + total,
   nothingFound: "Ничего не найдено",
   showAll: "Показать все",

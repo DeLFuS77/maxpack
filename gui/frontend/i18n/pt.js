@@ -22,6 +22,7 @@ texts.pt = {
   findPlaceholder: "Buscar na lista",
   filterAll: n => "Todos (" + n + ")",
   filterPending: "Não concluídos",
+  filterLabel: "Filtrar por resultado",
   listFound: (shown, total) => "Mostrando " + shown + " de " + total,
   nothingFound: "Nada corresponde",
   showAll: "Mostrar tudo",

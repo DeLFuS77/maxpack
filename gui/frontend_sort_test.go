@@ -291,3 +291,53 @@ func TestPageSortKeptWhilePlanned(t *testing.T) {
   if (sent !== paths([big, middle, small]) || shownOrder() !== sent) say("Start and the table: " + sent + " / " + shownOrder());
 `)
 }
+
+// TestPageSortJoinOrder: games added to Convert while its queue runs join it in the order the list shows, however
+// their reads end: a read that ends first does not run first, and what joins in a later go is put after what is already
+// in the queue in the list too, so the table and the work keep one order.
+func TestPageSortJoinOrder(t *testing.T) {
+	runPage(t, sortFixture+`
+  toast = () => {};
+  state.section = "convert";
+  const convertView = state.view.convert;
+  const convertOrder = () => paths(state.lists.convert);
+  const convertShown = () => paths(placed.map(tr => state.lists.convert.find(r => r.tr === tr)).filter(Boolean));
+  const gameOf = (path, name) => ({ Path: path, Name: name, TitleID: "PPSA01111", Kind: "p5z", Packed: true, OriginalSize: 10, Destinations: ["exfat", "folder", "original"] });
+  const rowIn = (path, name) => Object.assign(newRow(path, "convert"), { game: gameOf(path, name), to: "exfat" });
+  const delta = rowIn("D:/G/delta.p5z", "Delta"), bravo = rowIn("D:/G/bravo.p5z", "Bravo");
+  state.lists.convert = [delta, bravo];
+  state.settings = Object.assign({}, state.settings, { LastDest: "D:/out" });
+  paintList();
+  click("name");
+  if (convertView.sortKey !== "name" || convertOrder() !== paths([bravo, delta])) say("Convert by name: " + convertOrder());
+  const reads = {}, appended = [];
+  window.go = { main: { App: {
+    Plan: async (section, items) => items.map(item => ({ Item: { Name: item.Path, Kind: "p5z", OriginalSize: 10 }, Mode: "exfat", Block: "", Warnings: [], Replace: [], Out: "D:/out/x" })),
+    Space: async () => [],
+    Start: async () => {},
+    Describe: path => new Promise(resolve => { reads[path] = () => resolve(gameOf(path, baseName(path))); }),
+    Append: async (section, items) => { appended.push(items.map(item => item.Path)); return state.job.rows.length; },
+  } } };
+  const settle = async () => { for (let n = 0; n < 200; n++) await null; };
+  await startQueue();
+  if (!running() || paths(state.job.rows) !== paths([bravo, delta])) say("the queue did not start in the order shown: " + (state.job && paths(state.job.rows)));
+  addPaths("convert", ["D:/New/Alpha.p5z", "D:/New/Charlie.p5z", "D:/New/Echo.p5z"]);
+  const [alpha, charlie, echo] = ["Alpha", "Charlie", "Echo"].map(name => state.lists.convert.find(r => r.path === "D:/New/" + name + ".p5z"));
+  if (convertOrder() !== paths([bravo, delta, alpha, charlie, echo])) say("the rows added while it runs: " + convertOrder());
+  // Echo is read first and joins alone; then Charlie and Alpha, read in that order, join together
+  reads[echo.path]();
+  await settle();
+  runTimers();
+  await settle();
+  reads[charlie.path]();
+  await settle();
+  reads[alpha.path]();
+  await settle();
+  runTimers();
+  await settle();
+  if (JSON.stringify(appended) !== JSON.stringify([[echo.path], [alpha.path, charlie.path]])) say("what joined: " + JSON.stringify(appended));
+  if (paths(state.job.rows) !== paths([bravo, delta, echo, alpha, charlie])) say("the queue: " + paths(state.job.rows));
+  if (convertOrder() !== paths(state.job.rows)) say("the list and the queue: " + convertOrder() + " / " + paths(state.job.rows));
+  if (convertShown() !== convertOrder()) say("the table and the list: " + convertShown() + " / " + convertOrder());
+`)
+}

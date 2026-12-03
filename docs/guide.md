@@ -268,7 +268,7 @@ sets every row that has it and leaves the others as they were, saying so. It sta
    A game's DLC (their `.pkg`, or dumped DLC folders) can come along: drop them with it, or use
    **Add DLC** under the game. Each one goes inside every game of the list with its title ID, and the
    game's row says how many ("with 2 DLC"); see [DLC inside the `.p5z`](#dlc-inside-the-p5z).
-   With a long list, **Find in the list** (Ctrl+F) shows only the games whose name, title or path hold what
+   With a long list, **Find in the list** (Ctrl+F) shows only the games whose name, title ID or path hold what
    you type, and the filter beside it (**All**, **Not finished**, **OK**, **Error**...) narrows it by result.
    Click **Game**, **Size** or **State** to sort. Hidden rows still run, and the work follows the order you see.
    See [Find, filter and sort](pc-window.md#find-filter-and-sort).

@@ -321,14 +321,15 @@ and what to do next. If the system asks for less motion, the final numbers show 
 Every section's list (Convert, Verify, Details and Rename) has its own find, filter and sort, so changing section
 does not change them.
 
-- **Find in the list** (Ctrl+F) shows only the rows whose name, title or path hold every word you type, in any
-  order, ignoring case and accents. Esc in the box empties it. "Showing 3 of 40" says how many are shown, and
+- **Find in the list** (Ctrl+F) shows only the rows whose name, title ID or path hold every word you type, in
+  any order, ignoring case and accents. Esc in the box empties it. "Showing 3 of 40" says how many are shown, and
   "Nothing matches" comes with **Show all**.
 - The filter beside it appears once a game has ended: **All**, **Not finished** (everything that has not ended
-  yet) and each result there is (**OK**, **Error**, **Skipped**, **Cancelled**), each with its count. A choice that
-  has no rows left goes back to **All**.
+  yet) and each result there is (**OK**, **Error**, **Skipped**, **Cancelled**), each with its count. A row that
+  could not be read counts as **Error**. A choice that has no rows left goes back to **All**.
 - Hidden rows are not skipped. They stay in the list and still run, and **Start**, **Clear list** and the
   counts work on the whole list.
+- **Clear list** empties the find and sets the filter back to **All**. The sort stays.
 - Rows you add yourself (dropped, **Add files**, **Add folder**, sent from Details or the Explorer, or a DLC
   chosen) empty that section's find and set the filter to **All**, so you see what you added. Rows that come from
   the watched folder do not, so a find stays while it fills the list.
@@ -336,7 +337,8 @@ does not change them.
   order added. A row that could not be read sorts with **Error**.
 - The work follows the order you see: what you sort is what runs, first to last. That order is kept from the plan
   to **Start** and while that section's queue runs, and the headings are off then ("The order is kept while the
-  queue runs"). With a sort chosen, rows still being read are put in place once the reads stop.
+  queue runs"). Games added while it runs join it in the order shown. With a sort chosen, rows still being read
+  are put in place once the reads stop.
 
 ### Games packed already
 

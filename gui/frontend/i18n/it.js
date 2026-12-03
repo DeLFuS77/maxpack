@@ -25,6 +25,7 @@ texts.it = {
   listFound: (shown, total) => "Mostrati " + shown + " di " + total,
   nothingFound: "Nessun risultato",
   showAll: "Mostra tutto",
+  sortBusy: "L'ordine resta invariato mentre la coda è in corso",
   dropHere: "Trascina qui giochi o cartelle",
   orChoose: "oppure sceglili",
   typeDump: "cartella di dump",

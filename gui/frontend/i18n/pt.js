@@ -25,6 +25,7 @@ texts.pt = {
   listFound: (shown, total) => "Mostrando " + shown + " de " + total,
   nothingFound: "Nada corresponde",
   showAll: "Mostrar tudo",
+  sortBusy: "A ordem é mantida enquanto a fila está em andamento",
   dropHere: "Solte jogos ou pastas aqui",
   orChoose: "ou escolha-os",
   typeDump: "pasta de dump",

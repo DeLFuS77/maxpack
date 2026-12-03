@@ -25,6 +25,7 @@ texts.fr = {
   listFound: (shown, total) => "Affichés : " + shown + " sur " + total,
   nothingFound: "Aucun résultat",
   showAll: "Tout afficher",
+  sortBusy: "L'ordre est conservé pendant que la file s'exécute",
   dropHere: "Déposez des jeux ou des dossiers ici",
   orChoose: "ou choisissez-les",
   typeDump: "dossier de dump",

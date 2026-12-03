@@ -25,6 +25,7 @@ texts.zh = {
   listFound: (shown, total) => "显示 " + shown + " 项，共 " + total + " 项",
   nothingFound: "没有匹配项",
   showAll: "全部显示",
+  sortBusy: "队列运行期间保持当前顺序",
   dropHere: "将游戏或文件夹拖到此处",
   orChoose: "或者手动选择",
   typeDump: "转储文件夹",

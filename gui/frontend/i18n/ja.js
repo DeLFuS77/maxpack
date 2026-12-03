@@ -25,6 +25,7 @@ texts.ja = {
   listFound: (shown, total) => total + " 件中 " + shown + " 件を表示",
   nothingFound: "一致するものはありません",
   showAll: "すべて表示",
+  sortBusy: "キューの実行中は順序が保たれます",
   dropHere: "ゲームまたはフォルダーをここにドロップ",
   orChoose: "または選択してください",
   typeDump: "ダンプフォルダー",

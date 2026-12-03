@@ -28,6 +28,7 @@ texts.ar = {
   listFound: (shown, total) => "عرض " + shown + " من " + total,
   nothingFound: "لا شيء مطابق",
   showAll: "عرض الكل",
+  sortBusy: "يبقى الترتيب كما هو أثناء تشغيل قائمة الانتظار",
   dropHere: "أفلت الألعاب أو المجلدات هنا",
   orChoose: "أو اخترها يدويًا",
   typeDump: "مجلد Dump",

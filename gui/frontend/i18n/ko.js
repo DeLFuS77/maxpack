@@ -25,6 +25,7 @@ texts.ko = {
   listFound: (shown, total) => total + "개 중 " + shown + "개 표시",
   nothingFound: "일치하는 항목 없음",
   showAll: "모두 표시",
+  sortBusy: "대기열이 실행되는 동안 순서가 유지됩니다",
   dropHere: "게임이나 폴더를 여기로 끌어다 놓으세요",
   orChoose: "또는 직접 선택하세요",
   typeDump: "덤프 폴더",

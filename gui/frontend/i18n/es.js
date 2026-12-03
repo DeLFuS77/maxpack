@@ -25,6 +25,7 @@ texts.es = {
   listFound: (shown, total) => "Se muestran " + shown + " de " + total,
   nothingFound: "No hay coincidencias",
   showAll: "Mostrar todo",
+  sortBusy: "El orden se mantiene mientras la cola está en marcha",
   dropHere: "Suelta aquí juegos o carpetas",
   orChoose: "o elígelos",
   typeDump: "carpeta de dump",

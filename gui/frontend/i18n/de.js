@@ -25,6 +25,7 @@ texts.de = {
   listFound: (shown, total) => shown + " von " + total + " angezeigt",
   nothingFound: "Keine Treffer",
   showAll: "Alle anzeigen",
+  sortBusy: "Die Reihenfolge bleibt, solange die Warteschlange läuft",
   dropHere: "Spiele oder Ordner hierher ziehen",
   orChoose: "oder auswählen",
   typeDump: "Dump-Ordner",

@@ -37,7 +37,7 @@ const findFixture = `
 func TestPageFindByName(t *testing.T) {
 	runPage(t, findFixture+`
   if (typeof rowMatches !== "function" || typeof paintFind !== "function") say("no rowMatches or paintFind");
-  if (JSON.stringify(view()) !== JSON.stringify({ find: "", filter: "" })) say("the view at the start: " + JSON.stringify(view()));
+  if (JSON.stringify(view()) !== JSON.stringify({ find: "", filter: "", sortKey: "", sortDir: 1 })) say("the view at the start: " + JSON.stringify(view()));
   if (shown() !== paths([racing, garden, copper])) say("before finding: " + shown());
   typeFind("velocity");
   if (view().find !== "velocity") say("the view's find: " + view().find);

@@ -28,6 +28,7 @@ texts.ru = {
   listFound: (shown, total) => "Показано " + shown + " из " + total,
   nothingFound: "Ничего не найдено",
   showAll: "Показать все",
+  sortBusy: "Порядок сохраняется, пока идёт очередь",
   dropHere: "Перетащите сюда игры или папки",
   orChoose: "или выберите их",
   typeDump: "папка с дампом",

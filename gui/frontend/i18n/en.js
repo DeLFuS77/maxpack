@@ -25,6 +25,7 @@ texts.en = {
   listFound: (shown, total) => "Showing " + shown + " of " + total,
   nothingFound: "Nothing matches",
   showAll: "Show all",
+  sortBusy: "The order is kept while the queue runs",
   dropHere: "Drop games or folders here",
   orChoose: "or choose them",
   typeDump: "dump folder",

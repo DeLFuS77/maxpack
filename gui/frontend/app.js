@@ -102,8 +102,10 @@ const state = {
   // the rows of each section; the Console section's are the .p5z of the library (see syncConsoleRows)
   lists: { convert: [], verify: [], details: [], rename: [], console: [] },
   // what each list section shows of its list: the words of its find box, and its filter by result ("" for all,
-  // "pending" for the rows not ended, else an ended state); kept in memory only, as the lists are (see paintFind)
-  view: { convert: { find: "", filter: "" }, verify: { find: "", filter: "" }, details: { find: "", filter: "" }, rename: { find: "", filter: "" } },
+  // "pending" for the rows not ended, else an ended state), and its sort: by what ("" for the order added, "name",
+  // "size" or "state") and which way (1 or -1); kept in memory only, as the lists are (see paintFind and sortList)
+  view: { convert: { find: "", filter: "", sortKey: "", sortDir: 1 }, verify: { find: "", filter: "", sortKey: "", sortDir: 1 },
+    details: { find: "", filter: "", sortKey: "", sortDir: 1 }, rename: { find: "", filter: "", sortKey: "", sortDir: 1 } },
   // whether this run of Convert deletes the originals once checked: what Settings says, until
   // it is changed next to Convert
   deleteOriginals: false,
@@ -229,9 +231,11 @@ const pathKey = path => (windows ? String(path).toLowerCase() : String(path));
 
 // ---- the rows of the list ----------------------------------------------------------------------
 
+// the rows made so far: each row keeps its number (seq), the order it was added, for a list sorted back to that order
+let rowsMade = 0;
 function newRow(path, section) {
   const tr = $("row-template").content.firstElementChild.cloneNode(true);
-  const row = { path, section, game: null, error: "", state: "", detail: "", step: "", phase: "", offset: 0, done: 0, total: 0, out: "", outSize: 0, homebrew: false, warnings: [], renameTo: "", renameBlock: "",
+  const row = { path, section, seq: ++rowsMade, game: null, error: "", state: "", detail: "", step: "", phase: "", offset: 0, done: 0, total: 0, out: "", outSize: 0, homebrew: false, warnings: [], renameTo: "", renameBlock: "",
     repair: null, repairSize: 0, names: [], estimates: {}, to: "", toKept: "", tr };
   tr.querySelector(".remove button").addEventListener("click", () => removeRow(row));
   tr.querySelector(".report").addEventListener("click", () => copyReport([row], row.section));
@@ -290,6 +294,8 @@ function nextDescribe() {
       .then(() => (row.section === "verify" && protectable(row.game) ? readRepair(row) : null))
       .finally(() => {
         describing--;
+        // a row read has its name and size now: a sort chosen takes it to its place, once for the read
+        placeSorted(row.section);
         // in Convert a DLC goes inside the games of its title ID: what each row says may change
         paintRows(row.section === "convert" ? [row, ...state.lists.convert.filter(other => other !== row)] : [row]);
         // a game packed already brings the choice of what becomes of its packs
@@ -331,6 +337,8 @@ function addPaths(section, paths, watched) {
     added++;
   }
   if (added && !watched) resetView(section);
+  // a sort chosen takes the rows added to their place, in a section not open too: Start takes them in that order
+  if (added && sortFree(section)) sortList(section);
   paintRows(fresh);
   if (added) render();
   return added;
@@ -1349,6 +1357,8 @@ function paintList() {
   $("drop").classList.toggle("filled", list.length > 0);
   $("files").classList.toggle("no-state", !list.some(row => row.state));
   $("files").classList.toggle("convert", state.section === "convert");
+  if (sortFree(state.section)) sortList(state.section);
+  paintSort();
   paintingList = true;
   try { for (const row of list) paintRow(row); } finally { paintingList = false; }
   placeChildren($("rows"), list.map(row => row.tr));
@@ -1456,6 +1466,63 @@ function showAll() {
   if (!state.view[state.section]) return;
   resetView(state.section);
   paintFind();
+}
+
+// ---- sort the list ---------------------------------------------------------------------------------
+
+// the headers of the list that sort it (Game, Size and State): each a th with data-sort, its button holding the text
+const sortHeads = () => Array.from(document.querySelectorAll("#files th[data-sort]"));
+// whether a section's list may be sorted again: a sort is chosen, and its own queue is not running (its rows keep
+// their place then, so the order of the work is always the order seen; another section's queue does not hold it)
+const sortHeld = section => running() && state.job.section === section;
+const sortFree = section => !!(state.view[section] && state.view[section].sortKey) && !sortHeld(section);
+// the rank of a state, problems first: error, cancelled, skipped, not ended (working, waiting or not started), ok
+const stateRanks = { error: 0, cancelled: 1, skipped: 2, ok: 4 };
+const stateRank = row => (Object.prototype.hasOwnProperty.call(stateRanks, row.state) ? stateRanks[row.state] : 3);
+const sortName = row => (row.game && row.game.Name) || baseName(row.path);
+// sortList puts the rows of a section in the order of its sort, in place: the list is the order of the work (Start,
+// the estimates and the queue take its rows in it). Ties, and no sort, keep the order added; a row not read yet has
+// no size, and goes last both ways
+function sortList(section) {
+  const view = state.view[section], list = state.lists[section];
+  if (!view || !list) return;
+  const dir = view.sortDir < 0 ? -1 : 1;
+  const by = {
+    name: (a, b) => dir * sortName(a).localeCompare(sortName(b), undefined, { numeric: true, sensitivity: "base" }),
+    size: (a, b) => (!a.game || !b.game ? (a.game ? -1 : 0) + (b.game ? 1 : 0) : dir * (onDisk(a.game) - onDisk(b.game))),
+    state: (a, b) => dir * (stateRank(a) - stateRank(b)),
+  }[view.sortKey];
+  list.sort((a, b) => (by && by(a, b)) || a.seq - b.seq);
+}
+// placeSorted sorts a section again after a row of it was read, and puts the table of the open one in that order
+function placeSorted(section) {
+  if (!sortFree(section)) return;
+  sortList(section);
+  if (section === state.section) placeChildren($("rows"), state.lists[section].map(row => row.tr));
+}
+// a header clicked: ascending, then descending, then back to the order added; nothing while the queue runs
+function sortBy(key) {
+  const section = state.section, view = state.view[section];
+  if (!view || sortHeld(section)) return;
+  if (view.sortKey !== key) Object.assign(view, { sortKey: key, sortDir: 1 });
+  else if (view.sortDir > 0) view.sortDir = -1;
+  else Object.assign(view, { sortKey: "", sortDir: 1 });
+  sortList(section);
+  render();
+}
+// the headers say the sort of the open section (aria-sort, and the arrow by its class), and are disabled, saying
+// why, while its queue runs
+function paintSort() {
+  const view = state.view[state.section], held = sortHeld(state.section);
+  for (const th of sortHeads()) {
+    const on = !!view && view.sortKey === th.dataset.sort, up = on && view.sortDir > 0;
+    th.setAttribute("aria-sort", on ? (up ? "ascending" : "descending") : "none");
+    th.classList.toggle("sort-asc", up);
+    th.classList.toggle("sort-desc", on && !up);
+    const button = th.querySelector("button");
+    button.disabled = held;
+    button.title = held ? t("sortBusy") : "";
+  }
 }
 
 // what becomes of the packs of a game packed already: shown when Convert has one
@@ -4124,6 +4191,7 @@ function wire() {
   $("list-find").addEventListener("keydown", findKey);
   $("list-filter").addEventListener("change", filterChosen);
   $("list-show-all").addEventListener("click", showAll);
+  for (const th of sortHeads()) th.querySelector("button").addEventListener("click", () => sortBy(th.dataset.sort));
   $("start").addEventListener("click", () => (state.section === "rename" ? renameAll() : state.section === "console" ? sendMarked() : startQueue()));
   // When done: Close open programs shows for Shut down; a choice changed during the count starts it again, and Do
   // nothing keeps the PC on. The banner leaves a dialog that closes

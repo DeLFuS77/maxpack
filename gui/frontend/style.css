@@ -190,6 +190,15 @@ tr.enter td { animation: row-in .5s var(--ease) both; }
 td.name { word-break: break-word; }
 .size, td.size { width: 84px; text-align: end; white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
 .state, td.state { width: 150px; }
+/* the headers that sort the list (Game, Size, State) are buttons that look like a header, with an arrow once sorted */
+th.sorts button { font: inherit; font-weight: 600; color: inherit; background: none; border: none; padding: 0; border-radius: 0; display: inline-flex; align-items: center; gap: 4px; }
+th.sorts button:hover:not(:disabled) { background: none; color: var(--text); }
+th.sorts button:active:not(:disabled) { transform: none; }
+th.sorts button:disabled { opacity: 1; }
+th.sorts button::after { content: ""; width: 0; height: 0; border-inline: 4px solid transparent; opacity: 0; }
+th.sort-asc button::after { border-bottom: 5px solid currentColor; opacity: 1; }
+th.sort-desc button::after { border-top: 5px solid currentColor; opacity: 1; }
+th.sort-asc button, th.sort-desc button { color: var(--text); }
 /* the column of the state shows once a game of the list has one */
 #files.no-state .state { display: none; }
 /* From and To: what a game is and what it becomes, in Convert only (the Console section's table has neither) */

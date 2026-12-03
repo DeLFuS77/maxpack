@@ -277,16 +277,23 @@ Low priority (Settings) is still there apart: it keeps the work going, but behin
 
 **When done** (next to **Start**) says what the PC does once the queue ends: **Do nothing**, **Shut down**
 or **Hibernate**. It can be changed while the queue runs.
-- When the queue ends, a banner counts down 60 seconds, "The PC shuts down in 42 s", with **Keep it on**.
-  Starting other work, or turning the watched folder on, also keeps it on, and so does closing MaxPack.
+- When the queue ends, a banner counts down 60 seconds, "The PC shuts down in 42 s", with **Keep it on**. While
+  the end card or a question is open, the banner is shown inside it, so **Keep it on** can always be pressed.
+- Changing the choice (or **Close open programs**) during the count starts it again with the new one; **Do
+  nothing** keeps the PC on.
+- **Keep it on**, or turning the watched folder on, keeps the PC on and sets the choice back to **Do nothing**,
+  so a later short queue never shuts the PC down by surprise. Starting other work also keeps it on, and so does
+  closing MaxPack.
 - It does nothing after a queue you cancelled, or one where no game ran, and it is hidden while the
   watched folder is on, whose queues never really end. Games that failed do not stop it: they are in the
   end card and the log.
-- **Close open programs** (only with **Shut down**, on Windows and Linux) closes them without saving their
-  work, so a program with unsaved work cannot keep the PC on.
+- **Close open programs** (only with **Shut down**, and only on Windows) closes them without saving their
+  work, so a program with unsaved work cannot keep the PC on. Linux closes them anyway; macOS asks them.
+- macOS asks for permission the first time MaxPack shuts it down (MaxPack asks System Events to do it).
 - **Hibernate** is offered only when the PC can hibernate (Windows with hibernation on, Linux when
   `systemctl can-hibernate` says yes), so never on macOS.
-- If the PC is still on a while after it was asked to shut down, the status line says so.
+- If the PC is still on a while after it was asked to shut down, or the system refused, the status line says
+  so, with the reason the system gave when there is one.
 - The choice is not saved: MaxPack always opens with **Do nothing**, so it never shuts the PC down by
   surprise.
 

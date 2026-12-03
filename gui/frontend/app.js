@@ -290,9 +290,8 @@ function nextDescribe() {
       .then(() => (row.section === "verify" && protectable(row.game) ? readRepair(row) : null))
       .finally(() => {
         describing--;
-        paintRow(row);
         // in Convert a DLC goes inside the games of its title ID: what each row says may change
-        if (row.section === "convert") for (const other of state.lists.convert) if (other !== row) paintRow(other);
+        paintRows(row.section === "convert" ? [row, ...state.lists.convert.filter(other => other !== row)] : [row]);
         // a game packed already brings the choice of what becomes of its packs
         if (row.section === "convert" && packedZstd(row.game)) paintPackedChoice();
         paintSummary();
@@ -319,6 +318,7 @@ async function readRepair(row) {
 function addPaths(section, paths, watched) {
   const list = state.lists[section];
   const have = new Set(list.map(row => pathKey(row.path)));
+  const fresh = [];
   let added = 0;
   for (const path of paths || []) {
     if (typeof path !== "string" || have.has(pathKey(path))) continue;
@@ -326,11 +326,12 @@ function addPaths(section, paths, watched) {
     const row = newRow(path, section);
     row.tr.classList.add("enter");
     list.push(row);
-    paintRow(row);
+    fresh.push(row);
     describe(row);
     added++;
   }
   if (added && !watched) resetView(section);
+  paintRows(fresh);
   if (added) render();
   return added;
 }
@@ -1332,7 +1333,15 @@ function paintHead() {
   $("takes").replaceChildren(...tags);
 }
 
+// whether rows are being painted together (paintList, paintRows): the find is applied once after them, not per row
 let paintingList = false;
+// paintRows paints many rows, then applies the find once (paintRow alone applies it for its row's sake)
+function paintRows(rows) {
+  const was = paintingList;
+  paintingList = true;
+  try { for (const row of rows) paintRow(row); } finally { paintingList = was; }
+  if (!was && rows.some(row => row.section === state.section)) paintFind();
+}
 function paintList() {
   const list = state.lists[state.section] || [];
   $("empty").hidden = list.length > 0;
@@ -2344,8 +2353,8 @@ async function joinQueue() {
       for (const [row, detail] of out) {
         Object.assign(row, { state: "skipped", detail, out: "", outSize: 0, warnings: [] });
         watchEnded(row);
-        paintRow(row);
       }
+      paintRows(out.map(([row]) => row));
       rows = rows.filter(row => !out.some(([left]) => left === row));
       if (!rows.length) return;
     }
@@ -3198,7 +3207,7 @@ function watchTick() {
   // all of them read first: a DLC must find its game
   if (rows.some(row => !row.game && !row.error)) return;
   const ready = watchReady(rows);
-  for (const row of rows) paintRow(row);
+  paintRows(rows);
   if (!ready.length) return;
   if (running() && state.job.section === "convert") { for (const row of ready) join(row); return; }
   if (state.busy) return; // the end of what runs tries again
@@ -3673,10 +3682,8 @@ async function estimateAll() {
   // would take
   // each row's figures are kept by the level and its To
   const level = estimateLevel(), keyOf = row => estimateKey(level, packTo(row)), rows = all.filter(row => !packedZstd(row.game));
-  for (const row of all) if (packedZstd(row.game)) {
-    row.estimates = Object.assign({}, row.estimates, { [keyOf(row)]: { Packed: true } });
-    paintRow(row);
-  }
+  for (const row of all) if (packedZstd(row.game)) row.estimates = Object.assign({}, row.estimates, { [keyOf(row)]: { Packed: true } });
+  paintRows(all.filter(row => packedZstd(row.game)));
   if (!rows.length) return;
   // the PC stays on for it
   if (state.shutdownAt) keepOn();
@@ -4165,14 +4172,10 @@ function wire() {
     $("passcode-bad").hidden = validPasscode(passcode);
     if (!validPasscode(passcode) || passcode === (state.settings.Passcode || "")) return;
     const kept = keep({ Passcode: passcode });
-    for (const list of Object.values(state.lists))
-      for (const row of list)
-        if (row.section !== "console" && row.error && /--passcode/.test(row.error)) {
-          row.error = "";
-          row.game = null;
-          paintRow(row);
-          describe(row);
-        }
+    const again = Object.values(state.lists).flat().filter(row => row.section !== "console" && row.error && /--passcode/.test(row.error));
+    for (const row of again) Object.assign(row, { error: "", game: null });
+    paintRows(again);
+    for (const row of again) describe(row);
     // the library is read again with it once it is kept (the window reads each .p5z again for a new passcode)
     if (state.lists.console.some(row => row.error && /--passcode/.test(row.error))) kept.then(() => loadLibrary());
   });

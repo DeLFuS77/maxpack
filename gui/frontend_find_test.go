@@ -400,3 +400,33 @@ func TestPageAddedShows(t *testing.T) {
   if (state.view.convert.find !== "kept" || state.view.convert.filter !== "error") say("the watched folder emptied the view: " + JSON.stringify(state.view.convert));
 `)
 }
+
+// TestPageFindCostLinear: adding and reading a list applies the find about once per row read, not once per row
+// painted: with 10 and with 50 games in Convert, the times paintFind runs grow with the games, not with their square.
+func TestPageFindCostLinear(t *testing.T) {
+	runPage(t, findFixture+`
+  render = () => paintList();
+  toast = () => {};
+  state.section = "convert";
+  const paint = paintFind;
+  let applied = 0;
+  paintFind = () => { applied++; paint(); };
+  window.answers = { Describe: { Name: "A game", TitleID: "PPSA05555", Kind: "folder", OriginalSize: 10, Destinations: ["exfat", "p5z", "folder"] } };
+  const read = async n => {
+    state.lists.convert = [];
+    applied = 0;
+    addPaths("convert", Array.from({ length: n }, (_, k) => "D:/Many/Game " + k));
+    for (let k = 0; k < 100000 && (describing || toDescribe.length); k++) await Promise.resolve();
+    if (describing || toDescribe.length) say("the reading of " + n + " games did not end");
+    if (state.lists.convert.some(r => !r.game)) say("a game of " + n + " was not read");
+    return applied;
+  };
+  const small = await read(10), large = await read(50);
+  if (large > 2 * 50 + 10) say("the find ran " + large + " times to add and read 50 games (" + small + " for 10)");
+  // the watched folder's tick and a repaint of many rows apply it once
+  applied = 0;
+  for (const r of state.lists.convert) r.watched = true;
+  watchTick();
+  if (applied > 1) say("a tick of the watched folder ran the find " + applied + " times");
+`)
+}

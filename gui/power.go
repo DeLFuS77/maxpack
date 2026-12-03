@@ -8,9 +8,9 @@ import (
 	"github.com/DeLFuS77/maxpack/gui/internal/system"
 )
 
-// shutdownWait is how long the computer has to turn off once asked: MaxPack still running after
+// shutdownWait (a variable for the tests) is how long the computer has to turn off once asked: MaxPack still running after
 // it means something kept it on, a program with work not saved most often.
-const shutdownWait = 90 * time.Second
+var shutdownWait = 90 * time.Second
 
 // what turns the computer off or hibernates it, which the tests stand in for
 var (
@@ -50,7 +50,15 @@ func (a *App) powerOffIn(after time.Duration, do func() error, watch bool) {
 			return
 		}
 		if watch {
-			time.AfterFunc(shutdownWait, func() { a.send("shutdown:failed", "") })
+			time.AfterFunc(shutdownWait, func() {
+				// kept on (CancelShutDown) or replaced by new work (Start) since: not said
+				a.mutex.Lock()
+				current := a.shutdownRound == round
+				a.mutex.Unlock()
+				if current {
+					a.send("shutdown:failed", "")
+				}
+			})
 			return
 		}
 		a.send("shutdown:cancelled", nil)
@@ -75,8 +83,10 @@ func (a *App) shutdownDue(round int) bool {
 }
 
 // stopShutdown stops the turning off still to come, and tells whether there was one; the mutex
-// is held.
+// is held. The request it ends is no longer the current one either, so the watch of a shutdown
+// already asked for says nothing.
 func (a *App) stopShutdown() bool {
+	a.shutdownRound++
 	if a.shutdown == nil {
 		return false
 	}

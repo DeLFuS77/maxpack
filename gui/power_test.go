@@ -189,23 +189,29 @@ func TestStartCancelsShutdown(t *testing.T) {
 	if !stopped {
 		t.Fatal("the shutdown is still to come")
 	}
-	cancelled := 0
-	for _, e := range told.all() {
-		if e == "shutdown:cancelled" {
-			cancelled++
+	cancelled := func() int {
+		n := 0
+		for _, e := range told.all() {
+			if e == "shutdown:cancelled" {
+				n++
+			}
 		}
+		return n
 	}
-	if cancelled != 1 {
-		t.Fatalf("shutdown:cancelled told %d times, want 1", cancelled)
+	if n := cancelled(); n != 1 {
+		t.Fatalf("shutdown:cancelled told %d times, want 1", n)
 	}
 	a.Cancel()
 	close(awake)
 	events.wait(t)
-	// a Start with nothing pending tells nothing
-	for _, e := range told.all() {
-		if e == "shutdown:failed=" {
-			t.Fatal("unexpected failure")
-		}
+	// a Start with no shutdown to come tells nothing of one
+	if err := a.Start("convert", withTo(string(o.Mode), item), o); err != nil {
+		t.Fatal(err)
+	}
+	a.Cancel()
+	events.wait(t)
+	if n := cancelled(); n != 1 {
+		t.Fatalf("a Start with no shutdown to come told shutdown:cancelled: %d times in all, want 1", n)
 	}
 }
 
@@ -214,5 +220,31 @@ func TestSetupHibernate(t *testing.T) {
 	a := &App{core: filepath.Join(t.TempDir(), "no-existe.exe"), emit: (&powerEvents{}).emit}
 	if got := a.Setup().Hibernate; got != system.CanHibernate() {
 		t.Fatalf("Setup().Hibernate = %v, want %v", got, system.CanHibernate())
+	}
+}
+
+// The watch of a shutdown that did not happen tells the page only while that shutdown is still the one asked
+// for: once kept on (CancelShutDown) or replaced by new work (Start), a late watch says nothing.
+func TestPowerOffStaleWatch(t *testing.T) {
+	old := shutdownWait
+	defer func() { shutdownWait = old }()
+	shutdownWait = 100 * time.Millisecond
+	// left alone, the watch says the PC is still on
+	events := &powerEvents{}
+	a := &App{emit: events.emit}
+	a.powerOffIn(powerSoon, (&ran{}).do, true)
+	time.Sleep(powerLater)
+	if got := events.all(); len(got) != 1 || got[0] != "shutdown:failed=" {
+		t.Fatalf("told %v, want shutdown:failed", got)
+	}
+	// kept on after the shutdown was asked for: nothing
+	events = &powerEvents{}
+	a = &App{emit: events.emit}
+	a.powerOffIn(powerSoon, (&ran{}).do, true)
+	time.Sleep(powerSoon + 40*time.Millisecond)
+	a.CancelShutDown()
+	time.Sleep(powerLater)
+	if got := events.all(); len(got) != 0 {
+		t.Fatalf("told %v after Keep it on, want nothing", got)
 	}
 }

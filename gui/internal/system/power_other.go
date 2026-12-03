@@ -32,16 +32,14 @@ func preventSleep() func() {
 	}
 }
 
-// ShutDown turns the computer off; forced, on Linux the programs that hold it on are not waited
-// for (macOS has no such choice: it asks them).
+// ShutDown turns the computer off. Closing the open programs is a choice of Windows only: macOS asks
+// them (and asks the user, the first time, to let MaxPack ask System Events), and systemctl poweroff
+// closes them anyway, so force is not used here.
 func ShutDown(force bool) error {
 	if runtime.GOOS == "darwin" {
-		return exec.Command("osascript", "-e", `tell application "System Events" to shut down`).Run()
+		return runSaying(exec.Command("osascript", "-e", `tell application "System Events" to shut down`))
 	}
-	if force {
-		return exec.Command("systemctl", "poweroff", "-i").Run()
-	}
-	return exec.Command("systemctl", "poweroff").Run()
+	return runSaying(exec.Command("systemctl", "poweroff"))
 }
 
 // CanHibernate tells whether the computer can hibernate: on Linux as systemd says; macOS has no
@@ -59,5 +57,5 @@ func Hibernate() error {
 	if runtime.GOOS == "darwin" {
 		return errors.New("macOS cannot be asked to hibernate")
 	}
-	return exec.Command("systemctl", "hibernate").Run()
+	return runSaying(exec.Command("systemctl", "hibernate"))
 }

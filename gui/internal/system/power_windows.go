@@ -45,7 +45,7 @@ func ShutDown(force bool) error {
 	}
 	command := exec.Command("shutdown.exe", arguments...)
 	command.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	return command.Run()
+	return runSaying(command)
 }
 
 // CanHibernate tells whether the computer can hibernate: Windows lets it be turned off
@@ -64,5 +64,5 @@ func CanHibernate() bool {
 func Hibernate() error {
 	command := exec.Command("shutdown.exe", "/h")
 	command.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	return command.Run()
+	return runSaying(command)
 }

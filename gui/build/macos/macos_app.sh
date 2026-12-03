@@ -51,6 +51,7 @@ cat > "${app}/Contents/Info.plist" <<PLIST
 	<key>CFBundleShortVersionString</key><string>${version}</string>
 	<key>LSMinimumSystemVersion</key><string>13.0</string>
 	<key>NSHighResolutionCapable</key><true/>
+	<key>NSAppleEventsUsageDescription</key><string>MaxPack asks System Events to shut the Mac down when a queue ends, if you choose so.</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>

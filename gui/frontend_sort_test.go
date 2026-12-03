@@ -7,8 +7,14 @@ import "testing"
 // sortFixture is the list of Verify with the headers of Game, Size and State as the page has them (a th with
 // data-sort and a button in it). rowOf makes a row as the page makes it, read (a game, its name and size) or not
 // (no game), with a state; click is a click on a header's button; order says the paths of the list in its order, and
-// placed the order the rows were last put in the table.
+// placed the order the rows were last put in the table (puts counts the times they were put in). The timers are kept
+// in timers (runTimers runs the ones still due).
 const sortFixture = `
+  const timers = new Map();
+  let timerId = 0;
+  setTimeout = (fn, ms) => { timers.set(++timerId, { fn, ms }); return timerId; };
+  clearTimeout = id => { timers.delete(id); };
+  const runTimers = () => { const due = [...timers.values()]; timers.clear(); for (const timer of due) timer.fn(); };
   const heads = ["name", "size", "state"].map(key => {
     const th = document.createElement("th"), button = document.createElement("button");
     th.dataset.sort = key;
@@ -20,8 +26,8 @@ const sortFixture = `
   const query = document.querySelectorAll;
   document.querySelectorAll = selector => (selector === "#files th[data-sort]" ? heads : query(selector));
   const head = key => heads.find(th => th.dataset.sort === key);
-  let placed = [];
-  $("rows").replaceChildren = (...nodes) => { placed = nodes; };
+  let placed = [], puts = 0;
+  $("rows").replaceChildren = function (...nodes) { placed = nodes; this.children = nodes; puts++; };
   const rowOf = (path, name, size, rowState) => {
     const r = newRow(path, "verify");
     if (name !== null) r.game = { Path: path, Name: name, TitleID: "PPSA01111", Kind: "p5z", Packed: true, OriginalSize: size };
@@ -81,7 +87,8 @@ func TestPageSortBySize(t *testing.T) {
 `)
 }
 
-// TestPageSortByState: problems first: Error, Cancelled, Skipped, Not finished, OK; ties in the order added.
+// TestPageSortByState: problems first: Error (and a game that could not be read), Cancelled, Skipped, Not finished, OK;
+// ties in the order added.
 func TestPageSortByState(t *testing.T) {
 	runPage(t, sortFixture+`
   const ok = rowOf("D:/G/ok.p5z", "A", 1, "ok");
@@ -91,12 +98,15 @@ func TestPageSortByState(t *testing.T) {
   const cancelled = rowOf("D:/G/cancelled.p5z", "E", 1, "cancelled");
   const waiting = rowOf("D:/G/waiting.p5z", "F", 1, "waiting");
   const ok2 = rowOf("D:/G/ok2.p5z", "G", 1, "ok");
-  state.lists.verify = [ok, none, error, skipped, cancelled, waiting, ok2];
+  // a game that could not be read is a problem too: it goes with Error
+  const unreadable = rowOf("D:/G/unreadable.p5z", null);
+  unreadable.error = "not a game";
+  state.lists.verify = [ok, none, unreadable, error, skipped, cancelled, waiting, ok2];
   paintList();
   click("state");
-  if (order() !== paths([error, cancelled, skipped, none, waiting, ok, ok2])) say("by state: " + order());
+  if (order() !== paths([error, unreadable, cancelled, skipped, none, waiting, ok, ok2])) say("by state: " + order());
   click("state");
-  if (order() !== paths([ok, ok2, none, waiting, skipped, cancelled, error])) say("by state, descending: " + order());
+  if (order() !== paths([ok, ok2, none, waiting, skipped, cancelled, error, unreadable])) say("by state, descending: " + order());
 `)
 }
 
@@ -115,6 +125,7 @@ func TestPageSortThirdClick(t *testing.T) {
   window.answers = { Describe: { Path: "D:/G/d.p5z", Name: "Aaa", TitleID: "PPSA02222", Kind: "p5z", Packed: true, OriginalSize: 1 }, RepairInfo: null };
   addPaths("verify", ["D:/G/d.p5z"]);
   for (let n = 0; n < 40; n++) await Promise.resolve();
+  runTimers();
   const d = state.lists.verify.find(r => r.path === "D:/G/d.p5z");
   if (!d || !d.game) say("the row added was not read");
   if (order() !== paths([d, b, c])) say("sorted by name: " + order());
@@ -204,7 +215,8 @@ func TestPageSortKeptWhileRunning(t *testing.T) {
 }
 
 // TestPageSortNewRows: with a sort chosen, a row added takes its place, and moves to it again once read (its name
-// arrives then).
+// arrives then): once the reads stop for 400 ms, not at each, and the rows are put in the table again only when their
+// order changed (each time plays their entrance again and closes a To being chosen).
 func TestPageSortNewRows(t *testing.T) {
 	runPage(t, sortFixture+`
 
@@ -215,21 +227,67 @@ func TestPageSortNewRows(t *testing.T) {
   paintList();
   click("name");
   if (order() !== paths([b, m])) say("by name: " + order());
-  let answer = null;
-  go.call = (name, ...args) => (name === "Describe" ? new Promise(resolve => { answer = resolve; }) : Promise.resolve(null));
-  addPaths("verify", ["D:/New/Alpha.p5z"]);
-  const fresh = state.lists.verify.find(r => r.path === "D:/New/Alpha.p5z");
-  if (order() !== paths([fresh, b, m])) say("the row added by its file name: " + order());
-  if (shownOrder() !== order()) say("the table with the row added: " + shownOrder());
-  answer({ Path: fresh.path, Name: "Zulu", TitleID: "PPSA03333", Kind: "p5z", Packed: true, OriginalSize: 1 });
+  const answers = {};
+  go.call = (name, path) => (name === "Describe" ? new Promise(resolve => { answers[path] = resolve; }) : Promise.resolve(null));
+  addPaths("verify", ["D:/New/Alpha.p5z", "D:/New/Kilo.p5z"]);
+  const fresh = state.lists.verify.find(r => r.path === "D:/New/Alpha.p5z"), kilo = state.lists.verify.find(r => r.path === "D:/New/Kilo.p5z");
+  if (order() !== paths([fresh, b, kilo, m])) say("the rows added by their file names: " + order());
+  if (shownOrder() !== order()) say("the table with the rows added: " + shownOrder());
+  const read = async (row, name) => {
+    answers[row.path]({ Path: row.path, Name: name, TitleID: "PPSA03333", Kind: "p5z", Packed: true, OriginalSize: 1 });
+    for (let n = 0; n < 40; n++) await Promise.resolve();
+  };
+  await read(fresh, "Zulu");
+  await read(kilo, "Kilo");
+  if (!fresh.game || !kilo.game) say("the rows were not read");
+  if (order() !== paths([fresh, b, kilo, m])) say("the rows moved before the reads stopped: " + order());
+  const due = [...timers.values()].map(timer => timer.ms);
+  if (JSON.stringify(due) !== "[400]") say("the timers of the sort: " + JSON.stringify(due));
+  runTimers();
+  if (order() !== paths([b, kilo, m, fresh])) say("the rows read by their names: " + order());
+  if (shownOrder() !== order()) say("the table with the rows read: " + shownOrder());
+  // a read that changes no place puts nothing in the table again
+  const before = puts;
+  fresh.game = null;
+  describe(fresh);
   for (let n = 0; n < 40; n++) await Promise.resolve();
-  if (!fresh.game) say("the row was not read");
-  if (order() !== paths([b, m, fresh])) say("the row read by its name: " + order());
-  if (shownOrder() !== order()) say("the table with the row read: " + shownOrder());
+  await read(fresh, "Zulu");
+  runTimers();
+  if (puts !== before) say("a read that moved nothing put the rows in again: " + (puts - before));
   // with no sort chosen, the rows stay as added
   click("name");
   click("name");
   addPaths("verify", ["D:/New/Aaa.p5z"]);
   if (state.lists.verify[state.lists.verify.length - 1].path !== "D:/New/Aaa.p5z") say("with no sort, a row added did not go last: " + order());
+`)
+}
+
+// TestPageSortKeptWhilePlanned: from Start to the queue running (Plan and the questions asked), the order is the one
+// the queue was given: the headers are disabled and a click sorts nothing, so the work and the table keep one order.
+func TestPageSortKeptWhilePlanned(t *testing.T) {
+	runPage(t, sortFixture+`
+  toast = () => {};
+  const big = rowOf("D:/G/big.p5z", "Alpha", 30);
+  const small = rowOf("D:/G/small.p5z", "Charlie", 10);
+  const middle = rowOf("D:/G/middle.p5z", "Bravo", 20);
+  state.lists.verify = [big, small, middle];
+  paintList();
+  click("name");
+  window.answers = { Plan: state.lists.verify.map(r => ({ Item: itemOf(r), Block: "", Warnings: [], Replace: [], Out: "" })), Space: [] };
+  const call = go.call;
+  let release = null;
+  go.call = (name, ...args) => (name === "Plan" ? new Promise(resolve => { release = () => resolve(call.apply(go, [name, ...args])); }) : call.apply(go, [name, ...args]));
+  calls.length = 0;
+  const started = startQueue();
+  for (let n = 0; n < 20 && !release; n++) await Promise.resolve();
+  if (!release) say("Plan was not asked");
+  if (heads.some(th => !th.button.disabled || th.button.title !== t("sortBusy"))) say("the headers while planned: " + heads.map(th => th.button.disabled + " " + th.button.title));
+  click("size");
+  if (view().sortKey !== "name" || order() !== paths([big, middle, small])) say("a click while planned: " + JSON.stringify(view()) + " " + order());
+  if (release) release();
+  await started;
+  const start = calls.find(call => call.startsWith("Start "));
+  const sent = start ? JSON.parse(start.slice("Start ".length))[1].map(item => item.Path).join() : "";
+  if (sent !== paths([big, middle, small]) || shownOrder() !== sent) say("Start and the table: " + sent + " / " + shownOrder());
 `)
 }

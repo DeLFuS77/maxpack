@@ -294,8 +294,8 @@ function nextDescribe() {
       .then(() => (row.section === "verify" && protectable(row.game) ? readRepair(row) : null))
       .finally(() => {
         describing--;
-        // a row read has its name and size now: a sort chosen takes it to its place, once for the read
-        placeSorted(row.section);
+        // a row read has its name and size now: a sort chosen takes it to its place, once the reads stop for a moment
+        sortSoon(row.section);
         // in Convert a DLC goes inside the games of its title ID: what each row says may change
         paintRows(row.section === "convert" ? [row, ...state.lists.convert.filter(other => other !== row)] : [row]);
         // a game packed already brings the choice of what becomes of its packs
@@ -1473,12 +1473,14 @@ function showAll() {
 // the headers of the list that sort it (Game, Size and State): each a th with data-sort, its button holding the text
 const sortHeads = () => Array.from(document.querySelectorAll("#files th[data-sort]"));
 // whether a section's list may be sorted again: a sort is chosen, and its own queue is not running (its rows keep
-// their place then, so the order of the work is always the order seen; another section's queue does not hold it)
-const sortHeld = section => running() && state.job.section === section;
+// their place then, so the order of the work is always the order seen; another section's queue does not hold it), nor
+// is any queue being planned and asked about (from Plan to Start, as toLocked): its rows were taken in that order
+const sortHeld = section => (state.busy && !running()) || (running() && state.job.section === section);
 const sortFree = section => !!(state.view[section] && state.view[section].sortKey) && !sortHeld(section);
-// the rank of a state, problems first: error, cancelled, skipped, not ended (working, waiting or not started), ok
+// the rank of a state, problems first: error (and a game that could not be read, shown as one), cancelled, skipped,
+// not ended (working, waiting or not started), ok
 const stateRanks = { error: 0, cancelled: 1, skipped: 2, ok: 4 };
-const stateRank = row => (Object.prototype.hasOwnProperty.call(stateRanks, row.state) ? stateRanks[row.state] : 3);
+const stateRank = row => (Object.prototype.hasOwnProperty.call(stateRanks, row.state) ? stateRanks[row.state] : row.error ? 0 : 3);
 const sortName = row => (row.game && row.game.Name) || baseName(row.path);
 // sortList puts the rows of a section in the order of its sort, in place: the list is the order of the work (Start,
 // the estimates and the queue take its rows in it). Ties, and no sort, keep the order added; a row not read yet has
@@ -1494,11 +1496,19 @@ function sortList(section) {
   }[view.sortKey];
   list.sort((a, b) => (by && by(a, b)) || a.seq - b.seq);
 }
-// placeSorted sorts a section again after a row of it was read, and puts the table of the open one in that order
+// placeSorted sorts a section again after rows of it were read, and puts the table of the open one in that order, only
+// when it changed (placeChildren): rows put in again play their entrance again, and a To being chosen closes
 function placeSorted(section) {
   if (!sortFree(section)) return;
   sortList(section);
   if (section === state.section) placeChildren($("rows"), state.lists[section].map(row => row.tr));
+}
+// sortSoon sorts a section once its rows stop being read for 400 ms (as NXPress's sortSoon), not once per row read
+const sortTimers = {};
+function sortSoon(section) {
+  if (!sortFree(section)) return;
+  clearTimeout(sortTimers[section]);
+  sortTimers[section] = setTimeout(() => { delete sortTimers[section]; placeSorted(section); }, 400);
 }
 // a header clicked: ascending, then descending, then back to the order added; nothing while the queue runs
 function sortBy(key) {

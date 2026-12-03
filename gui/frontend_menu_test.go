@@ -102,6 +102,16 @@ func TestPageMenuOpens(t *testing.T) {
   closeRowMenu();
   rowContextMenu(racing, { clientX: 0, clientY: 0, target: racing.tr, preventDefault() {} });
   if (rowMenu.row) { say("the contextmenu of the Menu key opened the menu again"); closeRowMenu(); }
+  // a right-click on another row right after it is a right-click
+  openOn(copper);
+  if (rowMenu.row !== copper) say("a right-click on another row just after the Menu key was swallowed");
+  closeRowMenu();
+  // a Menu key that opened nothing (typing) swallows no right-click
+  keyMenu.row = null;
+  onKey(keyOf("ContextMenu", { target: typing }));
+  openOn(racing);
+  if (rowMenu.row !== racing) say("a right-click just after a Menu key that opened nothing was swallowed");
+  closeRowMenu();
   // the Console section's rows have no menu
   const sent = newRow("D:/Library/Copper Vale.p5z", "console");
   state.lists.console = [sent];
@@ -275,6 +285,19 @@ func TestPageMenuSkip(t *testing.T) {
   await pick("menuSkip");
   if (calls.join() !== 'Skip ["verify",1]') say("Skip: " + calls);
   if ($("toast").textContent !== "Skipping Velocity Rush…") say("the toast: " + $("toast").textContent);
+  // a menu left open while its game ended: Skip this asks nothing and says nothing
+  openOn(racing);
+  racing.state = "ok";
+  $("toast").textContent = "";
+  calls.length = 0;
+  await pick("menuSkip");
+  if (calls.length || $("toast").textContent) say("Skip of a game that ended: " + calls + " " + $("toast").textContent);
+  // the window says no (the game ended first): no toast
+  racing.state = "verifying";
+  window.answers = { Skip: false };
+  openOn(racing);
+  await pick("menuSkip");
+  if (calls.join() !== 'Skip ["verify",1]' || $("toast").textContent) say("Skip refused: " + calls + " " + $("toast").textContent);
   onItem({ i: 1, state: "skipped", detail: "skipped_now" });
   const own = parts.get(racing);
   if (racing.state !== "skipped" || own[".badge"].textContent !== t("state_skipped")) say("the badge: " + own[".badge"].textContent);
@@ -381,5 +404,60 @@ func TestPageWatchSkippedNow(t *testing.T) {
   watchEnded(row);
   if (calls.join() !== 'WatchEnded ["W:/In/Game",true,"","","",false]') say("the window is told: " + calls);
   if (watchFinal({ state: "cancelled", detail: "cancelled" })) say("a cancelled game is final");
+`)
+}
+
+// TestPageMenuDialog: a dialog that opens by itself (the end card at job:done) closes the menu first, and the keys then
+// go to the dialog: Enter runs no item and Esc is the dialog's. A key from outside the menu is not the menu's.
+func TestPageMenuDialog(t *testing.T) {
+	runPage(t, menuFixture+`
+  const press = (key, target) => { const event = keyOf(key, { target }); onKey(event); return event; };
+  racing.state = "verifying";
+  runQueue([racing]);
+  openOn(racing);
+  racing.state = "ok";
+  state.job.mode = "convert";
+  state.job.section = "convert";
+  calls.length = 0;
+  onDone({ Done: 1, Failed: 0, Saved: 0, Duration: 1e9 });
+  if (!$("done-dialog").open) say("the end card did not open");
+  if (rowMenu.row || !$("row-menu").hidden) say("the end card left the menu open");
+  const button = { tagName: "BUTTON" };
+  const enter = press("Enter", button);
+  const esc = press("Escape", button);
+  await settle();
+  if (calls.some(call => /^(ShowFile|CopyText|Skip|Unqueue)/.test(call)) || enter.prevented || esc.prevented) say("the keys went to the menu: " + calls);
+  // ask() closes it too
+  $("done-dialog").open = false;
+  state.busy = false; state.job = null;
+  openOn(racing);
+  ask($("cancel-dialog"));
+  if (rowMenu.row) say("ask() left the menu open");
+  $("cancel-dialog").open = false;
+  // a key whose target is outside the menu is not the menu's: it closes the menu and does what it does elsewhere
+  openOn(racing);
+  calls.length = 0;
+  const outside = press("Enter", button);
+  if (rowMenu.row || outside.prevented || calls.length) say("a key outside the menu: " + !!rowMenu.row + " " + calls);
+`)
+}
+
+// TestPageMenuBlur: the menu closed as the window loses the focus gives the focus back to what opened it while that is
+// in the document, and else leaves it where it is (never to the row or the page).
+func TestPageMenuBlur(t *testing.T) {
+	runPage(t, menuFixture+`
+  let focused = null;
+  const back = { tagName: "BUTTON", isConnected: true, focus() { focused = this; } };
+  document.activeElement = back;
+  openOn(racing);
+  racing.tr.focus = () => { focused = racing.tr; };
+  closeRowMenu("opener");
+  if (focused !== back) say("the focus did not go back to the opener: " + focused);
+  focused = null;
+  back.isConnected = false;
+  document.activeElement = back;
+  openOn(racing);
+  closeRowMenu("opener");
+  if (focused) say("the focus went elsewhere with the opener gone");
 `)
 }

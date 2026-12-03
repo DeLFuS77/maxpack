@@ -470,10 +470,11 @@ const hasPart = (detail, code) => String(detail || "").split("; ").some(part => 
 
 // the menu open on a row of a list section, one at a time: its row, its items ({ key, group, disabled, run, el }), the
 // one with the focus, and what had the focus before it opened, which gets it back. givingFocus lets a row take the
-// focus back (a click on a row never does), and menuKeyAt is when the Menu key or Shift+F10 was last pressed: the
-// contextmenu event it brings is not a right-click
+// focus back (a click on a row never does), and keyMenu is the row whose menu the Menu key or Shift+F10 opened last,
+// and when: the contextmenu event the key brings on that row just after is not a right-click
 const rowMenu = { row: null, items: [], at: -1, back: null };
-let givingFocus = false, menuKeyAt = 0;
+const keyMenu = { row: null, at: 0 };
+let givingFocus = false;
 
 // the items of a row's menu, in groups: where it is; what can be copied of it (its title ID only when it has one);
 // Skip this for the game at work, or Take it out of the queue for one that waits in it; Verify only this in Verify with
@@ -493,7 +494,7 @@ function rowMenuItems(row) {
 
 // a right-click on a row opens its menu at the pointer (the contextmenu the Menu key brings was handled by its keydown)
 function rowContextMenu(row, event) {
-  if (!sectionKeys.includes(row.section) || Date.now() - menuKeyAt < 1000) return;
+  if (!sectionKeys.includes(row.section) || (keyMenu.row === row && Date.now() - keyMenu.at < 300)) return;
   event.preventDefault();
   openRowMenu(row, { x: event.clientX, y: event.clientY });
 }
@@ -572,7 +573,8 @@ function runMenuItem(n) {
   item.run();
 }
 
-// closeRowMenu closes the menu; giveBack gives the focus back to what had it (else to the row, while it is listed)
+// closeRowMenu closes the menu; giveBack gives the focus back to what had it (else to the row, while it is listed), and
+// "opener" only to what had it, while it is in the document (the window lost the focus: nothing else is chosen for it)
 function closeRowMenu(giveBack) {
   const row = rowMenu.row, back = rowMenu.back;
   if (!row) return;
@@ -582,7 +584,7 @@ function closeRowMenu(giveBack) {
   menu.replaceChildren();
   if (!giveBack) return;
   const listed = row.section === state.section && state.lists[row.section].includes(row);
-  const target = back && back !== document.body && back.isConnected !== false ? back : listed ? row.tr : null;
+  const target = back && back !== document.body && back.isConnected !== false ? back : listed && giveBack !== "opener" ? row.tr : null;
   if (!target || typeof target.focus !== "function") return;
   givingFocus = true;
   try { target.focus(); } finally { givingFocus = false; }
@@ -609,6 +611,18 @@ function checkRowMenu() {
   if (row && (state.section !== row.section || !(state.lists[row.section] || []).includes(row) || row.tr.classList.contains("find-out"))) closeRowMenu(true);
 }
 
+// whether an element is the menu of a row or inside it
+function inRowMenu(target) {
+  const menu = $("row-menu");
+  return !!target && (target === menu || rowMenu.items.some(item => item.el === target) || (typeof menu.contains === "function" && menu.contains(target)));
+}
+
+// a dialog opens modal with the menu of a row closed first: the keys are the dialog's
+function showModal(dialog) {
+  closeRowMenu(false);
+  dialog.showModal();
+}
+
 // the row of the section shown that an element is, or is inside
 const rowOfTarget = target => (sectionKeys.includes(state.section) ? (state.lists[state.section] || [])
   .find(row => row.tr === target || (typeof row.tr.contains === "function" && row.tr.contains(target))) : undefined);
@@ -623,12 +637,12 @@ function copyText(text) {
   go.call("CopyText", text).then(() => toast(t("copied")(text)), error => toast(message(error)));
 }
 // Skip this: the game at work stops as a Cancel stops it and the queue goes on; its row ends Skipped (skipped_now) when
-// the window says so. The toast says it at once, as the stop can take a moment
+// the window says so. The toast says it once the window took it, as the stop can take a moment; a menu left open while
+// its game ended asks nothing
 function skipRow(row) {
   const job = state.job;
-  if (!running() || !job.rows.includes(row)) return;
-  toast(t("skipping")(shownName(row)));
-  go.call("Skip", job.section, job.rows.indexOf(row)).catch(error => toast(message(error)));
+  if (!running() || !job.rows.includes(row) || !working.includes(row.state)) return;
+  go.call("Skip", job.section, job.rows.indexOf(row)).then(out => { if (out) toast(t("skipping")(shownName(row))); }, error => toast(message(error)));
 }
 // Take it out of the queue: a game that waits leaves the queue (its place keeps a mark, as requeue does) and stays in
 // the list, as it was before Start; a watched one is held, so the watched folder does not bring it back until it changes
@@ -2296,7 +2310,7 @@ function ask(dialog) {
   return new Promise(resolve => {
     dialog.returnValue = "";
     dialog.addEventListener("close", () => resolve(dialog.returnValue || "cancel"), { once: true });
-    dialog.showModal();
+    showModal(dialog);
     // the count to shut the PC down stays within reach
     if (state.shutdownAt) placeBanner(dialog);
   });
@@ -3673,7 +3687,7 @@ function showDone(job, summary) {
   dialog.classList.toggle("failed", !summary.Done);
   const sizes = summary.Saved > 0 ? doneSizes(job) : null;
   $("done-squeeze").hidden = !sizes;
-  if (!dialog.open) dialog.showModal();
+  if (!dialog.open) showModal(dialog);
   playDone(dialog, sizes, summary.Saved || 0);
 }
 
@@ -3820,7 +3834,7 @@ function toolError(error) {
 // toolDialog opens the card of a comparison or a measure; closing it (Close, or Escape) while it
 // works cancels it
 function toolDialog(dialog) {
-  if (!dialog.open) dialog.showModal();
+  if (!dialog.open) showModal(dialog);
 }
 function cancelTool() {
   const tool = state.tool;
@@ -4297,12 +4311,13 @@ function paintKeys() {
   }));
 }
 
-// a key pressed anywhere: the open menu of a row takes its keys first; nothing while a dialog is open (it has its own
-// keys), and neither Esc nor the menu of a row while typing
+// a key pressed anywhere: the open menu of a row takes the keys pressed in it first (a key from elsewhere closes it);
+// nothing while a dialog is open (it has its own keys), and neither Esc nor the menu of a row while typing
 function onKey(event) {
-  if (rowMenu.row && menuKey(event)) return;
+  if (rowMenu.row) {
+    if (inRowMenu(event.target)) { if (menuKey(event)) return; } else closeRowMenu(false);
+  }
   const action = shortcutOf(event);
-  if (action === "menu") menuKeyAt = Date.now();
   if (!action || document.querySelector("dialog[open]")) return;
   // typing: a field that takes text (a checkbox, a radio, a range or a switch takes none, and Esc works there)
   const target = event.target || {};
@@ -4314,6 +4329,7 @@ function onKey(event) {
     if (!row) return;
     event.preventDefault();
     openRowMenu(row, null);
+    Object.assign(keyMenu, { row, at: Date.now() });
     return;
   }
   const works = state.section !== "settings";
@@ -4544,7 +4560,8 @@ function wire() {
   // focus; the browser's own menu never opens on it
   document.addEventListener("pointerdown", event => { if (rowMenu.row && !$("row-menu").contains(event.target)) closeRowMenu(false); }, true);
   document.addEventListener("scroll", event => { if (rowMenu.row && event.target !== $("row-menu")) closeRowMenu(false); }, true);
-  for (const kind of ["resize", "blur"]) window.addEventListener(kind, () => closeRowMenu(false));
+  window.addEventListener("resize", () => closeRowMenu(false));
+  window.addEventListener("blur", () => closeRowMenu("opener"));
   $("row-menu").addEventListener("contextmenu", event => event.preventDefault());
   for (const kind of ["pointerdown", "keydown"]) window.addEventListener(kind, readySound, { once: true });
   for (const kind of ["focus", "blur"]) window.addEventListener(kind, tellFront);

@@ -101,6 +101,9 @@ const state = {
   convertAll: "exfat",
   // the rows of each section; the Console section's are the .p5z of the library (see syncConsoleRows)
   lists: { convert: [], verify: [], details: [], rename: [], console: [] },
+  // what each list section shows of its list: the words of its find box, and its filter by result ("" for all,
+  // "pending" for the rows not ended, else an ended state); kept in memory only, as the lists are (see paintFind)
+  view: { convert: { find: "", filter: "" }, verify: { find: "", filter: "" }, details: { find: "", filter: "" }, rename: { find: "", filter: "" } },
   // whether this run of Convert deletes the originals once checked: what Settings says, until
   // it is changed next to Convert
   deleteOriginals: false,
@@ -420,6 +423,8 @@ function clearList() {
   if (state.busy) return;
   if (estimating && estimating.row.section === state.section) stopEstimate();
   state.lists[state.section] = [];
+  // the find box and the filter go with the rows they were for
+  if (state.view[state.section]) Object.assign(state.view[state.section], { find: "", filter: "" });
   if (state.job && state.job.section === state.section && !running()) state.job = null;
   render();
 }
@@ -1324,6 +1329,108 @@ function paintList() {
   $("files").classList.toggle("convert", state.section === "convert");
   for (const row of list) paintRow(row);
   placeChildren($("rows"), list.map(row => row.tr));
+  paintFind();
+}
+
+// ---- find in the list and filter it by result ----------------------------------------------------
+
+// text as the find compares it: lower case, with the accents gone (é is e), so "pokemon" finds "Pokémon"
+const folded = text => String(text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+// whether a row shows with a section's view: its state is the filter's ("pending": not ended), and every word of the
+// find is in its name (the file's until it is read), its title ID or its path, so a folder's name finds its games
+function rowMatches(row, view) {
+  if (view.filter === "pending" ? ended.includes(row.state) : view.filter && row.state !== view.filter) return false;
+  const words = folded(view.find).split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const text = folded([(row.game && row.game.Name) || baseName(row.path), titleOf(row.game), row.path].join(" "));
+  return words.every(word => text.includes(word));
+}
+
+// the count of the rows shown, said once the user stops typing (it is a live region: read as it changes, not at
+// every key): the text waiting to be said, and its timer
+let foundWaiting = null, foundTimer = 0;
+function sayFound(text) {
+  const found = $("list-found");
+  if (!text || found.textContent === text) {
+    clearTimeout(foundTimer);
+    foundWaiting = null;
+    found.textContent = text;
+    return;
+  }
+  // a paint that changes nothing (a queue's progress) does not put the count off
+  if (foundWaiting === text) return;
+  clearTimeout(foundTimer);
+  foundWaiting = text;
+  foundTimer = setTimeout(() => { foundWaiting = null; found.textContent = text; }, 300);
+}
+
+// paintFind hides the rows of the section that its view leaves out (they stay in the list: Start takes them all),
+// offers the filter once a row ended, with the count of each choice that has rows, and says what shows
+function paintFind() {
+  const view = state.view[state.section];
+  if (!view) return;
+  const list = state.lists[state.section] || [];
+  const count = { pending: 0 };
+  for (const row of list) {
+    const key = ended.includes(row.state) ? row.state : "pending";
+    count[key] = (count[key] || 0) + 1;
+  }
+  const offered = list.length > count.pending;
+  // a choice with no rows left (they ran again, or went) goes back to all
+  if (view.filter && (!offered || !count[view.filter])) view.filter = "";
+  const select = $("list-filter");
+  select.hidden = !offered;
+  const choices = offered ? [["", t("filterAll")(list.length)], ...["pending", ...ended].filter(key => count[key])
+    .map(key => [key, (key === "pending" ? t("filterPending") : t("state_" + key)) + " (" + count[key] + ")"])] : [];
+  // the options are made again only when what they say changes, so an open selector is not closed by a progress
+  const said = JSON.stringify(choices);
+  if (select.dataset.said !== said) {
+    select.dataset.said = said;
+    select.replaceChildren(...choices.map(([value, text]) => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = text;
+      return option;
+    }));
+  }
+  select.value = view.filter;
+  const box = $("list-find");
+  if (box.value !== view.find) box.value = view.find;
+  let shown = 0;
+  for (const row of list) {
+    const show = rowMatches(row, view);
+    row.tr.classList.toggle("find-out", !show);
+    if (show) shown++;
+  }
+  $("list-none").hidden = !list.length || shown > 0;
+  sayFound(view.find.trim() || view.filter ? t("listFound")(shown, list.length) : "");
+}
+// the find box as the user types in it, and the filter as it is chosen
+function findTyped() {
+  const view = state.view[state.section];
+  if (!view) return;
+  view.find = $("list-find").value;
+  paintFind();
+}
+function filterChosen() {
+  const view = state.view[state.section];
+  if (!view) return;
+  view.filter = $("list-filter").value;
+  paintFind();
+}
+// Esc in the find box empties it (it is typing: the queue is not cancelled, see onKey)
+function findKey(event) {
+  if (event.key !== "Escape" || !$("list-find").value) return;
+  event.preventDefault();
+  $("list-find").value = "";
+  findTyped();
+}
+// Show all, where nothing matches: the box empty and the filter on all
+function showAll() {
+  const view = state.view[state.section];
+  if (!view) return;
+  Object.assign(view, { find: "", filter: "" });
+  paintFind();
 }
 
 // what becomes of the packs of a game packed already: shown when Convert has one
@@ -3829,9 +3936,9 @@ const sectionKeys = ["convert", "verify", "details", "rename"];
 const mac = platform => /mac/i.test(platform || "");
 
 // shortcutOf is what a key pressed does: "addFiles" (Ctrl+O), "addFolder" (Ctrl+Shift+O), "start"
-// (Ctrl+Enter), "cancel" (Esc), "pause" (Ctrl+P), "section:<name>" (Ctrl+1 to Ctrl+4), or "" for nothing;
-// ⌘ does what Ctrl does (macOS). The digits go by the key's place, whatever the keyboard writes there, and
-// so do O and P on a layout without Latin letters
+// (Ctrl+Enter), "cancel" (Esc), "pause" (Ctrl+P), "find" (Ctrl+F), "section:<name>" (Ctrl+1 to Ctrl+4), or "" for
+// nothing; ⌘ does what Ctrl does (macOS). The digits go by the key's place, whatever the keyboard writes there, and
+// so do O, P and F on a layout without Latin letters
 function shortcutOf(event) {
   const ctrl = event.ctrlKey || event.metaKey;
   if (event.key === "Escape") return ctrl || event.shiftKey || event.altKey ? "" : "cancel";
@@ -3844,6 +3951,7 @@ function shortcutOf(event) {
   if (event.shiftKey) return "";
   if (event.key === "Enter") return "start";
   if (key === "p") return "pause";
+  if (key === "f") return "find";
   const digit = /^Digit([1-4])$/.exec(event.code || "") || (!event.code && /^([1-4])$/.exec(key));
   return digit ? "section:" + sectionKeys[Number(digit[1]) - 1] : "";
 }
@@ -3853,7 +3961,7 @@ function keyRows(platform) {
   const m = mac(platform);
   const k = (key, shift) => (m ? (shift ? "⇧" : "") + "⌘" + (key === "Enter" ? "↩" : key) : "Ctrl+" + (shift ? "Shift+" : "") + key);
   return [[k("O"), t("addFiles")], [k("O", true), t("addFolder")], [k("Enter"), t("keyStart")], ["Esc", t("keyCancel")],
-    [k("P"), t("keyPause")], [k("1") + " … " + k("4"), t("keySections")]];
+    [k("P"), t("keyPause")], [k("F"), t("keyFind")], [k("1") + " … " + k("4"), t("keySections")]];
 }
 function paintKeys() {
   const list = $("keys-list");
@@ -3881,6 +3989,13 @@ function onKey(event) {
     if (!works || state.section === "console" || !go.has()) return;
     event.preventDefault();
     go.call(action === "addFiles" ? "ChooseFiles" : "ChooseFolder", state.section).then(paths => addPaths(state.section, paths), error => toast(message(error)));
+    return;
+  }
+  // Ctrl+F gives the focus to the find box, in a list section with rows (where the box shows)
+  if (action === "find") {
+    if (!sectionKeys.includes(state.section) || !(state.lists[state.section] || []).length) return;
+    event.preventDefault();
+    $("list-find").focus();
     return;
   }
   event.preventDefault();
@@ -3982,6 +4097,10 @@ function wire() {
   $("add-folder").addEventListener("click", chooseFolder);
   $("empty-folder").addEventListener("click", chooseFolder);
   $("clear").addEventListener("click", clearList);
+  $("list-find").addEventListener("input", findTyped);
+  $("list-find").addEventListener("keydown", findKey);
+  $("list-filter").addEventListener("change", filterChosen);
+  $("list-show-all").addEventListener("click", showAll);
   $("start").addEventListener("click", () => (state.section === "rename" ? renameAll() : state.section === "console" ? sendMarked() : startQueue()));
   // When done: Close open programs shows for Shut down; a choice changed during the count starts it again, and Do
   // nothing keeps the PC on. The banner leaves a dialog that closes

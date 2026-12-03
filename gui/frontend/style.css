@@ -151,6 +151,15 @@ dialog > #shutdown-banner { margin: 16px 0 0; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .toolbar { display: flex; gap: 8px; align-items: center; padding: 12px 24px 0; flex-wrap: wrap; }
 .toolbar > button { white-space: nowrap; }
+/* find in the list and its filter by result, at the end of the toolbar; a row they leave out is hidden, not taken out */
+.list-find, .list-filter { font: inherit; font-size: 13px; color: var(--text); background: var(--raised); border: 1px solid var(--line); border-radius: var(--radius-small); padding: 7px 9px; }
+.list-find { width: 220px; max-width: 100%; margin-inline-start: auto; }
+.list-filter { max-width: 200px; }
+.list-find:focus-visible, .list-filter:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
+.list-found { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.list-found:empty { display: none; }
+tr.find-out { display: none; }
+.list-none { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 32px 16px; color: var(--muted); text-align: center; }
 
 #drop { flex: 1; overflow: auto; margin: 12px 24px; border: 1.5px dashed var(--line); border-radius: 14px; background: var(--panel); }
 /* with games in it, the list is a plain surface: the dashes only invite a drop */

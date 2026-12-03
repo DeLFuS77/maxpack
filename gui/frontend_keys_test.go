@@ -12,7 +12,7 @@ import (
 	"golang.org/x/net/html"
 )
 
-// TestPageKeys: the keyboard shortcuts (Ctrl+O, Ctrl+Shift+O, Ctrl+Enter, Esc, Ctrl+P, Ctrl+1 to Ctrl+4; ⌘ on
+// TestPageKeys: the keyboard shortcuts (Ctrl+O, Ctrl+Shift+O, Ctrl+Enter, Esc, Ctrl+P, Ctrl+F, Ctrl+1 to Ctrl+4; ⌘ on
 // macOS), what each does, when each does nothing, and the list Settings shows of them.
 func TestPageKeys(t *testing.T) {
 	runPage(t, `
@@ -82,8 +82,8 @@ func TestPageKeys(t *testing.T) {
   if (calls.length) say("Ctrl+O in Settings: " + calls);
   // the list of Settings, on Windows and on macOS
   const rows = keyRows("Win32");
-  if (rows.map(row => row[0]).join("|") !== "Ctrl+O|Ctrl+Shift+O|Ctrl+Enter|Esc|Ctrl+P|Ctrl+1 … Ctrl+4") say("the keys on Windows: " + rows.map(row => row[0]));
-  if (keyRows("MacIntel").map(row => row[0]).join("|") !== "⌘O|⇧⌘O|⌘↩|Esc|⌘P|⌘1 … ⌘4") say("the keys on macOS: " + keyRows("MacIntel").map(row => row[0]));
+  if (rows.map(row => row[0]).join("|") !== "Ctrl+O|Ctrl+Shift+O|Ctrl+Enter|Esc|Ctrl+P|Ctrl+F|Ctrl+1 … Ctrl+4") say("the keys on Windows: " + rows.map(row => row[0]));
+  if (keyRows("MacIntel").map(row => row[0]).join("|") !== "⌘O|⇧⌘O|⌘↩|Esc|⌘P|⌘F|⌘1 … ⌘4") say("the keys on macOS: " + keyRows("MacIntel").map(row => row[0]));
   for (const [, text] of rows) if (typeof text !== "string" || !text) say("a key without its text");
   for (const name of ["prefKeys", "keysHint", "cancelTitle", "cancelText", "cancelYes", "cancelNo", "removeRow", "progressQueue", "progressGame", "endNotice", "endNoticeHint"])
     if (!t(name)) say("no text " + name);

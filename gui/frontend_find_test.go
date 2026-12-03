@@ -1,0 +1,270 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package main
+
+import "testing"
+
+// findFixture is a list of Verify with three games in folders, made as the page makes its rows. The timers are kept
+// in timers (runTimers runs the ones still due), typeFind writes in the box as the user would, chooseFilter picks a
+// choice of the selector, and shown and hidden say the paths of the rows the find leaves in sight and the ones it hides.
+const findFixture = `
+  $("list-filter").replaceChildren = function (...nodes) { this.children = nodes; };
+  const timers = new Map();
+  let timerId = 0;
+  setTimeout = (fn, ms) => { timers.set(++timerId, { fn, ms }); return timerId; };
+  clearTimeout = id => { timers.delete(id); };
+  const runTimers = () => { const due = [...timers.values()]; timers.clear(); for (const timer of due) timer.fn(); };
+  const rowOf = (path, game, rowState) => {
+    const r = newRow(path, "verify");
+    r.game = Object.assign({ Path: path, Name: "", TitleID: "", Kind: "p5z", Packed: true, OriginalSize: 10 }, game);
+    r.state = rowState || "";
+    return r;
+  };
+  const racing = rowOf("D:/Games/Racing/Velocity Rush.p5z", { Name: "Velocity Rush", TitleID: "PPSA01111" });
+  const garden = rowOf("D:/Games/Puzzle/Pokémon Garden.p5z", { Name: "Pokémon Garden", TitleID: "CUSA02222" });
+  const copper = rowOf("E:/Backups/Copper Vale Deluxe.p5z", { Name: "Copper Vale", TitleID: "PPSA03333" });
+  state.lists.verify = [racing, garden, copper];
+  state.section = "verify";
+  const view = () => state.view.verify;
+  const paths = list => list.map(r => r.path).join();
+  const shown = () => paths(state.lists.verify.filter(r => !r.tr.classList.contains("find-out")));
+  const typeFind = text => { $("list-find").value = text; findTyped(); };
+  const chooseFilter = value => { $("list-filter").value = value; filterChosen(); };
+  paintList();
+`
+
+// TestPageFindByName: a word of the game's name keeps that row in sight and hides the others.
+func TestPageFindByName(t *testing.T) {
+	runPage(t, findFixture+`
+  if (typeof rowMatches !== "function" || typeof paintFind !== "function") say("no rowMatches or paintFind");
+  if (JSON.stringify(view()) !== JSON.stringify({ find: "", filter: "" })) say("the view at the start: " + JSON.stringify(view()));
+  if (shown() !== paths([racing, garden, copper])) say("before finding: " + shown());
+  typeFind("velocity");
+  if (view().find !== "velocity") say("the view's find: " + view().find);
+  if (shown() !== racing.path) say("by name: " + shown());
+  // a row not read yet is found by its file name
+  const unread = newRow("F:/Other/Silent Harbor.p5z", "verify");
+  state.lists.verify.push(unread);
+  typeFind("harbor");
+  if (shown() !== unread.path) say("by the file name of a row not read: " + shown());
+  if (!rowMatches(racing, { find: "rush", filter: "" }) || rowMatches(racing, { find: "copper", filter: "" })) say("rowMatches by name");
+`)
+}
+
+// TestPageFindByTitleID: the title ID (CUSA/PPSA) finds its game.
+func TestPageFindByTitleID(t *testing.T) {
+	runPage(t, findFixture+`
+  typeFind("cusa02222");
+  if (shown() !== garden.path) say("by title ID: " + shown());
+  typeFind("PPSA03333");
+  if (shown() !== copper.path) say("by title ID in capitals: " + shown());
+`)
+}
+
+// TestPageFindByFolder: a folder of the path finds the games in it, and the file name finds a game whose name differs.
+func TestPageFindByFolder(t *testing.T) {
+	runPage(t, findFixture+`
+  typeFind("games");
+  if (shown() !== paths([racing, garden])) say("by folder: " + shown());
+  typeFind("backups");
+  if (shown() !== copper.path) say("by another folder: " + shown());
+  typeFind("deluxe");
+  if (shown() !== copper.path) say("by the file name: " + shown());
+`)
+}
+
+// TestPageFindIgnoresCaseAndAccents: neither the case nor the accents count, on either side.
+func TestPageFindIgnoresCaseAndAccents(t *testing.T) {
+	runPage(t, findFixture+`
+  typeFind("pokemon");
+  if (shown() !== garden.path) say("pokemon: " + shown());
+  typeFind("POKÉMON");
+  if (shown() !== garden.path) say("POKÉMON: " + shown());
+  typeFind("vÉlocity");
+  if (shown() !== racing.path) say("vÉlocity: " + shown());
+`)
+}
+
+// TestPageFindAllWords: every word typed must be there, anywhere in the name, ID or path.
+func TestPageFindAllWords(t *testing.T) {
+	runPage(t, findFixture+`
+  typeFind("copper vale");
+  if (shown() !== copper.path) say("two words: " + shown());
+  typeFind("copper rush");
+  if (shown() !== "") say("two words of different games: " + shown());
+  typeFind("  rush   racing ");
+  if (shown() !== racing.path) say("words with spaces around: " + shown());
+  typeFind("ppsa backups");
+  if (shown() !== copper.path) say("an ID and a folder: " + shown());
+`)
+}
+
+// TestPageFindEscEmpties: Esc in the box empties it and shows every row, and never cancels the queue running.
+func TestPageFindEscEmpties(t *testing.T) {
+	runPage(t, findFixture+`
+  typeFind("velocity");
+  state.busy = true;
+  state.job = { section: "verify", mode: "verify", rows: [], running: true };
+  calls.length = 0;
+  const esc = { key: "Escape", code: "Escape", ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, target: Object.assign($("list-find"), { tagName: "INPUT", type: "search" }) };
+  esc.preventDefault = () => { esc.prevented = true; };
+  findKey(esc);
+  onKey(esc);
+  if ($("list-find").value !== "" || view().find !== "") say("Esc did not empty the box: " + $("list-find").value + " " + view().find);
+  if (shown() !== paths([racing, garden, copper])) say("after Esc: " + shown());
+  if ($("cancel-dialog").open || calls.includes("Cancel")) say("Esc in the box asks to cancel: " + calls);
+`)
+}
+
+// TestPageFindCount: the count says how many rows show, once the typing stops for 300 ms, and goes at once when
+// nothing is found or filtered.
+func TestPageFindCount(t *testing.T) {
+	runPage(t, findFixture+`
+  if ($("list-found").textContent !== "") say("a count with nothing found: " + $("list-found").textContent);
+  typeFind("velo");
+  typeFind("velocity");
+  const due = [...timers.values()];
+  if (due.length !== 1 || due[0].ms !== 300) say("the timers of the count: " + JSON.stringify(due.map(timer => timer.ms)));
+  if ($("list-found").textContent !== "") say("the count before the timer: " + $("list-found").textContent);
+  runTimers();
+  if ($("list-found").textContent !== t("listFound")(1, 3) || t("listFound")(1, 3) !== "Showing 1 of 3") say("the count: " + $("list-found").textContent);
+  // a paint that changes nothing does not start the timer again
+  paintList();
+  if (timers.size) say("a paint with the same count starts a timer");
+  typeFind("");
+  if ($("list-found").textContent !== "") say("the count with the box empty: " + $("list-found").textContent);
+  runTimers();
+  if ($("list-found").textContent !== "") say("a count came after the box was emptied: " + $("list-found").textContent);
+`)
+}
+
+// TestPageNothingMatches: with nothing found the list says so, and Show all empties the box and the filter.
+func TestPageNothingMatches(t *testing.T) {
+	runPage(t, findFixture+`
+  if (!$("list-none").hidden) say("Nothing matches shows with every row in sight");
+  copper.state = "error";
+  paintList();
+  chooseFilter("error");
+  typeFind("velocity");
+  if ($("list-none").hidden) say("Nothing matches is hidden with no row in sight");
+  showAll();
+  if (view().find !== "" || view().filter !== "" || $("list-find").value !== "") say("Show all: " + JSON.stringify(view()) + " " + $("list-find").value);
+  if (shown() !== paths([racing, garden, copper])) say("after Show all: " + shown());
+  if (!$("list-none").hidden) say("Nothing matches after Show all");
+  // an empty list is not a list where nothing matches
+  view().find = "velocity";
+  state.lists.verify = [];
+  paintList();
+  if (!$("list-none").hidden) say("Nothing matches in an empty list");
+  for (const key of ["findPlaceholder", "filterPending", "nothingFound", "showAll", "keyFind"]) if (typeof t(key) !== "string" || !t(key)) say("no text " + key);
+  for (const key of ["filterAll", "listFound"]) if (typeof t(key) !== "function") say("no text " + key);
+  if (t("filterAll")(3) !== "All (3)") say("filterAll: " + t("filterAll")(3));
+`)
+}
+
+// TestPageFilterOffered: the selector shows once a row ended, with the counts of the choices that have rows.
+func TestPageFilterOffered(t *testing.T) {
+	runPage(t, findFixture+`
+  if (!$("list-filter").hidden) say("the filter shows with no row ended");
+  racing.state = "ok";
+  garden.state = "error";
+  copper.state = "waiting";
+  paintList();
+  const select = $("list-filter");
+  if (select.hidden) say("the filter is hidden with rows ended");
+  const options = (select.children || []).map(option => option.value + "=" + option.textContent).join("|");
+  const want = ["=" + t("filterAll")(3), "pending=" + t("filterPending") + " (1)", "ok=" + t("state_ok") + " (1)", "error=" + t("state_error") + " (1)"].join("|");
+  if (options !== want) say("the choices: " + options + ", not " + want);
+  if (options !== "=All (3)|pending=Not finished (1)|ok=OK (1)|error=Error (1)") say("the choices in English: " + options);
+  chooseFilter("pending");
+  if (view().filter !== "pending" || shown() !== copper.path) say("Not finished: " + view().filter + " " + shown());
+  chooseFilter("ok");
+  if (shown() !== racing.path) say("OK: " + shown());
+  chooseFilter("");
+  if (shown() !== paths([racing, garden, copper])) say("All: " + shown());
+`)
+}
+
+// TestPageFilterBackToAll: a state chosen that runs out of rows (the game ran again) goes back to All.
+func TestPageFilterBackToAll(t *testing.T) {
+	runPage(t, findFixture+`
+  racing.state = "ok";
+  garden.state = "error";
+  paintList();
+  chooseFilter("error");
+  if (shown() !== garden.path) say("Error: " + shown());
+  garden.state = "";
+  paintList();
+  if (view().filter !== "") say("the filter of a state with no rows: " + view().filter);
+  if (shown() !== paths([racing, garden, copper])) say("after the filter went back to All: " + shown());
+  // with no row ended, the selector goes, and so does its choice
+  chooseFilter("pending");
+  racing.state = "";
+  paintList();
+  if (!$("list-filter").hidden || view().filter !== "") say("with no row ended: " + $("list-filter").hidden + " " + view().filter);
+`)
+}
+
+// TestPageFindAndFilter: the box and the selector apply together; Clear empties both.
+func TestPageFindAndFilter(t *testing.T) {
+	runPage(t, findFixture+`
+  racing.state = "error";
+  garden.state = "error";
+  copper.state = "ok";
+  paintList();
+  chooseFilter("error");
+  typeFind("games");
+  if (shown() !== paths([racing, garden])) say("Error and games: " + shown());
+  typeFind("garden");
+  if (shown() !== garden.path) say("Error and garden: " + shown());
+  typeFind("copper");
+  if (shown() !== "") say("Error and copper: " + shown());
+  if (!rowMatches(garden, { find: "garden", filter: "error" }) || rowMatches(garden, { find: "garden", filter: "ok" }) || rowMatches(copper, { find: "", filter: "pending" })) say("rowMatches with both");
+  // Clear empties the box and the filter of its section, and only of it
+  state.view.convert.find = "kept";
+  render = () => {};
+  clearList();
+  if (view().find !== "" || view().filter !== "" || state.view.convert.find !== "kept") say("Clear: " + JSON.stringify(state.view));
+`)
+}
+
+// TestPageFindKeepsStart: the rows the find hides still go to Start.
+func TestPageFindKeepsStart(t *testing.T) {
+	runPage(t, findFixture+`
+  typeFind("velocity");
+  if (shown() !== racing.path) say("the find: " + shown());
+  if (paths(readyRows("verify")) !== paths([racing, garden, copper])) say("readyRows: " + paths(readyRows("verify")));
+  render = () => {};
+  window.answers = { Plan: state.lists.verify.map(r => ({ Item: itemOf(r), Block: "", Warnings: [], Replace: [], Out: "" })), Space: [] };
+  calls.length = 0;
+  await startQueue();
+  const start = calls.find(call => call.startsWith("Start "));
+  const sent = start ? JSON.parse(start.slice("Start ".length))[1].map(item => item.Path).join() : "";
+  if (sent !== paths([racing, garden, copper])) say("Start: " + calls.map(call => call.split(" ")[0]) + " " + sent);
+`)
+}
+
+// TestPageCtrlFFocusesFind: Ctrl+F (⌘F) puts the focus in the box in a section with a list that has rows, and the
+// keyboard list says it; nothing in the Console section, in Settings or with an empty list.
+func TestPageCtrlFFocusesFind(t *testing.T) {
+	runPage(t, findFixture+`
+  const ctrl = (k, more) => Object.assign({ key: k, code: "", ctrlKey: true, metaKey: false, shiftKey: false, altKey: false, target: {} }, more || {});
+  for (const [event, want] of [[ctrl("f"), "find"], [ctrl("F"), "find"], [ctrl("а", { code: "KeyF" }), "find"], [ctrl("f", { shiftKey: true }), ""],
+    [ctrl("f", { altKey: true }), ""], [Object.assign(ctrl("f"), { ctrlKey: false, metaKey: true }), "find"]])
+    if (shortcutOf(event) !== want) say("the shortcut of " + JSON.stringify(event) + ": " + shortcutOf(event));
+  let focused = 0;
+  $("list-find").focus = () => { focused++; };
+  const press = (event, section) => { state.section = section; event.preventDefault = () => { event.prevented = true; }; onKey(event); return event; };
+  const e = press(ctrl("f"), "verify");
+  if (focused !== 1 || !e.prevented) say("Ctrl+F in Verify: " + focused + " " + e.prevented);
+  press(ctrl("f"), "convert");
+  if (focused !== 1) say("Ctrl+F in Convert with no rows gave the focus to the box");
+  state.lists.console = [racing];
+  press(ctrl("f"), "console");
+  press(ctrl("f"), "settings");
+  if (focused !== 1) say("Ctrl+F in the Console section or Settings: " + focused);
+  const rows = keyRows("Win32");
+  if (!rows.some(([keys, text]) => keys === "Ctrl+F" && text === t("keyFind"))) say("the keyboard list: " + JSON.stringify(rows));
+  if (!keyRows("MacIntel").some(([keys]) => keys === "⌘F")) say("the keyboard list on macOS");
+`)
+}

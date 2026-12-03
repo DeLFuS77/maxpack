@@ -44,6 +44,10 @@
       <button id="add-files" data-t="addFiles"></button>
       <button id="add-folder" data-t="addFolder"></button>
       <button id="clear" class="quiet" data-t="clear"></button>
+      <!-- find in the list and filter it by result: they hide rows, Start still takes them all (see paintFind) -->
+      <input type="search" id="list-find" class="list-find" spellcheck="false" autocomplete="off" data-t-placeholder="findPlaceholder" data-t-label="findPlaceholder">
+      <select id="list-filter" class="list-filter" data-t-label="state" hidden></select>
+      <span id="list-found" class="list-found" role="status" aria-live="polite"></span>
     </div>
 
     <div id="drop">
@@ -61,6 +65,10 @@
         <thead><tr><th data-t="game"></th><th class="from" data-t="colFrom"></th><th class="to" data-t="colTo"></th><th class="size" data-t="size"></th><th class="state" data-t="state"></th><th class="remove"></th></tr></thead>
         <tbody id="rows"></tbody>
       </table>
+      <div id="list-none" class="list-none" hidden>
+        <span data-t="nothingFound"></span>
+        <button id="list-show-all" class="outline" data-t="showAll"></button>
+      </div>
     </div>
 
     <!-- the Console section, in place of the list: the console at the top (its state, its drives and what sends

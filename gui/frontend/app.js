@@ -472,7 +472,7 @@ const hasPart = (detail, code) => String(detail || "").split("; ").some(part => 
 // one with the focus, and what had the focus before it opened, which gets it back. givingFocus lets a row take the
 // focus back (a click on a row never does), and keyMenu is the row whose menu the Menu key or Shift+F10 opened last,
 // and when: the contextmenu event the key brings on that row just after is not a right-click
-const rowMenu = { row: null, items: [], at: -1, back: null };
+const rowMenu = { row: null, items: [], at: -1, back: null, place: -1 };
 const keyMenu = { row: null, at: 0 };
 let givingFocus = false;
 
@@ -480,7 +480,8 @@ let givingFocus = false;
 // Skip this for the game at work, or Take it out of the queue for one that waits in it; Verify only this in Verify with
 // nothing running; and Remove from the list, disabled when the ✕ is. An item that does not apply is left out
 function rowMenuItems(row) {
-  const job = state.job, queued = running() && job.section === row.section && job.rows.includes(row), id = titleOf(row.game);
+  // a queue being cancelled skips nothing more and takes nothing out: it ends whole
+  const job = state.job, queued = running() && !state.cancelling && job.section === row.section && job.rows.includes(row), id = titleOf(row.game);
   const groups = [
     [["menuShow", () => showFile(row.state === "ok" && row.out ? row.out : row.path)]],
     [id && ["menuCopyId", () => copyText(id)], ["menuCopyName", () => copyText(shownName(row))], ["menuCopyPath", () => copyText(row.path)]],
@@ -526,7 +527,7 @@ function openRowMenu(row, at) {
   });
   menu.replaceChildren(...nodes);
   menu.setAttribute("aria-label", shownName(row));
-  Object.assign(rowMenu, { row, items, at: -1, back });
+  Object.assign(rowMenu, { row, items, at: -1, back, place: state.lists[row.section].indexOf(row) });
   menu.hidden = false;
   placeRowMenu(row, at);
   focusMenuItem(nextMenuItem(-1, 1));
@@ -578,7 +579,7 @@ function runMenuItem(n) {
 function closeRowMenu(giveBack) {
   const row = rowMenu.row, back = rowMenu.back;
   if (!row) return;
-  Object.assign(rowMenu, { row: null, items: [], at: -1, back: null });
+  Object.assign(rowMenu, { row: null, items: [], at: -1, back: null, place: -1 });
   const menu = $("row-menu");
   menu.hidden = true;
   menu.replaceChildren();
@@ -605,10 +606,11 @@ function menuKey(event) {
   return true;
 }
 
-// the menu closes once its row is painted away: removed, its section left, or hidden by the find
+// the menu closes once its row is painted away: removed, its section left, hidden by the find, or moved in the list
+// (a sort, the queue's order kept), which would leave the menu where the row was
 function checkRowMenu() {
   const row = rowMenu.row;
-  if (row && (state.section !== row.section || !(state.lists[row.section] || []).includes(row) || row.tr.classList.contains("find-out"))) closeRowMenu(true);
+  if (row && (state.section !== row.section || (state.lists[row.section] || []).indexOf(row) !== rowMenu.place || row.tr.classList.contains("find-out"))) closeRowMenu(true);
 }
 
 // whether an element is the menu of a row or inside it
@@ -641,7 +643,7 @@ function copyText(text) {
 // its game ended asks nothing
 function skipRow(row) {
   const job = state.job;
-  if (!running() || !job.rows.includes(row) || !working.includes(row.state)) return;
+  if (!running() || state.cancelling || !job.rows.includes(row) || !working.includes(row.state)) return;
   go.call("Skip", job.section, job.rows.indexOf(row)).then(out => { if (out) toast(t("skipping")(shownName(row))); }, error => toast(message(error)));
 }
 // Take it out of the queue: a game that waits leaves the queue (its place keeps a mark, as requeue does) and stays in
@@ -4315,7 +4317,10 @@ function paintKeys() {
 // nothing while a dialog is open (it has its own keys), and neither Esc nor the menu of a row while typing
 function onKey(event) {
   if (rowMenu.row) {
-    if (inRowMenu(event.target)) { if (menuKey(event)) return; } else closeRowMenu(false);
+    if (inRowMenu(event.target)) { if (menuKey(event)) return; }
+    // Esc closes the menu wherever the focus went (a click on its padding or a disabled item): never the queue's cancel
+    else if (event.key === "Escape") { closeRowMenu(true); event.preventDefault(); return; }
+    else closeRowMenu(false);
   }
   const action = shortcutOf(event);
   if (!action || document.querySelector("dialog[open]")) return;
@@ -4563,6 +4568,8 @@ function wire() {
   window.addEventListener("resize", () => closeRowMenu(false));
   window.addEventListener("blur", () => closeRowMenu("opener"));
   $("row-menu").addEventListener("contextmenu", event => event.preventDefault());
+  // a click on the menu's padding, a separator or a disabled item leaves the focus on its item
+  $("row-menu").addEventListener("mousedown", event => event.preventDefault());
   for (const kind of ["pointerdown", "keydown"]) window.addEventListener(kind, readySound, { once: true });
   for (const kind of ["focus", "blur"]) window.addEventListener(kind, tellFront);
   document.addEventListener("visibilitychange", tellFront);

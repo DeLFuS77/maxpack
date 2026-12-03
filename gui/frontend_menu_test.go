@@ -461,3 +461,77 @@ func TestPageMenuBlur(t *testing.T) {
   if (focused) say("the focus went elsewhere with the opener gone");
 `)
 }
+
+// TestPageMenuEscAnywhere: with the menu open, Esc closes it wherever the focus is (a click on its padding, a separator
+// or a disabled item leaves it on the page), and never asks to cancel the queue running.
+func TestPageMenuEscAnywhere(t *testing.T) {
+	runPage(t, menuFixture+`
+  racing.state = "verifying";
+  runQueue([racing]);
+  openOn(racing);
+  const esc = keyOf("Escape", { target: document.body });
+  onKey(esc);
+  if (rowMenu.row || !esc.prevented) say("Esc with the focus off the menu did not close it");
+  if ($("cancel-dialog").open || calls.includes("Cancel")) say("Esc with the menu open asks to cancel the queue");
+`)
+}
+
+// TestPageMenuCancelling: while the queue is being cancelled, Skip this and Take it out of the queue are not offered,
+// and a Skip from a menu opened before does nothing.
+func TestPageMenuCancelling(t *testing.T) {
+	runPage(t, menuFixture+`
+  racing.state = "verifying"; garden.state = "waiting";
+  runQueue([racing, garden]);
+  window.answers = { Skip: true };
+  openOn(racing);
+  state.cancelling = true;
+  calls.length = 0;
+  $("toast").textContent = "";
+  await pick("menuSkip");
+  if (calls.length || $("toast").textContent) say("Skip while cancelling: " + calls + " " + $("toast").textContent);
+  openOn(racing);
+  if (/menuSkip/.test(menuKeys())) say("Skip offered while cancelling: " + menuKeys());
+  openOn(garden);
+  if (/menuUnqueue/.test(menuKeys())) say("Take out offered while cancelling: " + menuKeys());
+`)
+}
+
+// TestPageMenuClosesOnMove: a repaint that moves the menu's row (a sort) closes the menu.
+func TestPageMenuClosesOnMove(t *testing.T) {
+	runPage(t, menuFixture+`
+  openOn(copper);
+  state.view.verify.sortKey = "name";
+  paintList();
+  if (state.lists.verify.indexOf(copper) !== 0) say("the sort did not move the row: " + state.lists.verify.indexOf(copper));
+  if (rowMenu.row) say("the row moved under the menu left it open");
+`)
+}
+
+// TestPageMenuSkipIndex: Skip asks for the row's place in the queue running after games joined it and one was taken
+// out and joined again (its old place keeps a mark).
+func TestPageMenuSkipIndex(t *testing.T) {
+	runPage(t, menuFixture+`
+  racing.state = "ok"; garden.state = "waiting";
+  runQueue([racing, garden]);
+  const job = state.job;
+  window.answers = { Unqueue: true, Skip: true };
+  openOn(garden);
+  await pick("menuUnqueue");
+  // copper joined, then garden again, at the end of the queue
+  copper.state = "ok";
+  job.rows.push(copper, garden);
+  garden.state = "verifying";
+  calls.length = 0;
+  openOn(garden);
+  await pick("menuSkip");
+  if (calls.join() !== 'Skip ["verify",3]') say("Skip of a game that joined again: " + calls);
+  garden.state = "ok";
+  const late = rowOf("F:/Late/Silent Harbor.p5z", { Name: "Silent Harbor", TitleID: "PPSA04444" }, "verifying");
+  state.lists.verify.push(late);
+  job.rows.push(late);
+  calls.length = 0;
+  openOn(late);
+  await pick("menuSkip");
+  if (calls.join() !== 'Skip ["verify",4]') say("Skip of a game that joined: " + calls);
+`)
+}

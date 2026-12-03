@@ -210,7 +210,7 @@ destination or **Start anyway**: a game that fills its drive fails, and its orig
 
 While a queue runs, games you add to the same section join it, each with its own **To**: they show as
 **Queued**, are done after the others, and count in the progress, the time left and the summary at the end.
-The **✕** of a game that has not started takes it out of the queue. Games added to another section wait
+The **✕** of a game that has not started takes it out of the queue and out of the list. The [menu on each row](#the-menu-on-each-row) can also skip the game at work or take one out of the queue only. Games added to another section wait
 there, as before.
 
 **Every output is written apart.** The new image, `.p5z` or folder is written with `.maxpack-tmp`
@@ -339,6 +339,27 @@ does not change them.
   to **Start** and while that section's queue runs, and the headings are off then ("The order is kept while the
   queue runs"). Games added while it runs join it in the order shown. With a sort chosen, rows still being read
   are put in place once the reads stop.
+
+### The menu on each row
+
+Every row of a list (Convert, Verify, Details and Rename) has a menu: right-click it, or press the Menu key or
+Shift+F10 with the focus on the row (Tab to it, or inside it). The arrow keys, Home and End move through it,
+Enter or Space runs the item, and Esc closes it and gives the focus back. An item that does not apply to that
+row is left out.
+
+- **Show in folder** opens the folder with the file selected: the output once the game is **OK**, else the game
+  itself. If the file is gone it says "The file is not there any more".
+- **Copy title ID** (only when the game has one), **Copy name** and **Copy path** put it on the clipboard and say
+  "Copied: ...".
+- **Skip this** (while that section's queue runs, on the game at work) stops it as **Cancel** would and goes on
+  to the next game, without ending the queue. The row says "Skipping ..." and then ends as **Skipped**, "Skipped
+  by you"; its original and whatever was half written are left as a cancel leaves them. If the skip lands while
+  the repair data is being written, the game stays **OK**: it was already made and verified. A game skipped from
+  the watched folder's queue is not picked up again until its file changes.
+- **Take it out of the queue** (on a game still waiting in a running queue) drops it from this run and keeps it
+  in the list, **Queued** no more, to run in a later one. **Remove from the list** takes it out of the list, as
+  the **✕** does, and is off while the game is at work or has ended in the queue.
+- **Verify only this** (in Verify, with nothing running) verifies just that game.
 
 ### Games packed already
 
@@ -854,6 +875,7 @@ least in both themes, and nothing moves when the system asks for less motion.
     not while you type in a field); with a card open, Esc closes the card instead;
   - **Ctrl+P** pauses or resumes the queue;
   - **Ctrl+F** puts the cursor in **Find in the list**;
+  - **Menu key** or **Shift+F10**, with the focus on a row, opens [its menu](#the-menu-on-each-row);
   - **Ctrl+1** to **Ctrl+4** open Convert, Verify, Details and Rename.
 - **Internet.** MaxPack's window goes on the internet for nothing, unless you turn on **Look for new
   versions** (off by default; see [What goes on the internet](../README.md#what-goes-on-the-internet)):

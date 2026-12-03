@@ -272,6 +272,9 @@ sets every row that has it and leaves the others as they were, saying so. It sta
    you type, and the filter beside it (**All**, **Not finished**, **OK**, **Error**...) narrows it by result.
    Click **Game**, **Size** or **State** to sort. Hidden rows still run, and the work follows the order you see.
    See [Find, filter and sort](pc-window.md#find-filter-and-sort).
+   Right-click a row (or press the Menu key) for its menu: **Show in folder**, **Copy title ID**, **Copy name**,
+   **Copy path**, **Skip this**, **Take it out of the queue**, **Verify only this** and **Remove from the list**.
+   See [The menu on each row](pc-window.md#the-menu-on-each-row).
 2. Check each row's **To**, or choose **Convert all to**: ".exfat" (one `.exfat`, the
    first time), ".p5z" (one `.p5z`), ".ffpkg" (one `.ffpkg`), ".ffpfs" (one `.ffpfs`), ".ffpfsc" (one
    `.ffpfsc`), "Folder for the PS5" (a folder in `homebrew/`) or "Original dump" (from a `.p5z` or a MaxPack

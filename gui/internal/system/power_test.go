@@ -37,3 +37,13 @@ func TestRunSaying(t *testing.T) {
 		t.Fatal("a missing command did not fail")
 	}
 }
+
+// A command that writes in another code page (shutdown.exe writes in the OEM one, CP850 on a Spanish Windows) is
+// not shown as it wrote: its accents would come out broken. The error says how it failed instead.
+func TestRunSayingNotUTF8(t *testing.T) {
+	command := exec.Command(os.Args[0])
+	command.Env = append(os.Environ(), "MAXPACK_POWER_SAY=Acceso denegado, est\xa0 en uso")
+	if err := runSaying(command); err == nil || !strings.Contains(err.Error(), "exit status 1") {
+		t.Fatalf("got %v, want the exit status", err)
+	}
+}

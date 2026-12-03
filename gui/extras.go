@@ -11,6 +11,7 @@ import (
 	"github.com/DeLFuS77/maxpack/gui/core"
 	"github.com/DeLFuS77/maxpack/gui/internal/system"
 	"github.com/DeLFuS77/maxpack/gui/jobs"
+	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // extras are what MaxPack does around a queue, apart so the tests can stand in for them.
@@ -19,6 +20,21 @@ type extras struct {
 	Taskbar func(state string, done, total uint64) // "normal", "paused", "error" or "none"
 	// Notify shows a notice of the system, and tells whether it could
 	Notify func(title, body string) bool
+}
+
+// ShowFile opens the file manager of the system with the file chosen in its folder (a row's menu, Show in folder);
+// one not there any more shows its folder, and when neither is there the error is system.ErrNotThere ("not_there").
+func (a *App) ShowFile(path string) error { return system.ShowFile(path) }
+
+// CopyText puts a text on the clipboard (a row's menu: its title ID, name or path).
+func (a *App) CopyText(text string) error {
+	switch {
+	case a.clipboard != nil:
+		return a.clipboard(text)
+	case a.ctx == nil:
+		return errNoWindow
+	}
+	return wailsruntime.ClipboardSetText(a.ctx, text)
 }
 
 // the progress of a queue is told in this many parts

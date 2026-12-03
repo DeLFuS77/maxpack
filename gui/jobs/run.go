@@ -348,8 +348,16 @@ func (r *Runner) RunQueue(ctx context.Context, q *Queue, o Options) Summary {
 		if p.Mode != "" {
 			po = OptionsFor(o, p.Mode)
 		}
-		end := r.one(ctx, i, p, po)
+		// each game runs with a context of its own, so that it alone can be skipped (Queue.Skip): stopped as a
+		// cancel stops it, it ends Skipped and the queue goes on. A cancel of the queue still cancels it
+		game, stop := context.WithCancelCause(ctx)
+		q.working(i, stop)
+		end := r.one(game, i, p, po)
 		q.end(i)
+		if end.state == StateCancelled && errors.Is(context.Cause(game), ErrSkipped) {
+			end.state, end.detail = StateSkipped, skippedDetail(end.detail)
+		}
+		stop(nil)
 		r.item(i, end.state, end.detail)
 		switch end.state {
 		case StateOK:
@@ -759,6 +767,22 @@ func hasPart(detail, code string) bool {
 		}
 	}
 	return false
+}
+
+// skippedDetail is the detail of a game cancelled because it was skipped: "skipped_now" in place of its
+// "cancelled", keeping what else it says (a temporary output that could not be taken away).
+func skippedDetail(detail string) string {
+	parts := strings.Split(detail, "; ")
+	for n, part := range parts {
+		if part == "cancelled" {
+			parts[n] = "skipped_now"
+			return strings.Join(parts, "; ")
+		}
+	}
+	if detail == "" {
+		return "skipped_now"
+	}
+	return "skipped_now; " + detail
 }
 
 func endState(ok bool, failure string) string {

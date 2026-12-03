@@ -677,3 +677,61 @@ func TestNamePreviewPfs(t *testing.T) {
 		}
 	}
 }
+
+// Skip stops the game at work of the section whose queue runs, which ends Skipped ("skipped_now"), and the queue
+// goes on; with no queue, or for another section, or for a game not at work, it does nothing and says false.
+func TestAppSkip(t *testing.T) {
+	t.Setenv(fakecore.Env, "writes")
+	useSettings(t, t.TempDir())
+	events := newPageEvents()
+	a := pageApp(os.Args[0], events)
+	if a.Skip("convert", 0) {
+		t.Fatal("skipped with no queue")
+	}
+	it := func(id, name string) jobs.Item {
+		return jobs.Item{Path: makeDump(t, t.TempDir(), name, id, name), TitleID: id, Name: name, Kind: "folder", OriginalSize: 10, HasZstdRuntime: true}
+	}
+	var other, waiting, skipped bool
+	done := false
+	a.onItem = func(i int, state, detail string) {
+		if i != 0 || state != jobs.StatePacking || done {
+			return
+		}
+		done = true
+		other = a.Skip("verify", 0)
+		waiting = a.Skip("convert", 1)
+		skipped = a.Skip("convert", 0)
+	}
+	items := withTo("p5z", it("PPSA10001", "Starfall Odyssey"), it("PPSA10002", "Iron Harbor"))
+	if err := a.Start("convert", items, Choices{Options: jobs.Options{Dest: t.TempDir()}}); err != nil {
+		t.Fatal(err)
+	}
+	sum := events.wait(t)
+	if other || waiting || !skipped {
+		t.Fatalf("another section %v, a game waiting %v, the one at work %v", other, waiting, skipped)
+	}
+	if last := events.last(0); last.State != jobs.StateSkipped || last.Detail != "skipped_now" {
+		t.Errorf("the one skipped: %+v", last)
+	}
+	if last := events.last(1); last.State != jobs.StateOK {
+		t.Errorf("the next one: %+v", last)
+	}
+	if sum.Skipped != 1 || sum.Done != 1 {
+		t.Errorf("%+v", sum)
+	}
+	if a.Skip("convert", 1) {
+		t.Error("skipped once the queue ended")
+	}
+}
+
+// CopyText puts the text on the clipboard; with no window it says so.
+func TestAppCopyText(t *testing.T) {
+	var got string
+	a := &App{clipboard: func(text string) error { got = text; return nil }}
+	if err := a.CopyText("PPSA10001"); err != nil || got != "PPSA10001" {
+		t.Errorf("%v, copied %q", err, got)
+	}
+	if err := (&App{}).CopyText("PPSA10001"); !errors.Is(err, errNoWindow) {
+		t.Errorf("with no window: %v", err)
+	}
+}

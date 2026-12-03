@@ -2,11 +2,20 @@
 
 package jobs
 
-import "sync"
+import (
+	"context"
+	"errors"
+	"sync"
+)
+
+// ErrSkipped is the cause a game at work is cancelled with when it is skipped (Queue.Skip): it ends Skipped,
+// "skipped_now", and the queue goes on.
+var ErrSkipped = errors.New("skipped by the user")
 
 // Queue is the list of plans a Runner goes through, one at a time: games added while it runs go
 // at the end and are done with the same options, and a game taken out before its turn is not
-// done. Once the Runner found nothing more to do, the queue is closed and takes nothing.
+// done. Once the Runner found nothing more to do, the queue is closed and takes nothing. The game at work can be
+// skipped (Skip): it stops and the queue goes on.
 type Queue struct {
 	mutex   sync.Mutex
 	plans   []Plan
@@ -14,6 +23,9 @@ type Queue struct {
 	ended   map[int]bool
 	next    int
 	closed  bool
+	// the game at work and how to stop it (nil while none is)
+	atWork int
+	stop   context.CancelCauseFunc
 }
 
 // NewQueue is a queue of the plans.
@@ -90,11 +102,33 @@ func (q *Queue) Open() []Plan {
 	return open
 }
 
-// end tells that the Runner is done with game i, whatever became of it.
+// end tells that the Runner is done with game i, whatever became of it: it can no longer be skipped.
 func (q *Queue) end(i int) {
 	q.mutex.Lock()
 	defer q.mutex.Unlock()
 	q.ended[i] = true
+	if q.stop != nil && q.atWork == i {
+		q.stop = nil
+	}
+}
+
+// working tells that game i is at work, and how to stop it when it is skipped.
+func (q *Queue) working(i int, stop context.CancelCauseFunc) {
+	q.mutex.Lock()
+	defer q.mutex.Unlock()
+	q.atWork, q.stop = i, stop
+}
+
+// Skip stops game i when it is the one at work: the Runner ends it Skipped ("skipped_now") and goes on with the
+// next. False for a game waiting, ended or not there; a game that ends meanwhile keeps its result.
+func (q *Queue) Skip(i int) bool {
+	q.mutex.Lock()
+	defer q.mutex.Unlock()
+	if q.stop == nil || q.atWork != i {
+		return false
+	}
+	q.stop(ErrSkipped)
+	return true
 }
 
 // Removed tells whether game i was taken out before its turn.

@@ -37,6 +37,9 @@ import (
 //   - "writes": pack and unpack write their output (in an empty folder that is there too), tell
 //     some progress and end well; verify ends well.
 //   - "bad-verify": as "writes", but verify finds a damaged file.
+//   - "writes-one-waits": as "writes", but a pack or unpack whose output (-o) has WaitsEnv in it writes part of it,
+//     tells some progress and waits for cancel (the line "cancel", or its input closed), then ends as cancelled
+//     (exit 130) and leaves what it wrote, as an engine stopped before it took it away would.
 //   - "writes-info": as "writes", and info --json as "info" (by the name of the file, its tmp name too).
 //   - "info": info --json says of a game what the JSON file InfoEnv has under the name of its file
 //     or folder, and fails for any other; icon writes the head of a PNG (-o) for a game whose JSON
@@ -101,6 +104,9 @@ const SkippedEnv = "MP_FAKE_SKIPPED"
 // RelaidEnv, "1", makes the mode "exfat" say of a .p5z it converts that its packs were laid out again (relaid), as
 // the real one says of a .p5z that grew.
 const RelaidEnv = "MP_FAKE_RELAID"
+
+// WaitsEnv is the part of an output's name that makes "writes-one-waits" wait for cancel there.
+const WaitsEnv = "MP_FAKE_WAITS"
 
 // LinesEnv is the file where "pauses" keeps each line of its input.
 const LinesEnv = "MP_FAKE_LINES"
@@ -218,7 +224,7 @@ func run(mode string, args []string) int {
 		}
 		fmt.Fprintln(os.Stderr, "error: no icon")
 		return 1
-	case "writes", "bad-verify":
+	case "writes", "bad-verify", "writes-one-waits":
 		if len(args) > 0 && args[0] == "verify" {
 			if mode == "bad-verify" {
 				fmt.Println(`{"event":"result","ok":false,"files_bad":1}`)
@@ -237,6 +243,11 @@ func run(mode string, args []string) int {
 			return 1
 		}
 		progress()
+		if waits := os.Getenv(WaitsEnv); mode == "writes-one-waits" && waits != "" && strings.Contains(out, waits) {
+			waitCancel()
+			fmt.Println(`{"event":"result","ok":false,"error":"cancelled"}`)
+			return 130
+		}
 		fmt.Println(`{"event":"result","ok":true,"original_size":10,"output_size":8}`)
 		return 0
 	case "stubborn":

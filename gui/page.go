@@ -706,6 +706,18 @@ func (a *App) Unqueue(section string, i int) bool {
 	return true
 }
 
+// Skip stops game i of the queue of a section when it is the one at work: it ends Skipped ("skipped_now") and the
+// queue goes on with the next. False for a game waiting or ended, or when no queue of that section runs.
+func (a *App) Skip(section string, i int) bool {
+	a.mutex.Lock()
+	q := a.queue
+	a.mutex.Unlock()
+	if q == nil || q.section != section || q.jobs == nil {
+		return false
+	}
+	return q.jobs.Skip(i)
+}
+
 // queue is the queue running: its context, how to stop it (with why: core.ErrClosing when the
 // window closes), when the Runner returned (with what it made and did not verify taken away), its
 // section and options, its games, how far it is (share, with the mutex of its progress) and its pause

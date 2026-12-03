@@ -598,6 +598,8 @@
 <template id="trial-row-template"><tr><td class="threads"></td><td><div class="speed"><span></span><div class="bar" aria-hidden="true"><div></div></div><b class="used"></b></div></td></tr></template>
 
 <div id="drop-overlay" hidden><div class="drop-card"><svg class="drop-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14"/></svg><b data-t="dropHere"></b></div></div>
+<!-- the menu of a row of the list (right-click, the Menu key or Shift+F10); app.js fills it, with text only -->
+<div id="row-menu" class="row-menu" role="menu" hidden></div>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="i18n/base.js"></script>

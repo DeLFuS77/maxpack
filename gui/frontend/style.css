@@ -577,6 +577,13 @@ dialog p { margin: 8px 0; }
 .drop-card { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 34px 52px; border: 2px dashed var(--accent); border-radius: 18px; background: var(--panel); font-size: 18px; pointer-events: none; box-shadow: 0 0 40px var(--glow); animation: dialog-in .35s var(--ease); }
 @keyframes lift { 50% { transform: translateY(-5px); } }
 .drop-icon { width: 48px; height: 48px; fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; animation: lift .7s ease-in-out infinite; }
+/* the menu of a row: above the table and its heads, below the toast, the drop overlay and the dialogs (the top layer) */
+.row-menu { position: fixed; z-index: 30; min-width: 200px; max-width: min(320px, calc(100vw - 16px)); padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 12px 32px rgba(0, 0, 0, .35); animation: fade-in .12s ease-out; }
+.row-menu-item { display: block; width: 100%; padding: 7px 10px; border: none; border-radius: var(--radius-small); background: transparent; color: var(--text); text-align: start; font-size: 13px; overflow-wrap: anywhere; }
+.row-menu-item:active:not(:disabled) { transform: none; }
+.row-menu-item:hover:not(:disabled), .row-menu-item:focus:not(:disabled) { background: var(--hover); }
+.row-menu-item:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.row-menu-line { height: 1px; margin: 5px 4px; background: var(--line); }
 .toast { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 40; max-width: min(560px, calc(100vw - 32px)); padding: 10px 16px; border-radius: var(--radius); background: var(--text); color: var(--bg); box-shadow: 0 8px 24px rgba(0, 0, 0, .25); overflow-wrap: anywhere; animation: toast-in .35s var(--ease); }
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 12px); } }
 @keyframes slide-down { from { opacity: 0; transform: translateY(-8px); } }

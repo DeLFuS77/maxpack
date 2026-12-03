@@ -256,6 +256,17 @@ function newRow(path, section) {
   // a row of the Console section: marked to send, and one that needs repair opens in Details
   tr.querySelector(".pick").addEventListener("change", event => pickRow(row, !!event.target.checked));
   tr.querySelector(".open-details").addEventListener("click", () => repairInDetails(row));
+  // a row of a list section has its menu (right-click, or the Menu key and Shift+F10 with the focus on it or inside
+  // it): it can take the focus back from the menu, but a click on it leaves the focus where it was
+  if (sectionKeys.includes(section)) {
+    tr.setAttribute("tabindex", "-1");
+    tr.addEventListener("contextmenu", event => rowContextMenu(row, event));
+    tr.addEventListener("focus", event => {
+      if (event.target !== tr || givingFocus) return;
+      const was = event.relatedTarget;
+      if (was && was.isConnected && typeof was.focus === "function") was.focus(); else tr.blur();
+    });
+  }
   // the entrance of a row and the pop of what it saved play once: a row put back in the list
   // (every render puts them all back) does not play them again
   tr.addEventListener("animationend", event => {
@@ -445,6 +456,194 @@ function clearList() {
   resetView(state.section);
   if (state.job && state.job.section === state.section && !running()) state.job = null;
   render();
+}
+
+// ---- the menu of a row ---------------------------------------------------------------------------
+
+// the name a row shows: its game's, else its file's until it is read
+const shownName = row => (row.game && row.game.Name) || baseName(row.path);
+// whether the ✕ of a row is disabled: a game of the queue running that started or ended (Skip this stops the one at
+// work, Cancel all of them)
+const removeLocked = row => running() && state.job.rows.includes(row) && !notStarted.includes(row.state);
+// whether a detail ("code; code: what; ...") has the code, as hasPart of the window does
+const hasPart = (detail, code) => String(detail || "").split("; ").some(part => part === code || part.startsWith(code + ": "));
+
+// the menu open on a row of a list section, one at a time: its row, its items ({ key, group, disabled, run, el }), the
+// one with the focus, and what had the focus before it opened, which gets it back. givingFocus lets a row take the
+// focus back (a click on a row never does), and menuKeyAt is when the Menu key or Shift+F10 was last pressed: the
+// contextmenu event it brings is not a right-click
+const rowMenu = { row: null, items: [], at: -1, back: null };
+let givingFocus = false, menuKeyAt = 0;
+
+// the items of a row's menu, in groups: where it is; what can be copied of it (its title ID only when it has one);
+// Skip this for the game at work, or Take it out of the queue for one that waits in it; Verify only this in Verify with
+// nothing running; and Remove from the list, disabled when the ✕ is. An item that does not apply is left out
+function rowMenuItems(row) {
+  const job = state.job, queued = running() && job.section === row.section && job.rows.includes(row), id = titleOf(row.game);
+  const groups = [
+    [["menuShow", () => showFile(row.state === "ok" && row.out ? row.out : row.path)]],
+    [id && ["menuCopyId", () => copyText(id)], ["menuCopyName", () => copyText(shownName(row))], ["menuCopyPath", () => copyText(row.path)]],
+    [queued && working.includes(row.state) && ["menuSkip", () => skipRow(row)],
+      queued && notStarted.includes(row.state) && !row.requeuing && ["menuUnqueue", () => unqueueRow(row)]],
+    [row.section === "verify" && !state.busy && verifiable(row.game) && ["menuVerifyOnly", () => startQueue("", [row])]],
+    [["menuRemove", () => removeRow(row), removeLocked(row)]],
+  ];
+  return groups.flatMap((group, n) => group.filter(Boolean).map(([key, run, disabled]) => ({ key, group: n, disabled: !!disabled, run })));
+}
+
+// a right-click on a row opens its menu at the pointer (the contextmenu the Menu key brings was handled by its keydown)
+function rowContextMenu(row, event) {
+  if (!sectionKeys.includes(row.section) || Date.now() - menuKeyAt < 1000) return;
+  event.preventDefault();
+  openRowMenu(row, { x: event.clientX, y: event.clientY });
+}
+
+// openRowMenu opens the menu of a row of the section shown: at a place (a right-click), or at the row's start below
+// its title (from the keyboard); the focus goes to its first item that can be used
+function openRowMenu(row, at) {
+  if (!sectionKeys.includes(row.section) || row.section !== state.section) return;
+  const back = rowMenu.row ? rowMenu.back : document.activeElement;
+  const menu = $("row-menu"), items = rowMenuItems(row), nodes = [];
+  items.forEach((item, n) => {
+    if (n && item.group !== items[n - 1].group) {
+      const line = document.createElement("div");
+      line.className = "row-menu-line";
+      line.setAttribute("role", "separator");
+      nodes.push(line);
+    }
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "row-menu-item";
+    button.setAttribute("role", "menuitem");
+    button.tabIndex = -1;
+    button.textContent = t(item.key);
+    button.disabled = item.disabled;
+    if (item.disabled) button.setAttribute("aria-disabled", "true");
+    button.addEventListener("click", () => runMenuItem(n));
+    item.el = button;
+    nodes.push(button);
+  });
+  menu.replaceChildren(...nodes);
+  menu.setAttribute("aria-label", shownName(row));
+  Object.assign(rowMenu, { row, items, at: -1, back });
+  menu.hidden = false;
+  placeRowMenu(row, at);
+  focusMenuItem(nextMenuItem(-1, 1));
+}
+
+// the menu inside the window: at the place given, else at the row's start (its end, right to left) below its title;
+// one that would go past the bottom opens above the place
+function placeRowMenu(row, at) {
+  const menu = $("row-menu"), width = Number(menu.offsetWidth) || 0, height = Number(menu.offsetHeight) || 0;
+  const rtl = document.documentElement.dir === "rtl";
+  let x = at ? at.x - (rtl ? width : 0) : 0, y = at ? at.y : 0;
+  if (!at && typeof row.tr.getBoundingClientRect === "function") {
+    const box = row.tr.getBoundingClientRect(), title = row.tr.querySelector(".title");
+    x = rtl ? box.right - width : box.left;
+    y = title && typeof title.getBoundingClientRect === "function" ? title.getBoundingClientRect().bottom : box.top;
+  }
+  const right = (Number(window.innerWidth) || x + width + 8) - width - 8, bottom = (Number(window.innerHeight) || y + height + 8) - height - 8;
+  if (y > bottom) y -= height;
+  menu.style.left = Math.round(Math.max(8, Math.min(x, right))) + "px";
+  menu.style.top = Math.round(Math.max(8, Math.min(y, bottom))) + "px";
+}
+
+// the next item that can be used from one (not counting it), going by step, round from the last to the first; -1 for none
+function nextMenuItem(from, step) {
+  const items = rowMenu.items, count = items.length;
+  for (let k = 1; k <= count; k++) {
+    const n = (((from + step * k) % count) + count) % count;
+    if (!items[n].disabled) return n;
+  }
+  return -1;
+}
+function focusMenuItem(n) {
+  if (n < 0) return;
+  rowMenu.at = n;
+  const button = rowMenu.items[n].el;
+  if (button && typeof button.focus === "function") button.focus();
+}
+
+// runMenuItem closes the menu, giving the focus back, and does what its item says (not a disabled one)
+function runMenuItem(n) {
+  const item = rowMenu.items[n];
+  if (!item || item.disabled) return;
+  closeRowMenu(true);
+  item.run();
+}
+
+// closeRowMenu closes the menu; giveBack gives the focus back to what had it (else to the row, while it is listed)
+function closeRowMenu(giveBack) {
+  const row = rowMenu.row, back = rowMenu.back;
+  if (!row) return;
+  Object.assign(rowMenu, { row: null, items: [], at: -1, back: null });
+  const menu = $("row-menu");
+  menu.hidden = true;
+  menu.replaceChildren();
+  if (!giveBack) return;
+  const listed = row.section === state.section && state.lists[row.section].includes(row);
+  const target = back && back !== document.body && back.isConnected !== false ? back : listed ? row.tr : null;
+  if (!target || typeof target.focus !== "function") return;
+  givingFocus = true;
+  try { target.focus(); } finally { givingFocus = false; }
+}
+
+// the keys of the menu open: Up and Down (round), Home and End, Enter and Space run, Esc closes, Tab closes and goes
+// on from what had the focus. It tells whether the key was the menu's
+function menuKey(event) {
+  const key = event.key;
+  if (key === "ArrowDown" || key === "ArrowUp") focusMenuItem(nextMenuItem(rowMenu.at, key === "ArrowDown" ? 1 : -1));
+  else if (key === "Home") focusMenuItem(nextMenuItem(-1, 1));
+  else if (key === "End") focusMenuItem(nextMenuItem(rowMenu.items.length, -1));
+  else if (key === "Enter" || key === " ") runMenuItem(rowMenu.at);
+  else if (key === "Escape") closeRowMenu(true);
+  else if (key === "Tab") { closeRowMenu(true); return true; }
+  else return false;
+  event.preventDefault();
+  return true;
+}
+
+// the menu closes once its row is painted away: removed, its section left, or hidden by the find
+function checkRowMenu() {
+  const row = rowMenu.row;
+  if (row && (state.section !== row.section || !(state.lists[row.section] || []).includes(row) || row.tr.classList.contains("find-out"))) closeRowMenu(true);
+}
+
+// the row of the section shown that an element is, or is inside
+const rowOfTarget = target => (sectionKeys.includes(state.section) ? (state.lists[state.section] || [])
+  .find(row => row.tr === target || (typeof row.tr.contains === "function" && row.tr.contains(target))) : undefined);
+
+// Show in folder: the file manager with the file chosen; one not there any more shows its folder (the window), and
+// when that is gone too, the toast says so
+function showFile(path) {
+  go.call("ShowFile", path).catch(error => toast(message(error) === "not_there" ? t("fileGone") : message(error)));
+}
+// the Copy items put the text on the clipboard through the window, and say what was copied
+function copyText(text) {
+  go.call("CopyText", text).then(() => toast(t("copied")(text)), error => toast(message(error)));
+}
+// Skip this: the game at work stops as a Cancel stops it and the queue goes on; its row ends Skipped (skipped_now) when
+// the window says so. The toast says it at once, as the stop can take a moment
+function skipRow(row) {
+  const job = state.job;
+  if (!running() || !job.rows.includes(row)) return;
+  toast(t("skipping")(shownName(row)));
+  go.call("Skip", job.section, job.rows.indexOf(row)).catch(error => toast(message(error)));
+}
+// Take it out of the queue: a game that waits leaves the queue (its place keeps a mark, as requeue does) and stays in
+// the list, as it was before Start; a watched one is held, so the watched folder does not bring it back until it changes
+function unqueueRow(row) {
+  const job = state.job, at = job ? job.rows.indexOf(row) : -1;
+  if (!running() || at < 0 || !notStarted.includes(row.state)) return;
+  go.call("Unqueue", job.section, at).then(out => {
+    if (!out || state.job !== job || job.rows[at] !== row) return;
+    job.rows[at] = { unqueued: true, state: "", game: row.game, path: row.path };
+    Object.assign(row, { state: "", detail: "" });
+    if (row.watched) row.watchHeld = true;
+    paintRow(row);
+    paintStart();
+    paintSummary();
+  }, error => toast(message(error)));
 }
 
 // ---- how far a game is -------------------------------------------------------------------------
@@ -1260,7 +1459,7 @@ function paintState(row) {
   const savedText = smaller ? t("smallerBy")(Math.round((1 - row.outSize / before) * 100)) : "";
   if (savedText && !saved.textContent) saved.classList.add("pop");
   saved.textContent = savedText;
-  tr.querySelector(".remove button").disabled = running() && job.rows.includes(row) && !notStarted.includes(row.state);
+  tr.querySelector(".remove button").disabled = removeLocked(row);
   paintRemove(row);
 }
 
@@ -1439,6 +1638,7 @@ function paintFind() {
   }
   $("list-none").hidden = !list.length || shown > 0;
   sayFound(view.find.trim() || view.filter ? t("listFound")(shown, list.length) : "");
+  checkRowMenu();
 }
 // the find box as the user types in it, and the filter as it is chosen
 function findTyped() {
@@ -1900,6 +2100,7 @@ function render() {
   paintSummary();
   // a row of Convert that waits for its estimate gets it once nothing else runs
   askEstimates();
+  checkRowMenu();
 }
 
 // what is wrong with maxpack-core, in the language; "" when nothing is
@@ -3267,9 +3468,11 @@ function watchReady(rows) {
 // the window is told how a watched game ended: done (compressed, failed, in the destination already, and every
 // reason the watched folder gives for not making it again) until it changes; anything else (cancelled, skipped for
 // another reason, a swap that a program held too long) comes again in the next run
-// (a redo whose game changed again before its turn comes again too: watch_redo_changed)
+// (a redo whose game changed again before its turn comes again too: watch_redo_changed); one skipped with Skip this
+// (skipped_now, with whatever else its detail says) is done too: the user skipped it
 const watchFinal = row => row.state === "ok" || (row.state === "error" && !/^swap_failed/.test(row.detail))
-  || (row.state === "skipped" && /^((watch_)?exists|watch_(other|older)_version: .*|watch_dates_only|watch_redo_limit|watch_redo_refused)$/.test(row.detail));
+  || (row.state === "skipped" && (/^((watch_)?exists|watch_(other|older)_version: .*|watch_dates_only|watch_redo_limit|watch_redo_refused)$/.test(row.detail)
+    || hasPart(row.detail, "skipped_now")));
 // what keeps the watched folder waiting (no destination, no room) is said once per wait, not on every try
 function watchSayOnce(what) {
   if (state.watchSaid === what) return false;
@@ -4054,12 +4257,14 @@ const sectionKeys = ["convert", "verify", "details", "rename"];
 const mac = platform => /mac/i.test(platform || "");
 
 // shortcutOf is what a key pressed does: "addFiles" (Ctrl+O), "addFolder" (Ctrl+Shift+O), "start"
-// (Ctrl+Enter), "cancel" (Esc), "pause" (Ctrl+P), "find" (Ctrl+F), "section:<name>" (Ctrl+1 to Ctrl+4), or "" for
+// (Ctrl+Enter), "cancel" (Esc), "pause" (Ctrl+P), "find" (Ctrl+F), "section:<name>" (Ctrl+1 to Ctrl+4), "menu" (the
+// Menu key or Shift+F10: the menu of the row with the focus), or "" for
 // nothing; ⌘ does what Ctrl does (macOS). The digits go by the key's place, whatever the keyboard writes there, and
 // so do O, P and F on a layout without Latin letters
 function shortcutOf(event) {
   const ctrl = event.ctrlKey || event.metaKey;
   if (event.key === "Escape") return ctrl || event.shiftKey || event.altKey ? "" : "cancel";
+  if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) return ctrl || event.altKey ? "" : "menu";
   if (!ctrl || event.altKey) return "";
   // the letter printed on the key (AZERTY, Dvorak); with a layout that writes no Latin letters (Russian,
   // Arabic), the letter of the key's place
@@ -4092,15 +4297,25 @@ function paintKeys() {
   }));
 }
 
-// a key pressed anywhere: nothing while a dialog is open (it has its own keys), and Esc not while typing
+// a key pressed anywhere: the open menu of a row takes its keys first; nothing while a dialog is open (it has its own
+// keys), and neither Esc nor the menu of a row while typing
 function onKey(event) {
+  if (rowMenu.row && menuKey(event)) return;
   const action = shortcutOf(event);
+  if (action === "menu") menuKeyAt = Date.now();
   if (!action || document.querySelector("dialog[open]")) return;
   // typing: a field that takes text (a checkbox, a radio, a range or a switch takes none, and Esc works there)
   const target = event.target || {};
   const typing = /^(TEXTAREA|SELECT)$/.test(target.tagName || "") || !!target.isContentEditable
     || (target.tagName === "INPUT" && !/^(checkbox|radio|range|button|submit|reset|color|file)$/i.test(target.type || ""));
   if (action === "cancel" && (typing || !running())) return;
+  if (action === "menu") {
+    const row = typing ? undefined : rowOfTarget(target);
+    if (!row) return;
+    event.preventDefault();
+    openRowMenu(row, null);
+    return;
+  }
   const works = state.section !== "settings";
   if (action === "addFiles" || action === "addFolder") {
     // the Console section's .p5z are its library folder's and the ones sent to it
@@ -4325,6 +4540,12 @@ function wire() {
   $("pause").addEventListener("click", togglePause);
   $("cancel").addEventListener("click", cancelQueue);
   document.addEventListener("keydown", onKey);
+  // the menu of a row closes with a click outside it, and when the page scrolls, the window changes size or loses the
+  // focus; the browser's own menu never opens on it
+  document.addEventListener("pointerdown", event => { if (rowMenu.row && !$("row-menu").contains(event.target)) closeRowMenu(false); }, true);
+  document.addEventListener("scroll", event => { if (rowMenu.row && event.target !== $("row-menu")) closeRowMenu(false); }, true);
+  for (const kind of ["resize", "blur"]) window.addEventListener(kind, () => closeRowMenu(false));
+  $("row-menu").addEventListener("contextmenu", event => event.preventDefault());
   for (const kind of ["pointerdown", "keydown"]) window.addEventListener(kind, readySound, { once: true });
   for (const kind of ["focus", "blur"]) window.addEventListener(kind, tellFront);
   document.addEventListener("visibilitychange", tellFront);

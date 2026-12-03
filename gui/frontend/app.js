@@ -149,6 +149,12 @@ const state = {
   connect: { open: false, filled: false, busy: "", text: "", tone: "" },
   // Delete what arrived of a send left on the console, at work: its name, and the seconds the console asks to wait
   leftDiscard: null,
+  // When done: the time the PC shuts down or hibernates at (0: no count), what it does ("off", "hibernate") and
+  // whether it closes the open programs, as the count started; and what status says once it did not (powerFailed)
+  shutdownAt: 0,
+  powerAction: "",
+  powerForce: false,
+  powerFailed: "",
 };
 
 // whether a queue is running: the window took it, and has not said its end yet
@@ -1626,6 +1632,7 @@ function paintStart() {
   $("pause").disabled = !canPause() || state.pausing;
   for (const id of ["add-files", "add-folder", "empty-files", "empty-folder"]) $(id).disabled = !go.has();
   $("clear").disabled = state.busy || list.length === 0;
+  paintWhenDone();
 }
 
 // what a list holds, at its foot: its games and what they take on disk (as their rows say), the DLC
@@ -1656,7 +1663,7 @@ function paintSummary() {
   // why Convert waits, else how the last queue of this section ended, in the language of now
   const last = job && job.summary && job.section === state.section;
   const reading = state.section === "convert" ? readingRows("convert").length : 0;
-  $("status").textContent = reading ? t("readingWait")(reading) : last ? summaryLine(job.summary) : "";
+  $("status").textContent = reading ? t("readingWait")(reading) : state.powerFailed || (last ? summaryLine(job.summary) : "");
 }
 
 function render() {
@@ -1701,6 +1708,71 @@ function toast(text) {
   $("toast").textContent = text;
   $("toast").hidden = false;
   toastTimer = setTimeout(() => { $("toast").hidden = true; }, 4000);
+}
+
+// ---- When done: the PC shuts down or hibernates once a queue ends ----------------------------------------------
+
+// When done shows where a queue runs (Convert, Verify, the Console section's sends, and the section of the queue
+// running), but not with the watched folder on, whose queues never really end, nor while a queue of it runs.
+// Hibernate is offered only where the PC can (Setup's hibernate); Close open programs only to shut down, and not
+// on macOS, which has no such choice
+const whenDoneShown = () => !state.settings.WatchOn && !(running() && state.job.watched)
+  && (queues.includes(state.section) || state.section === "console" && consoleSet() || running() && state.job.section === state.section);
+function paintWhenDone() {
+  const select = $("when-done"), canHibernate = !!(state.setup && state.setup.hibernate);
+  $("when-done-hibernate").hidden = $("when-done-hibernate").disabled = !canHibernate;
+  if (!canHibernate && select.value === "hibernate") select.value = "";
+  $("when-done-row").hidden = !whenDoneShown();
+  $("shutdown-force-row").hidden = $("when-done-row").hidden || select.value !== "off" || mac(navigator.platform);
+}
+// what the PC does once a queue ends: "" (nothing), "off" or "hibernate"; never anything with the watched folder on
+const whenDone = () => (state.settings.WatchOn ? "" : $("when-done").value);
+
+// the count: the window shuts the PC down (or hibernates it) in 60 s, and the banner counts them, over every
+// section, with Keep it on. The window counts too, and checks then that nothing runs
+let shutdownTimer = 0;
+function startCountdown() {
+  state.powerAction = whenDone();
+  state.powerForce = state.powerAction === "off" && !mac(navigator.platform) && !!$("shutdown-force").checked;
+  state.powerFailed = "";
+  const asked = state.powerAction === "hibernate" ? go.call("HibernateIn", 60) : go.call("ShutDownIn", 60, state.powerForce);
+  asked.catch(error => { hideCountdown(); toast(message(error)); });
+  state.shutdownAt = Date.now() + 60000;
+  $("shutdown-banner").hidden = false;
+  clearTimeout(shutdownTimer);
+  const tick = () => {
+    const left = Math.max(0, Math.round((state.shutdownAt - Date.now()) / 1000));
+    $("shutdown-text").textContent = t(state.powerAction === "hibernate" ? "hibernateIn" : "shutdownIn")(left);
+    if (left > 0) shutdownTimer = setTimeout(tick, 1000);
+  };
+  tick();
+}
+// the banner goes: the count was called off, here or by the window, or it ended in a failure
+function hideCountdown() {
+  clearTimeout(shutdownTimer);
+  state.shutdownAt = 0;
+  $("shutdown-banner").hidden = true;
+}
+// the PC stays on: Keep it on, Do nothing chosen during the count, or something started during it
+function keepOn() {
+  go.call("CancelShutDown").catch(() => {});
+  hideCountdown();
+}
+// the window called the count off (shutdown:cancelled): something ran when its time came, a queue started, or the
+// PC hibernated and is back
+function onShutdownCancelled() {
+  hideCountdown();
+}
+// the PC did not shut down or hibernate (shutdown:failed, with why, or "" when it is still on a while after it
+// was asked): the status and a toast say so. The window watches a shutdown it asked for even after the page kept the
+// PC on, so a failure is said only while the count is at its end (a minute after it was asked for)
+function onShutdownFailed(reason) {
+  if (!state.shutdownAt || Date.now() < state.shutdownAt - 2000) return;
+  hideCountdown();
+  const text = (state.powerAction === "hibernate" ? t("hibernateFailed") : t("shutdownFailed")(state.powerForce)) + (reason ? " (" + reason + ")" : "");
+  state.powerFailed = text;
+  toast(text);
+  paintSummary();
 }
 
 // the settings are kept whole: SetSettings writes every field (the promise ends once they are kept)
@@ -1946,8 +2018,10 @@ async function startQueue(kind, only, extra, auto) {
     if (!opts.Dest) { if (auto && watchSayOnce("nodest")) toast(t("watchNoDest")); return; }
   }
   // nothing else starts while the questions are asked; once the window takes the queue, the page
-  // stays busy until job:done (which may even come before Start answers). The estimate of a row gives way
+  // stays busy until job:done (which may even come before Start answers). The estimate of a row gives way, and
+  // a count to shut the PC down stops
   state.busy = true;
+  if (state.shutdownAt) keepOn();
   stopEstimate();
   stopEstimates();
   render();
@@ -3025,8 +3099,10 @@ function onPaused(event) {
 }
 
 function onDone(summary) {
-  const job = state.job;
+  // whether the user cancelled this queue: said before it is forgotten
+  const job = state.job, cancelled = state.cancelling;
   state.busy = false;
+  state.powerFailed = "";
   state.cancelling = false;
   state.paused = false;
   state.pausing = false;
@@ -3042,6 +3118,10 @@ function onDone(summary) {
   if (job.mode === "protect") toast(t("protectedCount")(summary.Protected || 0));
   // the sends that waited for this queue go now
   sendWaiting();
+  // When done: the PC shuts down or hibernates in a minute, unless the user cancelled the queue, no game of it was
+  // even tried, the watched folder brought it, or sends waited for it (they run now)
+  if (whenDone() && !cancelled && !job.watched && summary.Done + summary.Failed + summary.Skipped > 0
+    && !state.busy && !state.lists.console.some(row => row.sendWait)) startCountdown();
 }
 
 // the games of a queue, in the words of the notice of the system (noticeText in notify.go)
@@ -3267,6 +3347,8 @@ async function compareLevels(row) {
   if (!row || state.busy || !canCompare(row)) return;
   state.tool = { kind: "levels", row, rows: [], done: 0, total: 0, running: true, cancelling: false, result: null, error: "" };
   state.busy = true;
+  // the PC stays on for it: its card would hide the count
+  if (state.shutdownAt) keepOn();
   stopEstimate();
   stopEstimates();
   render();
@@ -3463,6 +3545,8 @@ async function measurePC() {
   const dest = state.settings.LastDest || "";
   state.tool = { kind: "measure", dest, trials: [], done: 0, total: 0, running: true, cancelling: false, result: null, error: "" };
   state.busy = true;
+  // the PC stays on for it: its card would hide the count
+  if (state.shutdownAt) keepOn();
   stopEstimate();
   stopEstimates();
   render();
@@ -3835,6 +3919,9 @@ function wire() {
   $("empty-folder").addEventListener("click", chooseFolder);
   $("clear").addEventListener("click", clearList);
   $("start").addEventListener("click", () => (state.section === "rename" ? renameAll() : state.section === "console" ? sendMarked() : startQueue()));
+  // When done: Close open programs shows for Shut down; Do nothing chosen during the count keeps the PC on
+  $("when-done").addEventListener("change", () => { if (!$("when-done").value && state.shutdownAt) keepOn(); paintWhenDone(); });
+  $("shutdown-cancel").addEventListener("click", keepOn);
   $("estimate").addEventListener("click", estimateAll);
   // the Console section: the box that connects to the console, the library folder, and the drive to send to
   $("console-change").addEventListener("click", () => {
@@ -3976,6 +4063,8 @@ async function main() {
   go.on("job:progress", onProgress);
   go.on("job:done", onDone);
   go.on("job:paused", onPaused);
+  go.on("shutdown:failed", onShutdownFailed);
+  go.on("shutdown:cancelled", onShutdownCancelled);
   go.on("job:chime", chime);
   go.on("close:ask", askClose);
   go.on("tool:progress", onToolProgress);

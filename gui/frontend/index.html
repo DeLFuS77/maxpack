@@ -12,6 +12,8 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<!-- the count before the PC shuts down or hibernates, over every section, with the button that keeps it on -->
+<div id="shutdown-banner" class="banner warn" role="alert" hidden><span id="shutdown-text"></span><button id="shutdown-cancel" class="primary" data-t="keepOn"></button></div>
 <main>
   <nav data-t-label="sections">
     <span class="nav-hl" id="nav-hl" aria-hidden="true"></span>
@@ -129,6 +131,9 @@
       <!-- the Console section: the drive of the console to send to, with its free space -->
       <span class="muted console-drive-note" id="console-drive-note" aria-live="polite" hidden></span>
       <label class="console-drive" id="console-drive-row" hidden><span data-t="sendDrive"></span><select id="console-drive"></select></label>
+      <!-- When done: the PC shuts down or hibernates a minute after the queue ends (never with the watched folder on) -->
+      <label class="when-done" id="when-done-row"><span data-t="whenDone"></span><select id="when-done"><option value="" data-t="whenDoneNothing"></option><option value="off" data-t="whenDoneOff"></option><option value="hibernate" id="when-done-hibernate" data-t="whenDoneHibernate"></option></select></label>
+      <label class="when-done" id="shutdown-force-row" data-t-title="shutdownForceHint" hidden><input type="checkbox" id="shutdown-force"><span data-t="shutdownForce"></span></label>
       <button id="pause" class="secondary" hidden></button>
       <button id="cancel" class="secondary" data-t="cancel" hidden></button>
       <button id="estimate" class="secondary" data-t-title="estimateHint" hidden></button>

@@ -343,7 +343,7 @@ does not change them.
 ### The menu on each row
 
 Every row of a list (Convert, Verify, Details and Rename) has a menu: right-click it, or press the Menu key or
-Shift+F10 with the focus on the row (Tab to it, or inside it). The arrow keys, Home and End move through it,
+Shift+F10 with the focus on a button in the row (Tab to it; the row itself is not a Tab stop). The arrow keys, Home and End move through it,
 Enter or Space runs the item, and Esc closes it and gives the focus back. An item that does not apply to that
 row is left out.
 
@@ -351,11 +351,13 @@ row is left out.
   itself. If the file is gone it says "The file is not there any more".
 - **Copy title ID** (only when the game has one), **Copy name** and **Copy path** put it on the clipboard and say
   "Copied: ...".
-- **Skip this** (while that section's queue runs, on the game at work) stops it as **Cancel** would and goes on
-  to the next game, without ending the queue. The row says "Skipping ..." and then ends as **Skipped**, "Skipped
-  by you"; its original and whatever was half written are left as a cancel leaves them. If the skip lands while
-  the repair data is being written, the game stays **OK**: it was already made and verified. A game skipped from
-  the watched folder's queue is not picked up again until its file changes.
+- **Skip this** (while that section's queue runs, on the game at work, and not while the queue is being
+  cancelled) stops it as **Cancel** would and goes on to the next game, without ending the queue. A message says
+  "Skipping ..." once the skip is taken; the row keeps its step until the game stops, then ends as **Skipped**,
+  "Skipped by you". What was half written is taken away and the original is left untouched, as with **Cancel**.
+  If the skip lands while the repair data is being written, or while a `.p5z` that got DLC or an update is being
+  verified, the game stays **OK** (with its note): it was already made. A game skipped from the watched folder's
+  queue is not picked up again until its file changes.
 - **Take it out of the queue** (on a game still waiting in a running queue) drops it from this run and keeps it
   in the list, **Queued** no more, to run in a later one. **Remove from the list** takes it out of the list, as
   the **✕** does, and is off while the game is at work or has ended in the queue.

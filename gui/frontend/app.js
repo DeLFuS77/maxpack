@@ -1714,8 +1714,8 @@ function toast(text) {
 
 // When done shows where a queue runs (Convert, Verify, the Console section's sends, and the section of the queue
 // running), but not with the watched folder on, whose queues never really end, nor while a queue of it runs.
-// Hibernate is offered only where the PC can (Setup's hibernate); Close open programs only to shut down, and not
-// on macOS, which has no such choice
+// Hibernate is offered only where the PC can (Setup's hibernate); Close open programs only to shut down, and only
+// on Windows: macOS has no such choice, and Linux closes the programs anyway
 const whenDoneShown = () => !state.settings.WatchOn && !(running() && state.job.watched)
   && (queues.includes(state.section) || state.section === "console" && consoleSet() || running() && state.job.section === state.section);
 function paintWhenDone() {
@@ -1723,8 +1723,10 @@ function paintWhenDone() {
   $("when-done-hibernate").hidden = $("when-done-hibernate").disabled = !canHibernate;
   if (!canHibernate && select.value === "hibernate") select.value = "";
   $("when-done-row").hidden = !whenDoneShown();
-  $("shutdown-force-row").hidden = $("when-done-row").hidden || select.value !== "off" || mac(navigator.platform);
+  $("shutdown-force-row").hidden = $("when-done-row").hidden || select.value !== "off" || !windowsPC(navigator.platform);
 }
+// whether the page runs on Windows, as the platform given says (looked at when asked, as the tests change it)
+const windowsPC = platform => /^win/i.test(platform || "");
 // what the PC does once a queue ends: "" (nothing), "off" or "hibernate"; never anything with the watched folder on
 const whenDone = () => (state.settings.WatchOn ? "" : $("when-done").value);
 
@@ -1733,31 +1735,71 @@ const whenDone = () => (state.settings.WatchOn ? "" : $("when-done").value);
 let shutdownTimer = 0;
 function startCountdown() {
   state.powerAction = whenDone();
-  state.powerForce = state.powerAction === "off" && !mac(navigator.platform) && !!$("shutdown-force").checked;
+  state.powerForce = state.powerAction === "off" && windowsPC(navigator.platform) && !!$("shutdown-force").checked;
   state.powerFailed = "";
   const asked = state.powerAction === "hibernate" ? go.call("HibernateIn", 60) : go.call("ShutDownIn", 60, state.powerForce);
   asked.catch(error => { hideCountdown(); toast(message(error)); });
   state.shutdownAt = Date.now() + 60000;
   $("shutdown-banner").hidden = false;
+  // said once, as it starts: the seconds that tick are not read
+  const words = t(state.powerAction === "hibernate" ? "hibernateIn" : "shutdownIn");
+  $("shutdown-said").textContent = words(60);
   clearTimeout(shutdownTimer);
   const tick = () => {
     const left = Math.max(0, Math.round((state.shutdownAt - Date.now()) / 1000));
-    $("shutdown-text").textContent = t(state.powerAction === "hibernate" ? "hibernateIn" : "shutdownIn")(left);
+    $("shutdown-text").textContent = words(left);
+    placeBanner();
     if (left > 0) shutdownTimer = setTimeout(tick, 1000);
   };
   tick();
+}
+// where the banner is: a modal dialog open (the end card, a question) leaves the rest of the window inert, so during
+// the count the banner goes into the dialog on top (into, else the one with the focus, else the last open), and
+// over the window again once none is open or the count ends
+function placeBanner(into) {
+  const banner = $("shutdown-banner"), at = banner.parentNode;
+  let host = into;
+  if (!host) {
+    if (state.shutdownAt && at && at.tagName === "DIALOG" && at.open) return;
+    const open = state.shutdownAt ? [...document.querySelectorAll("dialog[open]")] : [];
+    host = open.find(dialog => dialog.contains(document.activeElement)) || open[open.length - 1] || document.body;
+  }
+  if (host === at) return;
+  if (host === document.body) document.body.insertBefore(banner, document.body.firstChild);
+  else host.append(banner);
+}
+// a dialog closed: the banner it held goes to the next one open, or back over the window
+function onDialogClosed() {
+  if (state.shutdownAt) placeBanner();
 }
 // the banner goes: the count was called off, here or by the window, or it ended in a failure
 function hideCountdown() {
   clearTimeout(shutdownTimer);
   state.shutdownAt = 0;
   $("shutdown-banner").hidden = true;
+  $("shutdown-said").textContent = "";
+  placeBanner();
 }
 // the PC stays on: Keep it on, Do nothing chosen during the count, the watched folder turned on, or something
 // started during it
 function keepOn() {
   go.call("CancelShutDown").catch(() => {});
   hideCountdown();
+}
+// Keep it on, the button: the PC stays on, and When done goes back to Do nothing, so a later short queue never
+// shuts it down by surprise
+function keepOnChosen() {
+  keepOn();
+  $("when-done").value = "";
+  paintWhenDone();
+}
+// When done or Close open programs changed: during the count, Do nothing keeps the PC on, and anything else starts
+// the count again with the new choice (the window replaces the shutdown it had)
+function whenDoneChanged() {
+  paintWhenDone();
+  if (!state.shutdownAt) return;
+  if (whenDone()) startCountdown();
+  else keepOn();
 }
 // the window called the count off (shutdown:cancelled): something ran when its time came, a queue started, or the
 // PC hibernated and is back
@@ -1842,6 +1884,8 @@ function ask(dialog) {
     dialog.returnValue = "";
     dialog.addEventListener("close", () => resolve(dialog.returnValue || "cancel"), { once: true });
     dialog.showModal();
+    // the count to shut the PC down stays within reach
+    if (state.shutdownAt) placeBanner(dialog);
   });
 }
 
@@ -1997,6 +2041,8 @@ function queueSection(kind, auto) {
 async function startQueue(kind, only, extra, auto) {
   const section = queueSection(kind, auto);
   if (state.busy || !(queues.includes(section) || section === "details" && !!kind || kind === "send")) return;
+  // the user starts other work: the PC stays on, before anything is asked
+  if (!auto && state.shutdownAt) keepOn();
   // a DLC still being read would be left out of its game
   if (section === "convert" && readingRows(section).length) {
     if (auto) watchSoon(); else toast(t("readingWait")(readingRows(section).length));
@@ -2939,7 +2985,11 @@ function paintDriveSelect() {
 // the watched folder turned on or off in Settings; turned on, a count to shut the PC down stops, as its queues never
 // really end
 function toggleWatch() {
-  if ($("pref-watch").checked && state.shutdownAt) keepOn();
+  // and When done goes back to Do nothing: it is hidden while the watched folder is on
+  if ($("pref-watch").checked) {
+    if (state.shutdownAt) keepOn();
+    $("when-done").value = "";
+  }
   keep({ WatchOn: $("pref-watch").checked });
   state.watch.error = "";
   render();
@@ -3505,6 +3555,8 @@ async function estimateAll() {
     paintRow(row);
   }
   if (!rows.length) return;
+  // the PC stays on for it
+  if (state.shutdownAt) keepOn();
   const keys = rows.map(keyOf), run = { rows, keys, stopping: false };
   state.estimateRun = run;
   stopEstimate();
@@ -3721,6 +3773,8 @@ async function planRenames() {
 async function renameAll() {
   const rows = state.lists.rename.filter(row => row.game && row.renameTo && !row.renameBlock);
   if (!rows.length || running()) { toast(t("renameNone")); return; }
+  // the PC stays on for it
+  if (state.shutdownAt) keepOn();
   state.busy = true;
   render();
   try {
@@ -3929,9 +3983,12 @@ function wire() {
   $("empty-folder").addEventListener("click", chooseFolder);
   $("clear").addEventListener("click", clearList);
   $("start").addEventListener("click", () => (state.section === "rename" ? renameAll() : state.section === "console" ? sendMarked() : startQueue()));
-  // When done: Close open programs shows for Shut down; Do nothing chosen during the count keeps the PC on
-  $("when-done").addEventListener("change", () => { if (!$("when-done").value && state.shutdownAt) keepOn(); paintWhenDone(); });
-  $("shutdown-cancel").addEventListener("click", keepOn);
+  // When done: Close open programs shows for Shut down; a choice changed during the count starts it again, and Do
+  // nothing keeps the PC on. The banner leaves a dialog that closes
+  $("when-done").addEventListener("change", whenDoneChanged);
+  $("shutdown-force").addEventListener("change", whenDoneChanged);
+  $("shutdown-cancel").addEventListener("click", keepOnChosen);
+  document.addEventListener("close", onDialogClosed, true);
   $("estimate").addEventListener("click", estimateAll);
   // the Console section: the box that connects to the console, the library folder, and the drive to send to
   $("console-change").addEventListener("click", () => {

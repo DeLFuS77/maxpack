@@ -145,6 +145,10 @@ nav button.on .tile, nav button.on:hover:not(:disabled) .tile { background: var(
 .banner.bad { background: var(--bad-soft); border-color: var(--bad); }
 /* the count before the PC shuts down or hibernates: over every section, its seconds steady as they change */
 .banner.warn { flex: none; background: color-mix(in srgb, var(--warn) 14%, var(--panel)); border-color: var(--warn); font-variant-numeric: tabular-nums; }
+/* in a dialog (the end card, a question) while one is open: at its foot */
+dialog > #shutdown-banner { margin: 16px 0 0; }
+/* read by a screen reader, not shown */
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .toolbar { display: flex; gap: 8px; align-items: center; padding: 12px 24px 0; flex-wrap: wrap; }
 .toolbar > button { white-space: nowrap; }
 

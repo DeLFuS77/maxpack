@@ -12,8 +12,9 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<!-- the count before the PC shuts down or hibernates, over every section, with the button that keeps it on -->
-<div id="shutdown-banner" class="banner warn" role="status" hidden><span id="shutdown-text"></span><button id="shutdown-cancel" class="primary" data-t="keepOn"></button></div>
+<!-- the count before the PC shuts down or hibernates, over every section (in the dialog on top while one is open),
+     with the button that keeps it on; said once as it starts (shutdown-said), not at every second -->
+<div id="shutdown-banner" class="banner warn" hidden><span id="shutdown-text" aria-hidden="true"></span><span id="shutdown-said" class="visually-hidden" role="status"></span><button id="shutdown-cancel" class="primary" data-t="keepOn"></button></div>
 <main>
   <nav data-t-label="sections">
     <span class="nav-hl" id="nav-hl" aria-hidden="true"></span>

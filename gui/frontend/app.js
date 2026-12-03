@@ -344,7 +344,9 @@ async function expandAndAdd(paths, section) {
 function showAdded(took, asked, paths) {
   const count = Object.values(took).reduce((sum, n) => sum + n, 0);
   if (asked && state.lists[asked]) {
-    if (state.section !== asked) setSection(asked);
+    // the game asked for is never hidden by the section's find or filter
+    resetView(asked);
+    if (state.section !== asked) setSection(asked); else render();
     const wanted = new Set((paths || []).map(pathKey));
     const row = state.lists[asked].find(row => wanted.has(pathKey(row.path)));
     if (row && row.tr.scrollIntoView) row.tr.scrollIntoView({ block: "nearest" });
@@ -352,7 +354,8 @@ function showAdded(took, asked, paths) {
   }
   if (took[state.section]) return;
   const section = ["convert", "verify", "details"].find(name => took[name]);
-  if (section) setSection(section);
+  // the section that opens to show what came shows all of it
+  if (section) { resetView(section); setSection(section); }
   if (count) toast(t("added")(count));
 }
 
@@ -371,6 +374,8 @@ async function addSent(files) {
 // the Verify and Convert of the card of a game in Details: the game goes to that section, which opens
 // with it
 function takeTo(row, section) {
+  // the game taken there is never hidden by that section's find or filter
+  resetView(section);
   addPaths(section, [row.path]);
   setSection(section);
   const there = state.lists[section].find(other => pathKey(other.path) === pathKey(row.path));
@@ -415,6 +420,8 @@ function dropRow(row) {
   const list = state.lists[row.section];
   const at = list.indexOf(row);
   if (at >= 0) list.splice(at, 1);
+  // the last row gone takes the find and the filter with it, as Clear does: the games added next are not hidden
+  if (!list.length) resetView(row.section);
   if (estimating && estimating.row === row) stopEstimate();
   render();
 }
@@ -424,7 +431,7 @@ function clearList() {
   if (estimating && estimating.row.section === state.section) stopEstimate();
   state.lists[state.section] = [];
   // the find box and the filter go with the rows they were for
-  if (state.view[state.section]) Object.assign(state.view[state.section], { find: "", filter: "" });
+  resetView(state.section);
   if (state.job && state.job.section === state.section && !running()) state.job = null;
   render();
 }
@@ -1175,6 +1182,9 @@ function paintRow(row) {
   paintFacts(row);
   paintState(row);
   if (row.section === "console") paintConsoleRow(row);
+  // a row painted alone (its state changed in a queue, or it was read) may now show or not with the find and the
+  // filter, and change their counts; paintList does it once for all its rows
+  if (!paintingList && row.section === state.section) paintFind();
 }
 
 // the From and To of a row of Convert: what it is, and a choice of what it can become, labelled as Convert all to
@@ -1320,6 +1330,7 @@ function paintHead() {
   $("takes").replaceChildren(...tags);
 }
 
+let paintingList = false;
 function paintList() {
   const list = state.lists[state.section] || [];
   $("empty").hidden = list.length > 0;
@@ -1327,7 +1338,8 @@ function paintList() {
   $("drop").classList.toggle("filled", list.length > 0);
   $("files").classList.toggle("no-state", !list.some(row => row.state));
   $("files").classList.toggle("convert", state.section === "convert");
-  for (const row of list) paintRow(row);
+  paintingList = true;
+  try { for (const row of list) paintRow(row); } finally { paintingList = false; }
   placeChildren($("rows"), list.map(row => row.tr));
   paintFind();
 }
@@ -1352,9 +1364,8 @@ let foundWaiting = null, foundTimer = 0;
 function sayFound(text) {
   const found = $("list-found");
   if (!text || found.textContent === text) {
-    clearTimeout(foundTimer);
-    foundWaiting = null;
-    found.textContent = text;
+    if (foundWaiting !== null) { clearTimeout(foundTimer); foundWaiting = null; }
+    if (found.textContent !== text) found.textContent = text;
     return;
   }
   // a paint that changes nothing (a queue's progress) does not put the count off
@@ -1399,7 +1410,7 @@ function paintFind() {
   let shown = 0;
   for (const row of list) {
     const show = rowMatches(row, view);
-    row.tr.classList.toggle("find-out", !show);
+    if (row.tr) row.tr.classList.toggle("find-out", !show);
     if (show) shown++;
   }
   $("list-none").hidden = !list.length || shown > 0;
@@ -1425,11 +1436,14 @@ function findKey(event) {
   $("list-find").value = "";
   findTyped();
 }
-// Show all, where nothing matches: the box empty and the filter on all
+// a section's view shows every row again: the box empty and the filter on all
+function resetView(section) {
+  if (state.view[section]) Object.assign(state.view[section], { find: "", filter: "" });
+}
+// Show all, where nothing matches
 function showAll() {
-  const view = state.view[state.section];
-  if (!view) return;
-  Object.assign(view, { find: "", filter: "" });
+  if (!state.view[state.section]) return;
+  resetView(state.section);
   paintFind();
 }
 

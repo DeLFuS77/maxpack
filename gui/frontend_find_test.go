@@ -263,8 +263,107 @@ func TestPageCtrlFFocusesFind(t *testing.T) {
   press(ctrl("f"), "console");
   press(ctrl("f"), "settings");
   if (focused !== 1) say("Ctrl+F in the Console section or Settings: " + focused);
+  // nothing while a dialog is open: it has its own keys
+  const query = document.querySelector;
+  document.querySelector = selector => (selector === "dialog[open]" ? {} : null);
+  const under = press(ctrl("f"), "verify");
+  document.querySelector = query;
+  if (focused !== 1 || under.prevented) say("Ctrl+F under an open dialog: " + focused);
   const rows = keyRows("Win32");
   if (!rows.some(([keys, text]) => keys === "Ctrl+F" && text === t("keyFind"))) say("the keyboard list: " + JSON.stringify(rows));
   if (!keyRows("MacIntel").some(([keys]) => keys === "⌘F")) say("the keyboard list on macOS");
+`)
+}
+
+// TestPageFindFollowsQueue: as a queue tells a row's state, the filter leaves it out or takes it in, its counts and
+// the count line follow, and the selector shows once the first row ends.
+func TestPageFindFollowsQueue(t *testing.T) {
+	runPage(t, findFixture+`
+  state.busy = true;
+  state.job = { section: "verify", mode: "verify", rows: [racing, garden, copper], running: true, early: {} };
+  for (const r of [racing, garden, copper]) r.state = "waiting";
+  paintList();
+  if (!$("list-filter").hidden) say("the filter shows with no row ended");
+  onItem({ i: 0, state: "ok" });
+  if ($("list-filter").hidden) say("the filter is hidden once a row ended in the queue");
+  chooseFilter("pending");
+  runTimers();
+  if (shown() !== paths([garden, copper]) || $("list-found").textContent !== t("listFound")(2, 3)) say("Not finished: " + shown() + " " + $("list-found").textContent);
+  onItem({ i: 1, state: "error" });
+  if (shown() !== copper.path) say("a row that ended stays under Not finished: " + shown());
+  const options = (select => (select.children || []).map(option => option.textContent).join("|"))($("list-filter"));
+  if (options !== [t("filterAll")(3), t("filterPending") + " (1)", t("state_ok") + " (1)", t("state_error") + " (1)"].join("|")) say("the choices: " + options);
+  runTimers();
+  if ($("list-found").textContent !== t("listFound")(1, 3)) say("the count: " + $("list-found").textContent);
+  // the last one ends: Not finished has no rows left and the filter goes back to all
+  onItem({ i: 2, state: "ok" });
+  if (view().filter !== "" || shown() !== paths([racing, garden, copper])) say("after the last ended: " + view().filter + " " + shown());
+`)
+}
+
+// TestPageFindFollowsReading: a row read while a find is active shows once its name matches.
+func TestPageFindFollowsReading(t *testing.T) {
+	runPage(t, findFixture+`
+  const unread = newRow("D:/Dumps/PPSA09999-app", "verify");
+  state.lists.verify.push(unread);
+  typeFind("harbor");
+  if (shown() !== "" || $("list-none").hidden) say("before it is read: " + shown());
+  window.answers = { Describe: { Path: unread.path, Name: "Silent Harbor", TitleID: "PPSA09999", Kind: "p5z", Packed: true, OriginalSize: 10 }, RepairInfo: null };
+  describe(unread);
+  for (let n = 0; n < 20; n++) await Promise.resolve();
+  if (!unread.game || unread.game.Name !== "Silent Harbor") say("the row was not read");
+  if (shown() !== unread.path) say("the row read does not show: " + shown());
+  if (!$("list-none").hidden) say("Nothing matches stays with a row in sight");
+`)
+}
+
+// TestPageTakenShows: a game taken to a section from a card of Details, or given by the Explorer, is never hidden by
+// that section's find or filter: they go back to all.
+func TestPageTakenShows(t *testing.T) {
+	runPage(t, findFixture+`
+  render = () => paintList();
+  toast = () => {};
+  copper.state = "error";
+  paintList();
+  chooseFilter("error");
+  typeFind("copper");
+  const card = newRow("G:/Cards/Amber Fields.p5z", "details");
+  card.game = { Path: card.path, Name: "Amber Fields", TitleID: "PPSA04444", Kind: "p5z", Packed: true };
+  state.lists.details = [card];
+  state.section = "details";
+  takeTo(card, "verify");
+  const there = state.lists.verify.find(r => r.path === card.path);
+  if (state.section !== "verify" || !there) say("takeTo: " + state.section);
+  if (view().find !== "" || view().filter !== "") say("takeTo kept the view: " + JSON.stringify(view()));
+  if (!there || there.tr.classList.contains("find-out")) say("the game taken is hidden");
+  // the Explorer asks for a game of Verify, open already
+  typeFind("velocity");
+  const sent = newRow("H:/Sent/Quiet Tide.p5z", "verify");
+  state.lists.verify.push(sent);
+  showAdded({ verify: 1 }, "verify", [sent.path]);
+  if (view().find !== "" || sent.tr.classList.contains("find-out")) say("showAdded with its section open: " + JSON.stringify(view()));
+  // and from another section
+  typeFind("velocity");
+  state.section = "convert";
+  showAdded({ verify: 1 }, "verify", [sent.path]);
+  if (state.section !== "verify" || view().find !== "") say("showAdded from another section: " + state.section + " " + JSON.stringify(view()));
+  // what came to a section that opens for it
+  typeFind("velocity");
+  state.section = "details";
+  showAdded({ verify: 1 });
+  if (state.section !== "verify" || view().find !== "") say("the section that opens for what came: " + state.section + " " + JSON.stringify(view()));
+`)
+}
+
+// TestPageEmptiedKeepsNoFind: a list emptied row by row loses its find and filter, as Clear empties them.
+func TestPageEmptiedKeepsNoFind(t *testing.T) {
+	runPage(t, findFixture+`
+  render = () => paintList();
+  typeFind("velocity");
+  dropRow(racing);
+  if (view().find !== "velocity") say("the find went with a row while others stay: " + view().find);
+  dropRow(garden);
+  dropRow(copper);
+  if (view().find !== "" || view().filter !== "") say("an emptied list keeps its view: " + JSON.stringify(view()));
 `)
 }

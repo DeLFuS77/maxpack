@@ -12,6 +12,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/DeLFuS77/maxpack/gui/internal/atomicfile"
 )
 
 // the names of the two files in the folder of the settings
@@ -100,10 +102,10 @@ func Write(folder string, works []Work) error {
 		text.WriteString(strings.TrimRight(work.Text, "\r\n"))
 		text.WriteString("\n")
 	}
-	if err := writeFile(folder, TextName, text.Bytes()); err != nil {
+	if err := atomicfile.Write(filepath.Join(folder, TextName), text.Bytes(), 0o644); err != nil {
 		return err
 	}
-	return writeFile(folder, ListName, list)
+	return atomicfile.Write(filepath.Join(folder, ListName), list, 0o644)
 }
 
 // Clear removes the history: both files.
@@ -115,27 +117,4 @@ func Clear(folder string) error {
 		}
 	}
 	return failed
-}
-
-// writeFile writes a file of the history through a temporary file in the same folder, then renames it over
-// the old one, as the settings are saved.
-func writeFile(folder, name string, data []byte) error {
-	temp, err := os.CreateTemp(folder, name+".*.tmp")
-	if err != nil {
-		return err
-	}
-	_, err = temp.Write(data)
-	if err == nil {
-		err = temp.Sync()
-	}
-	if closeErr := temp.Close(); err == nil {
-		err = closeErr
-	}
-	if err == nil {
-		err = os.Rename(temp.Name(), filepath.Join(folder, name))
-	}
-	if err != nil {
-		os.Remove(temp.Name())
-	}
-	return err
 }

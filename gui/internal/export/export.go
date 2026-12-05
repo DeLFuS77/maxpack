@@ -11,12 +11,13 @@ import (
 	"encoding/csv"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/DeLFuS77/maxpack/gui/internal/atomicfile"
 )
 
 // Table is what is written: a sheet with a name, its header, and its rows. A cell is a string,
@@ -44,30 +45,7 @@ func Write(path string, table Table) error {
 	if err != nil {
 		return err
 	}
-	return writeFile(path, data.Bytes())
-}
-
-// writeFile writes through a temporary file in the same folder, then renames it over the file there (the dialog
-// asked), as the settings are saved.
-func writeFile(path string, data []byte) error {
-	temp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.tmp")
-	if err != nil {
-		return err
-	}
-	_, err = temp.Write(data)
-	if err == nil {
-		err = temp.Sync()
-	}
-	if closeErr := temp.Close(); err == nil {
-		err = closeErr
-	}
-	if err == nil {
-		err = os.Rename(temp.Name(), path)
-	}
-	if err != nil {
-		os.Remove(temp.Name())
-	}
-	return err
+	return atomicfile.Write(path, data.Bytes(), 0o644)
 }
 
 // text is a cell as text, for CSV.

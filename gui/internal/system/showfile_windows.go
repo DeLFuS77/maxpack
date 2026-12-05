@@ -23,3 +23,11 @@ func openFolder(folder string) *exec.Cmd {
 	command.SysProcAttr = &syscall.SysProcAttr{CmdLine: `explorer.exe "` + folder + `"`}
 	return command
 }
+
+// openWithDefault is the program of Windows for the file. The command line is given whole, so a path with spaces
+// is not split.
+func openWithDefault(path string) *exec.Cmd {
+	command := exec.Command("rundll32.exe")
+	command.SysProcAttr = &syscall.SysProcAttr{CmdLine: `rundll32.exe url.dll,FileProtocolHandler ` + path}
+	return command
+}

@@ -59,6 +59,9 @@ type App struct {
 	pageLang       string
 	closeConfirmed atomic.Bool
 
+	// the files of the history (history.go), written one at a time
+	historyMutex sync.Mutex
+
 	// what the tests stand in for; the zero values are the real ones
 	emit    func(event string, data any)
 	extras  extras
@@ -70,6 +73,8 @@ type App struct {
 	onItem  func(i int, state, detail string)
 	// the dialog that chooses a file, when not the one of the system
 	openFile func(ctx context.Context, options wailsruntime.OpenDialogOptions) (string, error)
+	// the dialog that asks where to save a file, when not the one of the system
+	saveFile func(ctx context.Context, options wailsruntime.SaveDialogOptions) (string, error)
 	// whether an original can go to the recycle bin ("" when it can, else why: "no_bin",
 	// "too_big", "too_long"), the clipboard and the browser, when not the ones of the system
 	trashCheck func(path string) string

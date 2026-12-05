@@ -26,3 +26,11 @@ func openFolder(folder string) *exec.Cmd {
 	}
 	return exec.Command("xdg-open", folder)
 }
+
+// openWithDefault is the program of the system for the file: open on macOS, xdg-open on Linux.
+func openWithDefault(path string) *exec.Cmd {
+	if runtime.GOOS == "darwin" {
+		return exec.Command("open", path)
+	}
+	return exec.Command("xdg-open", path)
+}

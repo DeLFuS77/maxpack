@@ -476,3 +476,33 @@ func TestSettingsModePfs(t *testing.T) {
 		}
 	}
 }
+
+// How many queues History keeps is 500 by default, also for a file that does not have it yet; 0 (all) and the
+// other choices are kept, and a negative number is the default again.
+func TestSettingsHistoryKeepDefault(t *testing.T) {
+	useFolder(t)
+	if got, _ := Load(); got.HistoryKeep != 500 || Defaults().HistoryKeep != 500 {
+		t.Fatalf("no file: %+v", got)
+	}
+	file, _ := path()
+	os.MkdirAll(filepath.Dir(file), 0o755)
+	if err := os.WriteFile(file, []byte(`{"Level": 12}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := Load(); got.HistoryKeep != 500 || got.Level != 12 {
+		t.Fatalf("a file from before: %+v", got)
+	}
+	for _, keep := range []int{0, 100, 1000} {
+		want := Defaults()
+		want.HistoryKeep = keep
+		if err := Save(want); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := Load(); err != nil || got != want {
+			t.Fatalf("keep %d: %+v, %v", keep, got, err)
+		}
+	}
+	if got := (Settings{HistoryKeep: -3}).Normalize(); got.HistoryKeep != 500 {
+		t.Errorf("negative: %d", got.HistoryKeep)
+	}
+}

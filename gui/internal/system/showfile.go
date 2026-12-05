@@ -37,3 +37,15 @@ func ShowFile(path string) error {
 	}
 	return runShow(openFolder(folder))
 }
+
+// OpenFile opens a file with the program the system has for it (a text file in the editor). A file that is not
+// there is ErrNotThere.
+func OpenFile(path string) error {
+	if path == "" {
+		return ErrNotThere
+	}
+	if _, err := os.Stat(path); err != nil {
+		return ErrNotThere
+	}
+	return runShow(openWithDefault(path))
+}

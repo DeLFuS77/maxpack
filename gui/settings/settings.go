@@ -4,7 +4,7 @@
 // runtime of ampr-emu-ng, the last destination, what becomes of the originals, the priority of the
 // engine, the names of the files, the threads it compresses with, the repair data of a .p5z and the
 // passcode of PS5 packages, the console a .p5z is sent to, the folder watched, how the end of a queue
-// is told and whether MaxPack looks for new versions.
+// is told whether MaxPack looks for new versions and how many queues History keeps.
 package settings
 
 import (
@@ -109,9 +109,14 @@ type Settings struct {
 	// UpdateCheck looks for a new version of MaxPack once each time it starts (see update.go); off by
 	// default, and until it is on MaxPack does not go on the internet
 	UpdateCheck bool
+	// HistoryKeep is how many queues History keeps, the newest: 100, 500, 1000, or 0 for all of them
+	HistoryKeep int
 }
 
 const fileName = "settings.json"
+
+// defaultHistoryKeep is how many queues History keeps when none was chosen.
+const defaultHistoryKeep = 500
 
 // Dir is where the settings live: the portable folder next to the program when there is one,
 // else MaxPack in the folder of the settings of the user (a variable so the tests can move it).
@@ -121,7 +126,7 @@ var Dir = portable.DataFolder
 // an .exfat image per game, level 19, the originals kept, the normal priority, the names of before, and
 // no repair data (5 % when it is turned on).
 func Defaults() Settings {
-	return Settings{Theme: "system", Mode: jobs.ModeExfat, ExfatMigrated: true, Level: 19, NameTemplate: jobs.DefaultTemplate, RepairPercent: par2.DefaultPercent}
+	return Settings{Theme: "system", Mode: jobs.ModeExfat, ExfatMigrated: true, Level: 19, NameTemplate: jobs.DefaultTemplate, RepairPercent: par2.DefaultPercent, HistoryKeep: defaultHistoryKeep}
 }
 
 // EffectiveLang is the language the window speaks: the one chosen, else the one of the system,
@@ -170,6 +175,9 @@ func (s Settings) Normalize() Settings {
 	}
 	if s.Passcode != "" && !core.ValidPasscode(s.Passcode) {
 		s.Passcode = d.Passcode
+	}
+	if s.HistoryKeep < 0 {
+		s.HistoryKeep = d.HistoryKeep
 	}
 	s.ConsoleIP = strings.TrimSpace(s.ConsoleIP)
 	if !ValidConsoleIP(s.ConsoleIP) {
@@ -283,6 +291,9 @@ func Load() (Settings, error) {
 	read("LibraryFolder", &s.LibraryFolder)
 	read("QuietEnd", &s.QuietEnd)
 	read("UpdateCheck", &s.UpdateCheck)
+	// a file from before History has none, and 0 means all of them: it gets the default
+	s.HistoryKeep = defaultHistoryKeep
+	read("HistoryKeep", &s.HistoryKeep)
 	// a file of before 1.3.0 made .p5z the default: it reads .exfat once, in memory; the next save
 	// writes the marker, so a .p5z chosen from then on stays
 	if !s.ExfatMigrated {

@@ -27,6 +27,7 @@
     <div class="group" data-t="groupConsole"></div>
     <button data-section="console" class="tone-console"><span class="tile"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 7h9a4.5 4.5 0 0 1 4.5 4.5v3.2a2.3 2.3 0 0 1-4.1 1.4L15.5 14h-7l-1.4 2.1A2.3 2.3 0 0 1 3 14.7v-3.2A4.5 4.5 0 0 1 7.5 7z"/><path d="M8 9.5v3M6.5 11h3M15 10.5h.01M17 12h.01"/></svg></span><span><b data-t="console"></b><small data-t="hintConsole"></small></span></button>
     <div class="side-foot">
+      <button data-section="history" class="tone-neutral side-item"><span class="tile"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3 4v4h4"/><path d="M12 8v4l3 2"/></svg></span><span><b data-t="history"></b></span></button>
       <button data-section="settings" class="tone-neutral side-item"><span class="tile"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9m4 0h3M4 12h3m4 0h9M4 18h11m4 0h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg></span><span><b data-t="settings"></b></span></button>
       <div class="side-core" id="side-core"></div>
     </div>
@@ -297,6 +298,10 @@
           <div class="pref-text"><b id="forgood-name" data-t="deletePermanently"></b><small data-t="deletePermanentlyHint"></small></div>
           <input id="pref-forgood" class="switch" type="checkbox" role="switch" aria-labelledby="forgood-name">
         </div>
+        <div class="pref-item">
+          <div class="pref-text"><b id="history-keep-name" data-t="historyKeep"></b><small data-t="historyKeepHint"></small></div>
+          <select id="pref-history-keep" class="list-filter" aria-labelledby="history-keep-name"><option value="100">100</option><option value="500">500</option><option value="1000">1000</option><option value="0" data-t="historyKeepAll"></option></select>
+        </div>
         <p class="hint pref-path" id="pref-log"></p>
       </section>
       <!-- the console a .p5z is sent to: its address and the pairing code it shows; the code goes only to
@@ -380,6 +385,25 @@
         <p class="hint" data-t="legal"></p>
       </section>
     </div>
+  </section>
+
+  <!-- History: every queue that ended, newest first by day, each a card that opens on its games (see paintHistory) -->
+  <section id="history" hidden>
+    <div class="page-head">
+      <h1 class="title-row"><span class="tile tone-neutral" id="history-tile" aria-hidden="true"></span><span data-t="history"></span></h1>
+      <p class="muted" data-t="historyAbout"></p>
+    </div>
+    <div class="toolbar" id="history-tools">
+      <button id="history-open-all" class="quiet" data-t="historyOpenAll"></button>
+      <button id="history-close-all" class="quiet" data-t="historyCloseAll"></button>
+      <button id="history-export" data-t="historyExport"></button>
+      <button id="history-text" data-t="historyOpenText"></button>
+      <button id="history-clear" class="quiet" data-t="historyClear"></button>
+      <input type="search" id="history-find" class="list-find" spellcheck="false" autocomplete="off" data-t-placeholder="historyFind" data-t-label="historyFind">
+      <select id="history-filter" class="list-filter" data-t-label="filterLabel"><option value="" data-t="historyAll"></option><option value="problems" data-t="historyProblems"></option></select>
+    </div>
+    <p id="history-empty" class="history-empty muted" hidden></p>
+    <div id="history-list" class="history-list"></div>
   </section>
 </main>
 
@@ -526,6 +550,18 @@
   <h2 id="cancel-title"><svg class="warn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 2.8 19.5h18.4z"/><path d="M12 9.5v4.5M12 16.8v.2"/></svg><span data-t="cancelTitle"></span></h2>
   <p class="muted" id="cancel-text" data-t="cancelText"></p>
   <form method="dialog" class="dialog-actions"><button value="cancel-queue" class="danger" data-t="cancelYes"></button><button value="keep" class="primary" data-t="cancelNo" autofocus></button></form>
+</dialog>
+
+<!-- History: the file Export writes, and whether Clear history removes everything kept -->
+<dialog id="history-export-dialog" aria-labelledby="history-export-title">
+  <h2 id="history-export-title" data-t="historyExportTitle"></h2>
+  <p class="muted" data-t="historyExportText"></p>
+  <form method="dialog" class="dialog-actions"><button value="cancel" class="quiet" data-t="cancel"></button><button value="csv">CSV</button><button value="xlsx" class="primary" autofocus>XLSX (Excel)</button></form>
+</dialog>
+<dialog id="history-clear-dialog" class="warn-dialog" aria-labelledby="history-clear-title" aria-describedby="history-clear-text">
+  <h2 id="history-clear-title"><svg class="warn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 2.8 19.5h18.4z"/><path d="M12 9.5v4.5M12 16.8v.2"/></svg><span data-t="historyClearTitle"></span></h2>
+  <p class="muted" id="history-clear-text" data-t="historyClearText"></p>
+  <form method="dialog" class="dialog-actions"><button value="clear" class="danger" data-t="historyClearYes"></button><button value="keep" class="primary" data-t="historyClearNo" autofocus></button></form>
 </dialog>
 
 <!-- the end of a queue that wrote games: what it saved, what saved most, and what to do now -->

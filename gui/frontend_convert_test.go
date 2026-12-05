@@ -82,7 +82,7 @@ func TestPageConvertSection(t *testing.T) {
 			}
 		}
 	})
-	if got := strings.Join(sections, ","); got != "convert,verify,details,rename,console,settings" {
+	if got := strings.Join(sections, ","); got != "convert,verify,details,rename,console,history,settings" {
 		t.Errorf("the sections: %s", got)
 	}
 	if got := strings.Join(radios, ","); got != "exfat,p5z,ffpkg,ffpfs,ffpfsc,folder,original" {

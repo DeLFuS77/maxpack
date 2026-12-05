@@ -74,7 +74,7 @@ const sendable = path => /\.(p5z|exfat|ffpkg|ffpfs|ffpfsc)$/i.test(path || "");
 const defaultTemplate = "{title} [{id}]";
 const defaults = { Lang: "", Theme: "system", Runtime: "", LastDest: "", Mode: "exfat", Level: 19, DeleteOriginals: false, DeletePermanently: false, LowPriority: false, NameTemplate: defaultTemplate, Threads: 0,
   RepairData: false, RepairPercent: 5, Passcode: "", KeepLeftovers: false, KeepPacks: false, ConsoleIP: "", ConsoleCode: "",
-  WatchOn: false, WatchFolder: "", WatchSend: false, QuietEnd: false, UpdateCheck: false, LibraryFolder: "" };
+  WatchOn: false, WatchFolder: "", WatchSend: false, QuietEnd: false, UpdateCheck: false, LibraryFolder: "", HistoryKeep: 500 };
 // the shares of repair data the window offers (a PAR2 set next to each .p5z or image MaxPack made)
 const percents = [1, 5, 10];
 // what an .exfat takes beyond the game it holds (made), as jobs.exfatRoom counts it: its free clusters, 0.5 % of it
@@ -160,6 +160,13 @@ const state = {
   powerAction: "",
   powerForce: false,
   powerFailed: "",
+  // History: the queues that ended as the window keeps them (History, the oldest first), where its text file is ("" with
+  // no folder for the settings, null until asked), what it shows (its find and its filter: "" or "problems") and the
+  // cards open, by their work's start (see paintHistory)
+  history: [],
+  historyFile: null,
+  historyView: { find: "", filter: "" },
+  historyOpen: new Set(),
 };
 
 // whether a queue is running: the window took it, and has not said its end yet
@@ -1400,7 +1407,7 @@ function paintRow(row) {
   warn.textContent = warnings.join(" · ");
 
   const note = tr.querySelector(".note"), dlcError = dlcErrorOf(row);
-  const said = (row.error && errorText(row.error)) || dlcError || (row.detail && row.detail !== "cancelled" ? detailText(row.detail) : row.section === "rename" && row.renameBlock && row.state !== "ok" ? detailText(row.renameBlock) : "");
+  const said = noteText(row);
   note.hidden = !said;
   note.textContent = said;
   // a repair, or a .p5z grown, that ended well says so as good news, not as a warning
@@ -1411,6 +1418,12 @@ function paintRow(row) {
   // a row painted alone (its state changed in a queue, or it was read) may now show or not with the find and the
   // filter, and change their counts; paintList does it once for all its rows
   if (!paintingList && row.section === state.section) paintFind();
+}
+
+// what the note of a row says: why it failed, what became of its DLC, or what the window said of it
+function noteText(row) {
+  return (row.error && errorText(row.error)) || dlcErrorOf(row) || (row.detail && row.detail !== "cancelled" ? detailText(row.detail)
+    : row.section === "rename" && row.renameBlock && row.state !== "ok" ? detailText(row.renameBlock) : "");
 }
 
 // the From and To of a row of Convert: what it is, and a choice of what it can become, labelled as Convert all to
@@ -1589,12 +1602,12 @@ const folded = text => String(text || "").normalize("NFD").replace(/[\u0300-\u03
 // the result of a row for the filter: its state once ended, Error for a game that could not be read (as it sorts),
 // else "pending"
 const resultOf = row => (ended.includes(row.state) ? row.state : row.error ? "error" : "pending");
+// the words of a find box, folded; and whether every one of them is in a text (with none, any text is)
+const findWords = find => folded(find).split(/\s+/).filter(Boolean);
+const hasWords = (words, text) => { const said = folded(text); return words.every(word => said.includes(word)); };
 function rowMatches(row, view) {
   if (view.filter && resultOf(row) !== view.filter) return false;
-  const words = folded(view.find).split(/\s+/).filter(Boolean);
-  if (!words.length) return true;
-  const text = folded([(row.game && row.game.Name) || baseName(row.path), titleOf(row.game), row.path].join(" "));
-  return words.every(word => text.includes(word));
+  return hasWords(findWords(view.find), [(row.game && row.game.Name) || baseName(row.path), titleOf(row.game), row.path].join(" "));
 }
 
 // the count of the rows shown, said once the user stops typing (it is a live region: read as it changes, not at
@@ -1763,7 +1776,7 @@ function paintPackedChoice() {
 function paintOptions() {
   const section = state.section, s = state.settings;
   document.querySelectorAll("#options [data-for]").forEach(block => { block.hidden = !block.dataset.for.split(" ").includes(section); });
-  $("options").hidden = section === "details" || section === "settings" || section === "console";
+  $("options").hidden = section === "details" || section === "settings" || section === "history" || section === "console";
   $("delete-originals").checked = state.deleteOriginals;
   $("delete-hint").textContent = state.deleteOriginals ? t(s.DeletePermanently ? "deleteForGood" : "deleteToBin") : "";
   $("rename-template").textContent = s.NameTemplate || defaultTemplate;
@@ -1907,6 +1920,7 @@ function paintSettings() {
   paintPercents($("pref-repair-percent"), hasPar2());
   $("pref-repair-why").textContent = hasPar2() ? "" : t("repairNoPar2");
   $("pref-log").textContent = setup && setup.logFile ? t("logAt")(setup.logFile) : "";
+  $("pref-history-keep").value = String(Number(s.HistoryKeep) || 0);
   const templates = (setup && setup.templates) || [defaultTemplate];
   if ($("templates").children.length !== templates.length) {
     $("templates").replaceChildren(...templates.map(template => {
@@ -2095,13 +2109,15 @@ function paintSummary() {
 }
 
 function render() {
-  const section = state.section, settings = section === "settings", consoleOn = section === "console";
+  const section = state.section, settings = section === "settings", historyOn = section === "history", consoleOn = section === "console";
   paintTexts();
   paintNav();
-  $("work").hidden = settings;
+  $("work").hidden = settings || historyOn;
   $("settings").hidden = !settings;
+  $("history").hidden = !historyOn;
   document.body.classList.toggle("busy", state.busy);
-  if (!settings) {
+  if (historyOn) paintHistory();
+  else if (!settings) {
     paintHead();
     // the Console section has its own page in place of the list
     $("drop").hidden = consoleOn;
@@ -2137,6 +2153,240 @@ function toast(text) {
   $("toast").textContent = text;
   $("toast").hidden = false;
   toastTimer = setTimeout(() => { $("toast").hidden = true; }, 4000);
+}
+
+// ---- History: the queues that ended --------------------------------------------------------------------------
+
+// what a mode of a queue did, in the words the page says it with elsewhere; for Convert, what it made
+const workModes = { repair: "repairDamaged", protect: "addRepair", add_dlc: "addDlc", update: "growDumpTitle" };
+const workDoing = work => (workModes[work.mode] ? t(workModes[work.mode]) : work.section === "convert" ? toLabel(work.mode) : "");
+// the section of a work and what it did: "Convert: .exfat", "Verify: Add repair data", "Console"
+const workWhat = work => [t(work.section) || work.section, workDoing(work)].filter(Boolean).join(": ");
+// the result of a game of a work, as its badge says it
+const workState = result => (typeof texts.en["state_" + result] === "string" ? t("state_" + result) : result || "");
+// a work in one line: what it did, its games and how they ended, how long it took and what it saved
+function workLine(work) {
+  return [workWhat(work), t("historyGames")((work.rows || []).length), work.failed ? t("gamesFailed")(work.failed) : "",
+    work.cancelledGames ? t("gamesCancelled")(work.cancelledGames) : "", work.skipped ? t("gamesSkipped")(work.skipped) : "",
+    time(work.seconds || 0), work.saved ? t("saved")(work.saved) : ""].filter(Boolean).join(" · ");
+}
+// when a work started, as the text file and the export write it: 2026-12-05 14:32, in the PC's time
+function workWhen(when) {
+  const at = new Date(when), two = n => String(n).padStart(2, "0");
+  return at.getFullYear() + "-" + two(at.getMonth() + 1) + "-" + two(at.getDate()) + " " + two(at.getHours()) + ":" + two(at.getMinutes());
+}
+// a work as the text file keeps it: its line, then a line for each game
+function workText(work) {
+  const head = [workWhen(work.when), workLine(work), work.watched ? t("historyWatched") : "", work.cancelled ? t("state_cancelled") : ""].filter(Boolean).join(" · ");
+  const games = work.rows.map(row => "  " + [workState(row.state), row.name + (row.titleId ? " (" + row.titleId + ")" : ""), row.note,
+    row.source + (row.output ? " → " + row.output : "")].filter(Boolean).join(" · "));
+  return [head, ...games].join("\n");
+}
+// a game of a queue as History keeps it: as its row showed it, with the sizes it knew (0 when it did not)
+function historyRow(row) {
+  const game = row.game;
+  return { name: (game && game.Name) || baseName(row.path), titleId: titleOf(game), state: row.state, note: noteText(row), source: row.path, output: row.out || "",
+    before: game ? beforeOf(row) : 0, after: row.state === "ok" ? Number(row.outSize) || 0 : 0 };
+}
+// a queue that ended goes to History when a game of it was tried (and there is a folder to keep it in); the window
+// gives back the works kept. A failure is only said: the end of the queue goes on
+function keepInHistory(job, summary, cancelled) {
+  const count = name => Number(summary[name]) || 0;
+  if (!(count("Done") + count("Failed") + count("Skipped") + count("Cancelled")) || state.historyFile === "") return;
+  try {
+    const work = { when: job.started || Date.now(), section: job.section, mode: job.mode, watched: !!job.watched, cancelled: !!cancelled,
+      seconds: Math.round(count("Duration") / 1e9), done: count("Done"), failed: count("Failed"), skipped: count("Skipped"), cancelledGames: count("Cancelled"),
+      saved: count("Saved"), rows: inQueue(job).map(historyRow) };
+    work.text = workText(work);
+    go.call("AddToHistory", work, Number(state.settings.HistoryKeep) || 0).then(works => {
+      state.history = works || [];
+      if (state.section === "history") paintHistory();
+    }, error => toast(message(error)));
+  } catch (error) {
+    toast(message(error));
+  }
+}
+// the works kept and where the text file is, asked once as the page starts
+async function loadHistory() {
+  state.historyFile = await go.call("HistoryFile").catch(() => null);
+  state.history = (await go.call("History").catch(() => null)) || [];
+  if (state.section === "history") paintHistory();
+}
+
+// a work with a problem: a game failed or cancelled, or the queue cancelled
+const workProblem = work => work.failed > 0 || work.cancelledGames > 0 || !!work.cancelled;
+// the games of a work that a view of History leaves: none of it (null) when it has no problem and only those are
+// shown; with words found, its games that have them all in their name, title ID or paths (null when none has)
+function historyMatches(work, view) {
+  if (view.filter === "problems" && !workProblem(work)) return null;
+  const words = findWords(view.find);
+  const rows = (work.rows || []).filter(row => hasWords(words, [row.name, row.titleId, row.source, row.output].join(" ")));
+  return rows.length || !words.length ? rows : null;
+}
+// the works History shows, newest first, each with its games shown
+const historyShown = () => [...state.history].sort((a, b) => b.when - a.when)
+  .map(work => ({ work, rows: historyMatches(work, state.historyView) })).filter(shown => shown.rows);
+// the day a work is under: Today, Yesterday, the weekday within a week, else the date, in the language of the window
+function workDay(when, now) {
+  const midnight = at => { const day = new Date(at); return new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime(); };
+  const days = Math.round((midnight(now) - midnight(when)) / 86400000), tag = languageInfo(state.lang)[2] || state.lang;
+  if (days === 0) return t("historyToday");
+  if (days === 1) return t("historyYesterday");
+  return new Date(when).toLocaleDateString(tag, days > 1 && days < 7 ? { weekday: "long" } : { day: "numeric", month: "long", year: "numeric" });
+}
+// the works shown by day, as History heads them
+function historyGroups(now) {
+  const groups = [];
+  for (const shown of historyShown()) {
+    const label = workDay(shown.work.when, now), last = groups[groups.length - 1];
+    if (last && last.label === label) last.works.push(shown);
+    else groups.push({ label, works: [shown] });
+  }
+  return groups;
+}
+// a card is known by when its work started
+const workKey = work => String(work.when);
+
+// a game of a work opened: its result, its name and ID, its note and where it came from and went
+function workGame(row) {
+  const item = document.createElement("li"), badge = document.createElement("span"), text = document.createElement("div");
+  badge.className = "badge " + (ended.includes(row.state) ? row.state : "waiting");
+  badge.textContent = workState(row.state);
+  const name = document.createElement("b"), id = document.createElement("span"), where = document.createElement("small");
+  name.textContent = row.name;
+  id.className = "muted";
+  id.textContent = row.titleId || "";
+  where.className = "work-path";
+  where.textContent = ltr(row.source || "") + (row.output ? " → " + ltr(row.output) : "");
+  text.className = "work-game";
+  text.append(name, id);
+  if (row.note) {
+    const note = document.createElement("small");
+    note.className = "work-note";
+    note.textContent = row.note;
+    text.append(note);
+  }
+  text.append(where);
+  item.append(badge, text);
+  return item;
+}
+// a work's card: its time and line, and the watched folder's and the cancel's marks; it opens on its games, which are
+// made the first time it opens
+function workCard(shown) {
+  const { work, rows } = shown, tag = languageInfo(state.lang)[2] || state.lang;
+  const card = document.createElement("details"), head = document.createElement("summary"), games = document.createElement("ul");
+  card.className = "work-card" + (workProblem(work) ? " problem" : "");
+  const when = document.createElement("span"), line = document.createElement("span");
+  when.className = "work-time";
+  when.textContent = new Date(work.when).toLocaleTimeString(tag, { hour: "2-digit", minute: "2-digit" });
+  line.className = "work-line";
+  line.textContent = workLine(work);
+  head.append(when, line);
+  for (const [on, text, tone] of [[work.watched, t("historyWatched"), ""], [work.cancelled, t("state_cancelled"), " bad"]]) {
+    if (!on) continue;
+    const mark = document.createElement("span");
+    mark.className = "work-mark" + tone;
+    mark.textContent = text;
+    head.append(mark);
+  }
+  games.className = "work-games";
+  card.append(head, games);
+  let filled = false;
+  card.fill = () => { if (!filled) { filled = true; games.replaceChildren(...rows.map(workGame)); } };
+  card.open = state.historyOpen.has(workKey(work));
+  card.shownOpen = card.open;
+  if (card.open) card.fill();
+  card.addEventListener("toggle", () => historyToggled(card, work));
+  return card;
+}
+// a card opened or closed by hand stays so (painting it open or closed tells nothing)
+function historyToggled(card, work) {
+  if (card.open === card.shownOpen) return;
+  card.shownOpen = card.open;
+  if (card.open) state.historyOpen.add(workKey(work));
+  else state.historyOpen.delete(workKey(work));
+  if (card.open && card.fill) card.fill();
+}
+
+function paintHistory() {
+  const tile = $("history-tile");
+  if (!tile.firstChild) tile.append(document.querySelector('nav button[data-section="history"] svg').cloneNode(true));
+  const view = state.historyView, groups = historyGroups(Date.now()), shown = groups.reduce((sum, group) => sum + group.works.length, 0);
+  $("history-tools").hidden = !state.history.length;
+  if ($("history-find").value !== view.find) $("history-find").value = view.find;
+  $("history-filter").value = view.filter;
+  for (const id of ["history-open-all", "history-close-all", "history-export"]) $(id).disabled = !shown;
+  const empty = state.historyFile === "" ? t("historyNoFolder") : !state.history.length ? t("historyEmpty") : !shown ? t("nothingFound") : "";
+  $("history-empty").hidden = !empty;
+  $("history-empty").textContent = empty;
+  $("history-list").replaceChildren(...groups.flatMap(group => {
+    const head = document.createElement("h2");
+    head.className = "history-day";
+    head.textContent = group.label;
+    return [head, ...group.works.map(workCard)];
+  }));
+}
+// the find of History as the user types in it: the works found open on their games, and the cards open before it
+// are open again once it is emptied
+function historyFindTyped() {
+  const view = state.historyView, was = findWords(view.find).length > 0;
+  view.find = $("history-find").value;
+  const finding = findWords(view.find).length > 0;
+  if (finding && !was) view.openBefore = new Set(state.historyOpen);
+  if (finding) {
+    state.historyOpen = new Set(view.openBefore);
+    for (const shown of historyShown()) state.historyOpen.add(workKey(shown.work));
+  } else if (was) state.historyOpen = view.openBefore || new Set();
+  paintHistory();
+}
+function historyFilterChosen() {
+  state.historyView.filter = $("history-filter").value;
+  paintHistory();
+}
+function historyOpenAll() {
+  for (const shown of historyShown()) state.historyOpen.add(workKey(shown.work));
+  paintHistory();
+}
+function historyCloseAll() {
+  state.historyOpen.clear();
+  paintHistory();
+}
+// Export: XLSX or CSV, then where (the window asks); a row for each game shown, with the find and the filter
+async function exportHistory() {
+  const format = await ask($("history-export-dialog"));
+  if (format !== "xlsx" && format !== "csv") return;
+  const header = ["historyColWhen", "historyColSection", "historyColWhat", "game", "historyColId", "historyColResult", "historyColNote", "historyColSource",
+    "historyColOutput", "historyColBefore", "historyColAfter"].map(key => t(key));
+  const rows = historyShown().flatMap(({ work, rows: games }) => games.map(row => [workWhen(work.when), t(work.section) || work.section, workDoing(work),
+    row.name, row.titleId || "", workState(row.state), row.note || "", row.source || "", row.output || "", row.before || "", row.after || ""]));
+  const path = await go.call("ExportHistory", format, { Sheet: t("history"), File: t("historyFileName"), Header: header }, rows)
+    .catch(error => { toast(message(error)); return ""; });
+  if (path) toast(t("historyExported")(ltr(path)));
+}
+// Clear history: asked first, then both files go
+async function clearHistory() {
+  if (await ask($("history-clear-dialog")) !== "clear") return;
+  try {
+    await go.call("ClearHistory");
+    state.history = [];
+    state.historyOpen.clear();
+  } catch (error) {
+    toast(message(error));
+  }
+  paintHistory();
+}
+// Open the text file: in the editor of the system; none yet is said in the language of the window
+function openHistoryFile() {
+  return go.call("OpenHistoryFile").catch(error => toast(message(error) === "the history is empty" ? t("historyFileEmpty") : message(error)));
+}
+// Settings › Keep in history: the choice is saved (0 for All), and what is past it goes at once
+async function historyKeepChosen() {
+  const count = Number($("pref-history-keep").value) || 0;
+  await keep({ HistoryKeep: count });
+  if (state.historyFile === "") return;
+  const works = await go.call("KeepHistory", count).catch(error => { toast(message(error)); return null; });
+  if (works) state.history = works;
+  if (state.section === "history") paintHistory();
 }
 
 // ---- When done: the PC shuts down or hibernates once a queue ends ----------------------------------------------
@@ -2574,7 +2824,7 @@ async function startQueue(kind, only, extra, auto) {
     // the games left out are said in the list; the others wait for their turn
     for (const [row, detail] of skipped) { Object.assign(row, { state: "skipped", detail, out: "", outSize: 0, warnings: [], names: [] }); watchEnded(row); }
     job = { section, mode: opts.Mode, repair: opts.Repair, dest: opts.Dest, runtime: opts.Runtime || builtInRuntime(), rows: going.map(n => rows[n]), shown: 0, rate: 0,
-      opts: Object.assign({}, opts, { Replace: [], Redo: [] }), deletes: opts.DeleteOriginals, early: {}, watched: !!auto };
+      opts: Object.assign({}, opts, { Replace: [], Redo: [] }), deletes: opts.DeleteOriginals, early: {}, watched: !!auto, started: Date.now() };
     for (const n of going) {
       Object.assign(rows[n], { state: "waiting", detail: "", step: "", phase: "", offset: 0, done: 0, total: 0, out: "", outSize: 0, repairSize: 0, names: [],
         warnings: plans[n].Warnings || [] });
@@ -3613,6 +3863,8 @@ function onDone(summary) {
   state.paused = false;
   state.pausing = false;
   if (!job) { render(); sendWaiting(); return; }
+  // kept in History before anything else, so a shutdown that follows finds it written
+  keepInHistory(job, summary, cancelled);
   job.summary = summary;
   render();
   if ((writes.includes(job.section) || grows.includes(job.mode) || job.mode === "send") && summary.Done + summary.Failed > 0) showDone(job, summary);
@@ -4337,7 +4589,7 @@ function onKey(event) {
     Object.assign(keyMenu, { row, at: Date.now() });
     return;
   }
-  const works = state.section !== "settings";
+  const works = state.section !== "settings" && state.section !== "history";
   if (action === "addFiles" || action === "addFolder") {
     // the Console section's .p5z are its library folder's and the ones sent to it
     if (!works || state.section === "console" || !go.has()) return;
@@ -4345,8 +4597,9 @@ function onKey(event) {
     go.call(action === "addFiles" ? "ChooseFiles" : "ChooseFolder", state.section).then(paths => addPaths(state.section, paths), error => toast(message(error)));
     return;
   }
-  // Ctrl+F gives the focus to the find box, in a list section with rows (where the box shows)
+  // Ctrl+F gives the focus to the find box, in a list section with rows (where the box shows), or in History with works
   if (action === "find") {
+    if (state.section === "history" && state.history.length) { event.preventDefault(); $("history-find").focus(); return; }
     if (!sectionKeys.includes(state.section) || !(state.lists[state.section] || []).length) return;
     event.preventDefault();
     $("list-find").focus();
@@ -4486,6 +4739,14 @@ function wire() {
   $("add-repair").addEventListener("click", () => startQueue("protect"));
   $("repair-damaged").addEventListener("click", () => startQueue("repair"));
   $("delete-originals").addEventListener("change", () => { state.deleteOriginals = $("delete-originals").checked; render(); });
+  $("history-find").addEventListener("input", historyFindTyped);
+  $("history-filter").addEventListener("change", historyFilterChosen);
+  $("history-open-all").addEventListener("click", historyOpenAll);
+  $("history-close-all").addEventListener("click", historyCloseAll);
+  $("history-export").addEventListener("click", exportHistory);
+  $("history-text").addEventListener("click", openHistoryFile);
+  $("history-clear").addEventListener("click", clearHistory);
+  $("pref-history-keep").addEventListener("change", historyKeepChosen);
   $("pref-low").addEventListener("change", () => keep({ LowPriority: $("pref-low").checked }));
   $("pref-end-notice").addEventListener("change", () => keep({ QuietEnd: !$("pref-end-notice").checked }));
   // new versions: looked for once it is turned on (and kept), and taken with Update
@@ -4645,6 +4906,7 @@ async function main() {
   render();
   addSent(await go.call("PendingFiles").catch(() => null));
   loadExplorer();
+  loadHistory();
   checkUpdate();
   offerLeftovers();
   // the watched folder, now that the page listens; what waits (no destination, no room) is tried again now and then,

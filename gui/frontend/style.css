@@ -332,7 +332,29 @@ label.check { display: flex; align-items: center; gap: 8px; cursor: pointer; mar
 .warning::before { content: "⚠ "; }
 
 /* Settings, in groups */
-#settings { flex: 1; min-width: 0; overflow-y: auto; display: flex; flex-direction: column; animation: fade-up .35s ease-out; }
+#settings, #history { flex: 1; min-width: 0; overflow-y: auto; display: flex; flex-direction: column; animation: fade-up .35s ease-out; }
+/* History: the works by day, each a card that opens on its games */
+.history-empty { margin: 0; padding: 32px 24px; text-align: center; }
+.history-list { padding: 4px 24px 24px; display: flex; flex-direction: column; gap: 8px; }
+.history-day { margin: 12px 0 2px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.work-card { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.work-card.problem { border-inline-start: 3px solid var(--bad); }
+.work-card > summary { display: flex; align-items: center; gap: 12px; padding: 10px 14px; cursor: pointer; list-style: none; }
+.work-card > summary::-webkit-details-marker { display: none; }
+.work-card > summary::before { content: "›"; color: var(--muted); transition: transform .2s var(--ease); }
+.work-card[open] > summary::before { transform: rotate(90deg); }
+.work-card > summary:hover { background: var(--hover); border-radius: var(--radius); }
+.work-card > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: var(--radius); }
+.work-time { flex: none; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; }
+.work-line { flex: 1; min-width: 0; }
+.work-mark { flex: none; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; color: var(--accent-ink); background: var(--accent-soft); }
+.work-mark.bad { color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); }
+.work-games { margin: 0; padding: 4px 14px 12px; list-style: none; display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); }
+.work-games li { display: flex; align-items: flex-start; gap: 10px; padding-top: 6px; }
+.work-games .badge { flex: none; }
+.work-game { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; }
+.work-note { flex-basis: 100%; font-size: 12px; color: var(--warn); }
+.work-path { flex-basis: 100%; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 #work { animation: fade-up .35s ease-out; }
 @keyframes fade-up { from { opacity: 0; transform: translateY(8px); } }
 .pref-page { padding: 12px 24px 24px; display: flex; flex-direction: column; gap: 14px; }
@@ -601,4 +623,6 @@ dialog p { margin: 8px 0; }
 [dir="rtl"] .squeeze-bar .free, [dir="rtl"] .squeeze-bar .full { left: auto; right: 0; }
 [dir="rtl"] .squeeze-bar .full { transform-origin: 100% 0; }
 [dir="rtl"] .burst i { left: auto; right: 70px; }
+[dir="rtl"] .work-card[open] > summary::before { transform: rotate(-90deg); }
+[dir="rtl"] .work-card > summary::before { content: "‹"; }
 [dir="rtl"] #work .page-head::before { left: auto; right: -80px; }

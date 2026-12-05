@@ -4740,6 +4740,8 @@ function onKey(event) {
     else if (event.key === "Escape") { closeRowMenu(true); event.preventDefault(); return; }
     else closeRowMenu(false);
   }
+  // Esc on an open help popup closes it, as the menu of a row: never the queue's cancel
+  if (helpOpen && event.key === "Escape") { hideHelp(); event.preventDefault(); return; }
   const action = shortcutOf(event);
   if (!action || document.querySelector("dialog[open]")) return;
   // typing: a field that takes text (a checkbox, a radio, a range or a switch takes none, and Esc works there)

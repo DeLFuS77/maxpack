@@ -114,6 +114,8 @@ const helpFixture = `
     append(...nodes) { for (const n of nodes) { if (n instanceof El) n.parentElement = this; this.nodes.push(n); } }
     replaceChildren(...nodes) { this.nodes = []; this.append(...nodes); }
     addEventListener() {}
+    showModal() { this.open = true; this.attributes.open = ""; }
+    close() { this.open = false; delete this.attributes.open; }
     focus() { document.activeElement = this; }
     contains(other) { for (let e = other; e; e = e.parentElement) if (e === this) return true; return false; }
     matches(selector) { return selectorList(selector).some(parts => matchComplex(this, parts, parts.length - 1)); }
@@ -446,5 +448,30 @@ func TestPageHelpTextFollowsChanges(t *testing.T) {
   state.setup = { par2: "maxpack-par2" };
   paintRepairOptions();
   if (!$("repair-why").hidden) say("the reason shows with maxpack-par2");
+`)
+}
+
+// TestPageHelpEscDuringQueue: with a queue running, Esc on an open popup only closes it (as in the menu of a row): it
+// neither cancels nor asks to; the next Esc, with the popup closed, asks as before.
+func TestPageHelpEscDuringQueue(t *testing.T) {
+	runHelpPage(t, `
+  setupHelp();
+  // as wire() does: the page's keys first, then the help's
+  document.addEventListener("keydown", onKey);
+  wireHelp();
+  state.section = "convert";
+  state.busy = true;
+  state.job = { section: "convert", mode: "p5z", rows: [], running: true };
+  const esc = () => { const event = { key: "Escape", target: document.body, preventDefault() { event.prevented = true; } }; fire("keydown", event); return event; };
+  fire("pointerover", { target: choice("p5z").querySelector("b") });
+  runTimers();
+  if (pop.hidden) say("the popup did not open");
+  let event = esc();
+  runTimers();
+  if (!pop.hidden) say("Esc did not close the popup");
+  if ($("cancel-dialog").open || calls.includes("Cancel")) say("Esc on the popup asks to cancel the queue: " + calls);
+  if (!event.prevented) say("Esc on the popup is not taken");
+  event = esc();
+  if (!$("cancel-dialog").open || calls.includes("Cancel")) say("Esc with the popup closed: dialog " + $("cancel-dialog").open + ", calls " + calls);
 `)
 }

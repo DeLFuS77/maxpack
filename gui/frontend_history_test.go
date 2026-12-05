@@ -7,35 +7,18 @@ import (
 	"testing"
 )
 
-// historyFixture is the History section with three works kept, as the window gives them (the oldest first): a queue
-// of Convert that went well, one of Verify with a game that failed and one of Convert that was cancelled. The
-// elements made keep what is put in them (children), toasts are kept in toasts, and below, inside and texts read what
-// was painted.
-const historyFixture = `
-  const made = document.createElement;
+// historyDom makes the elements made keep what is put in them (children), and below, texts and cards read what was
+// painted in History.
+const historyDom = `
+  const makeElement = document.createElement;
   document.createElement = tag => {
-    const e = made(tag);
+    const e = makeElement(tag);
     e.tagName = String(tag).toUpperCase();
     e.append = function (...nodes) { this.children.push(...nodes); };
     e.replaceChildren = function (...nodes) { this.children = nodes; };
     return e;
   };
   $("history-list").replaceChildren = function (...nodes) { this.children = nodes; };
-  const toasts = [];
-  toast = text => toasts.push(text);
-  const day = 86400000, now = Date.now();
-  const workOf = (when, section, mode, rows, more) => Object.assign({ when, section, mode, seconds: 75, done: rows.filter(r => r.state === "ok").length,
-    failed: rows.filter(r => r.state === "error").length, skipped: 0, cancelledGames: rows.filter(r => r.state === "cancelled").length, rows, text: "" }, more);
-  const racing = { name: "Velocity Rush", titleId: "PPSA01111", state: "ok", source: "D:/Games/Racing/Velocity Rush", output: "E:/Out/Velocity Rush.exfat", before: 1000, after: 600 };
-  const harbor = { name: "Silent Harbor", titleId: "PPSA04444", state: "ok", source: "D:/Games/Sea/Silent Harbor", output: "E:/Out/Silent Harbor.exfat", before: 2000, after: 900 };
-  const garden = { name: "Pokémon Garden", titleId: "CUSA02222", state: "error", note: "a file differs", source: "D:/Games/Puzzle/Pokémon Garden.p5z" };
-  const copper = { name: "Copper Vale", titleId: "PPSA03333", state: "cancelled", source: "E:/Backups/Copper Vale" };
-  const good = workOf(now - 2 * day, "convert", "exfat", [racing, harbor], { saved: 1500 });
-  const failed = workOf(now - day, "verify", "verify", [garden]);
-  const cancelled = workOf(now, "convert", "p5z", [copper], { cancelled: true });
-  state.history = [good, failed, cancelled];
-  state.historyFile = "C:/Settings/history.txt";
-  state.section = "history";
   // the tiles of the titles have their icon already (the stand-in document has no menu to take it from)
   $("history-tile").firstChild = {};
   $("settings-tile").firstChild = {};
@@ -43,13 +26,35 @@ const historyFixture = `
   const below = node => [node, ...(node.children || []).flatMap(below)];
   const texts = node => below(node).map(e => e.textContent).filter(Boolean).join(" | ");
   const cards = () => below($("history-list")).filter(e => e.tagName === "DETAILS");
+`
+
+// historyFixture is the History section with three works kept, as the window gives them (the oldest first): a queue
+// of Convert that went well (each game by its own To, as startQueue makes it), one of Verify with a game that failed
+// and one of Convert that was cancelled. Toasts are kept in toasts.
+const historyFixture = historyDom + `
+  const toasts = [];
+  toast = text => toasts.push(text);
+  const day = 86400000, now = Date.now();
+  const workOf = (when, section, mode, rows, more) => Object.assign({ when, section, mode, seconds: 75, done: rows.filter(r => r.state === "ok").length,
+    failed: rows.filter(r => r.state === "error").length, skipped: 0, cancelledGames: rows.filter(r => r.state === "cancelled").length, rows, text: "" }, more);
+  const racing = { name: "Velocity Rush", titleId: "PPSA01111", state: "ok", source: "D:/Games/Racing/Velocity Rush", output: "E:/Out/Velocity Rush.exfat", before: 1000, after: 600, to: "exfat" };
+  const harbor = { name: "Silent Harbor", titleId: "PPSA04444", state: "ok", source: "D:/Games/Sea/Silent Harbor.p5z", output: "E:/Out/Silent Harbor", before: 2000, after: 900, to: "console" };
+  const garden = { name: "Pokémon Garden", titleId: "CUSA02222", state: "error", note: "a file differs", source: "D:/Games/Puzzle/Pokémon Garden.p5z" };
+  const copper = { name: "Copper Vale", titleId: "PPSA03333", state: "cancelled", source: "E:/Backups/Copper Vale", to: "p5z" };
+  const good = workOf(now - 2 * day, "convert", "per_row", [racing, harbor], { saved: 1500 });
+  const failed = workOf(now - day, "verify", "verify", [garden]);
+  const cancelled = workOf(now, "convert", "per_row", [copper], { cancelled: true });
+  state.history = [good, failed, cancelled];
+  state.historyFile = "C:/Settings/history.txt";
+  state.section = "history";
   const shownWorks = () => historyShown().map(shown => shown.work);
   // the same things, in the same order
   const same = (a, b) => a.length === b.length && a.every((x, n) => x === b[n]);
 `
 
-// historyQueue is a queue of Convert the watched folder brought, with a game made and one skipped by the user, about
-// to end: its job as startQueue makes it, and render painting nothing (onDone is what is checked).
+// historyQueue is a queue of Convert the watched folder brought, with a game made into an .exfat and one to be a .p5z
+// skipped by the user, about to end: its job as startQueue makes it (per_row, each row with the mode it ran with),
+// and render painting nothing (onDone is what is checked).
 const historyQueue = `
   const toasts = [];
   toast = text => toasts.push(text);
@@ -58,10 +63,10 @@ const historyQueue = `
   state.historyFile = "C:/Settings/history.txt";
   state.settings.HistoryKeep = 100;
   const made = newRow("D:/Games/Velocity Rush", "convert");
-  Object.assign(made, { game: { Name: "Velocity Rush", TitleID: "PPSA01111", Kind: "folder", OriginalSize: 1000 }, state: "ok", out: "E:/Out/Velocity Rush.exfat", outSize: 600 });
+  Object.assign(made, { game: { Name: "Velocity Rush", TitleID: "PPSA01111", Kind: "folder", OriginalSize: 1000 }, state: "ok", out: "E:/Out/Velocity Rush.exfat", outSize: 600, mode: "exfat" });
   const skipped = newRow("D:/Games/Copper Vale", "convert");
-  Object.assign(skipped, { game: { Name: "Copper Vale", TitleID: "PPSA03333", Kind: "folder", OriginalSize: 2000 }, state: "skipped", detail: "skipped_now" });
-  const queue = more => { state.busy = true; state.job = Object.assign({ section: "convert", mode: "exfat", rows: [made, skipped], running: true, watched: true, started: 1764930000000 }, more); calls.length = 0; };
+  Object.assign(skipped, { game: { Name: "Copper Vale", TitleID: "PPSA03333", Kind: "folder", OriginalSize: 2000 }, state: "skipped", detail: "skipped_now", mode: "p5z" });
+  const queue = more => { state.busy = true; state.job = Object.assign({ section: "convert", mode: "per_row", rows: [made, skipped], running: true, watched: true, started: 1764930000000 }, more); calls.length = 0; };
   const added = () => calls.filter(call => call.startsWith("AddToHistory "));
 `
 
@@ -78,18 +83,22 @@ func TestPageHistoryAddsWork(t *testing.T) {
   else {
     const [work, keep] = JSON.parse(added()[0].slice("AddToHistory ".length));
     if (keep !== 100) say("keep: " + keep);
-    for (const [field, want] of [["when", 1764930000000], ["section", "convert"], ["mode", "exfat"], ["watched", true], ["cancelled", false], ["seconds", 75],
+    for (const [field, want] of [["when", 1764930000000], ["section", "convert"], ["mode", "per_row"], ["watched", true], ["cancelled", false], ["seconds", 75],
       ["done", 1], ["failed", 0], ["skipped", 1], ["cancelledGames", 0], ["saved", 400]])
       if (work[field] !== want) say(field + ": " + JSON.stringify(work[field]));
-    const want = [{ name: "Velocity Rush", titleId: "PPSA01111", state: "ok", note: "", source: "D:/Games/Velocity Rush", output: "E:/Out/Velocity Rush.exfat", before: 1000, after: 600 },
-      { name: "Copper Vale", titleId: "PPSA03333", state: "skipped", note: t("detail_skipped_now"), source: "D:/Games/Copper Vale", output: "", before: 2000, after: 0 }];
+    const want = [{ name: "Velocity Rush", titleId: "PPSA01111", state: "ok", note: "", source: "D:/Games/Velocity Rush", output: "E:/Out/Velocity Rush.exfat", before: 1000, after: 600, to: "exfat" },
+      { name: "Copper Vale", titleId: "PPSA03333", state: "skipped", note: t("detail_skipped_now"), source: "D:/Games/Copper Vale", output: "", before: 2000, after: 0, to: "p5z" }];
     if (JSON.stringify(work.rows) !== JSON.stringify(want)) say("the rows: " + JSON.stringify(work.rows));
     const lines = String(work.text).split(String.fromCharCode(10));
     if (lines.length !== 3) say("the text has " + lines.length + " lines: " + work.text);
-    if (!lines[0].includes(workLine(work)) || !lines[0].includes(t("historyWatched")) || !lines[0].includes("2025-12-05")) say("the text's first line: " + lines[0]);
+    // the date as the PC's clock reads it, in whatever time zone it is in
+    const at = new Date(1764930000000), two = n => String(n).padStart(2, "0");
+    const date = at.getFullYear() + "-" + two(at.getMonth() + 1) + "-" + two(at.getDate()) + " " + two(at.getHours()) + ":" + two(at.getMinutes());
+    if (!lines[0].includes(workLine(work)) || !lines[0].includes(t("historyWatched")) || !lines[0].startsWith(date)) say("the text's first line: " + lines[0]);
     if (!lines[1].includes("Velocity Rush") || !lines[1].includes(t("state_ok")) || !lines[1].includes("E:/Out/Velocity Rush.exfat")) say("the text of the game made: " + lines[1]);
     if (!lines[2].includes(t("detail_skipped_now")) || !lines[2].includes(t("state_skipped"))) say("the text of the game skipped: " + lines[2]);
-    if (!workLine(work).startsWith(t("convert") + ": .exfat")) say("the line: " + workLine(work));
+    // what it did: each of the To of its games, once
+    if (!workLine(work).startsWith(t("convert") + ": " + t("forExfat") + ", " + t("forP5z") + " · ")) say("the line: " + workLine(work));
   }
   await Promise.resolve();
   await Promise.resolve();
@@ -250,6 +259,9 @@ func TestPageHistoryExportRowsShown(t *testing.T) {
   await exportHistory();
   const [format, , rows] = JSON.parse(calls.find(call => call.startsWith("ExportHistory ")).slice("ExportHistory ".length));
   if (format !== "csv" || rows.length !== 4 || rows[2][9] !== 1000 || rows[2][10] !== 600) say("csv: " + format + " " + JSON.stringify(rows[2]));
+  // what each game became, by its own To (a .p5z to a folder says the folder)
+  if (JSON.stringify(rows.map(row => row[2])) !== JSON.stringify([t("forP5z"), "", t("forExfat"), t("toConsole")])) say("what each did: " + JSON.stringify(rows.map(row => row[2])));
+  if (!workLine(good).startsWith(t("convert") + ": " + t("forExfat") + ", " + t("toConsole") + " · ")) say("the card's line: " + workLine(good));
   // the dialog left: nothing
   answer = "cancel";
   calls.length = 0;
@@ -276,26 +288,50 @@ func TestPageHistoryClearAsks(t *testing.T) {
 }
 
 // TestPageHistoryKeepSetting: Settings › Keep in history offers 100, 500, 1000 and All, saves the choice (0 for All,
-// which is sent as any other), and the window leaves out what is past it at once.
+// which is sent as any other), and the window leaves out what is past it once it is saved. A choice that leaves out
+// works kept asks first, saying how many of the oldest go: kept, the choice goes back and nothing changes. A choice
+// that cannot be saved leaves out nothing.
 func TestPageHistoryKeepSetting(t *testing.T) {
 	runPage(t, historyFixture+`
+  let answer = "cancel";
+  const asked = [];
+  ask = dialog => { asked.push(dialog); return Promise.resolve(answer); };
+  const saved = () => calls.filter(call => call.startsWith("SetSettings ")).map(call => JSON.parse(call.slice("SetSettings ".length))[0].HistoryKeep);
+  const choose = async value => { $("pref-history-keep").value = value; calls.length = 0; asked.length = 0; await historyKeepChosen(); };
   if (defaults.HistoryKeep !== 500) say("the default: " + defaults.HistoryKeep);
   state.settings = Object.assign({}, defaults, { HistoryKeep: 1000 });
   paintSettings();
   if ($("pref-history-keep").value !== "1000") say("the choice shown: " + $("pref-history-keep").value);
-  window.answers = { KeepHistory: [cancelled] };
-  $("pref-history-keep").value = "100";
-  calls.length = 0;
-  await historyKeepChosen();
-  const saved = calls.find(call => call.startsWith("SetSettings "));
-  if (!saved || JSON.parse(saved.slice("SetSettings ".length))[0].HistoryKeep !== 100) say("saved: " + saved);
-  if (!calls.includes("KeepHistory [100]") || state.history.length !== 1) say("kept: " + calls + " " + state.history.length);
-  if (!same(shownWorks(), [cancelled])) say("not painted again");
-  $("pref-history-keep").value = "0";
-  calls.length = 0;
-  await historyKeepChosen();
-  const all = calls.find(call => call.startsWith("SetSettings "));
-  if (!all || JSON.parse(all.slice("SetSettings ".length))[0].HistoryKeep !== 0 || !calls.includes("KeepHistory [0]")) say("All: " + calls);
+  // fewer, but no fewer than the works kept: nothing asked
+  window.answers = { KeepHistory: [failed, cancelled] };
+  await choose("100");
+  if (asked.length || saved().join() !== "100" || calls[calls.length - 1] !== "KeepHistory [100]") say("100 of 3: " + asked.length + " " + calls);
+  if (!same(shownWorks(), [cancelled, failed])) say("not painted again");
+  // fewer than the works kept: asked, saying how many go
+  state.history = Array.from({ length: 120 }, (_, n) => workOf(now - n * 1000, "verify", "verify", [racing]));
+  state.settings.HistoryKeep = 1000;
+  $("pref-history-keep").value = "1000";
+  await choose("100");
+  if (asked[0] !== $("history-keep-dialog") || $("history-keep-text").textContent !== t("historyKeepText")(20)) say("asked: " + asked.length + " " + $("history-keep-text").textContent);
+  if (calls.length || state.settings.HistoryKeep !== 1000 || $("pref-history-keep").value !== "1000" || state.history.length !== 120) say("kept: " + calls + " " + state.settings.HistoryKeep + " " + $("pref-history-keep").value);
+  // yes: saved, then the window leaves them out
+  answer = "trim";
+  window.answers = { KeepHistory: state.history.slice(20) };
+  await choose("100");
+  if (asked.length !== 1 || saved().join() !== "100" || calls.join() !== calls.filter(call => call.startsWith("SetSettings ")).concat("KeepHistory [100]").join()) say("yes: " + calls);
+  if (state.settings.HistoryKeep !== 100 || state.history.length !== 100) say("yes: " + state.settings.HistoryKeep + " " + state.history.length);
+  // a choice not saved leaves out nothing, and goes back
+  const call = go.call;
+  go.call = (name, ...args) => { calls.push(name); return name === "SetSettings" ? Promise.reject(new Error("disk full")) : Promise.resolve(null); };
+  state.history = Array.from({ length: 120 }, (_, n) => workOf(now - n * 1000, "verify", "verify", [racing]));
+  state.settings.HistoryKeep = 1000;
+  await choose("100");
+  if (calls.join() !== "SetSettings" || !toasts.includes("disk full") || state.settings.HistoryKeep !== 1000 || $("pref-history-keep").value !== "1000" || state.history.length !== 120) say("not saved: " + calls + " " + state.settings.HistoryKeep + " " + toasts);
+  // All: nothing asked
+  go.call = call;
+  state.history = [good];
+  await choose("0");
+  if (asked.length || saved().join() !== "0" || !calls.includes("KeepHistory [0]")) say("All: " + calls);
 `)
 }
 
@@ -322,5 +358,74 @@ func TestPageHistoryEmpty(t *testing.T) {
   go.call = name => (name === "OpenHistoryFile" ? Promise.reject(new Error("the history is empty")) : Promise.resolve(null));
   await openHistoryFile();
   if (toasts.join() !== t("historyFileEmpty")) say("the text file not there: " + toasts);
+`)
+}
+
+// TestPageHistoryFindEsc: Esc in History's find box empties it and shows every work again, and never cancels the queue
+// running; it is wired as the box of the lists is.
+func TestPageHistoryFindEsc(t *testing.T) {
+	if !strings.Contains(readPage(t, "app.js"), `$("history-find").addEventListener("keydown", historyFindKey);`) {
+		t.Error("Esc is not wired to History's find box")
+	}
+	runPage(t, historyFixture+`
+  $("history-find").value = "pokemon";
+  historyFindTyped();
+  if (shownWorks().length !== 1) say("found: " + shownWorks().length);
+  state.busy = true;
+  state.job = { section: "verify", mode: "verify", rows: [], running: true };
+  calls.length = 0;
+  const esc = { key: "Escape", code: "Escape", ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, target: Object.assign($("history-find"), { tagName: "INPUT", type: "search" }) };
+  esc.preventDefault = () => { esc.prevented = true; };
+  historyFindKey(esc);
+  onKey(esc);
+  if ($("history-find").value !== "" || state.historyView.find !== "" || !esc.prevented) say("Esc did not empty the box: " + $("history-find").value + " " + state.historyView.find);
+  if (shownWorks().length !== 3) say("after Esc: " + shownWorks().length);
+  if ($("cancel-dialog").open || calls.includes("Cancel")) say("Esc in the box asks to cancel: " + calls);
+  // an empty box leaves Esc to the rest of the page
+  const again = { key: "Escape", target: $("history-find"), preventDefault() { this.prevented = true; } };
+  historyFindKey(again);
+  if (again.prevented) say("Esc in an empty box is taken");
+`)
+}
+
+// TestPageHistoryAnswersInOrder: of two queues that end close together, the answer of the window to the later one is
+// the list History keeps, even when the earlier one's comes after it.
+func TestPageHistoryAnswersInOrder(t *testing.T) {
+	runPage(t, historyQueue+`
+  const pending = [];
+  go.call = (name, ...args) => (name === "AddToHistory" ? new Promise(resolve => pending.push(resolve)) : Promise.resolve(null));
+  queue();
+  onDone({ Done: 1, Failed: 0, Skipped: 1, Cancelled: 0, Duration: 1e9 });
+  queue();
+  onDone({ Done: 1, Failed: 0, Skipped: 1, Cancelled: 0, Duration: 1e9 });
+  if (pending.length !== 2) say("AddToHistory calls: " + pending.length);
+  const first = [{ when: 1 }], second = [{ when: 1 }, { when: 2 }];
+  pending[1](second);
+  await Promise.resolve();
+  await Promise.resolve();
+  pending[0](first);
+  await Promise.resolve();
+  await Promise.resolve();
+  if (state.history !== second) say("the list kept is the earlier answer: " + JSON.stringify(state.history));
+`)
+}
+
+// TestPageHistoryRepaintsOnEnd: a queue that ends while History is shown paints it again with the new work, its line
+// saying each To of its games.
+func TestPageHistoryRepaintsOnEnd(t *testing.T) {
+	runPage(t, historyDom+historyQueue+`
+  const old = { when: 1, section: "verify", mode: "verify", seconds: 5, done: 1, failed: 0, skipped: 0, cancelledGames: 0, rows: [{ name: "Silent Harbor", state: "ok" }], text: "" };
+  state.history = [old];
+  state.section = "history";
+  paintHistory();
+  if (cards().length !== 1) say("before: " + cards().length);
+  go.call = (name, ...args) => (name === "AddToHistory" ? Promise.resolve([old, args[0]]) : Promise.resolve(null));
+  queue();
+  onDone({ Done: 1, Failed: 0, Skipped: 1, Cancelled: 0, Saved: 400, Duration: 75e9 });
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+  if (cards().length !== 2) say("after: " + cards().length);
+  else if (!texts(cards()[0]).includes(t("convert") + ": " + t("forExfat") + ", " + t("forP5z"))) say("the new card: " + texts(cards()[0]));
 `)
 }

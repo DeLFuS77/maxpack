@@ -2323,9 +2323,16 @@ function toast(text) {
 
 // ---- History: the queues that ended --------------------------------------------------------------------------
 
-// what a mode of a queue did, in the words the page says it with elsewhere; for Convert, what it made
+// what a mode of a queue did, in the words the page says it with elsewhere; for Convert, what each game became
 const workModes = { repair: "repairDamaged", protect: "addRepair", add_dlc: "addDlc", update: "growDumpTitle" };
-const workDoing = work => (workModes[work.mode] ? t(workModes[work.mode]) : work.section === "convert" ? toLabel(work.mode) : "");
+// what a game of Convert became, by the mode it ran with (its To): a .p5z made a folder says the folder, as nextStep
+// does, and one made into an image the image
+const madeAs = mode => toLabel({ convert: "exfat", convert_ffpkg: "ffpkg", convert_ffpfs: "ffpfs", console: "folder" }[mode] || mode);
+// what a work did with a game of it (the export's column)
+const gameDoing = (work, row) => (workModes[work.mode] ? t(workModes[work.mode]) : work.section === "convert" ? madeAs((row && row.to) || work.mode) : "");
+// what a work did: for Convert each To of its games, once ("Convert: .exfat, .p5z")
+const workDoing = work => (workModes[work.mode] || work.section !== "convert" ? gameDoing(work)
+  : [...new Set((work.rows || []).map(row => gameDoing(work, row)).filter(Boolean))].join(", "));
 // the section of a work and what it did: "Convert: .exfat", "Verify: Add repair data", "Console"
 const workWhat = work => [t(work.section) || work.section, workDoing(work)].filter(Boolean).join(": ");
 // the result of a game of a work, as its badge says it
@@ -2348,11 +2355,21 @@ function workText(work) {
     row.source + (row.output ? " → " + row.output : "")].filter(Boolean).join(" · "));
   return [head, ...games].join("\n");
 }
-// a game of a queue as History keeps it: as its row showed it, with the sizes it knew (0 when it did not)
-function historyRow(row) {
+// a game of a queue as History keeps it: as its row showed it, with the sizes it knew (0 when it did not) and, in a
+// queue of Convert, the mode it ran with (each game goes by its own To: the queue's mode is per_row)
+function historyRow(row, job) {
   const game = row.game;
   return { name: (game && game.Name) || baseName(row.path), titleId: titleOf(game), state: row.state, note: noteText(row), source: row.path, output: row.out || "",
-    before: game ? beforeOf(row) : 0, after: row.state === "ok" ? Number(row.outSize) || 0 : 0 };
+    before: game ? beforeOf(row) : 0, after: row.state === "ok" ? Number(row.outSize) || 0 : 0, to: job.section === "convert" ? row.mode || job.mode : "" };
+}
+// the answers of the window to the history asked, in order: one older than the last applied is left (two queues may
+// end close together, and their answers come back in any order)
+let historyAsked = 0, historyApplied = 0;
+function historyAnswered(asked, works) {
+  if (asked < historyApplied) return;
+  historyApplied = asked;
+  state.history = works || [];
+  if (state.section === "history") paintHistory();
 }
 // a queue that ended goes to History when a game of it was tried (and there is a folder to keep it in); the window
 // gives back the works kept. A failure is only said: the end of the queue goes on
@@ -2362,12 +2379,10 @@ function keepInHistory(job, summary, cancelled) {
   try {
     const work = { when: job.started || Date.now(), section: job.section, mode: job.mode, watched: !!job.watched, cancelled: !!cancelled,
       seconds: Math.round(count("Duration") / 1e9), done: count("Done"), failed: count("Failed"), skipped: count("Skipped"), cancelledGames: count("Cancelled"),
-      saved: count("Saved"), rows: inQueue(job).map(historyRow) };
+      saved: count("Saved"), rows: inQueue(job).map(row => historyRow(row, job)) };
     work.text = workText(work);
-    go.call("AddToHistory", work, Number(state.settings.HistoryKeep) || 0).then(works => {
-      state.history = works || [];
-      if (state.section === "history") paintHistory();
-    }, error => toast(message(error)));
+    const asked = ++historyAsked;
+    go.call("AddToHistory", work, Number(state.settings.HistoryKeep) || 0).then(works => historyAnswered(asked, works), error => toast(message(error)));
   } catch (error) {
     toast(message(error));
   }
@@ -2505,6 +2520,13 @@ function historyFindTyped() {
   } else if (was) state.historyOpen = view.openBefore || new Set();
   paintHistory();
 }
+// Esc in History's find box empties it (it is typing: the queue is not cancelled, see onKey), as in the lists' box
+function historyFindKey(event) {
+  if (event.key !== "Escape" || !$("history-find").value) return;
+  event.preventDefault();
+  $("history-find").value = "";
+  historyFindTyped();
+}
 function historyFilterChosen() {
   state.historyView.filter = $("history-filter").value;
   paintHistory();
@@ -2523,7 +2545,7 @@ async function exportHistory() {
   if (format !== "xlsx" && format !== "csv") return;
   const header = ["historyColWhen", "historyColSection", "historyColWhat", "game", "historyColId", "historyColResult", "historyColNote", "historyColSource",
     "historyColOutput", "historyColBefore", "historyColAfter"].map(key => t(key));
-  const rows = historyShown().flatMap(({ work, rows: games }) => games.map(row => [workWhen(work.when), t(work.section) || work.section, workDoing(work),
+  const rows = historyShown().flatMap(({ work, rows: games }) => games.map(row => [workWhen(work.when), t(work.section) || work.section, gameDoing(work, row),
     row.name, row.titleId || "", workState(row.state), row.note || "", row.source || "", row.output || "", row.before || "", row.after || ""]));
   const path = await go.call("ExportHistory", format, { Sheet: t("history"), File: t("historyFileName"), Header: header }, rows)
     .catch(error => { toast(message(error)); return ""; });
@@ -2545,14 +2567,30 @@ async function clearHistory() {
 function openHistoryFile() {
   return go.call("OpenHistoryFile").catch(error => toast(message(error) === "the history is empty" ? t("historyFileEmpty") : message(error)));
 }
-// Settings › Keep in history: the choice is saved (0 for All), and what is past it goes at once
+// Settings › Keep in history: a choice that leaves out works kept asks first, saying how many of the oldest go (kept,
+// the choice goes back and nothing changes); the choice is saved (0 for All), and once it is, what is past it goes. A
+// choice that cannot be saved goes back, and leaves out nothing
 async function historyKeepChosen() {
-  const count = Number($("pref-history-keep").value) || 0;
-  await keep({ HistoryKeep: count });
+  const select = $("pref-history-keep"), count = Number(select.value) || 0, was = Number(state.settings.HistoryKeep) || 0;
+  const goes = count > 0 && state.history.length > count ? state.history.length - count : 0;
+  if (goes) {
+    $("history-keep-text").textContent = t("historyKeepText")(goes);
+    if (await ask($("history-keep-dialog")) !== "trim") { select.value = String(was); return; }
+  }
+  const before = state.settings;
+  state.settings = Object.assign({}, before, { HistoryKeep: count });
+  try {
+    await go.call("SetSettings", state.settings);
+  } catch (error) {
+    state.settings = before;
+    select.value = String(was);
+    toast(message(error));
+    return;
+  }
   if (state.historyFile === "") return;
+  const asked = ++historyAsked;
   const works = await go.call("KeepHistory", count).catch(error => { toast(message(error)); return null; });
-  if (works) state.history = works;
-  if (state.section === "history") paintHistory();
+  if (works) historyAnswered(asked, works);
 }
 
 // ---- When done: the PC shuts down or hibernates once a queue ends ----------------------------------------------
@@ -4908,6 +4946,7 @@ function wire() {
   $("repair-damaged").addEventListener("click", () => startQueue("repair"));
   $("delete-originals").addEventListener("change", () => { state.deleteOriginals = $("delete-originals").checked; render(); });
   $("history-find").addEventListener("input", historyFindTyped);
+  $("history-find").addEventListener("keydown", historyFindKey);
   $("history-filter").addEventListener("change", historyFilterChosen);
   $("history-open-all").addEventListener("click", historyOpenAll);
   $("history-close-all").addEventListener("click", historyCloseAll);

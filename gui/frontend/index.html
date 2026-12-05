@@ -565,6 +565,13 @@
   <form method="dialog" class="dialog-actions"><button value="clear" class="danger" data-t="historyClearYes"></button><button value="keep" class="primary" data-t="historyClearNo" autofocus></button></form>
 </dialog>
 
+<!-- Keep in history lowered below the queues kept: how many of the oldest go, asked first (historyKeepChosen) -->
+<dialog id="history-keep-dialog" class="warn-dialog" aria-labelledby="history-keep-title" aria-describedby="history-keep-text">
+  <h2 id="history-keep-title"><svg class="warn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 2.8 19.5h18.4z"/><path d="M12 9.5v4.5M12 16.8v.2"/></svg><span data-t="historyKeepTitle"></span></h2>
+  <p class="muted" id="history-keep-text"></p>
+  <form method="dialog" class="dialog-actions"><button value="trim" class="danger" data-t="historyKeepYes"></button><button value="cancel" class="primary" data-t="historyKeepNo" autofocus></button></form>
+</dialog>
+
 <!-- the end of a queue that wrote games: what it saved, what saved most, and what to do now -->
 <dialog id="done-dialog" aria-labelledby="done-title">
   <h2 id="done-title"><span class="squeeze-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><g class="down"><path d="M12 3v6m0 0-3-3m3 3 3-3"/></g><g class="up"><path d="M12 21v-6m0 0-3 3m3-3 3 3"/></g><path d="M5 12h14"/></svg></span><span data-t="doneTitle"></span></h2>

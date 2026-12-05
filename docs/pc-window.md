@@ -794,6 +794,33 @@ uses all the threads.
   rename as the name of the `.p5z` does. An image keeps its name within 63 bytes before its extension (`.exfat`,
   `.ffpkg`, `.ffpfs` or `.ffpfsc`; the title gives way first), and its repair data goes with it as a `.p5z`'s does.
 
+## History
+
+**History**, in the sidebar above Settings, lists every queue that ended, newest first and grouped by
+day: **Today**, **Yesterday**, then the weekday within a week, else the date. Each queue is a card with
+its section and what it did, how many games ended each way, how long it took and what it saved; open it
+to see each game with its result, name and title ID, its note, and the file it came from and the one it
+made. A queue is kept when at least one game of it was tried, in any section. The queues of the
+[watched folder](#watched-folder) are kept too and say **watched folder**; one you cancelled says so.
+
+- **Find a game** shows only the games whose name, title ID or path hold every word you type, and the
+  queues that have any; the filter (**All** or **With problems**) leaves only the queues where a game
+  failed or was cancelled, or that you cancelled. **Open all** and **Close all** open or close the cards
+  shown.
+- **Export…** asks for **XLSX** or **CSV**, then where to save it, and writes one row for each game of
+  the queues shown, with the find and the filter applied: date and time, section, what it did, game,
+  title ID, result, note, source, output, and the size before and after in bytes (empty when the window
+  did not know it). The date and time read `YYYY-MM-DD HH:MM`, in the time of the PC.
+- **Open the text file** opens `history.txt` in the editor of the system; it says so when the history
+  is empty and there is no file yet. **Clear history…** asks first, then removes the history and the text
+  file, and cannot be undone.
+- **Keep in history**, in [Settings](#4-settings): the last 100, 500, 1000 queues or all of them
+  (500 by default). Choosing fewer leaves out the oldest at once.
+
+The history is kept in two files in the settings folder: `history.json`, which the window reads, and
+`history.txt`, which any editor opens (a queue per paragraph, in the language of the window, dated
+`YYYY-MM-DD HH:MM`). With no settings folder on the PC nothing is kept, and the page says it.
+
 ## 4. Settings
 
 Everything can be reached with the keyboard: the Tab key goes through the page in its order and the
@@ -855,6 +882,8 @@ least in both themes, and nothing moves when the system asks for less motion.
   the console looks for. The region is known for every kind of game: `maxpack-core` reads the content
   ID of its `param.json`, also inside a `.p5z`, an image or a package; a game whose `param.json` gives
   none has no region, and its bracket goes.
+- **Keep in history.** How many of the last queues [History](#history) keeps: 100, 500 (the default),
+  1000 or **All**. Choosing fewer leaves out the oldest at once.
 - **FPKG passcode.** Only for PS5 packages (`.pkg`) made with a passcode other than the default (32
   zeros, what fake packages use): type its 32 characters (letters, digits or signs, no spaces); empty is
   the default. One that is not 32 such characters is not kept, and the box says why. Once it changes,

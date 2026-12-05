@@ -6,6 +6,10 @@ All notable changes to MaxPack are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **History** (in the sidebar, above Settings): every queue that ended, newest first and grouped by day (**Today**, **Yesterday**, then the weekday or the date), each a card that opens to show what came of each game: its result, name, title ID, note, and the file it came from and the one it made. A queue is kept when at least one game of it was tried, whatever the section; the queues of the watched folder are kept too, marked **watched folder**, and one you cancelled is marked as such. **Find a game** (name, title ID or either path, every word you type) and a filter (**All**, **With problems**) narrow it; **Open all** and **Close all** open or close the cards. **Export…** asks for **XLSX** or **CSV** and where to save it, and writes one row for each game shown, with the find and the filter applied; **Open the text file** opens `history.txt` in the editor of the system, and **Clear history…** asks first, then removes both files. Dates in the text file and the export read `YYYY-MM-DD HH:MM`. The list is kept in `history.json` and `history.txt` in the settings folder; with no settings folder nothing is kept, and the page says so. Settings has **Keep in history** (**100**, **500**, **1000** or **All**, **500** by default): fewer than are kept leaves out the oldest at once. It has passed its tests on the PC, but not yet a test in the real window.
+
 ## [1.5.0-beta.2] - 2026-12-05
 
 A pre-release, with the changes below to 1.5.0-beta.1: the window only, the engine is the same. They have passed their tests on the PC, but not yet a test in the real window on every system.

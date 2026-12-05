@@ -246,7 +246,7 @@ line (`--runtime`), or to use another release in the window (**Settings**, **Cho
 
 ## 4. The PC window
 
-The sidebar has four work sections (Convert, Verify, Details and Rename) and Settings. Everything is
+The sidebar has four work sections (Convert, Verify, Details and Rename), History and Settings. Everything is
 explained, with screenshots, in [pc-window.md](pc-window.md).
 
 ### Convert ([details](pc-window.md#2-convert))
@@ -419,6 +419,17 @@ its extension says (a renamed image): then it gets the extension of what it is, 
 use or a game that cannot be read is skipped and said; nothing is replaced. The repair data of a `.p5z`
 is renamed with it, all or nothing.
 
+### History ([details](pc-window.md#history))
+
+Every queue that ended, newest first and by day, each a card that opens to show what came of each game.
+A queue is kept when at least one game of it was tried, and the watched folder's queues are kept and
+marked **watched folder**. **Find a game** and the filter (**All**, **With problems**) narrow it;
+**Open all** and **Close all** open or close the cards; **Export…** writes the games shown to an
+**XLSX** or a **CSV**; **Open the text file** opens `history.txt`; **Clear history…** asks, then removes
+it. It is kept in `history.json` and `history.txt` in the settings folder, with dates as
+`YYYY-MM-DD HH:MM`; with no settings folder nothing is kept. Settings > **Keep in history** sets how many
+of the last queues stay: 100, 500 (the default), 1000 or **All**.
+
 ### Settings ([details](pc-window.md#4-settings))
 
 Language (11 to choose from, or **System**), theme (System, Light or Dark) and the runtime for the games
@@ -440,6 +451,8 @@ only accepts a `libSceAmpr.sprx` that reads zstd.
 - **File names:** the template of the names of the images and `.p5z` files and the originals unpacked, with
   `{title}`, `{id}`, `{version}` and `{region}`, three ready-made ones and a preview. `{title} [{id}]`
   is the default, the names of before. A folder for the console keeps its `TITLE_ID`.
+- **Keep in history:** how many of the last queues History keeps: 100, 500 (the default), 1000 or
+  **All**. Choosing fewer leaves out the oldest at once.
 - **FPKG passcode:** only for a PS5 package (`.pkg`) made with a passcode other than the default (32
   zeros, what fake packages use): its 32 characters; empty is the default. A package that needs
   another one says so in its row ("give it in Settings › FPKG passcode") and is read again once you

@@ -137,7 +137,7 @@ nav button.on .tile, nav button.on:hover:not(:disabled) .tile { background: var(
 /* a soft light behind the title, in the blue of MaxPack; it does not move */
 #work .page-head::before { content: ""; position: absolute; left: -80px; top: -140px; width: 560px; height: 280px; background: radial-gradient(closest-side, var(--head-glow), transparent); pointer-events: none; }
 .page-head > * { position: relative; }
-.page-head p { margin: 6px 0 0; max-width: 70ch; }
+.page-head p { margin: 6px 0 0; max-width: 120ch; }
 .title-row { display: flex; align-items: center; gap: 12px; }
 .title-row .tile { width: 38px; height: 38px; border-radius: 11px; background: var(--tone-grad); color: var(--tile-on); box-shadow: 0 6px 16px var(--glow); }
 .title-row .tile .icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
@@ -607,11 +607,30 @@ dialog p { margin: 8px 0; }
 .row-menu-item:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .row-menu-line { height: 1px; margin: 5px 4px; background: var(--line); }
 .toast { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 40; max-width: min(560px, calc(100vw - 32px)); padding: 10px 16px; border-radius: var(--radius); background: var(--text); color: var(--bg); box-shadow: 0 8px 24px rgba(0, 0, 0, .25); overflow-wrap: anywhere; animation: toast-in .35s var(--ease); }
+/* the help of a choice or an option: its text is out of the way, and shows in a popup while the pointer rests on its
+   name or the keyboard is on its control; a small ⓘ after the name, in the muted color until the pointer comes, tells
+   there is one (a mask, so it takes the color of the theme). The popup takes the tone of the section, else the accent */
+.help-text { display: none !important; }
+.has-help { cursor: help; border-radius: 4px; }
+label .has-help, button.has-help { cursor: pointer; }
+.has-help::after { content: ""; display: inline-block; width: 14px; height: 14px; margin-inline-start: 6px; vertical-align: -2px; background-color: var(--muted); opacity: .75; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round'%3E%3Ccircle cx='8' cy='8' r='6.4'/%3E%3Cpath d='M8 7.3v4M8 4.9v.2'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round'%3E%3Ccircle cx='8' cy='8' r='6.4'/%3E%3Cpath d='M8 7.3v4M8 4.9v.2'/%3E%3C/svg%3E") center / contain no-repeat; transition: background-color .15s, opacity .15s, transform .15s; }
+.has-help:hover::after, .has-help.help-open::after, .has-help:focus-visible::after { background-color: var(--accent); opacity: 1; transform: scale(1.1); }
+.help-pop { --help-tone: var(--accent); position: fixed; z-index: 46; max-width: 300px; padding: 12px 14px; border-radius: 11px; color: var(--text); border: 1px solid color-mix(in srgb, var(--help-tone) 42%, var(--line)); background: linear-gradient(160deg, color-mix(in srgb, var(--help-tone) 20%, var(--raised)), var(--raised) 62%); box-shadow: 0 14px 34px rgba(0, 0, 0, .3), 0 0 22px -8px color-mix(in srgb, var(--help-tone) 45%, transparent); opacity: 0; transform: translateY(5px) scale(.98); transition: opacity .14s ease-out, transform .16s cubic-bezier(.2, .8, .2, 1); pointer-events: auto; }
+.help-pop.above { transform: translateY(-5px) scale(.98); }
+.help-pop.in { opacity: 1; transform: none; }
+.help-pop.wide { max-width: 380px; }
+.help-title { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; margin-bottom: 5px; }
+.help-title i { flex: none; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 6px; color: var(--help-tone); background: color-mix(in srgb, var(--help-tone) 18%, transparent); }
+.help-title svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.help-body { font-size: 12.5px; line-height: 1.5; white-space: pre-line; color: color-mix(in srgb, var(--text) 85%, var(--muted)); }
+.help-arrow { position: absolute; top: -7px; width: 12px; height: 12px; transform: rotate(45deg); background: color-mix(in srgb, var(--help-tone) 15%, var(--raised)); border-left: 1px solid color-mix(in srgb, var(--help-tone) 42%, var(--line)); border-top: 1px solid color-mix(in srgb, var(--help-tone) 42%, var(--line)); }
+.help-pop.above .help-arrow { top: auto; bottom: -7px; background: var(--raised); border: 0; border-right: 1px solid color-mix(in srgb, var(--help-tone) 42%, var(--line)); border-bottom: 1px solid color-mix(in srgb, var(--help-tone) 42%, var(--line)); }
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 12px); } }
 @keyframes slide-down { from { opacity: 0; transform: translateY(-8px); } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+  .help-pop, .help-pop.above, .has-help:hover::after, .has-help.help-open::after, .has-help:focus-visible::after { transform: none; }
 }
 
 /* Right-to-left languages (Arabic): the page mirrors by itself (the sections go to the right, the

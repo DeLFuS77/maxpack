@@ -1593,6 +1593,167 @@ function paintList() {
   paintFind();
 }
 
+// ---- the help of the choices and options: out of the way, behind an ⓘ ------------------------------
+
+// the text that tells what a choice or an option does is hidden, and shows in a popup while the pointer rests on its
+// name, a finger taps it, or the keyboard is on its control; a small ⓘ after the name tells there is one. The texts stay
+// in the page (painted as before, read when the popup opens) and describe their control to screen readers. Warnings,
+// what says a state, paths and the texts marked .always stay in sight.
+const helpOwners = new WeakMap();
+let helpTimer = 0, helpHideTimer = 0, helpOpen = null, helpControl = null, helpWarm = 0, helpCount = 0;
+const helpHints = "#options .hint:not(.always), #options label.choice small, #settings .pref-text > small:not(.pref-path):not(.pref-status), #settings .hint:not(.always):not(.pref-path)";
+
+// the name a text of help goes with: the one it names (data-help-name), the name of its card or of its setting, else
+// the box, the button or the title before it
+function helpName(hint) {
+  if (hint.dataset.helpName) return $(hint.dataset.helpName);
+  const item = hint.closest("label.choice, .pref-text");
+  if (item) return item.querySelector("b");
+  for (let element = hint.previousElementSibling; element; element = element.previousElementSibling) {
+    if (element.matches("label.check, .level-head")) return element.querySelector("span");
+    if (element.matches("button, h2, .label")) return element;
+  }
+  return null;
+}
+
+// the controls a name goes with: its box or radio, those it labels, or the one of its setting; else the name itself
+function helpControls(name) {
+  const box = name.closest("label") && name.closest("label").querySelector("input, select");
+  if (box) return [box];
+  const labelled = name.id ? [...document.querySelectorAll('[aria-labelledby~="' + name.id + '"]')] : [];
+  if (labelled.length) return labelled;
+  const item = name.closest(".pref-item"), own = item && [...item.children].find(child => child.matches("input, select, button"));
+  return [own || name];
+}
+
+// marks every text of help and its name; done again at each render, it changes nothing that was done, so a hint put
+// in later gets its ⓘ and none gets a second
+function setupHelp() {
+  for (const hint of document.querySelectorAll(helpHints)) {
+    const name = helpName(hint);
+    if (!name) continue;
+    if (!hint.id) hint.id = "help-" + ++helpCount;
+    hint.classList.add("help-text");
+    name.classList.add("has-help");
+    const ids = (name.dataset.help || "").split(" ").filter(Boolean);
+    if (!ids.includes(hint.id)) name.dataset.help = [...ids, hint.id].join(" ");
+    for (const control of helpControls(name)) {
+      const described = (control.getAttribute("aria-describedby") || "").split(" ").filter(Boolean);
+      if (!described.includes(hint.id)) control.setAttribute("aria-describedby", [...described, hint.id].join(" "));
+      helpOwners.set(control, name);
+      if (control === name && !name.matches("button")) name.tabIndex = 0;
+    }
+  }
+}
+
+// the text of a name's help as the page has it now, its lines one under the other
+const helpText = name => (name.dataset.help || "").split(" ").filter(Boolean).map(id => ($(id) ? $(id).textContent.trim() : "")).filter(Boolean).join("\n");
+
+function wireHelp() {
+  const pop = $("help-pop");
+  document.addEventListener("pointerover", event => {
+    if (pop.contains(event.target)) { clearTimeout(helpHideTimer); return; }
+    // a finger opens it with its tap (pointerdown)
+    if (event.pointerType === "touch") return;
+    const name = event.target.closest && event.target.closest(".has-help");
+    if (!name || event.buttons) return;
+    clearTimeout(helpHideTimer);
+    if (name === helpOpen) return;
+    clearTimeout(helpTimer);
+    // a moment on the name first, so nothing flashes while the pointer goes by; one after another comes at once
+    helpTimer = setTimeout(() => showHelp(name, null), helpOpen || Date.now() < helpWarm ? 40 : 300);
+  });
+  document.addEventListener("pointerout", event => {
+    if (event.pointerType === "touch") return;
+    const name = event.target.closest && event.target.closest(".has-help");
+    if (!name && !pop.contains(event.target)) return;
+    const to = event.relatedTarget;
+    if (to && ((name && name.contains(to)) || pop.contains(to) || (helpOpen && helpOpen.contains(to)))) return;
+    // brought by the keyboard, it stays while its control has the focus
+    if (helpControl && document.activeElement === helpControl) return;
+    clearTimeout(helpTimer);
+    helpHideTimer = setTimeout(hideHelp, 180);
+  });
+  document.addEventListener("focusin", event => {
+    // a button of a group (the shares of repair data) shows the help of the group
+    const group = event.target.closest && event.target.closest('[role="group"], [role="radiogroup"]');
+    const name = helpOwners.get(event.target) || (group && helpOwners.get(group));
+    if (name && event.target.matches(":focus-visible")) showHelp(name, event.target);
+  });
+  document.addEventListener("focusout", event => { if (helpOpen && event.target === helpControl) hideHelp(); });
+  document.addEventListener("keydown", event => { if (event.key === "Escape") hideHelp(); });
+  // a tap on a name opens it; a click elsewhere closes it, one in the control being filled in leaves it open
+  document.addEventListener("pointerdown", event => {
+    const name = event.target.closest && event.target.closest(".has-help");
+    if (name && event.pointerType !== "mouse") { showHelp(name, null); return; }
+    if (!pop.contains(event.target) && !(helpControl && helpControl.contains(event.target))) hideHelp();
+  });
+  document.addEventListener("scroll", hideHelp, true);
+  window.addEventListener("blur", hideHelp);
+}
+
+function showHelp(name, control) {
+  const text = helpText(name);
+  if (!text || !name.getClientRects().length) return;
+  clearTimeout(helpTimer);
+  clearTimeout(helpHideTimer);
+  if (helpOpen && helpOpen !== name) helpOpen.classList.remove("help-open");
+  helpOpen = name;
+  helpControl = control;
+  name.classList.add("help-open");
+  const pop = $("help-pop");
+  pop.classList.remove("in", "above");
+  pop.classList.toggle("wide", text.length > 240);
+  // in the tone of the section; in Settings, in the accent
+  const tone = name.closest("#settings") ? "" : getComputedStyle($("title-tile")).getPropertyValue("--tone").trim();
+  pop.style.setProperty("--help-tone", tone || "var(--accent)");
+  pop.querySelector(".help-title span").textContent = name.textContent.trim();
+  pop.querySelector(".help-body").textContent = text;
+  pop.hidden = false;
+  // under the ⓘ, which follows the last word of the name (before it, right to left), or above it when there is no room
+  // under; never out of the window; when the keyboard brought it, it leaves the control in sight
+  const range = document.createRange();
+  range.selectNodeContents(name);
+  const words = range.getClientRects();
+  const box = name.getBoundingClientRect();
+  const last = words.length ? words[words.length - 1] : box;
+  const x = document.documentElement.dir === "rtl" ? Math.max(last.left - 13, box.left) : Math.min(last.right + 13, box.right);
+  let top = box.top, bottom = box.bottom;
+  if (control && control !== name) {
+    const field = control.getBoundingClientRect();
+    top = Math.min(top, field.top);
+    bottom = Math.max(bottom, field.bottom);
+  }
+  const width = pop.offsetWidth, height = pop.offsetHeight, gap = 10;
+  const above = bottom + gap + height > innerHeight - 8 && top - gap - height > 8;
+  const left = Math.max(8, Math.min(x - width / 2, innerWidth - width - 8));
+  pop.style.left = left + "px";
+  pop.style.top = Math.max(8, above ? top - gap - height : bottom + gap) + "px";
+  pop.classList.toggle("above", above);
+  pop.querySelector(".help-arrow").style.left = Math.max(10, Math.min(x - left - 6, width - 22)) + "px";
+  requestAnimationFrame(() => pop.classList.add("in"));
+}
+
+function hideHelp() {
+  clearTimeout(helpTimer);
+  if (!helpOpen) return;
+  helpOpen.classList.remove("help-open");
+  helpOpen = null;
+  helpControl = null;
+  helpWarm = Date.now() + 600;
+  $("help-pop").classList.remove("in");
+  setTimeout(() => { if (!helpOpen) $("help-pop").hidden = true; }, 160);
+}
+
+// the page painted again: the popup follows the text of its name (the destination of the choice made, the language),
+// and goes with a name no longer in sight or a text left empty
+function refreshHelp() {
+  if (!helpOpen) return;
+  const text = helpText(helpOpen);
+  if (!helpOpen.getClientRects().length || !text) hideHelp();
+  else $("help-pop").querySelector(".help-body").textContent = text;
+}
+
 // ---- find in the list and filter it by result ----------------------------------------------------
 
 // text as the find compares it: lower case, with the accents gone (é is e), so "pokemon" finds "Pokémon"
@@ -1836,7 +1997,10 @@ function paintRepairOptions() {
   $("repair-data").checked = !!s.RepairData && !why;
   $("repair-data").disabled = !offered;
   paintPercents($("repair-percent"), offered && !!s.RepairData);
-  $("repair-hint").textContent = why || t("repairDataHint") + " " + t("repairOnlyP5z");
+  // what the box does is its help; why there is none is a warning in sight
+  $("repair-hint").textContent = t("repairDataHint") + " " + t("repairOnlyP5z");
+  $("repair-why").hidden = !why;
+  $("repair-why").textContent = why;
   const list = state.lists.verify, verifyWhy = hasPar2() ? "" : t("repairNoPar2");
   paintPercents($("verify-percent"), !verifyWhy && !state.busy);
   $("add-repair").disabled = !!verifyWhy || state.busy || !list.some(row => protectable(row.game));
@@ -2130,6 +2294,8 @@ function render() {
   paintSettings();
   paintStart();
   paintSummary();
+  setupHelp();
+  refreshHelp();
   // a row of Convert that waits for its estimate gets it once nothing else runs
   askEstimates();
   checkRowMenu();
@@ -4834,6 +5000,7 @@ function wire() {
   for (const kind of ["pointerdown", "keydown"]) window.addEventListener(kind, readySound, { once: true });
   for (const kind of ["focus", "blur"]) window.addEventListener(kind, tellFront);
   document.addEventListener("visibilitychange", tellFront);
+  wireHelp();
   for (const input of document.querySelectorAll('input[name="convert-all"]')) input.addEventListener("change", () => convertAllTo(input.value));
   for (const input of document.querySelectorAll('input[name="packed-games"]')) input.addEventListener("change", () => { keep({ KeepPacks: input.value === "keep" }); render(); });
   $("level").addEventListener("input", () => paintLevel($("level").value));

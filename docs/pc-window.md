@@ -116,6 +116,11 @@ to check it against and is never unpacked.
   ampr-emu-ng. Level, games packed already and repair data are for the rows that pack (a row To `.ffpfsc` takes
   no level and no packs; repair data only for a `.p5z` or an image made here: a folder, an original dump and a
   conversion between a `.p5z`, an `.exfat`, an `.ffpkg` and an `.ffpfs` get none).
+- The explanation of each choice and option (the cards of **Convert all to** and **Games packed already**, the hints of
+  the side panel and of Settings) is behind a small ⓘ after its name: rest the pointer on the name, tap it, or reach
+  its control with the keyboard, and it shows in a popup. Warnings, what says a state (the deletion of the originals,
+  levels 20 to 22, why there is no repair data), paths and the notes of Settings that read as a whole (the fields of
+  a file name, the Explorer, the internet, the licence) stay in sight.
 - **Estimate**, the automatic estimate of a compressed file, its warning and **Compare levels** are
   asked per row, by the row's **To**: a row that packs to an `.exfat`, an `.ffpkg` or a `.p5z` is estimated for that,
   one To `.ffpfs` as To `.exfat`, and one that does not pack (a `.p5z` or an image converted or unpacked, a folder) is not

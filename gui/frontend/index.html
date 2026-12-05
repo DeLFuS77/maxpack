@@ -178,7 +178,7 @@
       <input id="level" type="range" min="1" max="22" value="19" aria-labelledby="level-name">
       <div class="ends muted"><span data-t="faster"></span><span data-t="smaller"></span></div>
       <div class="segmented levels" role="group" aria-labelledby="level-name"><button data-level="3"><span data-t="light"></span><small>1–6</small></button><button data-level="12"><span data-t="medium"></span><small>7–14</small></button><button data-level="19"><span data-t="maximum"></span><small>15–22</small></button></div>
-      <p class="hint" id="level-hint"></p>
+      <p class="hint always" id="level-hint"></p>
       <button id="compare-levels" class="link" data-t="compareLevels"></button>
       <p class="hint" data-t="compareHint"></p>
     </section>
@@ -203,7 +203,7 @@
 
     <section class="block" data-for="convert">
       <label class="check top"><input id="delete-originals" type="checkbox"><span data-t="deleteOriginals"></span></label>
-      <p class="hint" id="delete-hint"></p>
+      <p class="hint always" id="delete-hint"></p>
     </section>
 
     <!-- the repair data of each .p5z or .exfat: a PAR2 set next to it, off until it is ticked -->
@@ -211,13 +211,14 @@
       <label class="check top"><input id="repair-data" type="checkbox"><span data-t="repairData"></span></label>
       <div class="segmented" id="repair-percent" role="radiogroup" data-t-label="repairPercentName"></div>
       <p class="hint" id="repair-hint"></p>
+      <p class="warning" id="repair-why" hidden></p>
     </section>
 
     <section class="block" data-for="convert">
-      <div class="label">ampr-emu-ng</div>
+      <div class="label" id="runtime-label">ampr-emu-ng</div>
       <div class="runtime" id="runtime-state"></div>
       <button id="choose-runtime" class="link" data-t="runtimeChoose"></button>
-      <p class="hint" data-t="runtimeHint"></p>
+      <p class="hint" data-t="runtimeHint" data-help-name="runtime-label"></p>
     </section>
 
     <section class="block" data-for="verify">
@@ -338,7 +339,7 @@
         <p class="hint" data-t="namesHint"></p>
         <div class="segmented templates" id="templates" role="radiogroup" aria-labelledby="names-name"></div>
         <label class="template-field"><span data-t="namesCustom"></span><input id="template" type="text" spellcheck="false" autocomplete="off" maxlength="200"></label>
-        <p class="hint" data-t="namesFields"></p>
+        <p class="hint always" data-t="namesFields"></p>
         <p class="warning" id="template-bad" data-t="namesBad" hidden></p>
         <dl class="about-list preview" id="name-preview"><dt data-t="forExfat"></dt><dd id="preview-exfat"></dd><dt data-t="forP5z"></dt><dd id="preview-p5z"></dd><dt data-t="forFfpkg" data-needs="ffpkg"></dt><dd id="preview-ffpkg" data-needs="ffpkg"></dd><dt data-t="forFfpfs" data-needs="ffpfs"></dt><dd id="preview-ffpfs" data-needs="ffpfs"></dd><dt data-t="forFfpfsc" data-needs="ffpfsc"></dt><dd id="preview-ffpfsc" data-needs="ffpfsc"></dd><dt data-t="toOriginal"></dt><dd id="preview-original"></dd><dt data-t="toConsole"></dt><dd id="preview-folder"></dd></dl>
       </section>
@@ -358,7 +359,7 @@
           <div class="pref-text"><b id="files-name" data-t="explorerFiles"></b><small data-t="explorerFilesHint"></small><small class="pref-status" id="files-status"></small></div>
           <input id="pref-files" class="switch" type="checkbox" role="switch" aria-labelledby="files-name">
         </div>
-        <p class="hint" id="explorer-for" data-t="explorerFor"></p>
+        <p class="hint always" id="explorer-for" data-t="explorerFor"></p>
       </section>
       <section class="pref-group">
         <h2 data-t="prefKeys"></h2>
@@ -367,7 +368,7 @@
       </section>
       <section class="pref-group">
         <h2 data-t="prefInternet"></h2>
-        <p class="hint plain" data-t="internetText"></p>
+        <p class="hint plain always" data-t="internetText"></p>
         <!-- new versions: off until turned on, and only in a build with the key that checks them -->
         <div class="pref-item">
           <div class="pref-text"><b id="update-name" data-t="updateCheck"></b><small data-t="updateHint"></small><small class="pref-status" id="update-status" aria-live="polite"></small></div>
@@ -382,7 +383,7 @@
           <div class="pref-buttons"><button id="pref-report" data-t="copyReport"></button></div>
         </div>
         <div class="pref-links"><button id="link-bug" class="link" data-t="reportBug"></button><button id="link-game" class="link" data-t="reportGame"></button></div>
-        <p class="hint" data-t="legal"></p>
+        <p class="hint always" data-t="legal"></p>
       </section>
     </div>
   </section>
@@ -636,6 +637,8 @@
 <div id="drop-overlay" hidden><div class="drop-card"><svg class="drop-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14"/></svg><b data-t="dropHere"></b></div></div>
 <!-- the menu of a row of the list (right-click, the Menu key or Shift+F10); app.js fills it, with text only -->
 <div id="row-menu" class="row-menu" role="menu" hidden></div>
+<!-- the help of a choice or an option: its text, shown while the pointer or the keyboard is on its name (setupHelp) -->
+<div id="help-pop" class="help-pop" aria-hidden="true" hidden><div class="help-title"><i><svg viewBox="0 0 16 16"><path d="M8 7.2v4.2M8 4.6v.3"/></svg></i><span></span></div><div class="help-body"></div><i class="help-arrow"></i></div>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="i18n/base.js"></script>

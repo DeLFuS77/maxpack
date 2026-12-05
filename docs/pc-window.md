@@ -815,12 +815,14 @@ made. A queue is kept when at least one game of it was tried, in any section. Th
 - **Export…** asks for **XLSX** or **CSV**, then where to save it, and writes one row for each game of
   the queues shown, with the find and the filter applied: date and time, section, what it did, game,
   title ID, result, note, source, output, and the size before and after in bytes (empty when the window
-  did not know it). The date and time read `YYYY-MM-DD HH:MM`, in the time of the PC.
+  did not know it). The date and time read `YYYY-MM-DD HH:MM`, in the time of the PC. In languages where
+  Excel separates columns with `;`, the XLSX file opens best.
 - **Open the text file** opens `history.txt` in the editor of the system; it says so when the history
   is empty and there is no file yet. **Clear history…** asks first, then removes the history and the text
   file, and cannot be undone.
 - **Keep in history**, in [Settings](#4-settings): the last 100, 500, 1000 queues or all of them
-  (500 by default). Choosing fewer leaves out the oldest at once.
+  (500 by default). Choosing fewer than the queues kept asks first, saying how many of the oldest go;
+  once you say yes, they go.
 
 The history is kept in two files in the settings folder: `history.json`, which the window reads, and
 `history.txt`, which any editor opens (a queue per paragraph, in the language of the window, dated
@@ -888,7 +890,7 @@ least in both themes, and nothing moves when the system asks for less motion.
   ID of its `param.json`, also inside a `.p5z`, an image or a package; a game whose `param.json` gives
   none has no region, and its bracket goes.
 - **Keep in history.** How many of the last queues [History](#history) keeps: 100, 500 (the default),
-  1000 or **All**. Choosing fewer leaves out the oldest at once.
+  1000 or **All**. Choosing fewer than the queues kept asks first, then leaves out the oldest.
 - **FPKG passcode.** Only for PS5 packages (`.pkg`) made with a passcode other than the default (32
   zeros, what fake packages use): type its 32 characters (letters, digits or signs, no spaces); empty is
   the default. One that is not 32 such characters is not kept, and the box says why. Once it changes,
@@ -910,7 +912,7 @@ least in both themes, and nothing moves when the system asks for less motion.
   - **Esc** cancels the queue running, once you say yes (also with a checkbox, a choice or a slider in focus;
     not while you type in a field); with a card open, Esc closes the card instead;
   - **Ctrl+P** pauses or resumes the queue;
-  - **Ctrl+F** puts the cursor in **Find in the list**;
+  - **Ctrl+F** puts the cursor in **Find in the list**, or in History's **Find a game**;
   - **Menu key** or **Shift+F10**, with the focus on a row, opens [its menu](#the-menu-on-each-row);
   - **Ctrl+1** to **Ctrl+4** open Convert, Verify, Details and Rename.
 - **Internet.** MaxPack's window goes on the internet for nothing, unless you turn on **Look for new

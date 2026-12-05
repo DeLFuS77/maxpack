@@ -6,6 +6,10 @@ All notable changes to MaxPack are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.5.0-beta.2] - 2026-12-05
+
+A pre-release, with the changes below to 1.5.0-beta.1: the window only, the engine is the same. They have passed their tests on the PC, but not yet a test in the real window on every system.
+
 ### Added
 
 - **When done** (next to **Start**): **Do nothing**, **Shut down** or **Hibernate** the PC once the queue ends, to leave a library compressing at night. A banner counts down 60 seconds first, with **Keep it on**, and stays within reach over the end card or any question asked meanwhile; changing the choice during the count starts it again with the new one. **Keep it on**, or turning the watched folder on, keeps the PC on and sets the choice back to **Do nothing**; starting other work also keeps it on. It does nothing after a queue you cancelled, or one where no game ran, and it is hidden while the watched folder is on. **Close open programs** (Windows only) closes the programs that would otherwise keep the PC on, without saving their work. **Hibernate** is offered only when the PC can hibernate, so never on macOS. macOS asks for permission the first time MaxPack shuts it down. The choice is not saved: MaxPack always opens with **Do nothing**. If the PC does not shut down, the status line says so, with the reason the system gave when there is one.
@@ -981,7 +985,8 @@ risk. The authors are not responsible for data loss, lost saves, damage to the c
 bans or any other problem. MaxPack is not affiliated with or endorsed by Sony Interactive
 Entertainment. Full text: [Legal and disclaimer](README.md#legal-and-disclaimer).
 
-[Unreleased]: https://github.com/DeLFuS77/maxpack/compare/v1.5.0-beta.1...HEAD
+[Unreleased]: https://github.com/DeLFuS77/maxpack/compare/v1.5.0-beta.2...HEAD
+[1.5.0-beta.2]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.5.0-beta.2
 [1.5.0-beta.1]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.5.0-beta.1
 [1.4.0-beta.2]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.4.0-beta.2
 [1.3.0-beta.3]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.3.0-beta.3

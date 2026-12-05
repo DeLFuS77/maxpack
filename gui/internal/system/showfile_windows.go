@@ -24,10 +24,11 @@ func openFolder(folder string) *exec.Cmd {
 	return command
 }
 
-// openWithDefault is the program of Windows for the file. The command line is given whole, so a path with spaces
-// is not split.
+// openWithDefault is the program of Windows for the file, which the Explorer opens it with. The command line is
+// given whole and the path quoted, so a path with spaces is not split; unlike a URL handler, the Explorer takes a
+// path with # or % in it as it is.
 func openWithDefault(path string) *exec.Cmd {
-	command := exec.Command("rundll32.exe")
-	command.SysProcAttr = &syscall.SysProcAttr{CmdLine: `rundll32.exe url.dll,FileProtocolHandler ` + path}
+	command := exec.Command("explorer.exe")
+	command.SysProcAttr = &syscall.SysProcAttr{CmdLine: `explorer.exe "` + path + `"`}
 	return command
 }

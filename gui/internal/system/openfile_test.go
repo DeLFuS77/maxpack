@@ -11,7 +11,8 @@ import (
 	"testing"
 )
 
-// OpenFile hands the file to the system's own program for it; a path that is not there runs nothing.
+// OpenFile hands the file to the system's own program for it, a path with # or % in it as it is; a path that is
+// not there runs nothing.
 func TestOpenFileCommand(t *testing.T) {
 	var ran []string
 	old := runShow
@@ -20,14 +21,17 @@ func TestOpenFileCommand(t *testing.T) {
 		return nil
 	}
 	t.Cleanup(func() { runShow = old })
-	file := filepath.Join(t.TempDir(), "history.txt")
+	file := filepath.Join(t.TempDir(), "100% #1", "history.txt")
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(file, []byte("a"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	want := "xdg-open " + file
 	switch runtime.GOOS {
 	case "windows":
-		want = `rundll32.exe url.dll,FileProtocolHandler ` + file
+		want = `explorer.exe "` + file + `"`
 	case "darwin":
 		want = "open " + file
 	}

@@ -4,7 +4,7 @@
 // runtime of ampr-emu-ng, the last destination, what becomes of the originals, the priority of the
 // engine, the names of the files, the threads it compresses with, the repair data of a .p5z and the
 // passcode of PS5 packages, the console a .p5z is sent to, the folder watched, how the end of a queue
-// is told whether MaxPack looks for new versions and how many queues History keeps.
+// is told, whether MaxPack looks for new versions and how many queues History keeps.
 package settings
 
 import (

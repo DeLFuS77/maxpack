@@ -60,12 +60,7 @@ func (a *App) KeepHistory(keep int) ([]history.Work, error) {
 	if folder == "" {
 		return nil, errNoHistoryFolder
 	}
-	works := history.Read(folder)
-	kept := history.Trim(works, keep)
-	if len(kept) == len(works) {
-		return works, nil
-	}
-	return kept, history.Write(folder, kept)
+	return history.Keep(folder, keep)
 }
 
 // ClearHistory removes the history, both its files.

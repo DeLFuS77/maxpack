@@ -47,8 +47,9 @@ typedef struct {
 // is not the previous block's end gets an anchor of its own (a jump). The map is read back before
 // it is returned: it walks back to exactly b and passes mp_pkg_naps_check. malloc'd in *out, *len
 // bytes. Refuses with *e (and *out NULL): a mount of 1 TiB or more or an offset past 40 bits, more
-// fidx entries, ublocks, records or stored 64 KiB blocks than the 24-bit counts hold, a group of 8
-// ublocks whose first blocks are more than 255 records apart, blocks that do not tile the mount or
+// fidx entries, ublocks or stored 64 KiB blocks than the 24-bit counts hold, more than 16,777,215
+// records (the sentinel's index is a 3-byte u2c base), a group of 8 ublocks whose first blocks are
+// more than 255 records apart, blocks that do not tile the mount or
 // whose halves do not fit their length, a block stored past image_len.
 int mp_pkg_naps_build(const mp_pkg_block *b, size_t nb, const uint64_t *starts, size_t nstarts, uint64_t data_end,
                       uint64_t meta_base, uint64_t mount, uint64_t image_len, uint8_t **out, size_t *len, mp_err *e);

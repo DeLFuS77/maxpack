@@ -12,7 +12,8 @@
 // - what upstream would mask or let wrap is refused, each with its message: an offset of 40 bits or
 //   more (the mount, a start, the data end, meta_base), more fidx entries or stored 64 KiB blocks
 //   than their 24-bit counts hold (a stored position then also fits the anchor's 22-bit window
-//   index), no block at all;
+//   index), no block at all, and a sentinel whose index (records - 1) passes u2c's 3-byte base,
+//   one record below upstream's limit on the count (records - 2);
 // - blocks that do not tile [0, mount), whose halves do not fit their length (a raw half is its own
 //   bytes, an LZ one shorter) or that are stored past image_len are refused before anything is laid
 //   out, where upstream trusts its compressor and finds out in the read-back;
@@ -717,8 +718,11 @@ int mp_pkg_naps_build(const mp_pkg_block *b, size_t nb, const uint64_t *starts, 
         if (r.s[i + 1].has_key) rec_or(&r.s[i].v, 68, r.s[i + 1].key & 0xF);
 
     uint64_t files = (uint64_t)nstarts + 3, records = r.n, groups = ublocks / 8 + 1;
-    if (records < 2 || records - 2 > COUNT_MAX) {
-        mp_err_set(e, "the image is past what the layout map can describe");
+    // w1 holds records - 2 in 24 bits, but the sentinel's index (records - 1) is also a u2c base of
+    // 3 bytes, so one record fewer: upstream checks only the count (records - 2 <= 0xFFFFFF) and
+    // finds a sentinel at 0x1000000 in its read-back, as a u2c entry that names the wrong record.
+    if (records < 2 || records - 1 > COUNT_MAX) {
+        mp_err_set(e, "the image needs %" PRIu64 " layout records, past the 16,777,215 a layout map can index", records);
         goto fail;
     }
     uint64_t head_len = align8(16 + 8 * outer + 6 * files + 10 * groups), total = align8(head_len + 3 + 9 * records);

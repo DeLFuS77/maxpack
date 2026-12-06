@@ -148,6 +148,41 @@ static int windows_hold(const uint8_t *m, const char *what) {
     return 1;
 }
 
+// u2c: each ublock's first block record (in the engine's numbering, the records that are no RUN),
+// and past the mount's end the sentinel. How many entries lie past the mount, or -1.
+static long u2c_holds(const uint8_t *m, const mp_pkg_block *b, size_t nb, const char *what) {
+    view v = view_of(m);
+    uint64_t *recs = malloc((size_t)v.records * sizeof *recs);
+    size_t nrec = 0;
+    if (!recs) abort();
+    for (uint64_t k = 0; k + 1 < v.records; k++)
+        if (!run_at(m, &v, k)) recs[nrec++] = k;
+    long past = 0;
+    if (nrec != nb) {
+        MP_FAIL_("%s: %zu block records for %zu blocks", what, nrec, nb);
+        past = -1;
+    }
+    uint64_t sentinel = v.records - 1;
+    size_t p = 0;
+    for (uint64_t u = 0; past >= 0 && u < v.groups * 8; u++) {
+        const uint8_t *grp = m + v.u2c_at + (u / 8) * 10;
+        uint64_t got = le(grp, 3) + (u % 8 ? grp[2 + u % 8] : 0);
+        while (p < nb && b[p].logical < u * UB) p++;
+        uint64_t want = p < nb ? recs[p] : sentinel;
+        if (u >= v.ublocks && want != sentinel) {
+            MP_FAIL_("%s: ublock %" PRIu64 " past the mount has a block", what, u);
+            past = -1;
+        } else if (got != want) {
+            MP_FAIL_("%s: ublock %" PRIu64 " names record %" PRIu64 ", not %" PRIu64, what, u, got, want);
+            past = -1;
+        } else if (u >= v.ublocks) {
+            past++;
+        }
+    }
+    free(recs);
+    return past;
+}
+
 // A stand-in for the engine source's probe (mp_source_fpkg.c, which keeps the reading whose mount
 // holds a PFS): the native-span-v1 reading, the one this layout is.
 static int native_only(void *ctx, const mp_naps_plan *plan, mp_err *e) {
@@ -513,32 +548,7 @@ MP_TEST(naps_fidx_u2c) {
     MP_CHECK_EQ_U64(tail[11], 0);
     MP_CHECK_EQ_U64(le(tail + 12, 5), g.mount);
     MP_CHECK_EQ_U64(tail[17], 0x40);
-    // u2c: each ublock's first block record (in the engine's numbering, the records that are no RUN),
-    // and past the mount's end the sentinel.
-    uint64_t *recs = malloc((size_t)v.records * sizeof *recs);
-    size_t nrec = 0;
-    if (!recs) abort();
-    for (uint64_t k = 0; k + 1 < v.records; k++)
-        if (!run_at(m, &v, k)) recs[nrec++] = k;
-    MP_CHECK_EQ_U64(nrec, g.nb);
-    uint64_t sentinel = v.records - 1;
-    size_t p = 0, past = 0;
-    for (uint64_t u = 0; u < v.groups * 8 && nrec == g.nb; u++) {
-        const uint8_t *grp = m + v.u2c_at + (u / 8) * 10;
-        uint64_t got = le(grp, 3) + (u % 8 ? grp[2 + u % 8] : 0);
-        while (p < g.nb && g.b[p].logical < u * UB) p++;
-        uint64_t want = p < g.nb ? recs[p] : sentinel;
-        if (u >= v.ublocks) {
-            past++;
-            MP_CHECK_EQ_U64(want, sentinel);
-        }
-        if (got != want) {
-            MP_FAIL_("ublock %" PRIu64 " names record %" PRIu64 ", not %" PRIu64, u, got, want);
-            break;
-        }
-    }
-    MP_CHECK(past >= 1);
-    free(recs);
+    MP_CHECK(u2c_holds(m, g.b, g.nb, "the game") >= 1);
     // The 3-byte field before the records, and the length.
     const uint8_t *field = m + v.cbi_at;
     MP_CHECK(field[0] == 0 && field[1] == 0 && field[2] == 4);
@@ -742,6 +752,73 @@ MP_TEST(naps_random_layouts) {
     }
     free(b);
     free(starts);
+}
+
+// Wide values, which every other map here stays below (4 GiB, a few hundred records); GTA VI's
+// mount is about 540 GiB. 70,000 blocks of 256 KiB (a mount of 17 GiB), each stored in 64 KiB (two
+// LZ halves of 32 KiB) so the stored image passes 4 GiB too, with a stored jump past 4 GiB whose
+// anchor the schedule without 13.1.8 would put at 16k+15, and files starting past 4 GiB: fidx
+// offsets use their 5th byte, anchors lie past 4 GiB, u2c bases and record indexes pass 16 bits. No
+// bytes: the reader's plan needs only image_len.
+MP_TEST(naps_wide_values) {
+    const size_t n = 70000;
+    mp_pkg_block *b = malloc(n * sizeof *b);
+    if (!b) abort();
+    // The jump: the first block from 66,000 on whose anchor would land at 16k+15 (before it, block j
+    // sits at record j + j/15 + 1).
+    size_t jump = 66000;
+    while (((jump - 1) + (jump - 1) / 15 + 2) % 16 != 15) jump++;
+    uint64_t at = 0, jump_to = 0;
+    for (size_t i = 0; i < n; i++) {
+        if (i == jump) at = jump_to = up(at, BLK) + BLK;
+        b[i] = blk(i * UB, (uint32_t)UB, at, 1, 0x8000, 1, 0x8000);
+        at += 0x10000;
+    }
+    uint64_t ja = 0;
+    naive_terminator(b, n, jump, &ja);
+    MP_CHECK_EQ_U64(ja % 16, 15);
+    MP_CHECK(jump_to > (1ull << 32));
+    static const uint64_t starts[] = {0, 17000 * UB, 40000 * UB};   // the second and third past 4 GiB
+    const uint64_t data_end = 60000 * UB, meta_base = 62000 * UB, mount = n * UB, image_len = image_len_of(b, n);
+    uint8_t *map = NULL;
+    size_t len = 0;
+    mp_err e = {{0}};
+    if (build(b, n, starts, 3, data_end, meta_base, mount, &map, &len, &e) != 0) {
+        MP_FAIL_("wide: %s", e.msg);
+        free(b);
+        return;
+    }
+    view v = view_of(map);
+    MP_CHECK(v.records > 0x10000);
+    MP_CHECK_EQ_U64(v.outer, image_len / BLK);
+    MP_CHECK(mp_pkg_naps_check(map, len, &e) == 0);
+    MP_CHECK(windows_hold(map, "wide"));
+    MP_CHECK(reader_agrees(map, len, image_len, b, n, native_only, NULL, "wide"));
+    MP_CHECK(u2c_holds(map, b, n, "wide") >= 1);
+    MP_CHECK(le(map + v.u2c_at + (v.groups - 2) * 10, 3) > 0xFFFF);   // a group's base past 16 bits
+    // fidx: the offsets as 40 bits, the 5th byte in use.
+    const uint64_t fidx[6] = {starts[0], starts[1], starts[2], data_end, meta_base, mount};
+    MP_CHECK_EQ_U64(v.files, 6);
+    for (size_t i = 0; i < 6; i++) MP_CHECK_EQ_U64(le(map + v.fidx_at + i * 6, 5), fidx[i]);
+    MP_CHECK(map[v.fidx_at + 6 + 4] != 0 && map[v.fidx_at + 5 * 6 + 4] != 0);
+    // Every anchor's position three ways (anchor_record: 1 MiB units in bits 0-25, 256 KiB windows
+    // in 26-47, the offset within the window in 48-65), the jump's past 4 GiB among them; the
+    // terminator carries no 1 MiB position.
+    size_t seen = 0;
+    for (uint64_t k = 0; k + 2 < v.records; k++) {
+        if (!run_at(map, &v, k)) continue;
+        const uint8_t *r = map + v.cbi_at + 3 + k * 9;
+        uint64_t lo = le(r, 8), pos = ((lo >> 26) & 0x3FFFFF) << 18 | lo >> 48 | (uint64_t)(r[8] & 3) << 16;
+        if ((lo & 0x3FFFFFF) != pos >> 20) {
+            MP_FAIL_("wide: the anchor at record %" PRIu64 " (0x%" PRIx64 ") has 1 MiB units 0x%" PRIx64, k, pos,
+                     lo & 0x3FFFFFF);
+            break;
+        }
+        seen += pos == jump_to;
+    }
+    MP_CHECK_EQ_U64(seen, 1);
+    free(map);
+    free(b);
 }
 
 // records_and_tables_follow_the_decoded_format and a_compressed_image_walks_back_to_its_blocks.
@@ -959,6 +1036,9 @@ MP_TEST(naps_refusals) {
         MP_CHECK(map == NULL && len == 0);
         MP_CHECK_CONTAINS(e.msg, "1 TiB");
     }
+    // Not tested: the record limit (the sentinel's index, records - 1, must fit u2c's 3-byte base,
+    // so at most 16,777,215 records). Reaching it takes about 15.7 million blocks, over a gigabyte
+    // of blocks and records; naps_wide_values takes the record indexes past 16 bits instead.
     // A boundary past 40 bits under a smaller mount.
     {
         uint8_t *map = NULL;
@@ -1103,6 +1183,7 @@ int main(void) {
     MP_RUN(naps_check_catches);
     MP_RUN(naps_against_rust);
     MP_RUN(naps_random_layouts);
+    MP_RUN(naps_wide_values);
     game_free();
     MP_TEST_MAIN_END();
 }

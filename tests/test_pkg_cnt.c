@@ -687,6 +687,54 @@ MP_TEST(cnt_reader_agrees) {
         }
         free(c2);
     }
+    // pfs_image.dat's inode (inode 3 of the table in the block after the superblock) is what sizes it:
+    // a size short of its blocks is taken as it is; none, one past the blocks before the superblock,
+    // or a folder's mode is a damaged package
+    {
+        static const struct {
+            uint16_t mode;
+            uint64_t size;
+            int ok;
+        } CASES[4] = {{0x816D, 4 * BLK - 100, 1}, {0x816D, 0, 0}, {0x816D, 7 * BLK + 1, 0}, {0x416D, 4 * BLK, 0}};
+        const char *path3 = TMP "/copper-inode.pkg";
+        uint8_t *meta2 = malloc(mlen);
+        MP_CHECK(meta2 != NULL);
+        for (int k = 0; meta2 && k < 4; k++) {
+            memcpy(meta2, meta, mlen);
+            uint8_t *ino = meta2 + BLK + 3 * 0x2C8;
+            MP_CHECK_EQ_U64((uint32_t)ino[8] | (uint32_t)ino[9] << 8 | (uint32_t)ino[10] << 16, inner_len);
+            ino[0] = (uint8_t)CASES[k].mode;
+            ino[1] = (uint8_t)(CASES[k].mode >> 8);
+            for (int b = 0; b < 8; b++) ino[8 + b] = (uint8_t)(CASES[k].size >> (8 * b));
+            w = NULL;
+            MP_CHECK(mp_wfile_create(path3, &w, &e) == 0);
+            if (w) {
+                MP_CHECK(mp_wfile_write(w, fih, sizeof fih, &e) == 0);
+                MP_CHECK(mp_wfile_write(w, data, (size_t)(nd * BLK), &e) == 0);
+                MP_CHECK(mp_wfile_write(w, meta2, mlen, &e) == 0);
+                MP_CHECK(mp_wfile_write(w, cnt, clen, &e) == 0);
+                MP_CHECK(mp_wfile_close(w, &e) == 0);
+            }
+            img = NULL;
+            p = NULL;
+            e.msg[0] = 0;
+            MP_CHECK(mp_image_open_file(path3, &img, &e) == 0);
+            int rc = img ? mp_fpkg_open(img, NULL, MP_FPKG_GAME, &p, &e) : -1;
+            if (CASES[k].ok) {
+                MP_CHECK(rc == 0);
+                mp_image *inner = NULL;
+                MP_CHECK(p && mp_fpkg_inner_image(p, &inner, &e) == 0);
+                MP_CHECK(inner && inner->size == CASES[k].size);
+                mp_image_close(inner);
+            } else {
+                MP_CHECK(rc != 0);
+                MP_CHECK_CONTAINS(e.msg, "pfs_image.dat is not a file that fits");
+            }
+            mp_fpkg_close(p);
+            mp_remove_file(path3);
+        }
+        free(meta2);
+    }
     mp_remove_file(path);
     free(cnt);
     mp_pkg_playgo_free(&pg);
@@ -948,7 +996,7 @@ MP_TEST(cnt_roles) {
 MP_TEST(cnt_content_class) {
     static const char GAME[] = "{\"applicationCategoryType\": 0, \"applicationDrmType\": \"standard\"}";
     static const char APP[] = "{\"applicationCategoryType\": 65536, \"applicationDrmType\": \"free\"}";
-    static const char ADDON[] = "{\"contentId\": \"UP0000-PPSA01234_00-COPPERVALEDLC001\", \"contentVersion\":"
+    static const char ADDON[] = "{\"contentId\": \"" CID "\", \"contentVersion\":"
                                 " \"01.000.000\", \"masterVersion\": \"01.00\", \"titleId\": \"PPSA01234\","
                                 " \"localizedParameters\": {\"defaultLanguage\": \"en-US\", \"en-US\":"
                                 " {\"titleName\": \"Copper Vale Soundtrack\"}}}";

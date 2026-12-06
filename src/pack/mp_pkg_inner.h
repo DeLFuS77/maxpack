@@ -85,6 +85,51 @@ uint32_t mp_pkg_inner_flt_count(const mp_pkg_inner *p);
 // the tables and the superblock carry gen_mtime. Nanoseconds are 0.
 int mp_pkg_inner_metadata(const mp_pkg_inner *p, uint8_t **region, size_t *len, mp_err *e);
 
+// Read-only views of the plan, for the install manifest (pfsimage.rs reads Plan's dirs, files and
+// metadata layout).
+//
+// Where the metadata structures are in the mount, each {start, bytes} (plan.rs MetadataLayout): the
+// super-root's entries, the inode and the apr flat path tables, the afid table; blocks: the region's
+// 64 KiB blocks, the superblock's and the guard block included; dirs and files: how many folders
+// (uroot included) and files.
+typedef struct {
+    uint64_t super_root[2], flt[2], flt_apr[2], afid[2];
+    uint64_t blocks;
+    size_t dirs, files;
+} mp_pkg_inner_layout;
+void mp_pkg_inner_layout_of(const mp_pkg_inner *p, mp_pkg_inner_layout *out);
+
+// Folder j in pre-order, 0 being uroot, whose inode is 4 + j (plan.rs PlannedDir, MetadataLayout
+// dirs[j]): its name (name[0..namelen), not NUL-terminated; empty for uroot), inode, link count, where
+// its entries are in the mount and their bytes, and how many entries it has. -1 past the end.
+typedef struct {
+    const char *name;
+    size_t namelen;
+    uint32_t inode;
+    uint16_t nlink;
+    uint64_t at, bytes;
+    size_t entries;
+} mp_pkg_inner_dir;
+int mp_pkg_inner_dir_of(const mp_pkg_inner *p, size_t j, mp_pkg_inner_dir *out);
+
+// Entry m of folder j in on-disk order (PlannedDir dirents: ".", "..", the sub-folders by name, the
+// files by name): its name (not NUL-terminated), inode and kind (2 a file, 3 a folder, 4 ".", 5 "..").
+// -1 past the end.
+typedef struct {
+    const char *name;
+    size_t namelen;
+    uint32_t inode;
+    int kind;
+} mp_pkg_inner_dirent;
+int mp_pkg_inner_dirent_of(const mp_pkg_inner *p, size_t j, size_t m, mp_pkg_inner_dirent *out);
+
+// The index into files of the file with this inode ((size_t)-1 if no file has it).
+size_t mp_pkg_inner_by_inode(const mp_pkg_inner *p, uint32_t inode);
+// Of files[i] (0 past the end): its size, and its inode's flags (PlannedFile inode_flags: data, then
+// module or blob, and the sce_sys flag), as the inode table carries them.
+uint64_t mp_pkg_inner_file_size(const mp_pkg_inner *p, size_t i);
+uint32_t mp_pkg_inner_file_flags(const mp_pkg_inner *p, size_t i);
+
 void mp_pkg_inner_free(mp_pkg_inner *p);
 
 // A flat path table (flt.rs write): the 0x40-byte header ("\x7FFLT", the count, the hash's seeds),

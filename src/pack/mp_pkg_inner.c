@@ -650,6 +650,68 @@ uint32_t mp_pkg_inner_app_files(const mp_pkg_inner *p) { return p->app_files; }
 // stream.rs: u32::from(!plan.flt_apr.is_empty()) + 1.
 uint32_t mp_pkg_inner_flt_count(const mp_pkg_inner *p) { return (p->napr > 0) + 1u; }
 
+// plan.rs PlannedFile inode_flags: data, then module or blob, and the sce_sys flag.
+static uint32_t file_flags(const pfile *f) {
+    return FLAGS_DATA | (f->module ? FLAGS_MODULE : FLAGS_BLOB) | (f->sce_sys ? FLAGS_SCE_SYS : 0);
+}
+
+void mp_pkg_inner_layout_of(const mp_pkg_inner *p, mp_pkg_inner_layout *out) {
+    out->super_root[0] = p->sroot_at;
+    out->super_root[1] = p->sroot_len;
+    out->flt[0] = p->flt_at;
+    out->flt[1] = p->flt_len;
+    out->flt_apr[0] = p->apr_at;
+    out->flt_apr[1] = p->apr_len;
+    out->afid[0] = p->afid_at;
+    out->afid[1] = p->afid_len;
+    out->blocks = p->blocks;
+    out->dirs = p->nd;
+    out->files = p->n;
+}
+
+int mp_pkg_inner_dir_of(const mp_pkg_inner *p, size_t j, mp_pkg_inner_dir *out) {
+    if (j >= p->nd) return -1;
+    const pdir *d = &p->d[p->pre[j]];
+    out->name = d->name;
+    out->namelen = d->namelen;
+    out->inode = d->inode;
+    out->nlink = d->nlink;
+    out->at = d->at;
+    out->bytes = d->bytes;
+    out->entries = 2 + d->nsub + d->nfiles;
+    return 0;
+}
+
+int mp_pkg_inner_dirent_of(const mp_pkg_inner *p, size_t j, size_t m, mp_pkg_inner_dirent *out) {
+    if (j >= p->nd) return -1;
+    const pdir *d = &p->d[p->pre[j]];
+    if (m >= 2 + d->nsub + d->nfiles) return -1;
+    // dir_entries' m-th entry, without building them all.
+    dent v;
+    if (m == 0) v = (dent){".", 1, d->inode, DIRENT_DOT};
+    else if (m == 1) v = (dent){"..", 2, d->parent == NO_PARENT ? d->inode : p->d[d->parent].inode, DIRENT_DOTDOT};
+    else if (m < 2 + d->nsub) {
+        const pdir *s = &p->d[p->sub[d->sub + m - 2]];
+        v = (dent){s->name, s->namelen, s->inode, DIRENT_DIR};
+    } else {
+        const pfile *f = &p->f[p->dfile[d->files + m - 2 - d->nsub]];
+        v = (dent){f->name, f->namelen, f->pl.inode, DIRENT_FILE};
+    }
+    out->name = v.name;
+    out->namelen = v.len;
+    out->inode = v.inode;
+    out->kind = (int)v.kind;
+    return 0;
+}
+
+size_t mp_pkg_inner_by_inode(const mp_pkg_inner *p, uint32_t inode) {
+    uint64_t first = FIRST_DIR_INODE + (uint64_t)p->nd;
+    return inode >= first && inode - first < p->n ? p->by_inode[inode - first] : (size_t)-1;
+}
+
+uint64_t mp_pkg_inner_file_size(const mp_pkg_inner *p, size_t i) { return i < p->n ? p->f[i].size : 0; }
+uint32_t mp_pkg_inner_file_flags(const mp_pkg_inner *p, size_t i) { return i < p->n ? file_flags(&p->f[i]) : 0; }
+
 // inner.rs InodeRecord.
 typedef struct {
     uint16_t mode, nlink;
@@ -800,7 +862,7 @@ int mp_pkg_inner_metadata(const mp_pkg_inner *p, uint8_t **region, size_t *len, 
         // plan.rs PlannedFile mode and inode_flags.
         inode_rec rec = {(uint16_t)(f->sce_sys ? MODE_FILE_SCE_SYS : MODE_FILE),
                          1,
-                         FLAGS_DATA | (f->module ? FLAGS_MODULE : FLAGS_BLOB) | (f->sce_sys ? FLAGS_SCE_SYS : 0),
+                         file_flags(f),
                          f->size,
                          f->pl.logical,
                          (int32_t)f->pl.afid,

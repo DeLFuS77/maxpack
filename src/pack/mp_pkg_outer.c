@@ -233,6 +233,14 @@ uint64_t mp_pkg_outer_sb_block(const mp_pkg_outer *o) { return o->sb_block; }
 uint64_t mp_pkg_outer_blocks(const mp_pkg_outer *o) { return o->ndblock; }
 const uint8_t *mp_pkg_outer_superblock(const mp_pkg_outer *o) { return o->have_sb ? o->sb : NULL; }
 
+void mp_pkg_outer_layout_of(const mp_pkg_outer *o, mp_pkg_outer_layout *out) {
+    out->naps = o->naps_block;
+    out->table = o->table_block;
+    out->root = o->root_block;
+    out->flt = o->flt_block;
+    out->uroot = o->uroot_block;
+}
+
 void mp_pkg_outer_free(mp_pkg_outer *o) { free(o); }
 
 // DinodeRecord: direct record i is {dd[i], dblock + i}; indirect record k {id[k], islots[k]}.

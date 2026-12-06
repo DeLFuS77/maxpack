@@ -68,6 +68,14 @@ int mp_pkg_outer_metadata(mp_pkg_outer *o, const uint8_t (*digests)[32], uint8_t
 // digest the FIH and the CNT carry, and its ICV is at 0x380.
 const uint8_t *mp_pkg_outer_superblock(const mp_pkg_outer *o);
 
+// Where the structures are, in 64 KiB blocks of the outer image (outer_write.rs Layout), for the
+// install manifest: naps_pkg_layout.dat's first block, the inode table, the super-root's entries, the
+// flat path table, uroot's entries. Known from mp_pkg_outer_new on.
+typedef struct {
+    uint64_t naps, table, root, flt, uroot;
+} mp_pkg_outer_layout;
+void mp_pkg_outer_layout_of(const mp_pkg_outer *o, mp_pkg_outer_layout *out);
+
 void mp_pkg_outer_free(mp_pkg_outer *o);
 
 #endif

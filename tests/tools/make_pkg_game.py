@@ -30,6 +30,8 @@ Needs Python 3.9 or later (random.Random.randbytes).
   app              an app's param.json (applicationCategoryType 1)  not_a_game
   bad_name         a file name with a character that is not ASCII   bad_names
   bad_param        param.json that is not JSON                      bad_input
+  empty_run        3,000 small files, then 240 empty ones in a row: too many blocks in one group of 8 ublocks for
+                   the layout map, which the package writer finds before it writes   too_big
   no_ampr          no fakelib/libSceAmpr.sprx (an .exfat cannot carry it: its maxpack.sums rejects it)   none: packs
 """
 import argparse
@@ -44,7 +46,8 @@ TITLE_ID = "PPSA01234"
 MTIME = 1700000000   # 2023-11-14, the same on every run
 SELF = b"\x54\x14\xf5\xee"
 ELF = b"\x7fELF"
-VARIANTS = ("plain_elf", "no_licence", "licence_other", "no_keystone", "dlc", "app", "bad_name", "bad_param", "no_ampr")
+VARIANTS = ("plain_elf", "no_licence", "licence_other", "no_keystone", "dlc", "app", "bad_name", "bad_param", "no_ampr",
+            "empty_run")
 
 
 def param_json(category=0, with_drm=True):
@@ -115,6 +118,10 @@ def game_files(variant=None):
         files.append(("data/café.txt", b"not ASCII\n"))
     if variant == "bad_param":
         files = [(p, b"this is not JSON" if p == "sce_sys/param.json" else d) for p, d in files]
+    if variant == "empty_run":
+        files += [("small/d%02d/f%04d.bin" % (i % 37, i), (b"small %d " % i * 64)[:1 + (i * 7919) % 300])
+                  for i in range(3000)]
+        files += [("small/empty/e%03d.bin" % i, b"") for i in range(240)]
     return files
 
 

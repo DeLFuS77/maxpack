@@ -504,8 +504,10 @@ static int plan_blocks(mp_pkg_out *w, mp_err *e) {
     size_t len = 0;
     mp_err me = {{0}};
     if (mp_pkg_naps_build(w->b, w->nb, w->starts, w->nimg, w->data_end, w->meta_base, w->mount, w->mount, &map, &len,
-                          &me) != 0)
-        return FAIL(w, NULL, "the package's layout map would refuse this game: %s", me.msg);
+                          &me) != 0) {
+        if (!strcmp(me.msg, "out of memory")) return FAIL(w, NULL, "out of memory");
+        return FAIL(w, "too_big", "the package's layout map would refuse this game: %s", me.msg);
+    }
     free(map);
     return 0;
 }
@@ -573,9 +575,11 @@ static int plan(mp_pkg_out *w, mp_err *e) {
         w->ext[a][0] = UINT64_MAX;
         w->ext[a][1] = 0;
     }
-    int rc = mp_pkg_inner_plan(in, w->nimg, 0, &w->p, e);
+    mp_err pe = {{0}};
+    int rc = mp_pkg_inner_plan(in, w->nimg, 0, &w->p, &pe);
     free(in);
-    if (rc != 0) return broke(w, NULL);
+    if (rc != 0)   // a tree the inner image cannot hold, as mp_pkg_pack's check_size has it
+        return FAIL(w, strcmp(pe.msg, "out of memory") ? "too_big" : NULL, "%s", pe.msg);
     w->data_end = mp_pkg_inner_data_end(w->p);
     w->meta_base = mp_pkg_inner_meta_base(w->p);
     w->mount = mp_pkg_inner_mount(w->p);
@@ -607,6 +611,20 @@ static int start_workers(mp_pkg_out *w, mp_err *e) {
     return 0;
 }
 
+static void discard(mp_pkg_out *w);
+
+// The writer stopped at open: given back stopped, its output deleted, when it says why (mp_pkg_out_code), else freed.
+static int open_failed(mp_pkg_out *w, mp_pkg_out **out) {
+    if (!w->code) {
+        mp_pkg_out_close(w);
+        return -1;
+    }
+    stop_workers(w);
+    discard(w);
+    *out = w;
+    return -1;
+}
+
 int mp_pkg_out_open(const char *dst, const mp_pkg_file *files, size_t n, const mp_pkg_opts *o, mp_pkg_out **out,
                     mp_err *e) {
     if (out) *out = NULL;
@@ -623,15 +641,10 @@ int mp_pkg_out_open(const char *dst, const mp_pkg_file *files, size_t n, const m
     w->n = n;
     w->cur = NONE;
     if (check_files(w, e) != 0 || plan(w, e) != 0 || start_workers(w, e) != 0 ||
-        mp_wfile_create(dst, &w->f, e) != 0) {
-        mp_pkg_out_close(w);
-        return -1;
-    }
+        mp_wfile_create(dst, &w->f, e) != 0)
+        return open_failed(w, out);
     w->created = 1;
-    if (take_whole(w, e) != 0) {
-        mp_pkg_out_close(w);
-        return -1;
-    }
+    if (take_whole(w, e) != 0) return open_failed(w, out);
     *out = w;
     return 0;
 }

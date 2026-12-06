@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // pack --pkg (mp_pkg_pack.h): the original files of a game, from any source mp_originals.h reads, through the
-// package's rules (mp_pkg_rules.h) into the package writer (mp_pkg_out.h). Every refusal comes before
-// mp_pkg_out_open, which creates the output; the writer then takes the files in the inner image's order, those read
-// whole from their bytes and the others streamed from the source once, and reads the package back. The writer
-// borrows the files' paths (the source's) and bytes until mp_pkg_out_close, so the source closes after it. The PC's
-// only (mp_cancel_check, mp_progress).
+// package's rules (mp_pkg_rules.h) into the package writer (mp_pkg_out.h). Every refusal comes before the output is
+// created: here, or in mp_pkg_out_open before it creates it (a game whose layout map would be refused); the writer then
+// takes the files in the inner image's order, those read whole from their bytes and the others streamed from the
+// source once, and reads the package back. The writer borrows the files' paths (the source's) and bytes until
+// mp_pkg_out_close, so the source closes after it. The PC's only (mp_cancel_check, mp_progress).
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -498,8 +498,8 @@ int mp_pkg_pack(const char *src, const char *dst, const mp_pkg_pack_opts *o, mp_
     po.step_ctx = &sp;
     po.cancelled = mp_originals_cancelled;
     if (!(x.buf = malloc(PIECE))) goto oom;
-    if (mp_pkg_out_open(dst, x.pf, x.nk, &po, &x.w, e) != 0) goto out;
-    if (stream(&x, e) != 0 || mp_pkg_out_finish(x.w, e) != 0) goto writer;
+    if (mp_pkg_out_open(dst, x.pf, x.nk, &po, &x.w, e) != 0 || stream(&x, e) != 0 || mp_pkg_out_finish(x.w, e) != 0)
+        goto writer;
     mp_originals_bar_end(&pb, 1);
     mp_originals_bar_end(&vb, 1);
     r->files = x.nk;
@@ -512,7 +512,8 @@ oom:
     mp_err_set(e, "out of memory");
     goto out;
 writer:
-    // the writer stopped (verify_failed, or a cancel: no code), unless what stopped was the source or its records
+    // the writer stopped (too_big at its open, verify_failed, or a cancel: no code; a real I/O error has none either),
+    // unless what stopped was the source or its records
     if (!r->code) {
         const char *why = mp_pkg_out_code(x.w);
         r->code = why && strcmp(why, "cancelled") ? why : NULL;

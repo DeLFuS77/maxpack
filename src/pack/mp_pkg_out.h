@@ -88,9 +88,14 @@ typedef struct mp_pkg_out mp_pkg_out;
 // mp_pkg_out_close (see Lifetimes above), never copied. Refuses
 // first, with *e, what would fail only after the stream: a content ID or passcode not of the CNT's
 // form, a chunk count outside 1-255, an unknown level, no sce_sys/param.json, a file that must be
-// given whole and is not, a CNT file given twice, and a game whose layout map would be refused (its
-// blocks are known before they are encoded: mp_pkg_naps_build is run on them stored raw). The files
-// given whole that come first in the stream are encoded here. 0, or -1 with *out NULL.
+// given whole and is not, a CNT file given twice, a tree the inner image's plan refuses
+// (mp_pkg_inner_plan), and a game whose layout map would be refused (its blocks are known before
+// they are encoded: mp_pkg_naps_build is run on them stored raw). The files given whole that come first in
+// the stream are encoded here. 0, or -1 with *out NULL; but a refusal that has a code leaves in *out the
+// writer, stopped and its output deleted, for mp_pkg_out_code to say why and mp_pkg_out_close to free:
+// "too_big" when the plan or the layout map refuses the game for anything but memory (the plan also
+// refuses a tree without sce_sys/keystone or with names a package cannot hold, which the caller refuses
+// first, as mp_pkg_pack does), "cancelled" when a cancel stops the files encoded here.
 int mp_pkg_out_open(const char *dst, const mp_pkg_file *files, size_t n, const mp_pkg_opts *o, mp_pkg_out **out,
                     mp_err *e);
 
@@ -105,15 +110,16 @@ int mp_pkg_out_write(mp_pkg_out *w, const void *p, size_t len, mp_err *e);
 int mp_pkg_out_file_end(mp_pkg_out *w, uint8_t sha256[32], mp_err *e);
 
 // Once mp_pkg_out_next gives (size_t)-1: the rest of the package (stream.rs write_package's order),
-// synced to the disk (mp_wfile_sync) and closed, then the read-back (D13): dst is opened with mp_source_open_passcode and every file that went in
-// must come back with its size and SHA-256 (the dates are 0 and not compared). Of the files the
-// reader adds, only the generated PlayGo tables (sce_sys/playgo-chunk.dat, playgo-hash-table.dat,
-// playgo-ficm.dat, playgo-scenario.json), equal to what was generated, and an empty sce_sys/icon0.png
-// or icon0.dds when the game has none are allowed. A failure there, or a layout map that does not
-// pass mp_pkg_naps_check, is -1 with mp_pkg_out_code "verify_failed". On any failure dst is deleted.
+// synced to the disk (mp_wfile_sync) and closed, then the read-back (D13): dst is opened with
+// mp_source_open_passcode and every file that went in must come back with its size and SHA-256 (the
+// dates are 0 and not compared). Of the files the reader adds, only the generated PlayGo tables
+// (sce_sys/playgo-chunk.dat, playgo-hash-table.dat, playgo-ficm.dat, playgo-scenario.json), equal to
+// what was generated, and an empty sce_sys/icon0.png or icon0.dds when the game has none are allowed.
+// A failure there, or a layout map that does not pass mp_pkg_naps_check, is -1 with mp_pkg_out_code
+// "verify_failed". On any failure dst is deleted.
 int mp_pkg_out_finish(mp_pkg_out *w, mp_err *e);
 
-// Why it stopped: NULL, "verify_failed" or "cancelled".
+// Why it stopped: NULL, "too_big" (at mp_pkg_out_open), "verify_failed" or "cancelled".
 const char *mp_pkg_out_code(const mp_pkg_out *w);
 // The package's length once finished (0 before).
 uint64_t mp_pkg_out_size(const mp_pkg_out *w);

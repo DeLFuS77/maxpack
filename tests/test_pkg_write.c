@@ -517,7 +517,8 @@ MP_TEST(pkg_many_small_files) {
 
     // 240 empty files in a row, all in one ublock: each its own block of zeros, so the group of 8
     // ublocks holding them spans more than the 255 records a u2c delta holds. The layout map refuses
-    // them, and the writer says so at open, before a byte is written.
+    // them, and the writer says so at open, before a byte is written: "too_big", the writer given back
+    // stopped for its code.
     for (int i = 0; i < 240; i++) {
         char path[64];
         snprintf(path, sizeof path, "small/empty/e%03d.bin", i);
@@ -530,8 +531,12 @@ MP_TEST(pkg_many_small_files) {
             pf[i] = (mp_pkg_file){g.f[i].path, g.f[i].size, 0, g.f[i].module, g.f[i].whole ? g.f[i].data : NULL};
         mp_pkg_out *w = NULL;
         memset(&e, 0, sizeof e);
-        MP_CHECK(mp_pkg_out_open(dst, pf, g.n, &o, &w, &e) == -1 && !w);
+        MP_CHECK(mp_pkg_out_open(dst, pf, g.n, &o, &w, &e) == -1 && w);
         MP_CHECK_CONTAINS(e.msg, "layout map would refuse this game");
+        MP_CHECK_STR(mp_pkg_out_code(w), "too_big");
+        MP_CHECK(mp_pkg_out_next(w) == (size_t)-1);
+        MP_CHECK(mp_pkg_out_write(w, "x", 1, &e) == -1);
+        MP_CHECK(mp_pkg_out_finish(w, &e) == -1);
         MP_CHECK(!exists(dst));
         mp_pkg_out_close(w);
         free(pf);

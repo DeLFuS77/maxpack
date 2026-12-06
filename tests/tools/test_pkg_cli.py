@@ -204,7 +204,7 @@ fresh(pj)
 # ---- cli_refusals: each code from a game the script edits; exit 1, nothing at -o -------------------------------------
 CODES = {"plain_elf": "unsigned_executables", "no_licence": "no_licence", "licence_other": "no_licence",
          "no_keystone": "no_keystone", "dlc": "not_a_game", "app": "not_a_game", "bad_name": "bad_names",
-         "bad_param": "bad_input"}
+         "bad_param": "bad_input", "empty_run": "too_big"}
 for variant, code in CODES.items():
     vg = fresh(os.path.join(TMP, "v_" + variant))
     os.makedirs(vg)

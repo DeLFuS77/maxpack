@@ -56,10 +56,11 @@ typedef struct {
 // "no_licence"); a tree the engine's package reader would refuse (more files and folders than it takes, a folder
 // whose entries pass 256 MiB) or the format cannot hold (1 TiB) ("too_big"); the first 4 bytes of every file
 // (the inode's module flag), and an executable that is a plain ELF (D5: "unsigned_executables", naming up to 10 of
-// them and how many). Then the stream, in the inner image's order ("Packing"), and the read-back ("Verifying the
-// package": "verify_failed"); a MaxPack image's files are checked against its maxpack.sums on the way ("bad_input");
-// a packed game's damaged packs keep mp_import's codes. A cancel (mp_cancel_request) stops it with "cancelled" and
-// code NULL. dst is deleted on any failure. 0, or -1 with e set.
+// them and how many); the writer's own, at mp_pkg_out_open, before the output is created: a game whose layout map
+// would be refused ("too_big"). Then the stream, in the inner image's order ("Packing"), and the read-back
+// ("Verifying the package": "verify_failed"); a MaxPack image's files are checked against its maxpack.sums on the way
+// ("bad_input"); a packed game's damaged packs keep mp_import's codes. A cancel (mp_cancel_request) stops it with
+// "cancelled" and code NULL. dst is deleted on any failure. 0, or -1 with e set.
 int mp_pkg_pack(const char *src, const char *dst, const mp_pkg_pack_opts *o, mp_pkg_pack_result *r, mp_err *e);
 
 #endif

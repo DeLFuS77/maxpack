@@ -1050,6 +1050,9 @@ ampr-emu-ng: it is a smaller copy of the dump, not a packed game.
   cannot be made whole: <n> files of it are only in a .p5z". A MaxPack image is checked against its
   `maxpack.sums` first ("Checking the source image") and each file again as it is copied; one that does not
   match is refused with `bad_input`: "the source image does not match its maxpack.sums: <path>: verify it".
+  One that does not give back a file of the dump (the dump's own `fakelib/libSceAmpr.sprx`, which a packed
+  image keeps as its runtime and not as an original) is refused with `bad_input` too: "the source image does
+  not keep <path>, a file of its original dump, whole".
 - It takes `--threads N` (the threads that compress; the bytes do not depend on them), `--passcode`,
   `--leave-out-leftovers`, `--progress json` and `--control stdin`. `--level`, `--keep-packs`, `--keep-loose`,
   `--dlc`, `--runtime`, `--volume-limit` and `--max-file-size` stop it with exit code 2: "<option> does not go

@@ -91,12 +91,10 @@ check("game_has_files", len(GAME_FILES) > 2000 and GAME_FILES["sce_sys/keystone"
 # ---- cli_sources: a folder, a .p5z and an .exfat each become a package, and a package is a source -------------------
 p5z = fresh(os.path.join(TMP, "copper.p5z"))
 rc1, _, e1 = run("pack", GAME, "--p5z", "-o", p5z, "--level", "3")
-# an .exfat of the game with fakelib/libSceAmpr.sprx fails its own maxpack.sums check as a source, so its game lacks it
-noampr = fresh(os.path.join(TMP, "copper_noampr"))
-os.makedirs(noampr)
-mk.write_game(noampr, "no_ampr")
+# the .exfat keeps the game's own fakelib/libSceAmpr.sprx as its runtime, which it does not give back as an original:
+# the package leaves it out anyway
 exf = fresh(os.path.join(TMP, "copper.exfat"))
-rc2, _, e2 = run("pack", noampr, "--exfat", "-o", exf, "--threads", "2")
+rc2, _, e2 = run("pack", GAME, "--exfat", "-o", exf, "--threads", "2")
 check("sources_made", rc1 == 0 and rc2 == 0 and os.path.isfile(p5z) and os.path.isfile(exf), e1[-300:] + e2[-300:])
 
 params = {}
@@ -135,7 +133,7 @@ for label, src in (("folder", GAME), ("p5z", p5z), ("exfat", exf)):
     for p in (pkg, fc, out):
         fresh(p)
 check("sources_param_same", len(set(params.values())) == 1 and b"" not in params.values(), str(len(set(params.values()))))
-for p in (p5z, exf, noampr):
+for p in (p5z, exf):
     fresh(p)
 
 # a game packed by another tool-shaped source: the engine's own --folder packing (zstd packs, ampr_emu.index and a

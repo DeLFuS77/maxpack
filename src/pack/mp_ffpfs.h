@@ -159,7 +159,9 @@ typedef struct {
 // image's (mp_maximg_has_sums) through mp_import_open, once its maxpack.sums has no replaced original (else code
 // "not_whole": "its original dump cannot be made whole: <n> files of it are only in a .p5z") and its quick verify
 // passes (else code "bad_input": "the source image does not match its maxpack.sums: <path>: verify it"), the files
-// its maxpack.sums lists as the originals, each checked against it as it is copied; any other source's through
+// its maxpack.sums lists as the originals (one the image does not give, such as its dump's own fakelib/libSceAmpr.sprx
+// in a packed image, is refused with code "bad_input": "the source image does not keep <path>, a file of its original
+// dump, whole"), each checked against it as it is copied; any other source's through
 // mp_import_open (its codes kept). Every file goes in loose, in mp_pfs_path_cmp order of path, with its own date;
 // the manifest has every original with flags 0, level 0, a zero archive_id and the TITLE_ID, version and name of
 // sce_sys/param.json. It owns the output (mp_pack_out_ffpfsc with o->threads, read back as verify --quick would) and

@@ -32,7 +32,6 @@ Needs Python 3.9 or later (random.Random.randbytes).
   bad_param        param.json that is not JSON                      bad_input
   empty_run        3,000 small files, then 240 empty ones in a row: too many blocks in one group of 8 ublocks for
                    the layout map, which the package writer finds before it writes   too_big
-  no_ampr          no fakelib/libSceAmpr.sprx (an .exfat cannot carry it: its maxpack.sums rejects it)   none: packs
 """
 import argparse
 import hashlib
@@ -46,8 +45,7 @@ TITLE_ID = "PPSA01234"
 MTIME = 1700000000   # 2023-11-14, the same on every run
 SELF = b"\x54\x14\xf5\xee"
 ELF = b"\x7fELF"
-VARIANTS = ("plain_elf", "no_licence", "licence_other", "no_keystone", "dlc", "app", "bad_name", "bad_param", "no_ampr",
-            "empty_run")
+VARIANTS = ("plain_elf", "no_licence", "licence_other", "no_keystone", "dlc", "app", "bad_name", "bad_param", "empty_run")
 
 
 def param_json(category=0, with_drm=True):
@@ -111,8 +109,7 @@ def game_files(variant=None):
              ("data/noise.bin", r.randbytes(3 * 1024 * 1024)),
              ("data/empty.bin", b"")]
     files += [("data/many/f%04d.txt" % i, b"small file %d\n" % i * (1 + i % 7)) for i in range(2000)]
-    drop = {"no_licence": "sce_sys/license.dat", "no_keystone": "sce_sys/keystone", "dlc": "eboot.bin",
-            "no_ampr": "fakelib/libSceAmpr.sprx"}.get(variant)
+    drop = {"no_licence": "sce_sys/license.dat", "no_keystone": "sce_sys/keystone", "dlc": "eboot.bin"}.get(variant)
     files = [(p, d) for p, d in files if p != drop]
     if variant == "bad_name":
         files.append(("data/café.txt", b"not ASCII\n"))

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // pack --pkg (mp_pkg_pack): a game written as a folder (SELF executables, its own licence and keystone, an icon, its
 // old PlayGo table, and what a package leaves out: the AMPR emulator and its index, a .esbak) packed into a PS5
-// package from the folder, from a .p5z of it and from a MaxPack .exfat of it. The engine's reader gives back every
+// package from the folder, from a .p5z of it and from a MaxPack .exfat of it (one of them keeping the game's own AMPR
+// runtime as its own, which it does not give back as an original). The engine's reader gives back every
 // file that went in, byte for byte (param.json rewritten, the licence from the CNT), none of those left out, and the
 // generated PlayGo table rather than the game's; the .p5z gives the same bytes as the folder; a passcode of its own
 // (the licence reads back only with it), with 1 or 8 threads alike. The refusals, each with its code and nothing
@@ -350,6 +351,28 @@ MP_TEST(pack_from_exfat) {
     mpt_clear(TMP "/gx");
 }
 
+// A MaxPack .exfat of the game with its own fakelib/libSceAmpr.sprx and no ampr_emu.index: the image keeps that runtime
+// as its own and does not give it back as an original, but the package leaves it out anyway, so the package holds the
+// game as from the folder (the runtime is not counted as left out: the source does not give it).
+MP_TEST(pack_from_exfat_runtime) {
+    make_game(TMP "/gr", 0);
+    mp_remove_file(TMP "/gr/ampr_emu.index");
+    mpt_xpack x = mpt_pack_exfat(TMP "/gr", TMP "/r.exfat", NULL, MP_ZPK_VOLUME_LIMIT, NULL, 0);
+    if (x.rc != 0) {
+        MP_FAIL_("the .exfat: rc %d: %s", x.rc, x.e.msg);
+        return;
+    }
+    kpack k = pkg_of(TMP "/r.exfat", TMP "/r.pkg", MP_KENC_FAST);
+    if (kpacked_ok(&k, "the .exfat with a runtime")) {
+        uint64_t bytes = 0;
+        MP_CHECK_EQ_U64(holds_the_game(TMP "/r.pkg", TMP "/gr", &bytes), 11);
+        result_ok(&k, TMP "/r.pkg", 2, bytes);
+    }
+    mpt_clear(TMP "/r.exfat");
+    mpt_clear(TMP "/r.pkg");
+    mpt_clear(TMP "/gr");
+}
+
 // A MaxPack .exfat of the game with its own ampr_emu.index, which the image replaced with MaxPack's: its dump cannot be
 // made whole ("not_whole", as for an .ffpfsc), and nothing is written.
 MP_TEST(pack_not_whole) {
@@ -405,6 +428,7 @@ int main(void) {
     MP_RUN(pack_from_p5z);
     MP_RUN(pack_passcode);
     MP_RUN(pack_from_exfat);
+    MP_RUN(pack_from_exfat_runtime);
     MP_RUN(pack_not_whole);
     MP_RUN(pack_refusals);
     mpt_clear(FOLDER);

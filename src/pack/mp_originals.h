@@ -55,9 +55,14 @@ int mp_originals_open(const char *src, int progress, mp_p5z **p5z, mp_source **s
 
 // The originals of s: it[0..*n) (it holds mp_source_count(s) entries) in the source's order, without the leftovers
 // when they are proven not the game's and leave_out; for a MaxPack image (maxpack), the originals its maxpack.sums
-// lists, each found in s with its size and given its record. *checked the completeness of s (counts only). 0, or -1
-// with e set (*code "bad_input" for an image that lacks one).
-int mp_originals_gather(mp_source *s, const mp_sums *sums, int maxpack, int leave_out, mp_original *it, size_t *n,
+// lists, each found in s with its size and given its record. One the image does not give (mp_import_open leaves a
+// packed image's fakelib/libSceAmpr.sprx out, its dump's own runtime among them) is refused ("the source image does
+// not keep <path>, a file of its original dump, whole"), unless left_out_anyway (may be NULL) names it: a file the
+// output leaves out anyway (pack --pkg: mp_pkg_excluded), which is then not in it[]. One of another size does not
+// match maxpack.sums (mp_originals_mismatch). *checked the completeness of s (counts only). 0, or -1 with e set
+// (*code "bad_input" for an image that lacks one or does not match).
+int mp_originals_gather(mp_source *s, const mp_sums *sums, int maxpack, int leave_out,
+                        const char *(*left_out_anyway)(const char *path), mp_original *it, size_t *n,
                         mp_complete *checked, const char **code, mp_err *e);
 
 // The manifest's TITLE_ID, version and name from sce_sys/param.json among it[0..n) (ASCII case aside), when it reads.

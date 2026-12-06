@@ -301,6 +301,34 @@ MP_TEST(ffpfsc_not_whole) {
     mpt_clear(TMP "/nw.exfat");
 }
 
+// A dump with a runtime of its own (and no list), packed into an .exfat without one: the image keeps that runtime as
+// its own and does not give it back as an original, so it cannot give the dump whole, and says so.
+MP_TEST(ffpfsc_runtime_not_kept) {
+    mp_err e = {{0}};
+    mp_p5z *p = NULL;
+    if (mpt_pack(GAME, TMP "/rk.p5z", 1, NULL) != 0) return;
+    mpt_clear(TMP "/srcB");
+    if (mp_p5z_open(TMP "/rk.p5z", &p, &e) != 0 || mp_unpack_original(p, TMP "/srcB", 2, 0, &e) != 0) {
+        MP_FAIL_("the dump of the .p5z: %s", e.msg);
+        mp_p5z_close(p);
+        return;
+    }
+    mp_p5z_close(p);
+    mpt_put_text(TMP "/srcB/fakelib/libSceAmpr.sprx", "old runtime");
+    mpt_xpack x = mpt_pack_exfat(TMP "/srcB", TMP "/rk.exfat", NULL, LIMIT, NULL, 0);
+    if (packed_ok(&x, "srcB .exfat")) {
+        cpack k = ffpfsc_of(TMP "/rk.exfat", TMP "/rk.ffpfsc", 4);
+        MP_CHECK(k.rc == -1);
+        MP_CHECK_STR(k.r.code, "bad_input");
+        MP_CHECK_CONTAINS(k.e.msg,
+                          "the source image does not keep fakelib/libSceAmpr.sprx, a file of its original dump, whole");
+        MP_CHECK_EQ_U64(mp_path_kind(TMP "/rk.ffpfsc"), 0);
+    }
+    mpt_clear(TMP "/rk.p5z");
+    mpt_clear(TMP "/srcB");
+    mpt_clear(TMP "/rk.exfat");
+}
+
 // The .ffpfs of the dump with a byte of eboot.bin (a loose file) flipped: refused before anything is written.
 MP_TEST(ffpfsc_damaged_source) {
     mpt_xpack k = mpt_pack_ffpfs(GAME, TMP "/dm.ffpfs", NULL, LIMIT, NULL, 0);
@@ -403,6 +431,7 @@ int main(void) {
     MP_RUN(ffpfsc_from_p5z);
     MP_RUN(ffpfsc_from_maxpack_image);
     MP_RUN(ffpfsc_not_whole);
+    MP_RUN(ffpfsc_runtime_not_kept);
     MP_RUN(ffpfsc_damaged_source);
     MP_RUN(refusals);
     MP_RUN(repack_image);

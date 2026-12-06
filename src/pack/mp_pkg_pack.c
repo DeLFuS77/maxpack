@@ -447,8 +447,10 @@ int mp_pkg_pack(const char *src, const char *dst, const mp_pkg_pack_opts *o, mp_
     if (mp_originals_open(src, o->progress, &x.p5z, &x.s, &x.sums, &maxpack, &r->code, e) != 0) goto out;
     size_t ns = mp_source_count(x.s);
     if (!(x.it = malloc((ns ? ns : 1) * sizeof *x.it))) goto oom;
-    if (mp_originals_gather(x.s, &x.sums, maxpack, o->leave_out_leftovers, x.it, &x.n, &r->complete, &r->code, e) !=
-        0)
+    // a MaxPack image's original it does not give is no matter when the package leaves it out anyway (its dump's own
+    // AMPR runtime, which mp_import_open leaves out of a packed image)
+    if (mp_originals_gather(x.s, &x.sums, maxpack, o->leave_out_leftovers, mp_pkg_excluded, x.it, &x.n, &r->complete,
+                            &r->code, e) != 0)
         goto out;
     if (leave_out(&x, e) != 0) goto out;
     if (!(x.whole = calloc(x.nk ? x.nk : 1, sizeof *x.whole)) || !(x.pf = calloc(x.nk ? x.nk : 1, sizeof *x.pf)))

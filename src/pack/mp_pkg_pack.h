@@ -45,22 +45,23 @@ typedef struct {
     mp_complete complete;
 } mp_pkg_pack_result;
 
-// The original files of the game at src into the new package dst (refused if it exists). In order, each refusal
-// before anything is written: the source (mp_originals_open, mp_originals_gather: their codes, as mp_ffpfsc_pack's);
-// what the package leaves out (D4); a source that is not a full game, by mp_pkg_is_game (D16: "not_a_game"); a name
-// a package's PFS cannot hold (D15: "bad_names", each on stderr as "bad name: <path>: <why>"); no sce_sys/keystone
-// ("no_keystone"); the files read whole before the stream (D12: every file the CNT carries, sce_sys/param.json, the
-// licence pair and the game's own sce_sys/playgo-chunk.dat and playgo-scenario.json, each at most 256 MiB and at most
-// 1 GiB in all, else "bad_input" naming the file); param.json rewritten (D6, mp_pkg_param_rewrite: "bad_input" when
-// it refuses); sce_sys/license.dat for the content ID of the rewritten param.json (D10, mp_pkg_licence_ok, else
-// "no_licence"); a tree the engine's package reader would refuse (more files and folders than it takes, a folder
-// whose entries pass 256 MiB) or the format cannot hold (1 TiB) ("too_big"); the first 4 bytes of every file
-// (the inode's module flag), and an executable that is a plain ELF (D5: "unsigned_executables", naming up to 10 of
-// them and how many); the writer's own, at mp_pkg_out_open, before the output is created: a game whose layout map
-// would be refused ("too_big"). Then the stream, in the inner image's order ("Packing"), and the read-back
-// ("Verifying the package": "verify_failed"); a MaxPack image's files are checked against its maxpack.sums on the way
-// ("bad_input"); a packed game's damaged packs keep mp_import's codes. A cancel (mp_cancel_request) stops it with
-// "cancelled" and code NULL. dst is deleted on any failure. 0, or -1 with e set.
+// The original files of the game at src into the new package dst (refused if it exists). In order, each refusal before
+// anything is written: the source (mp_originals_open, mp_originals_gather: their codes, as mp_ffpfsc_pack's, but a
+// MaxPack image may lack an original the package leaves out anyway, such as its dump's own fakelib/libSceAmpr.sprx,
+// which a packed image does not give); what the package leaves out (D4); a source that is not a full game, by
+// mp_pkg_is_game (D16: "not_a_game"); a name a package's PFS cannot hold (D15: "bad_names", each on stderr as
+// "bad name: <path>: <why>"); no sce_sys/keystone ("no_keystone"); the files read whole before the stream (D12: every file
+// the CNT carries, sce_sys/param.json, the licence pair and the game's own sce_sys/playgo-chunk.dat and
+// playgo-scenario.json, each at most 256 MiB and at most 1 GiB in all, else "bad_input" naming the file); param.json
+// rewritten (D6, mp_pkg_param_rewrite: "bad_input" when it refuses); sce_sys/license.dat for the content ID of the
+// rewritten param.json (D10, mp_pkg_licence_ok, else "no_licence"); a tree the engine's package reader would refuse
+// (more files and folders than it takes, a folder whose entries pass 256 MiB) or the format cannot hold (1 TiB)
+// ("too_big"); the first 4 bytes of every file (the inode's module flag), and an executable that is a plain ELF (D5:
+// "unsigned_executables", naming up to 10 of them and how many); the writer's own, at mp_pkg_out_open, before the
+// output is created: a game whose layout map would be refused ("too_big"). Then the stream, in the inner image's order
+// ("Packing"), and the read-back ("Verifying the package": "verify_failed"); a MaxPack image's files are checked
+// against its maxpack.sums on the way ("bad_input"); a packed game's damaged packs keep mp_import's codes. A cancel
+// (mp_cancel_request) stops it with "cancelled" and code NULL. dst is deleted on any failure. 0, or -1 with e set.
 int mp_pkg_pack(const char *src, const char *dst, const mp_pkg_pack_opts *o, mp_pkg_pack_result *r, mp_err *e);
 
 #endif

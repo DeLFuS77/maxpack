@@ -105,7 +105,8 @@ int mp_originals_open(const char *src, int progress, mp_p5z **p5z, mp_source **s
     return 0;
 }
 
-int mp_originals_gather(mp_source *s, const mp_sums *sums, int maxpack, int leave_out, mp_original *it, size_t *n,
+int mp_originals_gather(mp_source *s, const mp_sums *sums, int maxpack, int leave_out,
+                        const char *(*left_out_anyway)(const char *path), mp_original *it, size_t *n,
                         mp_complete *checked, const char **code, mp_err *e) {
     size_t ns = mp_source_count(s);
     uint8_t *cls = malloc(ns ? ns : 1);
@@ -123,7 +124,13 @@ int mp_originals_gather(mp_source *s, const mp_sums *sums, int maxpack, int leav
     for (size_t k = 0; k < want; k++) {
         const mp_manifest_entry *m = maxpack ? &sums->man.v[k] : NULL;
         long i = maxpack ? mp_source_find(s, m->path) : (long)k;
-        if (i < 0 || (m && mp_source_entry(s, (size_t)i)->size != m->size)) {
+        if (i < 0) {   // an original the image does not give (mp_import_open leaves out a packed image's runtime)
+            if (left_out_anyway && left_out_anyway(m->path)) continue;
+            *code = "bad_input";
+            mp_err_set(e, "the source image does not keep %s, a file of its original dump, whole", m->path);
+            goto done;
+        }
+        if (m && mp_source_entry(s, (size_t)i)->size != m->size) {
             *code = "bad_input";
             mp_originals_mismatch(m->path, e);
             goto done;

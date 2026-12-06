@@ -936,6 +936,12 @@ MP_TEST(inner_against_rust) {
             MP_CHECK_EQ_U64(mp_pkg_inner_by_afid(p, a), i);
         }
         for (int a = 0; a < 6; a++) MP_CHECK_EQ_U64(seen[a], 1);
+        // The keystone opens the layout although sce_sys/icon0.png sorts before it.
+        static const char *const order[] = {KS, "sce_sys/icon0.png", "sce_sys/param.json",
+                                            "sce_sys/about/right.sprx", "eboot.bin", "data/one.bin"};
+        for (size_t a = 0; a < 6; a++) MP_CHECK_EQ_U64(mp_pkg_inner_by_afid(p, a), index_of(&t, order[a]));
+        MP_CHECK_EQ_U64(at(p, &t, KS)->logical, 0);
+        MP_CHECK_EQ_U64(at(p, &t, "sce_sys/icon0.png")->logical, 96);
     }
     mp_pkg_inner_free(p);
     tree_free(&t);

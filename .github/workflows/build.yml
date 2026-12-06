@@ -6,7 +6,7 @@ name: build
 
 on:
   push:
-    branches: [main, "fase*", "interfaz-*", "consola-*", "motor-*", "ffpkg-*", "pfs-*", "publicacion*"]
+    branches: [main, "fase*", "interfaz-*", "consola-*", "motor-*", "ffpkg-*", "pfs-*", "pkg-*", "publicacion*"]
     tags: ["v*"]
     # tags always build; branch pushes skip docs-only changes
     paths-ignore: ["**/*.md", "docs/**", ".github/ISSUE_TEMPLATE/**"]
@@ -90,6 +90,51 @@ jobs:
           name: ffpkg-reference
           path: ffpkg-ci/reference.ffpkg
           if-no-files-found: error
+          retention-days: 7
+
+  # The PS5 packages (pack --pkg) through phantomptr/ps5upload's own verifier and extractor, a reader written apart
+  # from MaxPack's: fpkg_verify must accept the stored and the balanced package of make_pkg_game.py's game, and
+  # tree_extract must give back every file of the game (tests/tools/check_pkg_ref.py). ps5upload is fetched at one
+  # commit and built here, from source, on this runner only: nothing of it is shipped. The engine is built in this
+  # job (the linux job keeps no build to download)
+  pkg-reference:
+    needs: linux
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build -j 4 --target maxpack
+      - name: ps5upload's verifier and extractor
+        env:
+          PS5UPLOAD_COMMIT: 0341b87d3eabcebd5275cd20ba232e9dbefdc119
+        run: |
+          mkdir "$RUNNER_TEMP/ps5upload"
+          cd "$RUNNER_TEMP/ps5upload"
+          git init -q
+          git remote add origin https://github.com/phantomptr/ps5upload.git
+          git fetch --depth 1 origin "${PS5UPLOAD_COMMIT}"
+          git checkout -q FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "${PS5UPLOAD_COMMIT}"
+          cd engine
+          cargo build --release -p ps5upload-fpkg --example fpkg_verify --example tree_extract
+          ls -l target/release/examples/fpkg_verify target/release/examples/tree_extract
+      # fpkg_verify's report is printed and kept; a non-zero exit (its report is not ok) fails the job
+      - name: MaxPack's packages through them
+        run: |
+          examples="$RUNNER_TEMP/ps5upload/engine/target/release/examples"
+          python3 -I tests/tools/check_pkg_ref.py build/maxpack "${examples}/fpkg_verify" "${examples}/tree_extract" "$RUNNER_TEMP/pkg-ref"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pkg-reference-reports
+          path: ${{ runner.temp }}/pkg-ref/reports
+          if-no-files-found: ignore
           retention-days: 7
 
   # Windows and macOS only on main, on tags and by hand (to save CI minutes)

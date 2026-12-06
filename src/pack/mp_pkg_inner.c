@@ -506,7 +506,8 @@ static int number(mp_pkg_inner *p, mp_err *e) {
 // plan.rs build_with, spread: the files packed in afid order from 0; a start moved up out of the
 // previous start's 16-byte unit; after the 16th start of a file with bytes in a ublock, the next
 // file at the next ublock, once the flat image (each file on a 64 KiB boundary of its own) has
-// reached it. Each span reaches the next start (an empty file's is 0; the last file's is its size).
+// reached it. Each span reaches the next start, an empty file's too (kraken_image.rs plan_blocks
+// gives it a block of the zeros up to there); the last file's is its size.
 static int place(mp_pkg_inner *p, mp_err *e) {
     uint64_t cursor = 0, flat = 0, ub = 0, last = 0, end = 0;
     unsigned starts = 0;
@@ -534,9 +535,7 @@ static int place(mp_pkg_inner *p, mp_err *e) {
     }
     for (size_t a = 0; a < p->n; a++) {
         pfile *f = &p->f[p->by_afid[a]];
-        if (!f->size) f->pl.span = 0;
-        else if (a + 1 < p->n) f->pl.span = p->f[p->by_afid[a + 1]].pl.logical - f->pl.logical;
-        else f->pl.span = f->size;
+        f->pl.span = a + 1 < p->n ? p->f[p->by_afid[a + 1]].pl.logical - f->pl.logical : f->size;
     }
     p->data_end = end;
     p->meta_base = (end + META_GAP) / META_ALIGN * META_ALIGN;
@@ -707,6 +706,29 @@ static void flt_write(uint8_t *out, fent *v, size_t k) {
         wr64(out + FLT_HEADER + FLT_ENTRY * i, v[i].hash);
         wr64(out + FLT_HEADER + FLT_ENTRY * i + 8, v[i].packed);
     }
+}
+
+int mp_pkg_flt_write(const uint64_t (*entries)[2], size_t n, uint8_t **out, size_t *len, mp_err *e) {
+    *out = NULL;
+    *len = 0;
+    if (n > UINT32_MAX || (n && !entries)) {
+        mp_err_set(e, "a flat path table holds at most 4,294,967,295 entries");
+        return -1;
+    }
+    size_t bytes = FLT_HEADER + FLT_ENTRY * n;
+    fent *v = malloc((n ? n : 1) * sizeof *v);
+    uint8_t *t = calloc(bytes, 1);
+    if (!v || !t) {
+        free(v);
+        free(t);
+        return oom(e);
+    }
+    for (size_t i = 0; i < n; i++) v[i] = (fent){entries[i][0], entries[i][1], i};
+    flt_write(t, v, n);
+    free(v);
+    *out = t;
+    *len = bytes;
+    return 0;
 }
 
 // flt.rs pack_inode_entry: the inode in the low 24 bits, bit 30 a folder, bit 31 the sce_sys side,

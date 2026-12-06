@@ -6,6 +6,10 @@
 //                          other folder's files, the folders in pre-order; a file never starts in
 //                          the 16-byte unit of the previous start, and once 16 files with bytes
 //                          have started in a 256 KiB ublock the next one starts at the next ublock
+//                          (as soon as a flat image, each file on a 64 KiB boundary of its own,
+//                          would reach that ublock: ps5upload's build_with waits for it, so after
+//                          tens of thousands of empty files a ublock can take more than 16 starts;
+//                          the layout map refuses a tree where that passes its one-byte deltas)
 //   [data end, meta_base)  zeros; meta_base = floor((data end + 4 MiB) / 256 KiB) * 256 KiB
 //   [meta_base, mount)     the inner PFS metadata: a superblock block, the inode table (390 inodes
 //                          of 0xA8 bytes to a 64 KiB block), the super-root's four entries, the
@@ -40,7 +44,9 @@ typedef struct {
 } mp_pkg_in_file;
 
 // Where a file is. logical: its start in the mount; span: the bytes its blocks cover, from its
-// start up to the next file's start (afid order), or its size for the last file; 0 for an empty file.
+// start up to the next file's start (afid order), or its size for the last file. An empty file that
+// is not last spans the 1-16 bytes up to the next start, and they are its block of zeros
+// (kraken_image.rs plan_blocks); an empty last file spans 0.
 typedef struct {
     uint32_t inode, afid;
     uint64_t logical, span;
@@ -80,5 +86,11 @@ uint32_t mp_pkg_inner_flt_count(const mp_pkg_inner *p);
 int mp_pkg_inner_metadata(const mp_pkg_inner *p, uint8_t **region, size_t *len, mp_err *e);
 
 void mp_pkg_inner_free(mp_pkg_inner *p);
+
+// A flat path table (flt.rs write): the 0x40-byte header ("\x7FFLT", the count, the hash's seeds),
+// then entries[i] = {hash, packed value} as 16 bytes each, sorted by hash (a stable sort: equal
+// hashes keep their order). malloc'd in *out, *len bytes. The inner tables are written this way;
+// the outer PFS's needs it too.
+int mp_pkg_flt_write(const uint64_t (*entries)[2], size_t n, uint8_t **out, size_t *len, mp_err *e);
 
 #endif

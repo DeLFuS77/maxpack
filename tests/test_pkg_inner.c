@@ -388,7 +388,7 @@ MP_TEST(inner_order) {
 
 // Checks the spread rules over the afid order: starts never share a 16-byte unit, at most 16
 // starts of files with bytes in one ublock, no overlap, each span up to the next start (the last:
-// its size; an empty file: 0), and an empty file never owns more than the step to the next unit.
+// its size), an empty file's being the 1-16 bytes of the step to the next unit.
 static void check_spread(const mp_pkg_inner *p, const tree *t, int capped) {
     uint64_t prev_start = 0, end = 0, ub = (uint64_t)-1;
     unsigned in_ub = 0;
@@ -413,11 +413,8 @@ static void check_spread(const mp_pkg_inner *p, const tree *t, int capped) {
         if (a + 1 < t->n) {
             const mp_pkg_placed *nx = mp_pkg_inner_file(p, mp_pkg_inner_by_afid(p, a + 1));
             if (!nx) return;
-            if (t->f[i].size) MP_CHECK_EQ_U64(pl->span, nx->logical - pl->logical);
-            else {
-                MP_CHECK_EQ_U64(pl->span, 0);
-                MP_CHECK(nx->logical - pl->logical <= 16);
-            }
+            MP_CHECK_EQ_U64(pl->span, nx->logical - pl->logical);
+            if (!t->f[i].size) MP_CHECK(pl->span >= 1 && pl->span <= 16);
         } else
             MP_CHECK_EQ_U64(pl->span, t->f[i].size);
         prev_start = pl->logical;
@@ -457,12 +454,44 @@ MP_TEST(inner_spread) {
     p = plan_of(&t);
     if (p) {
         check_spread(p, &t, 1);
-        static const uint64_t logical[] = {0, 96, 112, 128, 144, 160}, span[] = {96, 16, 16, 0, 16, 20};
+        static const uint64_t logical[] = {0, 96, 112, 128, 144, 160}, span[] = {96, 16, 16, 16, 16, 20};
         for (size_t a = 0; a < 6; a++) {
             MP_CHECK_EQ_U64(mp_pkg_inner_file(p, mp_pkg_inner_by_afid(p, a))->logical, logical[a]);
             MP_CHECK_EQ_U64(mp_pkg_inner_file(p, mp_pkg_inner_by_afid(p, a))->span, span[a]);
         }
         MP_CHECK_EQ_U64(mp_pkg_inner_data_end(p), 180);
+    }
+    mp_pkg_inner_free(p);
+    tree_free(&t);
+
+    // kraken_image.rs plan_blocks: an empty file between two others spans the gap up to the next
+    // start (here 11 bytes: it starts at 117, the next file at 128); an empty last file spans 0,
+    // and the data ends at its start.
+    add(&t, KS, 96, 1, 0);
+    add(&t, "b/0.bin", 21, 1, 0);
+    add(&t, "b/1.bin", 0, 1, 0);
+    add(&t, "b/2.bin", 4, 1, 0);
+    p = plan_of(&t);
+    if (p) {
+        check_spread(p, &t, 1);
+        static const uint64_t logical[] = {0, 96, 117, 128}, span[] = {96, 21, 11, 4};
+        for (size_t a = 0; a < 4; a++) {
+            MP_CHECK_EQ_U64(mp_pkg_inner_file(p, mp_pkg_inner_by_afid(p, a))->logical, logical[a]);
+            MP_CHECK_EQ_U64(mp_pkg_inner_file(p, mp_pkg_inner_by_afid(p, a))->span, span[a]);
+        }
+    }
+    mp_pkg_inner_free(p);
+    tree_free(&t);
+    add(&t, KS, 96, 1, 0);
+    add(&t, "c/0.bin", 5, 1, 0);
+    add(&t, "c/1.bin", 0, 1, 0);
+    p = plan_of(&t);
+    if (p) {
+        check_spread(p, &t, 1);
+        MP_CHECK_EQ_U64(at(p, &t, "c/0.bin")->span, 16);
+        MP_CHECK_EQ_U64(at(p, &t, "c/1.bin")->logical, 112);
+        MP_CHECK_EQ_U64(at(p, &t, "c/1.bin")->span, 0);
+        MP_CHECK_EQ_U64(mp_pkg_inner_data_end(p), 112);
     }
     mp_pkg_inner_free(p);
     tree_free(&t);
@@ -1029,6 +1058,44 @@ MP_TEST(inner_against_rust) {
     tree_free(&t);
 }
 
+// flt.rs writes_the_samples_outer_table, byte for byte (the entries given out of order); equal
+// hashes keep their order; an empty table is the header alone.
+MP_TEST(inner_flt_write) {
+    static const char *const want = "0100000010000000400000000000000000000000000000000000000000000000"
+                                    "7f464c54000000000000000002000000514fa226ab8aca924dc41ba461b7bb09"
+                                    "014715d8bd2756a60300000000000000afecec1d7af683c60400000000010000";
+    const uint64_t two[2][2] = {{mp_flt_hash("naps_pkg_layout.dat"), 4 | 1ull << 40}, {mp_flt_hash("pfs_image.dat"), 3}};
+    uint8_t *t = NULL;
+    size_t len = 0;
+    mp_err e;
+    MP_CHECK(mp_pkg_flt_write(two, 2, &t, &len, &e) == 0);
+    MP_CHECK_EQ_U64(len, 0x60);
+    if (t && len == 0x60) {
+        char hex[0xC1];
+        for (size_t k = 0; k < len; k++) snprintf(hex + 2 * k, 3, "%02x", t[k]);
+        MP_CHECK_STR(hex, want);
+    }
+    free(t);
+    const uint64_t ties[3][2] = {{5, 1}, {5, 2}, {3, 9}};
+    MP_CHECK(mp_pkg_flt_write(ties, 3, &t, &len, &e) == 0);
+    if (t && len == 0x70) {
+        static const uint64_t order[3][2] = {{3, 9}, {5, 1}, {5, 2}};
+        for (size_t k = 0; k < 3; k++) {
+            MP_CHECK_EQ_U64(rd64(t + 0x40 + 16 * k), order[k][0]);
+            MP_CHECK_EQ_U64(rd64(t + 0x48 + 16 * k), order[k][1]);
+        }
+    } else
+        MP_FAIL_("three entries make %u bytes", (unsigned)len);
+    free(t);
+    MP_CHECK(mp_pkg_flt_write(NULL, 0, &t, &len, &e) == 0);
+    MP_CHECK_EQ_U64(len, 0x40);
+    if (t && len == 0x40) {
+        MP_CHECK_EQ_U64(rd32(t + 0x2C), 0);
+        MP_CHECK(!memcmp(t + 0x20, "\x7f" "FLT", 4));
+    }
+    free(t);
+}
+
 static void refused(const tree *t, const char *why) {
     mp_pkg_inner *p = (mp_pkg_inner *)t;
     mp_err e;
@@ -1123,6 +1190,7 @@ int main(void) {
     MP_RUN(inner_metadata_reads);
     MP_RUN(inner_deterministic);
     MP_RUN(inner_against_rust);
+    MP_RUN(inner_flt_write);
     MP_RUN(inner_refusals);
     MP_TEST_MAIN_END();
 }

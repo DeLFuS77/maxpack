@@ -143,15 +143,26 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ps5upload - https://github.com/phantomptr/ps5upload
-  License: GPL-3.0-or-later, the same as MaxPack's (the text is in LICENSE). The standard exFAT up-case
-  table of the exFAT images the engine writes (5836 bytes, TableChecksum 0xE619D30D) is the one its
-  engine/crates/ps5upload-fpkg/src/exfat_upcase.bin holds, transcribed into src/core/mp_exfat_fmt.c.
-  The console accepts that table and no other. The rest of the exFAT code is written from Microsoft's
-  published exFAT file system specification, with Dump Forge (https://github.com/quer3q/ps5-dump-forge,
-  GPL-3.0-or-later), Alembic
+  License: GPL-3.0-or-later, the same as MaxPack's (the text is in LICENSE). The PS5 packages the engine
+  writes (pack --pkg) are C ported from its engine/crates/ps5upload-fpkg at commit
+  0341b87d3eabcebd5275cd20ba232e9dbefdc119: the Kraken encoder (src/core/mp_kraken_enc.c and
+  mp_kraken_huff_enc.c) from src/kraken.rs and src/kraken/huff.rs, which ps5upload writes from powzix/ooz
+  (https://github.com/powzix/ooz, GPL-3.0-or-later, Copyright (C) 2016, Powzix); the package's layout
+  (src/pack/mp_pkg_*.c) from src/plan.rs, inner.rs, flt.rs, kraken_image.rs, outer_write.rs, cnt_write.rs,
+  fih_write.rs, si_write.rs, pfsimage.rs, playgo.rs, sdk_rules.rs, source.rs and rsa.rs, with the parts of
+  stream.rs, crypto.rs, cnt.rs and build.rs those files name. The public RSA-3072 moduli in
+  src/pack/mp_pkg_keys.c (the seven passcode moduli, the mount-image modulus and the metadata modulus:
+  keys.rs's three public constants, copied from it) are the public moduli of the Prospero publishing tools
+  as LibProsperoPKG (https://github.com/drakmor/LibProsperoPKG, GPL-3.0) publishes them. They are public
+  keys only, which encrypt (wrap) the package's keys; no private or secret key is in MaxPack.
+  The standard exFAT up-case table of the exFAT images the engine writes (5836 bytes, TableChecksum
+  0xE619D30D) is the one its engine/crates/ps5upload-fpkg/src/exfat_upcase.bin holds, transcribed into
+  src/core/mp_exfat_fmt.c. The console accepts that table and no other. The rest of the exFAT code is
+  written from Microsoft's published exFAT file system specification, with Dump Forge
+  (https://github.com/quer3q/ps5-dump-forge, GPL-3.0-or-later), Alembic
   (https://github.com/fthdgn-gh/Alembic, GPL-3.0-or-later) and ShadowMountPlus
-  (https://github.com/drakmor/ShadowMountPlus, GPL-3.0) read as references for the layout of the image;
-  no code of theirs is copied.
+  (https://github.com/drakmor/ShadowMountPlus, GPL-3.0) read as references for the layout of the image; no
+  code of theirs is copied.
 
 FreeBSD - https://github.com/freebsd/freebsd-src (releng/14.3)
   License: BSD-3-Clause (sys/ufs/ufs/dinode.h: BSD-2-Clause AND BSD-3-Clause). The cylinder-group

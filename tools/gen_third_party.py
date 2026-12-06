@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Generates THIRD_PARTY_NOTICES: zstd, zlib and lz4 (from the submodules), the code of ProsperoPkgTool the
-engine adapts (its license, which the header of src/core/mp_playgo.c also keeps), the UFS2 sizing and
+engine adapts (its license, which the header of src/core/mp_playgo.c also keeps), what it ports from
+ps5upload (the package writer and its Kraken encoder, the exFAT up-case table), the UFS2 sizing and
 checks it ports from FreeBSD, the ampr-emu-ng inside the window (gui/bundled/ampr-emu-ng), the Go
 modules in gui/go.mod and par2cmdline-turbo (the submodule built as maxpack-par2).
 
@@ -23,6 +24,8 @@ GUI = os.path.join(ROOT, "gui")
 OUT = os.path.join(ROOT, "THIRD_PARTY_NOTICES")
 # the libSceAmpr.sprx of ampr-emu-ng inside the window, with its VERSION and the release's SHA256SUMS
 AMPR = os.path.join(GUI, "bundled", "ampr-emu-ng")
+# the commit of phantomptr/ps5upload the package writer is ported from (the files' headers say 0341b87)
+PS5UPLOAD_COMMIT = "0341b87d3eabcebd5275cd20ba232e9dbefdc119"
 
 # License of each module (SPDX), checked by hand against the text of its LICENSE; the generator
 # fails if a new module appears without an entry, so that someone looks at it.
@@ -250,7 +253,7 @@ def build():
     w("")
     prospero(w)
     w("")
-    exfat_images(w)
+    ps5upload(w)
     w("")
     freebsd_ufs(w)
     w("")
@@ -323,18 +326,31 @@ def prospero(w):
     w(PROSPERO_MIT)
 
 
-def exfat_images(w):
-    """The exFAT images the engine writes and checks (src/core/mp_exfat_fmt.c and the image writer)."""
+def ps5upload(w):
+    """The PS5 packages the engine writes (pack --pkg: src/pack/mp_pkg_*.c, src/core/mp_kraken_enc.c and
+    mp_kraken_huff_enc.c, ported from ps5upload at one commit) and the exFAT images it writes and checks
+    (src/core/mp_exfat_fmt.c and the image writer)."""
     w("ps5upload - https://github.com/phantomptr/ps5upload")
-    w("  License: GPL-3.0-or-later, the same as MaxPack's (the text is in LICENSE). The standard exFAT up-case")
-    w("  table of the exFAT images the engine writes (5836 bytes, TableChecksum 0xE619D30D) is the one its")
-    w("  engine/crates/ps5upload-fpkg/src/exfat_upcase.bin holds, transcribed into src/core/mp_exfat_fmt.c.")
-    w("  The console accepts that table and no other. The rest of the exFAT code is written from Microsoft's")
-    w("  published exFAT file system specification, with Dump Forge (https://github.com/quer3q/ps5-dump-forge,")
-    w("  GPL-3.0-or-later), Alembic")
+    w("  License: GPL-3.0-or-later, the same as MaxPack's (the text is in LICENSE). The PS5 packages the engine")
+    w("  writes (pack --pkg) are C ported from its engine/crates/ps5upload-fpkg at commit")
+    w(f"  {PS5UPLOAD_COMMIT}: the Kraken encoder (src/core/mp_kraken_enc.c and")
+    w("  mp_kraken_huff_enc.c) from src/kraken.rs and src/kraken/huff.rs, which ps5upload writes from powzix/ooz")
+    w("  (https://github.com/powzix/ooz, GPL-3.0-or-later, Copyright (C) 2016, Powzix); the package's layout")
+    w("  (src/pack/mp_pkg_*.c) from src/plan.rs, inner.rs, flt.rs, kraken_image.rs, outer_write.rs, cnt_write.rs,")
+    w("  fih_write.rs, si_write.rs, pfsimage.rs, playgo.rs, sdk_rules.rs, source.rs and rsa.rs, with the parts of")
+    w("  stream.rs, crypto.rs, cnt.rs and build.rs those files name. The public RSA-3072 moduli in")
+    w("  src/pack/mp_pkg_keys.c (the seven passcode moduli, the mount-image modulus and the metadata modulus:")
+    w("  keys.rs's three public constants, copied from it) are the public moduli of the Prospero publishing tools")
+    w("  as LibProsperoPKG (https://github.com/drakmor/LibProsperoPKG, GPL-3.0) publishes them. They are public")
+    w("  keys only, which encrypt (wrap) the package's keys; no private or secret key is in MaxPack.")
+    w("  The standard exFAT up-case table of the exFAT images the engine writes (5836 bytes, TableChecksum")
+    w("  0xE619D30D) is the one its engine/crates/ps5upload-fpkg/src/exfat_upcase.bin holds, transcribed into")
+    w("  src/core/mp_exfat_fmt.c. The console accepts that table and no other. The rest of the exFAT code is")
+    w("  written from Microsoft's published exFAT file system specification, with Dump Forge")
+    w("  (https://github.com/quer3q/ps5-dump-forge, GPL-3.0-or-later), Alembic")
     w("  (https://github.com/fthdgn-gh/Alembic, GPL-3.0-or-later) and ShadowMountPlus")
-    w("  (https://github.com/drakmor/ShadowMountPlus, GPL-3.0) read as references for the layout of the image;")
-    w("  no code of theirs is copied.")
+    w("  (https://github.com/drakmor/ShadowMountPlus, GPL-3.0) read as references for the layout of the image; no")
+    w("  code of theirs is copied.")
 
 
 def freebsd_ufs(w):

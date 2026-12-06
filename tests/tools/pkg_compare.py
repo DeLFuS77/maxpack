@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""What a PS5 package's files must be, against the game's: shared by test_pkg_cli.py (MaxPack reads the package back)
-and check_pkg_ref.py (ps5upload's reader does)."""
+"""What a PS5 package's files must be, against the game's: compare() for MaxPack's reader (test_pkg_cli.py),
+compare_ref() for ps5upload's (check_pkg_ref.py), which gives back less of what the package's CNT carries."""
 import os
 
 # Files a package makes itself: its PlayGo tables stand in for the game's own, its art for the game's DDS
@@ -8,6 +8,9 @@ GENERATED = ("sce_sys/playgo-chunk.dat", "sce_sys/playgo-hash-table.dat", "sce_s
              "sce_sys/playgo-scenario.json")
 MAYBE_ART = ("sce_sys/icon0.png", "sce_sys/icon0.dds")
 LEFT_OUT = ("entitlements.txt", "sce_sys/playgo-chunk.dat", "Game/Saved/Config/x.ini", "fakelib/libSceAmpr.sprx")
+# The game's files that MaxPack's package carries in its CNT only and ps5upload's reader does not give back: the licence
+# pair (protected entries 0x0400 and 0x0401, which pkg_source.rs leaves out as "package-level metadata")
+NOT_RESTORED_BY_REF = ("sce_sys/license.dat", "sce_sys/license.info")
 
 
 def tree(root):
@@ -43,4 +46,23 @@ def compare(game_files, back):
     wrong += ["extra: " + p for p in back if p not in game_files and p not in GENERATED and p not in MAYBE_ART]
     if back.get("fakelib/libSceAgc.sprx") != game_files["fakelib/libSceAgc.sprx"]:
         wrong.append("fakelib/libSceAgc.sprx not kept whole")
+    return wrong
+
+
+def compare_ref(game_files, back):
+    """What differs between ps5upload's tree_extract of MaxPack's package (back) and what it must be, exactly: every
+    file of the game but D4's exclusions and NOT_RESTORED_BY_REF, byte for byte but param.json (rewritten, and there),
+    sce_sys/icon0.png among them (from the CNT); nothing else: no PlayGo table and no empty icon0.dds, which that
+    reader does not restore. Dates are not compared."""
+    want = {p: d for p, d in game_files.items() if p not in LEFT_OUT and p not in NOT_RESTORED_BY_REF}
+    wrong = []
+    for path, data in want.items():
+        if path not in back:
+            wrong.append("missing: " + path)
+        elif path == "sce_sys/param.json":
+            if back[path] == data:
+                wrong.append("not rewritten: " + path)
+        elif back[path] != data:
+            wrong.append("differs: " + path)
+    wrong += ["extra: " + p for p in back if p not in want]
     return wrong

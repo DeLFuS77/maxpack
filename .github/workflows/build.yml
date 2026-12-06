@@ -94,9 +94,10 @@ jobs:
 
   # The PS5 packages (pack --pkg) through phantomptr/ps5upload's own verifier and extractor, a reader written apart
   # from MaxPack's: fpkg_verify must accept the stored and the balanced package of make_pkg_game.py's game, and
-  # tree_extract must give back every file of the game (tests/tools/check_pkg_ref.py). ps5upload is fetched at one
-  # commit and built here, from source, on this runner only: nothing of it is shipped. The engine is built in this
-  # job (the linux job keeps no build to download)
+  # tree_extract must give back exactly the game's files but those a package leaves out and the licence pair, which
+  # that reader does not take from the CNT (tests/tools/check_pkg_ref.py says what it gives and why). ps5upload
+  # is fetched at one commit and built here, from source and with its own Cargo.lock, on this runner only: nothing of
+  # it is shipped. The engine is built in this job (the linux job keeps no build to download)
   pkg-reference:
     needs: linux
     runs-on: ubuntu-24.04
@@ -122,7 +123,7 @@ jobs:
           git checkout -q FETCH_HEAD
           test "$(git rev-parse HEAD)" = "${PS5UPLOAD_COMMIT}"
           cd engine
-          cargo build --release -p ps5upload-fpkg --example fpkg_verify --example tree_extract
+          cargo build --release --locked -p ps5upload-fpkg --example fpkg_verify --example tree_extract
           ls -l target/release/examples/fpkg_verify target/release/examples/tree_extract
       # fpkg_verify's report is printed and kept; a non-zero exit (its report is not ok) fails the job
       - name: MaxPack's packages through them

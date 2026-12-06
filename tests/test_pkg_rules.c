@@ -164,7 +164,7 @@ MP_TEST(rules_refusals) {
     "  \"applicationCategoryType\": 0,\n"                                                          \
     "  \"applicationDrmType\": \"free\",\n"                                                        \
     "  \"addcont\": {\n"                                                                           \
-    "    \"serviceIdForSharing\": [\"UP4433-CUSA00744_00\", \"UP4433-PPSA19634_00\"]\n"            \
+    "    \"serviceIdForSharing\": [\"UP0000-CUSA01234_00\", \"UP0000-TEST00001_00\"]\n"            \
     "  },\n"                                                                                       \
     "  \"contentId\": \"" CID "\",\n"                                                              \
     "  \"contentVersion\": \"01.002.001\",\n"                                                      \
@@ -173,7 +173,7 @@ MP_TEST(rules_refusals) {
     "  },\n"                                                                                       \
     "  \"originContentVersion\": \"01.000.000\",\n"                                                \
     "  \"targetContentVersion\": \"01.043.000\",\n"                                                \
-    "  \"titleId\": \"PPSA09999\",\n"                                                              \
+    "  \"titleId\": \"TEST00001\",\n"                                                              \
     "  \"titleName\": \"Copper Vale\",\n"                                                          \
     "  \"versionFileUri\": \"https://example/version.xml\"\n"                                      \
     "}\n"
@@ -347,10 +347,10 @@ MP_TEST(rules_param) {
     // The same names in a nested object ahead of the top-level ones (and a serviceIdForSharing outside
     // addcont): only the top-level values change, the nested ones stay byte for byte.
     {
-#define NESTED                                                                                         "\"other\": {\"titleId\": \"PPSA09999\", \"contentId\": \"EP0000-PPSA09999_00-OTHER00000000000\", "         "\"applicationDrmType\": \"free\", \"attributePub\": 7, \"versionFileUri\": \"u\", "                      "\"originContentVersion\": \"01.000.000\", \"addcontMountLevel\": 9, "                                  "\"serviceIdForSharing\": [\"KEEP-ME\"]}, \"list\": [{\"titleId\": \"x]\\\"}\"}], "
+#define NESTED                                                                                         "\"other\": {\"titleId\": \"TEST00001\", \"contentId\": \"EP0000-TEST00001_00-OTHER00000000000\", "         "\"applicationDrmType\": \"free\", \"attributePub\": 7, \"versionFileUri\": \"u\", "                      "\"originContentVersion\": \"01.000.000\", \"addcontMountLevel\": 9, "                                  "\"serviceIdForSharing\": [\"KEEP-ME\"]}, \"list\": [{\"titleId\": \"x]\\\"}\"}], "
         const char *in = "{" NESTED "\"applicationCategoryType\": 0, \"applicationDrmType\": \"free\", "
-                         "\"addcont\": {\"x\": {\"serviceIdForSharing\": [\"AA\"]}, \"serviceIdForSharing\": [\"UP4433-CUSA00744_00\"]}, "
-                         "\"contentId\": \"" CID "\", \"titleId\": \"PPSA09999\", \"attributePub\": 3, "
+                         "\"addcont\": {\"x\": {\"serviceIdForSharing\": [\"AA\"]}, \"serviceIdForSharing\": [\"UP0000-CUSA01234_00\"]}, "
+                         "\"contentId\": \"" CID "\", \"titleId\": \"TEST00001\", \"attributePub\": 3, "
                          "\"kernel\": {\"addcontMountLevel\": 2}, \"versionFileUri\": \"https://x\", "
                          "\"originContentVersion\": \"01.000.000\"}";
         const char *want = "{" NESTED "\"applicationCategoryType\": 0, \"applicationDrmType\": \"standard\", "
@@ -360,9 +360,9 @@ MP_TEST(rules_param) {
         MP_CHECK(rewrites_to(in, GIB, 10, want));
         // A top-level titleId that is missing is added, not borrowed from the nested one; a top-level
         // addcont that is missing blanks nothing.
-        const char *in2 = "{\"other\": {\"titleId\": \"PPSA09999\", \"serviceIdForSharing\": [\"KEEP\"]}, "
+        const char *in2 = "{\"other\": {\"titleId\": \"TEST00001\", \"serviceIdForSharing\": [\"KEEP\"]}, "
                           "\"contentId\": \"" CID "\"}";
-        const char *want2 = "{\"titleId\":\"PPSA01234\",\"other\": {\"titleId\": \"PPSA09999\", \"serviceIdForSharing\": [\"KEEP\"]}, "
+        const char *want2 = "{\"titleId\":\"PPSA01234\",\"other\": {\"titleId\": \"TEST00001\", \"serviceIdForSharing\": [\"KEEP\"]}, "
                             "\"contentId\": \"" CID "\"}";
         MP_CHECK(rewrites_to(in2, GIB, 10, want2));
     }

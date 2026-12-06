@@ -754,8 +754,8 @@ MP_TEST(naps_random_layouts) {
     free(starts);
 }
 
-// Wide values, which every other map here stays below (4 GiB, a few hundred records); GTA VI's
-// mount is about 540 GiB. 70,000 blocks of 256 KiB (a mount of 17 GiB), each stored in 64 KiB (two
+// Wide values, which every other map here stays below (4 GiB, a few hundred records); a 540 GiB
+// game's mount passes them all. 70,000 blocks of 256 KiB (a mount of 17 GiB), each stored in 64 KiB (two
 // LZ halves of 32 KiB) so the stored image passes 4 GiB too, with a stored jump past 4 GiB whose
 // anchor the schedule without 13.1.8 would put at 16k+15, and files starting past 4 GiB: fidx
 // offsets use their 5th byte, anchors lie past 4 GiB, u2c bases and record indexes pass 16 bits. No

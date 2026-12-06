@@ -291,7 +291,7 @@ static int describe(const uint8_t *m, size_t len, walk_fn each, void *ctx, mp_er
     for (size_t i = 0; i < files; i++)
         if (!nbounds || bounds[nbounds - 1] != bounds[i]) bounds[nbounds++] = bounds[i];
     // An entry of type 0x40 starts a stretch with no stored data: no record describes it and the
-    // walk steps over it to the next boundary (Sony's Astro Bot has 1,988; the mount's end carries
+    // walk steps over it to the next boundary (one of Sony's own games has 1,988; the mount's end carries
     // the same type). Where an ordinary entry starts at the same offset, that one wins.
     for (size_t i = 0; i < files; i++)
         if (type[i] != GAP_TYPE) ordinary[nord++] = off[i];
@@ -680,7 +680,7 @@ int mp_pkg_naps_build(const mp_pkg_block *b, size_t nb, const uint64_t *starts, 
         // The terminator is an anchor too, so it can't be a window's last record (the sentinel after
         // it would open the next window without being an anchor); nor does it open a window itself
         // (every map of Sony's ends with a window anchor, at least one block and the terminator).
-        // Upstream measured both on a console: Uncharted's terminator on record 0x9ebbf was refused
+        // Upstream measured both on a console: a game's terminator on record 0x9ebbf was refused
         // by the APR metadata build (validate_bind). Redundant anchors earlier in the window carry
         // the last block into the next one.
         if (n + 1 == nb)
@@ -690,7 +690,7 @@ int mp_pkg_naps_build(const mp_pkg_block *b, size_t nb, const uint64_t *starts, 
         if (jump) {
             // A jump's anchor can't be a window's last record: the block after it would open the next
             // window, which only an anchor may. A redundant anchor before an earlier block of this
-            // window moves the jump onto the window's anchor (It Takes Two's record 0x2d13f upstream).
+            // window moves the jump onto the window's anchor (a game's record 0x2d13f upstream).
             if (r.n % 16 == 15 && pad_window(&r, b, &last_block, e) != 0) goto fail;
             if (push_anchor(&r, last_block, b[n].stored_at, e) != 0) goto fail;
             anchored = 1;

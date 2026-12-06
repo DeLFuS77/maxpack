@@ -12,6 +12,9 @@
 // Folders inside one another, and entries (files and folders) of a whole image.
 #define MP_IMAGE_MAX_LEVELS 64
 #define MP_IMAGE_MAX_ENTRIES (1u << 22)
+// The bytes of a package's folder (its inode's size) the package reader takes (mp_source_fpkg.c); pack --pkg
+// refuses a game with a larger one before it writes anything.
+#define MP_FPKG_MAX_DIR (256ull << 20)
 
 struct mp_source {
     mp_source_kind kind;    // of the file opened

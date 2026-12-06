@@ -4,6 +4,7 @@
 
 Usage: test_cli.py <maxpack> <fixtures folder> <temporary folder>
 """
+import hashlib
 import json
 import math
 import os
@@ -791,7 +792,7 @@ try:
     caps = json.loads(so)
     check("capabilities", rc == 0 and all(caps.get(k) is True for k in
                                           ("progress_json", "control_stdin", "max_file_size", "info_json", "icon", "packs",
-                                           "content_id", "levels", "measure", "pause")),
+                                           "content_id", "levels", "measure", "pause", "pkg")),
           so + err)
 except Exception as ex:  # noqa: BLE001
     check("capabilities", False, repr(ex) + so[-200:] + err[-200:])
@@ -1654,6 +1655,111 @@ rc, so, _ = run("--help")
 check("help_verify_quick", "maxpack verify --quick <game.p5z>" in so, so[:3000])
 rc, so, _ = run("--capabilities")
 check("capabilities_verify_quick", json.loads(so or "{}").get("verify_quick") is True, so)
+
+# pack --pkg: a PS5 package the console installs, of a game made here (a SELF eboot.bin, its own licence and
+# keystone, and what a package leaves out: ampr_emu.index and a .esbak).
+PKG_CID = "UP0000-PPSA01234_00-COPPERVALE000000"
+pg = fresh(os.path.join(TMP, "pkg_game"))
+
+
+def put_pkg(rel, data, top=None):
+    path = os.path.join(top or pg, *rel.split("/"))
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(data)
+
+
+def pkg_licence(cid):
+    lic = bytearray(1024)
+    lic[0:4] = b"RIF\0"
+    lic[0x20:0x20 + 36] = cid.encode()
+    lic[0x260:0x270] = hashlib.sha256(cid.encode().ljust(48, b"\0")).digest()[:16]
+    return bytes(lic)
+
+
+PKG_PARAM = {"contentId": PKG_CID, "titleId": "PPSA01234", "applicationCategoryType": 0, "applicationDrmType": "free",
+             "contentVersion": "01.000.000",
+             "localizedParameters": {"defaultLanguage": "en-US", "en-US": {"titleName": "Copper Vale"}}}
+pkg_files = {
+    "sce_sys/param.json": json.dumps(PKG_PARAM).encode(),
+    "sce_sys/keystone": bytes(range(96)),
+    "sce_sys/license.dat": pkg_licence(PKG_CID),
+    "sce_sys/license.info": bytes(512),
+    "eboot.bin": b"\x54\x14\xF5\xEE" + b"The copper vale lies quiet. " * 20000,
+    "data/text.txt": b"A lantern swings by the old mill. " * 30000,
+}
+for rel, data in pkg_files.items():
+    put_pkg(rel, data)
+put_pkg("ampr_emu.index", b"left out " * 10)
+put_pkg("x.esbak", b"left out")
+kp = fresh(os.path.join(TMP, "game.pkg"))
+rc, so, err = run("pack", pg, "-o", kp, "--pkg", "--pkg-level", "fast", "--threads", "2", "--progress", "json")
+try:
+    evs = json_lines(so)
+    res = last_result(evs)
+    phases = [e.get("phase") for e in evs if e.get("event") == "progress"]
+    packing = [i for i, ph in enumerate(phases) if ph == "packing"]
+    verifying = [i for i, ph in enumerate(phases) if ph == "verifying"]
+    order = packing and verifying and max(packing) < min(verifying)
+    check("pack_pkg", rc == 0 and res.get("ok") is True and res.get("files") == len(pkg_files)
+          and res.get("bytes") == sum(len(d) for d in pkg_files.values()) and res.get("left_out") == 2
+          and res.get("output_size") == os.path.getsize(kp) and res.get("title_id") == "PPSA01234"
+          and "warning" not in res and order and "  .pkg: " in err, "rc=%d %s %s" % (rc, so[-600:], err[-300:]))
+except Exception as ex:  # noqa: BLE001
+    check("pack_pkg", False, repr(ex) + so[-300:] + err[-300:])
+# the package reads back as a source: its files are the game's (param.json rewritten)
+rc, so, err = run("info", "--json", kp)
+try:
+    info = json.loads(so)
+    check("pack_pkg_reads", rc == 0 and info.get("kind") == "fpkg", so[-300:] + err[-300:])
+except Exception as ex:  # noqa: BLE001
+    check("pack_pkg_reads", False, repr(ex) + so[-300:] + err[-300:])
+# text, with the stored level and the default passcode given as ""
+kt = fresh(os.path.join(TMP, "game_text.pkg"))
+rc, so, err = run("pack", pg, "-o", kt, "--pkg", "--pkg-level", "stored", "--passcode", "", "--threads", "1")
+check("pack_pkg_text", rc == 0 and "Packed to" in so and "(stored)" in so and "  .pkg:   " in so
+      and os.path.isfile(kt), so[-400:] + err[-400:])
+# a passcode of its own (its protected entries, the licence among them, read back only with it: test_pkg_pack)
+kq = fresh(os.path.join(TMP, "game_pass.pkg"))
+PASS = "CopperVale-Passcode-0123456789ab"
+rc, so, err = run("pack", pg, "-o", kq, "--pkg", "--pkg-level", "fast", "--passcode", PASS)
+rc1, _, err1 = run("info", "--json", kq, "--passcode", PASS)
+check("pack_pkg_passcode", rc == 0 and rc1 == 0, err[-300:] + err1[-300:])
+# what --pkg does not take, and what it needs (usage: exit 2, nothing written)
+for opt in (["--level", "3"], ["--keep-packs"], ["--keep-loose", "*.bin"], ["--dlc", BASIC], ["--runtime", BASIC],
+            ["--volume-limit", "1000000"], ["--max-file-size", "1000"]):
+    y = fresh(os.path.join(TMP, "y.pkg"))
+    rc, so, err = run("pack", pg, "--pkg", "-o", y, *opt)
+    check("pkg_refuses" + opt[0], rc == 2 and opt[0] + " does not go with --pkg" in err and not os.path.exists(y),
+          "rc=%d %s" % (rc, err[:300]))
+y = fresh(os.path.join(TMP, "y.pkg"))
+rc, so, err = run("pack", pg, "-o", y)
+check("pkg_add_flag", rc == 2 and "add --pkg" in err and not os.path.exists(y), err[:300])
+rc, so, err = run("pack", pg, "-o", os.path.join(TMP, "y.bin"), "--pkg")
+check("pkg_name", rc == 2 and "the package's name must end in .pkg" in err, err[:300])
+rc, so, err = run("pack", pg, "-o", y, "--pkg", "--pkg-level", "best")
+check("pkg_level_values", rc == 2 and "--pkg-level must be stored, fast, balanced or smallest" in err, err[:300])
+rc, so, err = run("pack", pg, "-o", os.path.join(TMP, "y.p5z"), "--p5z", "--pkg-level", "fast")
+check("pkg_level_needs_pkg", rc == 2 and "--pkg-level goes with --pkg" in err, err[:300])
+rc, so, err = run("pack", pg, "-o", kp, "--pkg", "--progress", "json")
+check("pkg_exists", rc == 2 and last_result(json_lines(so)).get("error") == "exists", so[-300:] + err[:300])
+# the engine's refusals: exit 1, the code, nothing written
+bad = fresh(os.path.join(TMP, "pkg_bad"))
+for rel, data in pkg_files.items():
+    if rel != "sce_sys/license.dat":
+        put_pkg(rel, data, bad)
+rc, so, err = run("pack", bad, "-o", y, "--pkg", "--pkg-level", "fast", "--progress", "json")
+check("pkg_no_licence", rc == 1 and last_result(json_lines(so)).get("error") == "no_licence" and not os.path.exists(y)
+      and "(nothing is left written in" in err, so[-300:] + err[-300:])
+put_pkg("sce_sys/license.dat", pkg_licence(PKG_CID), bad)
+put_pkg("eboot.bin", b"\x7FELF" + bytes(100), bad)
+rc, so, err = run("pack", bad, "-o", y, "--pkg", "--progress", "json")
+check("pkg_unsigned", rc == 1 and last_result(json_lines(so)).get("error") == "unsigned_executables"
+      and "eboot.bin" in err and not os.path.exists(y), so[-300:] + err[-300:])
+rc, so, _ = run("--help")
+check("help_pkg", "-o <game.pkg> --pkg" + chr(10) in so.replace(chr(13), "")
+      and "[--pkg-level stored|fast|balanced|smallest] [--passcode P] [--threads N]" in so and "--pkg  " in so
+      and "--pkg-level L" in so and "N-1 (at least 1) compress it" in so, so[:4000])
 
 print("test_cli: %d failures" % len(failures))
 sys.exit(1 if failures else 0)

@@ -31,6 +31,7 @@
 #include "mp_parallel.h"
 #include "mp_pack.h"
 #include "mp_platform.h"
+#include "mp_pkg_pack.h"
 #include "mp_play.h"
 #include "mp_report_out.h"
 #include "mp_rules.h"
@@ -53,6 +54,10 @@ static void usage(FILE *out) {
             "  maxpack pack <folder|image|package|game.p5z> -o <game.ffpfsc> --ffpfsc [--threads N]\n"
             "                     [--leave-out-leftovers]   the game's own files, none packed, in one PFS container\n"
             "                     compressed with zlib (from a MaxPack image, only one that keeps them all)\n"
+            "  maxpack pack <folder|image|package|game.p5z> -o <game.pkg> --pkg\n"
+            "                     [--pkg-level stored|fast|balanced|smallest] [--passcode P] [--threads N]\n"
+            "                     [--leave-out-leftovers]   the game's own files in a PS5 package the console\n"
+            "                     installs, Kraken-compressed (from a MaxPack image, only one that keeps them all)\n"
             "  maxpack unpack <game.p5z|game.exfat|game.ffpkg|game.ffpfs|game.ffpfsc> --folder|--original\n"
             "                     -o <folder> [--threads N]\n"
             "                     an image: --original only (the dump's files; those only a .p5z keeps are listed)\n"
@@ -99,11 +104,12 @@ static void usage(FILE *out) {
             "\n"
             "Options for pack, analyze, info, icon and verify --against:\n"
             "  --passcode P       the 32-character passcode of a package, if it is not the default\n"
-            "                     (32 zeros, what fake packages use)\n"
+            "                     (32 zeros, what fake packages use); with --pkg, also the passcode of the package\n"
+            "                     made\n"
             "\n"
             "Pack options:\n"
             "  -o OUTPUT          new or empty folder (--folder) to copy to the console, or a new file\n"
-            "                     (--p5z, --exfat, --ffpkg, --ffpfs, --ffpfsc) in a folder that exists\n"
+            "                     (--p5z, --exfat, --ffpkg, --ffpfs, --ffpfsc, --pkg) in a folder that exists\n"
             "  --folder           output as a folder (default)\n"
             "  --p5z              output as a single .p5z file to keep on the PC\n"
             "  --exfat            output as one exFAT image for any loader (.exfat)\n"
@@ -112,8 +118,15 @@ static void usage(FILE *out) {
             "  --ffpfsc           the game's own files in one compressed PFS container (.ffpfsc), as MkPFS's\n"
             "                     two passes make it; --level, --keep-packs, --keep-loose, --dlc, --runtime,\n"
             "                     --volume-limit and --max-file-size do not go with it\n"
+            "  --pkg              a PS5 debug package (.pkg) the console installs: the game's own files,\n"
+            "                     Kraken-compressed, with its own sce_sys/license.dat and keystone; what a package\n"
+            "                     does not take (the AMPR emulator and its packs, what dumping and packaging leave\n"
+            "                     behind, an Unreal game's Saved/) is left out; --level, --keep-packs, --keep-loose,\n"
+            "                     --dlc, --runtime, --volume-limit and --max-file-size do not go with it\n"
+            "  --pkg-level L      with --pkg: stored, fast, balanced (default) or smallest\n"
             "  --level N          zstd level, 1 to 22 (default 19)\n"
-            "  --threads N        threads (default: all the CPU's)\n"
+            "  --threads N        threads (default: all the CPU's); with --pkg, N in all: one reads the game\n"
+            "                     and writes the package, N-1 (at least 1) compress it\n"
             "  --runtime FILE     ampr-emu-ng's libSceAmpr.sprx for fakelib/\n"
             "  --keep-loose GLOB  also leave whatever matches loose (can be repeated)\n"
             "  --max-file-size N  with --p5z: stop and delete the .p5z if it goes over N bytes\n"
@@ -423,6 +436,8 @@ static void prescan_json(int argc, char **argv) {
 
 // --passcode P: takes it out of argv (from argv[2]) and gives it to the sources. 0, or the exit code
 // of a usage error.
+static const char *g_passcode;   // --passcode's, for the package pack --pkg makes (NULL when not given)
+
 static int take_passcode(int *argc, char **argv) {
     for (int i = 2; i < *argc; i++) {
         if (strcmp(argv[i], "--passcode")) continue;
@@ -435,6 +450,7 @@ static int take_passcode(int *argc, char **argv) {
             return finish_cmd(
                 bad_usage("--passcode must be 32 characters (letters, digits or signs, no spaces)", argv[i + 1]));
         }
+        g_passcode = argv[i + 1];
         for (int k = i; k + 2 <= *argc; k++) argv[k] = argv[k + 2];
         *argc -= 2;
         i--;
@@ -1031,6 +1047,55 @@ static int pack_ffpfsc(const char *src, const char *dst, const mp_pack_opts *po)
     return 0;
 }
 
+// pack <game> --pkg: the game's original files in a PS5 package the console installs (mp_pkg_pack), from a dump, an
+// image, a package, a .p5z or a MaxPack image that keeps them all. dst has been checked as pack --exfat checks it.
+static int pack_pkg(const char *src, const char *dst, const mp_pack_opts *po, mp_kenc_level level) {
+    static const char *const LEVEL[] = {"stored", "fast", "balanced", "smallest"};
+    if (mp_p5z_is_file(src)) recover_note(src);
+    mp_pkg_pack_opts ko = {po->threads, po->progress, po->leave_out_leftovers, level, g_passcode};
+    mp_pkg_pack_result r;
+    mp_err e = {{0}};
+    uint64_t t0 = mp_now_ns();
+    if (mp_pkg_pack(src, dst, &ko, &r, &e) != 0) {
+        // the package refused (bad_names, not_a_game, unsigned_executables, no_licence, no_keystone, too_big,
+        // verify_failed), the source (not_whole, bad_input), a packed game (its packs' codes)
+        if (r.code) g_err_code = r.code;
+        passcode_code(e.msg);
+        say_left(e.msg, dst, mp_path_kind(dst) != 0, NULL);
+        return 1;
+    }
+    FILE *hum = g_json ? stderr : stdout;   // with --progress json, stdout is JSON only
+    fprintf(hum, "Packed to %s (%.0f s): a PS5 package the console installs, Kraken-compressed (%s)\n", dst,
+            (double)(mp_now_ns() - t0) / 1e9, LEVEL[level]);
+    fprintf(hum, "  files:  %llu, ", (unsigned long long)r.files);
+    print_size(hum, r.bytes);
+    if (r.left_out)
+        fprintf(hum, " (%llu left out: what a package does not take)", (unsigned long long)r.left_out);
+    fprintf(hum, "\n  .pkg:   ");
+    print_size(hum, r.output_size);
+    fprintf(hum, "\n");
+    if (g_json) {
+        mp_jbuf b = {0};
+        char num[160];
+        snprintf(num, sizeof num, ",\"files\":%llu,\"bytes\":%llu,\"output_size\":%llu,\"left_out\":%llu,\"title_id\":",
+                 (unsigned long long)r.files, (unsigned long long)r.bytes, (unsigned long long)r.output_size,
+                 (unsigned long long)r.left_out);
+        mp_jbuf_raw(&b, num);
+        mp_jbuf_str(&b, r.title_id);
+        if (r.warning) {
+            mp_jbuf_raw(&b, ",\"warning\":");
+            mp_jbuf_str(&b, r.warning);
+        }
+        json_result(1, NULL, b.oom ? "" : b.p);
+        mp_jbuf_free(&b);
+    }
+    complete_warnings(&r.complete, po->leave_out_leftovers);
+    if (r.warning)
+        fprintf(stderr, "warning: the package and the room its sce_sys/param.json keeps for add-ons (acSizeInGib) "
+                        "pass 450 GiB: a console on 13.x does not start it\n");
+    return 0;
+}
+
 // pack <game.p5z> --exfat|--ffpkg|--ffpfs: the folder for the console of the .p5z in one image of that kind, its
 // packs copied as they are (laid out again for one that grew) and nothing compressed again; with --runtime, that
 // runtime and the ampr_emu.index that goes with it. dst has been checked as pack --exfat checks it.
@@ -1129,13 +1194,15 @@ static int run_pack(int argc, char **argv) {
     mp_pack_opts o;
     mp_pack_opts_default(&o);
     const char *src = NULL, *dst = NULL;
-    // the output: a folder, a .p5z or an image (MP_MAXIMG_EXFAT, MP_MAXIMG_FFPKG, MP_MAXIMG_FFPFS or
-    // MP_MAXIMG_FFPFSC); said with a flag
-    int p5z = 0, image = 0, kind_given = 0;
+    // the output: a folder, a .p5z, an image (MP_MAXIMG_EXFAT, MP_MAXIMG_FFPKG, MP_MAXIMG_FFPFS or
+    // MP_MAXIMG_FFPFSC) or a package (.pkg); said with a flag
+    int p5z = 0, image = 0, pkg = 0, kind_given = 0;
+    mp_kenc_level pkg_level = MP_KENC_BALANCED;
+    const char *pkg_level_given = NULL;   // --pkg-level's value
     uint64_t max_size = 0;
     const char *not_for_p5z = NULL;   // the first option given that a .p5z to convert does not take
     const char *not_for_image = NULL;   // the first that a MaxPack image to copy into another kind does not take
-    const char *not_for_ffpfsc = NULL;   // the first that a .ffpfsc, the game's own files only, does not take
+    const char *not_for_ffpfsc = NULL;   // the first that a .ffpfsc or a .pkg, the game's own files only, does not take
     const char **keep = calloc((size_t)argc + 1, sizeof *keep), **dlc = calloc((size_t)argc + 1, sizeof *dlc);
     if (!keep || !dlc) {
         free(keep);
@@ -1154,14 +1221,24 @@ static int run_pack(int argc, char **argv) {
         if (common) {
             continue;
         } else if (!strcmp(a, "--folder") || !strcmp(a, "--p5z") || !strcmp(a, "--exfat") || !strcmp(a, "--ffpkg") ||
-                   !strcmp(a, "--ffpfs") || !strcmp(a, "--ffpfsc")) {
+                   !strcmp(a, "--ffpfs") || !strcmp(a, "--ffpfsc") || !strcmp(a, "--pkg")) {
             p5z = !strcmp(a, "--p5z");
+            pkg = !strcmp(a, "--pkg");
             image = !strcmp(a, "--exfat")    ? MP_MAXIMG_EXFAT
                     : !strcmp(a, "--ffpkg")  ? MP_MAXIMG_FFPKG
                     : !strcmp(a, "--ffpfs")  ? MP_MAXIMG_FFPFS
                     : !strcmp(a, "--ffpfsc") ? MP_MAXIMG_FFPFSC
                                              : 0;
             kind_given = 1;
+        } else if (!strcmp(a, "--pkg-level")) {
+            if (!has_value) return bad_usage("missing value for", a);
+            const char *v = argv[++i];
+            if (!strcmp(v, "stored")) pkg_level = MP_KENC_STORED;
+            else if (!strcmp(v, "fast")) pkg_level = MP_KENC_FAST;
+            else if (!strcmp(v, "balanced")) pkg_level = MP_KENC_BALANCED;
+            else if (!strcmp(v, "smallest")) pkg_level = MP_KENC_SMALLEST;
+            else return bad_usage("--pkg-level must be stored, fast, balanced or smallest", v);
+            pkg_level_given = v;
         } else if (!strcmp(a, "--leave-out-leftovers")) {
             o.leave_out_leftovers = 1;
             if (!not_for_p5z) not_for_p5z = "--leave-out-leftovers";
@@ -1228,13 +1305,24 @@ static int run_pack(int argc, char **argv) {
                  not_for_ffpfsc);
         return bad_usage(msg, NULL);
     }
-    // a .p5z is packed already: only an image is made of it, its packs as they are (a .ffpfsc, of its originals)
+    // a .pkg too, Kraken-compressed: nothing is packed, no DLC goes in, the console installs it
+    if (pkg && not_for_ffpfsc) {
+        char msg[160];
+        snprintf(msg, sizeof msg,
+                 "%s does not go with --pkg: a .pkg holds the game's own files, Kraken-compressed, for the console "
+                 "to install",
+                 not_for_ffpfsc);
+        return bad_usage(msg, NULL);
+    }
+    if (pkg_level_given && !pkg) return bad_usage("--pkg-level goes with --pkg", pkg_level_given);
+    // a .p5z is packed already: only an image is made of it, its packs as they are (a .ffpfsc or a .pkg, of its
+    // originals)
     int from_p5z = mp_p5z_is_file(src);
-    if (from_p5z && !image)
+    if (from_p5z && !image && !pkg)
         return bad_usage("a .p5z is packed already: pack --exfat, --ffpkg, --ffpfs or --ffpfsc makes an image of it; "
                          "unpack --folder, the folder",
                          src);
-    if (from_p5z && not_for_p5z && !ffpfsc) {
+    if (from_p5z && not_for_p5z && !ffpfsc && !pkg) {
         char msg[128];
         snprintf(msg, sizeof msg, "%s does not go with a .p5z: its packs are copied as they are", not_for_p5z);
         return bad_usage(msg, src);
@@ -1259,6 +1347,8 @@ static int run_pack(int argc, char **argv) {
         return bad_usage("add --ffpfs (or --folder for a folder of that name)", dst);
     if (!kind_given && ends_with_ci(dst, ".ffpfsc"))
         return bad_usage("add --ffpfsc (or --folder for a folder of that name)", dst);
+    if (!kind_given && ends_with_ci(dst, ".pkg"))
+        return bad_usage("add --pkg (or --folder for a folder of that name)", dst);
     o.keep_loose = keep;
     o.dlc = dlc;
     if (mp_path_kind(src) == 0) {
@@ -1271,18 +1361,18 @@ static int run_pack(int argc, char **argv) {
     for (size_t k = 0; k < o.ndlc; k++)
         if (mp_same_file(dst, dlc[k]) || (mp_path_kind(dlc[k]) == 2 && mp_path_is_inside(dst, dlc[k])))
             return bad_usage("the output cannot be a DLC or be inside one", dst);
-    const char *ext = p5z ? ".p5z" : mp_maximg_ext(image);   // "" for a folder
-    if (image && !image_name_ok(image, dst)) {
+    const char *ext = p5z ? ".p5z" : pkg ? ".pkg" : mp_maximg_ext(image);   // "" for a folder
+    if ((image && !image_name_ok(image, dst)) || (pkg && !mp_pkg_image_name_ok(dst))) {
         char tmp_ext[32], msg[96];
         snprintf(tmp_ext, sizeof tmp_ext, "%s.maxpack-tmp", ext);
         if (ends_with_ci(dst, ext) || ends_with_ci(dst, tmp_ext))
-            snprintf(msg, sizeof msg, "the image's name without %s must be 1 to 63 bytes", ext);
+            snprintf(msg, sizeof msg, "the %s's name without %s must be 1 to 63 bytes", pkg ? "package" : "image", ext);
         else
-            snprintf(msg, sizeof msg, "the image's name must end in %s", ext);
+            snprintf(msg, sizeof msg, "the %s's name must end in %s", pkg ? "package" : "image", ext);
         g_err_code = "bad_name";
         return bad_usage(msg, dst);
     }
-    if (p5z || image) {
+    if (p5z || image || pkg) {
         char msg[64];
         if (mp_path_kind(dst) != 0) {
             g_err_code = "exists";
@@ -1316,6 +1406,11 @@ static int run_pack(int argc, char **argv) {
         free(keep);
         free(dlc);
         return pack_ffpfsc(src, dst, &o);
+    }
+    if (pkg) {
+        free(keep);
+        free(dlc);
+        return pack_pkg(src, dst, &o, pkg_level);
     }
     if (from_p5z) {
         free(keep);
@@ -3009,7 +3104,7 @@ int main(int argc, char **argv) {
                "\"images\":true,\"fpkg\":true,\"passcode\":true,\"completeness\":true,\"dlc\":true,\"grow\":true,"
                "\"verify_quick\":true,\"send\":true,\"pause\":true,\"import\":true,\"exfat\":true,\"send_exfat\":true,"
                "\"ffpkg\":true,\"send_ffpkg\":true,\"ffpfs\":true,\"ffpfsc\":true,\"send_ffpfs\":true,"
-               "\"send_ffpfsc\":true}\n");
+               "\"send_ffpfsc\":true,\"pkg\":true}\n");
         return 0;
     }
     if (argc >= 2 && (!strcmp(argv[1], "--help") || !strcmp(argv[1], "-h") || !strcmp(argv[1], "help"))) {

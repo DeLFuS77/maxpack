@@ -1,0 +1,412 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// pack --pkg (mp_pkg_pack): a game written as a folder (SELF executables, its own licence and keystone, an icon, its
+// old PlayGo table, and what a package leaves out: the AMPR emulator and its index, a .esbak) packed into a PS5
+// package from the folder, from a .p5z of it and from a MaxPack .exfat of it. The engine's reader gives back every
+// file that went in, byte for byte (param.json rewritten, the licence from the CNT), none of those left out, and the
+// generated PlayGo table rather than the game's; the .p5z gives the same bytes as the folder; a passcode of its own
+// (the licence reads back only with it), with 1 or 8 threads alike. The refusals, each with its code and nothing
+// left at the output: a plain ELF, no licence or another game's, no keystone, a DLC or an app, a name a package
+// cannot hold, a param.json that is not JSON, a cancel; a MaxPack image whose dump is not whole.
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "mp_exfat_fixture.h"
+#include "mp_hash.h"
+#include "mp_parallel.h"
+#include "mp_pkg_pack.h"
+#include "mp_test.h"
+
+#define TMP MP_TEST_TMP "/pkg_pack"
+#define FOLDER TMP "/game"
+#define CID "UP0000-PPSA01234_00-COPPERVALE000000"
+#define OTHER_CID "UP0000-PPSA01234_00-COPPERVALE000001"   // a licence for another content ID
+
+// What the game is made with: the base game, or one thing changed.
+enum {
+    G_NO_LICENCE = 1,
+    G_OTHER_LICENCE = 2,
+    G_NO_KEYSTONE = 4,
+    G_PLAIN_ELF = 8,
+    G_DLC = 16,          // a DLC's param.json, and no eboot.bin
+    G_APP = 32,          // an app's param.json (applicationCategoryType 1)
+    G_BAD_NAME = 64,     // a name with é (0xC3 0xA9)
+    G_NO_AMPR = 128,     // without fakelib/libSceAmpr.sprx and ampr_emu.index
+    G_AC_450 = 256,      // addcont.acSizeInGib 450
+    G_BAD_PARAM = 512,   // a param.json that is not JSON
+};
+
+// The files of the base game the package leaves out (D4); the game's own playgo-chunk.dat is among them, and the
+// package has its generated one there.
+static const char *const LEFT_OUT[] = {"fakelib/libSceAmpr.sprx", "ampr_emu.index", "sce_sys/playgo-chunk.dat",
+                                       "x.esbak"};
+// What the package's reader adds: the generated PlayGo tables, and the icons the CNT always has.
+static const char *const ADDED[] = {"sce_sys/playgo-chunk.dat", "sce_sys/playgo-hash-table.dat",
+                                    "sce_sys/playgo-ficm.dat", "sce_sys/playgo-scenario.json", "sce_sys/icon0.png",
+                                    "sce_sys/icon0.dds"};
+
+static int listed(const char *const *v, size_t n, const char *path) {
+    for (size_t i = 0; i < n; i++)
+        if (!strcmp(v[i], path)) return 1;
+    return 0;
+}
+
+static void sha256(const void *p, size_t n, uint8_t out[32]) {
+    mp_sha256 s;
+    mp_sha256_init(&s);
+    mp_sha256_update(&s, p, n);
+    mp_sha256_final(&s, out);
+}
+
+// Bytes from a seed (splitmix64).
+static void seeded(uint8_t *p, size_t n, uint64_t seed) {
+    for (size_t i = 0; i < n; i++) {
+        uint64_t x = seed + 0x9E3779B97F4A7C15ull * (i + 1);
+        x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ull;
+        x = (x ^ (x >> 27)) * 0x94D049BB133111EBull;
+        p[i] = (uint8_t)(x ^ (x >> 31));
+    }
+}
+
+// Numbered English sentences.
+static void text(uint8_t *p, size_t n, unsigned seed) {
+    static const char *const S[] = {"The copper vale lies quiet under the morning fog. ",
+                                    "A lantern swings by the old mill, and the river answers. ",
+                                    "Every gear in the clock tower turns for a reason. ",
+                                    "She counted the steps to the gate: forty-two, as always. "};
+    size_t at = 0;
+    unsigned k = seed;
+    while (at < n) {
+        char line[96];
+        int m = snprintf(line, sizeof line, "%u. %s", k, S[(k * 7 + seed) % 4]);
+        for (int i = 0; i < m && at < n; i++) p[at++] = (uint8_t)line[i];
+        k++;
+    }
+}
+
+enum { K_SEEDED, K_TEXT, K_SELF, K_ELF };
+
+// dir/rel, n bytes of that kind (a SELF or a plain ELF: its magic, then text).
+static void put_kind(const char *dir, const char *rel, size_t n, int kind, unsigned seed) {
+    char path[512];
+    snprintf(path, sizeof path, "%s/%s", dir, rel);
+    uint8_t *b = malloc(n ? n : 1);
+    if (!b) {
+        MP_FAIL_("out of memory");
+        return;
+    }
+    if (kind == K_SEEDED) seeded(b, n, seed);
+    else text(b, n, seed);
+    if (kind == K_SELF && n >= 4) memcpy(b, "\x54\x14\xF5\xEE", 4);
+    if (kind == K_ELF && n >= 4) memcpy(b, "\x7F" "ELF", 4);
+    mpt_put(path, b, n);
+    free(b);
+}
+
+static void put_bytes(const char *dir, const char *rel, const void *p, size_t n) {
+    char path[512];
+    snprintf(path, sizeof path, "%s/%s", dir, rel);
+    mpt_put(path, p, n);
+}
+
+// A well-formed licence for cid (D10): RIF\0, the content ID at 0x20, SHA-256(cid48)[0:16] at 0x260.
+static void licence(uint8_t lic[1024], const char *cid) {
+    seeded(lic, 1024, 77);
+    memcpy(lic, "RIF\0", 4);
+    memcpy(lic + 0x20, cid, 36);
+    uint8_t cid48[48] = {0}, d[32];
+    memcpy(cid48, cid, 36);
+    sha256(cid48, sizeof cid48, d);
+    memcpy(lic + 0x260, d, 16);
+}
+
+// The game in dir (emptied first), with flags.
+static void make_game(const char *dir, unsigned flags) {
+    mpt_clear(dir);
+    char param[640];
+    if (flags & G_DLC)
+        snprintf(param, sizeof param, "{\"contentId\":\"%s\",\"titleId\":\"PPSA01234\",\"contentVersion\":"
+                                      "\"01.000.000\"}",
+                 CID);
+    else
+        snprintf(param, sizeof param,
+                 "{\"contentId\":\"%s\",\"titleId\":\"PPSA01234\",\"applicationCategoryType\":%d,"
+                 "\"applicationDrmType\":\"free\",\"contentVersion\":\"01.000.000\",%s"
+                 "\"localizedParameters\":{\"defaultLanguage\":\"en-US\",\"en-US\":{\"titleName\":"
+                 "\"Copper Vale\"}}}",
+                 CID, flags & G_APP ? 1 : 0, flags & G_AC_450 ? "\"addcont\":{\"acSizeInGib\":450}," : "");
+    if (flags & G_BAD_PARAM) snprintf(param, sizeof param, "{\"contentId\":\"%s\",", CID);
+    put_bytes(dir, "sce_sys/param.json", param, strlen(param));
+    if (!(flags & G_NO_KEYSTONE)) put_kind(dir, "sce_sys/keystone", 96, K_SEEDED, 1);
+    if (!(flags & G_NO_LICENCE)) {
+        uint8_t lic[1024];
+        licence(lic, flags & G_OTHER_LICENCE ? OTHER_CID : CID);
+        put_bytes(dir, "sce_sys/license.dat", lic, sizeof lic);
+        put_kind(dir, "sce_sys/license.info", 512, K_SEEDED, 2);
+    }
+    put_kind(dir, "sce_sys/icon0.png", 3000, K_SEEDED, 3);
+    uint8_t chunk[64] = {0};   // the game's own PlayGo table: 3 chunks
+    memcpy(chunk, "plgx", 4);
+    chunk[0x0A] = 3;
+    put_bytes(dir, "sce_sys/playgo-chunk.dat", chunk, sizeof chunk);
+    if (!(flags & G_DLC)) put_kind(dir, "eboot.bin", 300000, flags & G_PLAIN_ELF ? K_ELF : K_SELF, 1);
+    put_kind(dir, "sce_module/libc.prx", 70000, K_SELF, 2);
+    put_kind(dir, "fakelib/libSceAgc.sprx", 40000, K_SELF, 3);
+    if (!(flags & G_NO_AMPR)) {
+        put_kind(dir, "fakelib/libSceAmpr.sprx", 20000, K_SELF, 4);
+        put_kind(dir, "ampr_emu.index", 500, K_TEXT, 5);
+    }
+    put_kind(dir, "x.esbak", 100, K_TEXT, 6);
+    put_kind(dir, "data/text.txt", 1000000, K_TEXT, 7);
+    put_kind(dir, "data/noise.bin", 200000, K_SEEDED, 8);
+    put_bytes(dir, "data/empty.bin", "", 0);
+    if (flags & G_BAD_NAME) put_kind(dir, "data/caf\xC3\xA9.bin", 10, K_TEXT, 9);
+}
+
+// What mp_pkg_pack gave.
+typedef struct {
+    int rc;
+    mp_pkg_pack_result r;
+    mp_err e;
+} kpack;
+
+// src into the package dst (removed first), at that level, with that many threads and passcode.
+static kpack pkg_with(const char *src, const char *dst, mp_kenc_level level, unsigned threads, const char *passcode) {
+    kpack k;
+    memset(&k, 0, sizeof k);
+    mpt_clear(dst);
+    mpt_parent_dirs(dst);
+    mp_pkg_pack_opts o = {threads, 0, 0, level, passcode};
+    k.rc = mp_pkg_pack(src, dst, &o, &k.r, &k.e);
+    return k;
+}
+
+// The same with 4 threads and the default passcode.
+static kpack pkg_of(const char *src, const char *dst, mp_kenc_level level) {
+    return pkg_with(src, dst, level, 4, NULL);
+}
+
+static int kpacked_ok(const kpack *k, const char *what) {
+    if (k->rc != 0) MP_FAIL_("%s: rc %d, code %s: %s", what, k->rc, k->r.code ? k->r.code : "(none)", k->e.msg);
+    return k->rc == 0;
+}
+
+static int same_bytes(const char *a, const char *b) {
+    size_t na = 0, nb = 0;
+    uint8_t *x = mpt_slurp(a, &na), *y = mpt_slurp(b, &nb);
+    int same = x && y && na > 0 && na == nb && memcmp(x, y, na) == 0;
+    free(x);
+    free(y);
+    return same;
+}
+
+// The package pkg holds the files of the game in folder but those it leaves out, byte for byte (param.json
+// rewritten: DRM type standard), none of those left out but the generated PlayGo table (not the game's), and nothing
+// else but what its reader adds. The number of the game's files in it; *bytes their bytes in the folder.
+static size_t holds_the_game(const char *pkg, const char *folder, uint64_t *bytes) {
+    *bytes = 0;
+    mp_err e = {{0}};
+    mp_source *p = NULL;
+    if (mp_source_open(pkg, &p, &e) != 0) {
+        MP_FAIL_("%s: %s", pkg, e.msg);
+        return 0;
+    }
+    MP_CHECK_STR(mp_source_kind_name(p), "fpkg");
+    MP_CHECK_STR(mp_source_package_id(p), CID);
+    mpt_list l = mpt_list_dir(folder);
+    size_t in = 0;
+    for (size_t i = 0; i < l.n; i++) {
+        const char *rel = l.v[i];
+        char full[512];
+        snprintf(full, sizeof full, "%s/%s", folder, rel);
+        size_t n = 0, m = 0;
+        uint8_t *want = mpt_slurp(full, &n);
+        long k = mp_source_find(p, rel);
+        uint8_t *got = k >= 0 ? mpt_source_whole(p, rel, &m) : NULL;
+        if (listed(LEFT_OUT, sizeof LEFT_OUT / sizeof *LEFT_OUT, rel)) {
+            if (!strcmp(rel, "sce_sys/playgo-chunk.dat")) {   // the package's own, generated
+                if (!got || (m == n && memcmp(got, want, n) == 0)) MP_FAIL_("%s is the game's, not generated", rel);
+            } else if (k >= 0) {
+                MP_FAIL_("%s is in the package", rel);
+            }
+        } else if (!got) {
+            MP_FAIL_("%s is not in the package", rel);
+        } else if (!strcmp(rel, "sce_sys/param.json")) {
+            in++;
+            *bytes += n;
+            char *t = malloc(m + 1);
+            if (t) {
+                memcpy(t, got, m);
+                t[m] = 0;
+                MP_CHECK_CONTAINS(t, "\"applicationDrmType\":\"standard\"");
+                MP_CHECK_CONTAINS(t, CID);
+            }
+            free(t);
+        } else {
+            in++;
+            *bytes += n;
+            if (m != n || memcmp(got, want, n) != 0) MP_FAIL_("%s comes back different", rel);
+        }
+        free(want);
+        free(got);
+    }
+    for (size_t j = 0; j < mp_source_count(p); j++) {
+        const char *path = mp_source_entry(p, j)->path;
+        int theirs = 0;
+        for (size_t i = 0; i < l.n && !theirs; i++)
+            theirs = !strcmp(l.v[i], path) && !listed(LEFT_OUT, sizeof LEFT_OUT / sizeof *LEFT_OUT, path);
+        if (!theirs && !listed(ADDED, sizeof ADDED / sizeof *ADDED, path)) MP_FAIL_("%s should not be there", path);
+    }
+    mpt_list_free(&l);
+    mp_source_close(p);
+    return in;
+}
+
+// The result of a package made of the base game (11 of its 15 files; 4 left out, or 2 without the AMPR files).
+static void result_ok(const kpack *k, const char *pkg, uint64_t left_out, uint64_t bytes) {
+    MP_CHECK(k->r.code == NULL);
+    MP_CHECK_EQ_U64(k->r.files, 11);
+    MP_CHECK_EQ_U64(k->r.left_out, left_out);
+    MP_CHECK_EQ_U64(k->r.bytes, bytes);
+    MP_CHECK_STR(k->r.title_id, "PPSA01234");
+    uint64_t size = 0;
+    MP_CHECK(mp_stat(pkg, &size, NULL) == 0 && size == k->r.output_size && size > 0x10000);
+}
+
+MP_TEST(pack_from_folder) {
+    make_game(FOLDER, 0);
+    kpack k = pkg_of(FOLDER, TMP "/f.pkg", MP_KENC_BALANCED);
+    if (!kpacked_ok(&k, "the folder")) return;
+    uint64_t bytes = 0;
+    MP_CHECK_EQ_U64(holds_the_game(TMP "/f.pkg", FOLDER, &bytes), 11);
+    result_ok(&k, TMP "/f.pkg", 4, bytes);
+    MP_CHECK(k.r.warning == NULL);
+}
+
+// The folder into a .p5z, that into a package: the same bytes as from the folder (f.pkg).
+MP_TEST(pack_from_p5z) {
+    if (mpt_pack(FOLDER, TMP "/g.p5z", 1, NULL) != 0) return;
+    kpack k = pkg_of(TMP "/g.p5z", TMP "/p.pkg", MP_KENC_BALANCED);
+    if (kpacked_ok(&k, "the .p5z")) {
+        uint64_t bytes = 0;
+        MP_CHECK_EQ_U64(holds_the_game(TMP "/p.pkg", FOLDER, &bytes), 11);
+        result_ok(&k, TMP "/p.pkg", 4, bytes);
+        MP_CHECK(same_bytes(TMP "/f.pkg", TMP "/p.pkg"));
+    }
+    mpt_clear(TMP "/g.p5z");
+    mpt_clear(TMP "/p.pkg");
+    mpt_clear(TMP "/f.pkg");
+}
+
+// The licence of a package made with a passcode of its own reads back only with it (a protected entry of the CNT);
+// 1 thread (the writer's one worker) and 8 give the same bytes.
+MP_TEST(pack_passcode) {
+    static const char PASS[] = "CopperVale-Passcode-0123456789ab";
+    kpack a = pkg_with(FOLDER, TMP "/q1.pkg", MP_KENC_FAST, 1, PASS);
+    kpack b = pkg_with(FOLDER, TMP "/q8.pkg", MP_KENC_FAST, 8, PASS);
+    if (kpacked_ok(&a, "1 thread") && kpacked_ok(&b, "8 threads")) {
+        MP_CHECK(same_bytes(TMP "/q1.pkg", TMP "/q8.pkg"));
+        size_t n = 0, m = 0, d = 0;
+        uint8_t *want = mpt_slurp(FOLDER "/sce_sys/license.dat", &n), *got = NULL, *other = NULL;
+        mp_source *s = NULL;
+        mp_err e = {{0}};
+        if (mp_source_open_passcode(TMP "/q1.pkg", PASS, &s, &e) == 0)
+            got = mpt_source_whole(s, "sce_sys/license.dat", &m);
+        else
+            MP_FAIL_("with its passcode: %s", e.msg);
+        mp_source_close(s);
+        s = NULL;
+        if (mp_source_open_passcode(TMP "/q1.pkg", NULL, &s, &e) == 0)
+            other = mpt_source_whole(s, "sce_sys/license.dat", &d);
+        mp_source_close(s);
+        MP_CHECK(want && got && m == n && memcmp(got, want, n) == 0);
+        MP_CHECK(other && (d != n || memcmp(other, want, n) != 0));   // a plain package opens without it
+        free(want);
+        free(got);
+        free(other);
+    }
+    mpt_clear(TMP "/q1.pkg");
+    mpt_clear(TMP "/q8.pkg");
+}
+
+// A MaxPack .exfat of the game (without the AMPR files: a MaxPack image of a dump with its own ampr_emu.index cannot
+// give it whole), whose param.json keeps 450 GiB for add-ons: the package is over the 13.x ceiling, with a warning.
+MP_TEST(pack_from_exfat) {
+    make_game(TMP "/gx", G_NO_AMPR | G_AC_450);
+    mpt_xpack x = mpt_pack_exfat(TMP "/gx", TMP "/x.exfat", NULL, MP_ZPK_VOLUME_LIMIT, NULL, 0);
+    if (x.rc != 0) {
+        MP_FAIL_("the .exfat: rc %d: %s", x.rc, x.e.msg);
+        return;
+    }
+    kpack k = pkg_of(TMP "/x.exfat", TMP "/x.pkg", MP_KENC_FAST);
+    if (kpacked_ok(&k, "the .exfat")) {
+        uint64_t bytes = 0;
+        MP_CHECK_EQ_U64(holds_the_game(TMP "/x.pkg", TMP "/gx", &bytes), 11);
+        result_ok(&k, TMP "/x.pkg", 2, bytes);
+        MP_CHECK_STR(k.r.warning, "over_450_gib");
+    }
+    mpt_clear(TMP "/x.exfat");
+    mpt_clear(TMP "/x.pkg");
+    mpt_clear(TMP "/gx");
+}
+
+// A MaxPack .exfat of the game with its own ampr_emu.index, which the image replaced with MaxPack's: its dump cannot be
+// made whole ("not_whole", as for an .ffpfsc), and nothing is written.
+MP_TEST(pack_not_whole) {
+    mpt_xpack x = mpt_pack_exfat(FOLDER, TMP "/nw.exfat", NULL, MP_ZPK_VOLUME_LIMIT, NULL, 0);
+    if (x.rc != 0) {
+        MP_FAIL_("the .exfat: rc %d: %s", x.rc, x.e.msg);
+        return;
+    }
+    kpack k = pkg_of(TMP "/nw.exfat", TMP "/nw.pkg", MP_KENC_FAST);
+    MP_CHECK(k.rc != 0);
+    MP_CHECK_STR(k.r.code, "not_whole");
+    MP_CHECK_CONTAINS(k.e.msg, "cannot be made whole");
+    MP_CHECK_EQ_U64(mp_path_kind(TMP "/nw.pkg"), 0);
+    mpt_clear(TMP "/nw.exfat");
+}
+
+// Each refusal: its code, its message, and nothing at the output.
+MP_TEST(pack_refusals) {
+    static const struct {
+        unsigned flags;
+        const char *code, *says;
+    } T[] = {
+        {G_PLAIN_ELF, "unsigned_executables", "eboot.bin"},
+        {G_NO_LICENCE, "no_licence", "license.dat"},
+        {G_OTHER_LICENCE, "no_licence", "license.dat"},
+        {G_NO_KEYSTONE, "no_keystone", "sce_sys/keystone"},
+        {G_DLC, "not_a_game", "not a game"},
+        {G_APP, "not_a_game", "not a game"},
+        {G_BAD_NAME, "bad_names", "data/caf\xC3\xA9.bin"},
+        {G_BAD_PARAM, "bad_input", "param.json"},
+    };
+    for (size_t i = 0; i < sizeof T / sizeof *T; i++) {
+        make_game(TMP "/r", T[i].flags);
+        kpack k = pkg_of(TMP "/r", TMP "/r.pkg", MP_KENC_FAST);
+        if (k.rc == 0 || !k.r.code || strcmp(k.r.code, T[i].code) || !strstr(k.e.msg, T[i].says))
+            MP_FAIL_("flags %u: rc %d, code %s (not %s): %s", T[i].flags, k.rc, k.r.code ? k.r.code : "(none)",
+                     T[i].code, k.e.msg);
+        MP_CHECK_EQ_U64(mp_path_kind(TMP "/r.pkg"), 0);
+    }
+    // a cancel: no code, "cancelled", nothing written
+    make_game(TMP "/r", 0);
+    mp_cancel_request();
+    kpack k = pkg_of(TMP "/r", TMP "/r.pkg", MP_KENC_FAST);
+    mp_cancel_reset();
+    MP_CHECK(k.rc != 0 && k.r.code == NULL);
+    MP_CHECK_STR(k.e.msg, "cancelled");
+    MP_CHECK_EQ_U64(mp_path_kind(TMP "/r.pkg"), 0);
+    mpt_clear(TMP "/r");
+}
+
+int main(void) {
+    MP_RUN(pack_from_folder);
+    MP_RUN(pack_from_p5z);
+    MP_RUN(pack_passcode);
+    MP_RUN(pack_from_exfat);
+    MP_RUN(pack_not_whole);
+    MP_RUN(pack_refusals);
+    mpt_clear(FOLDER);
+    MP_TEST_MAIN_END();
+}

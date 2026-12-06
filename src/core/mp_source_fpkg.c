@@ -19,7 +19,7 @@
 #define IBS 0x10000u
 #define INODE 0xA8u
 #define IPB (IBS / INODE)
-#define MAX_DIR (256ull << 20)
+#define MAX_DIR MP_FPKG_MAX_DIR
 #define PFS_MAGIC 20130315ull
 #define DT_FILE 2
 #define DT_DIR 3

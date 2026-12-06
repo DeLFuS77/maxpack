@@ -1717,7 +1717,7 @@ except Exception as ex:  # noqa: BLE001
 # text, with the stored level and the default passcode given as ""
 kt = fresh(os.path.join(TMP, "game_text.pkg"))
 rc, so, err = run("pack", pg, "-o", kt, "--pkg", "--pkg-level", "stored", "--passcode", "", "--threads", "1")
-check("pack_pkg_text", rc == 0 and "Packed to" in so and "(stored)" in so and "  .pkg:   " in so
+check("pack_pkg_text", rc == 0 and "Packed to" in so and "stored, not compressed" in so and "  .pkg:   " in so
       and os.path.isfile(kt), so[-400:] + err[-400:])
 # a passcode of its own (its protected entries, the licence among them, read back only with it: test_pkg_pack)
 kq = fresh(os.path.join(TMP, "game_pass.pkg"))

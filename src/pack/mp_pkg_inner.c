@@ -10,8 +10,9 @@
 //
 // On purpose unlike upstream:
 // - sce_sys/keystone is the game's own (D10): a tree without one is refused, none is generated;
-// - each file's inode carries the file's own date and everything else gen_mtime (D11), where
-//   upstream writes its build time everywhere; the nanoseconds are 0;
+// - each file's inode carries the file's own date; every other time in the images is a parameter (D11),
+//   which the package writer gives as 0 (as ps5upload's stream.rs image_time does for a plaintext package),
+//   where upstream writes its build time; the nanoseconds are 0;
 // - only the spread layout; of the flat one (FILE_ALIGN, on_disk_offset) only the running flat
 //   extent is kept, because build_with's ublock jump waits for it;
 // - no empty folders (build_tree's empty_dirs);

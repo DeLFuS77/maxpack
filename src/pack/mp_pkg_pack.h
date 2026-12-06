@@ -64,4 +64,9 @@ typedef struct {
 // (mp_cancel_request) stops it with "cancelled" and code NULL. dst is deleted on any failure. 0, or -1 with e set.
 int mp_pkg_pack(const char *src, const char *dst, const mp_pkg_pack_opts *o, mp_pkg_pack_result *r, mp_err *e);
 
+// What pack --pkg accepts a MaxPack image not giving back from its original dump (mp_originals_gather's left_out_anyway):
+// the image's own AMPR runtime and packs (mp_import_left_out) only, NULL for any other path. Not all of mp_pkg_excluded:
+// the game's old PlayGo files are in it, and the package's PlayGo counts read them.
+const char *mp_pkg_image_left_out(const char *path);
+
 #endif

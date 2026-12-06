@@ -168,6 +168,9 @@ for lv in ("stored", "fast", "balanced"):
     sizes[lv] = size(pkg)
     check("levels_" + lv, rc == 0 and sizes[lv] > 0 and "Packed to" in so and "a PS5 package" in so and lv in so,
           "rc=%d %s %s" % (rc, so[-300:], err[-300:]))
+    # a stored package says it is not compressed; the others say Kraken-compressed at their level
+    check("levels_" + lv + "_says", ("stored, not compressed" in so and "Kraken" not in so) if lv == "stored"
+          else ("Kraken-compressed (%s)" % lv) in so, so[-300:])
     if KEEP and rc == 0 and lv in ("stored", "balanced"):
         dest = os.path.join(KEEP, lv, "copper.pkg")
         os.makedirs(os.path.dirname(dest), exist_ok=True)

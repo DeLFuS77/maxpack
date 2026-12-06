@@ -418,6 +418,10 @@ static void done(run *x) {
     if (x->p5z) mp_p5z_close(x->p5z);
 }
 
+const char *mp_pkg_image_left_out(const char *path) {
+    return mp_import_left_out(path) ? "the AMPR runtime or its packs" : NULL;
+}
+
 int mp_pkg_pack(const char *src, const char *dst, const mp_pkg_pack_opts *o, mp_pkg_pack_result *r, mp_err *e) {
     memset(r, 0, sizeof *r);
     mp_pkg_pack_opts dflt = {0, 0, 0, MP_KENC_BALANCED, NULL};
@@ -448,8 +452,8 @@ int mp_pkg_pack(const char *src, const char *dst, const mp_pkg_pack_opts *o, mp_
     size_t ns = mp_source_count(x.s);
     if (!(x.it = malloc((ns ? ns : 1) * sizeof *x.it))) goto oom;
     // a MaxPack image's original it does not give is no matter when the package leaves it out anyway (its dump's own
-    // AMPR runtime, which mp_import_open leaves out of a packed image)
-    if (mp_originals_gather(x.s, &x.sums, maxpack, o->leave_out_leftovers, mp_pkg_excluded, x.it, &x.n, &r->complete,
+    // AMPR runtime, which mp_import_open leaves out of a packed image: mp_pkg_image_left_out, not all of mp_pkg_excluded)
+    if (mp_originals_gather(x.s, &x.sums, maxpack, o->leave_out_leftovers, mp_pkg_image_left_out, x.it, &x.n, &r->complete,
                             &r->code, e) != 0)
         goto out;
     if (leave_out(&x, e) != 0) goto out;

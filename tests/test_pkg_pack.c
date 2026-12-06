@@ -14,6 +14,7 @@
 
 #include "mp_exfat_fixture.h"
 #include "mp_hash.h"
+#include "mp_originals.h"
 #include "mp_parallel.h"
 #include "mp_pkg_pack.h"
 #include "mp_test.h"
@@ -373,6 +374,63 @@ MP_TEST(pack_from_exfat_runtime) {
     mpt_clear(TMP "/gr");
 }
 
+// A MaxPack image's original that the image does not give back is accepted only when it is what an image leaves out
+// of its source anyway (mp_import_left_out: the AMPR runtime and packs). A file the package needs, which the image does
+// not give, is refused as "bad_input" ("does not keep ..., a file of its original dump, whole"), the game's old PlayGo
+// table among them (mp_pkg_excluded names it, and the package's PlayGo counts read it). No MaxPack image can lack such
+// a file and still verify, so the image's maxpack.sums is given one more original, which is what gather sees.
+MP_TEST(pack_not_kept_original) {
+    make_game(TMP "/gk", G_NO_AMPR);
+    mpt_xpack x = mpt_pack_exfat(TMP "/gk", TMP "/k.exfat", NULL, MP_ZPK_VOLUME_LIMIT, NULL, 0);
+    if (x.rc != 0) {
+        MP_FAIL_("the .exfat: rc %d: %s", x.rc, x.e.msg);
+        return;
+    }
+    static const char *const MISSING[] = {"data/a.bin", "sce_sys/playgo-scenario.json"};
+    for (size_t t = 0; t < sizeof MISSING / sizeof *MISSING; t++) {
+        mp_p5z *p5z = NULL;
+        mp_source *s = NULL;
+        mp_sums sums;
+        memset(&sums, 0, sizeof sums);
+        int maxpack = 0;
+        const char *code = NULL;
+        mp_err e = {{0}};
+        if (mp_originals_open(TMP "/k.exfat", 0, &p5z, &s, &sums, &maxpack, &code, &e) != 0 || !maxpack) {
+            MP_FAIL_("opening the image: %s", e.msg);
+            break;
+        }
+        mp_manifest_entry *v = realloc(sums.man.v, (sums.man.n + 1) * sizeof *v);
+        if (!v) {
+            MP_FAIL_("out of memory");
+            break;
+        }
+        sums.man.v = v;
+        memset(&v[sums.man.n], 0, sizeof *v);
+        v[sums.man.n].path = mp_strdup(MISSING[t]);
+        v[sums.man.n].size = 7;
+        sums.man.n++;
+        size_t ns = mp_source_count(s), n = 0;
+        mp_original *it = malloc((ns + 1) * sizeof *it);
+        mp_complete c;
+        code = NULL;
+        e.msg[0] = 0;
+        int rc = it ? mp_originals_gather(s, &sums, maxpack, 0, mp_pkg_image_left_out, it, &n, &c, &code, &e) : 0;
+        MP_CHECK(rc != 0);
+        MP_CHECK_STR(code, "bad_input");
+        MP_CHECK_CONTAINS(e.msg, MISSING[t]);
+        MP_CHECK_CONTAINS(e.msg, "does not keep");
+        free(it);
+        mp_sums_free(&sums);
+        mp_source_close(s);
+    }
+    // through pack --pkg itself: the image as it is verifies and goes in; nothing is left at the output when it does not
+    kpack k = pkg_of(TMP "/k.exfat", TMP "/k.pkg", MP_KENC_FAST);
+    MP_CHECK(kpacked_ok(&k, "the .exfat without a runtime"));
+    mpt_clear(TMP "/k.exfat");
+    mpt_clear(TMP "/k.pkg");
+    mpt_clear(TMP "/gk");
+}
+
 // A MaxPack .exfat of the game with its own ampr_emu.index, which the image replaced with MaxPack's: its dump cannot be
 // made whole ("not_whole", as for an .ffpfsc), and nothing is written.
 MP_TEST(pack_not_whole) {
@@ -429,6 +487,7 @@ int main(void) {
     MP_RUN(pack_passcode);
     MP_RUN(pack_from_exfat);
     MP_RUN(pack_from_exfat_runtime);
+    MP_RUN(pack_not_kept_original);
     MP_RUN(pack_not_whole);
     MP_RUN(pack_refusals);
     mpt_clear(FOLDER);

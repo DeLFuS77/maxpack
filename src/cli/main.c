@@ -1065,8 +1065,12 @@ static int pack_pkg(const char *src, const char *dst, const mp_pack_opts *po, mp
         return 1;
     }
     FILE *hum = g_json ? stderr : stdout;   // with --progress json, stdout is JSON only
-    fprintf(hum, "Packed to %s (%.0f s): a PS5 package the console installs, Kraken-compressed (%s)\n", dst,
-            (double)(mp_now_ns() - t0) / 1e9, LEVEL[level]);
+    if (level == MP_KENC_STORED)
+        fprintf(hum, "Packed to %s (%.0f s): a PS5 package the console installs, stored, not compressed\n", dst,
+                (double)(mp_now_ns() - t0) / 1e9);
+    else
+        fprintf(hum, "Packed to %s (%.0f s): a PS5 package the console installs, Kraken-compressed (%s)\n", dst,
+                (double)(mp_now_ns() - t0) / 1e9, LEVEL[level]);
     fprintf(hum, "  files:  %llu, ", (unsigned long long)r.files);
     print_size(hum, r.bytes);
     if (r.left_out)

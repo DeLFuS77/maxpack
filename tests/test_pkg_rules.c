@@ -164,7 +164,7 @@ MP_TEST(rules_refusals) {
     "  \"applicationCategoryType\": 0,\n"                                                          \
     "  \"applicationDrmType\": \"free\",\n"                                                        \
     "  \"addcont\": {\n"                                                                           \
-    "    \"serviceIdForSharing\": [\"UP0000-CUSA01234_00\", \"UP0000-TEST00001_00\"]\n"            \
+    "    \"serviceIdForSharing\": [\"UP0000-PPSA01234_00\", \"UP0000-TEST00001_00\"]\n"            \
     "  },\n"                                                                                       \
     "  \"contentId\": \"" CID "\",\n"                                                              \
     "  \"contentVersion\": \"01.002.001\",\n"                                                      \
@@ -349,7 +349,7 @@ MP_TEST(rules_param) {
     {
 #define NESTED                                                                                         "\"other\": {\"titleId\": \"TEST00001\", \"contentId\": \"EP0000-TEST00001_00-OTHER00000000000\", "         "\"applicationDrmType\": \"free\", \"attributePub\": 7, \"versionFileUri\": \"u\", "                      "\"originContentVersion\": \"01.000.000\", \"addcontMountLevel\": 9, "                                  "\"serviceIdForSharing\": [\"KEEP-ME\"]}, \"list\": [{\"titleId\": \"x]\\\"}\"}], "
         const char *in = "{" NESTED "\"applicationCategoryType\": 0, \"applicationDrmType\": \"free\", "
-                         "\"addcont\": {\"x\": {\"serviceIdForSharing\": [\"AA\"]}, \"serviceIdForSharing\": [\"UP0000-CUSA01234_00\"]}, "
+                         "\"addcont\": {\"x\": {\"serviceIdForSharing\": [\"AA\"]}, \"serviceIdForSharing\": [\"UP0000-PPSA01234_00\"]}, "
                          "\"contentId\": \"" CID "\", \"titleId\": \"TEST00001\", \"attributePub\": 3, "
                          "\"kernel\": {\"addcontMountLevel\": 2}, \"versionFileUri\": \"https://x\", "
                          "\"originContentVersion\": \"01.000.000\"}";

@@ -781,6 +781,10 @@ static int read_back(mp_pkg_out *w, const mp_pkg_playgo *pg, mp_err *e) {
         FAIL(w, NULL, "out of memory");
         goto done;
     }
+    if (w->o.cancelled && w->o.cancelled(w->o.cancel_ctx)) {
+        FAIL(w, "cancelled", "cancelled");
+        goto done;
+    }
     mp_err se = {{0}};
     if (mp_source_open_passcode(w->dst, w->o.passcode, &r.s, &se) != 0) {
         FAIL(w, VERIFY, "the package does not read back: %s", se.msg);

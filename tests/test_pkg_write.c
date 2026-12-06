@@ -180,6 +180,13 @@ static int cancel_cb(void *ctx) {
     return ++c->calls > c->stop_after;
 }
 
+// before_read_back: the next call of cancel_cb says stop.
+static void arm_cancel(void *ctx, const char *dst) {
+    cancel_ctx *c = ctx;
+    (void)dst;
+    c->stop_after = c->calls;
+}
+
 static void opts_of(mp_pkg_opts *o, mp_kenc_level level, unsigned threads) {
     memset(o, 0, sizeof *o);
     o->content_id = CID;
@@ -321,9 +328,18 @@ MP_TEST(pkg_round_trip) {
     game_free(&g);
 }
 
+// needle[0..n) somewhere in hay[0..len).
+static int contains(const uint8_t *hay, size_t len, const uint8_t *needle, size_t n) {
+    for (size_t i = 0; n && i + n <= len; i++)
+        if (hay[i] == needle[0] && memcmp(hay + i, needle, n) == 0) return 1;
+    return 0;
+}
+
 MP_TEST(pkg_layout_checks) {
     game g = {0};
     base_game(&g);
+    // past the 16 write buffers of 1 MiB, so their ring turns over more than once
+    seeded(add(&g, "data/noise24.bin", 24 * 1024 * 1024, 0)->data, 24 * 1024 * 1024, 24);
     const char *dst = TMP "/layout.pkg";
     mp_remove_file(dst);
     mp_pkg_opts o;
@@ -387,6 +403,24 @@ MP_TEST(pkg_layout_checks) {
         MP_CHECK(memcmp(p + si_at, "PK\x03\x04", 4) == 0);
         MP_CHECK(memcmp(p + size - 22, "PK\x05\x06", 4) == 0);
     }
+    // every outer block's SHA3 as the CNT's image digests carry them (entry 0x040A: each byte-reversed,
+    // in block order), and the CRC-32C table of everything before the SI as the SI stores it
+    const uint64_t blocks = outer_size / BLK;
+    MP_CHECK(blocks > 16 * 16);
+    uint8_t *digs = malloc((size_t)blocks * 32), *crc = NULL;
+    size_t crc_len = 0;
+    if (digs) {
+        for (uint64_t i = 0; i < blocks; i++) {
+            mp_sha3_256(p + BLK + i * BLK, BLK, d);
+            for (int k = 0; k < 32; k++) digs[32 * i + (size_t)k] = d[31 - k];
+        }
+        MP_CHECK(contains(p + cnt_at, (size_t)(si_at - cnt_at), digs, (size_t)blocks * 32));
+    }
+    MP_CHECK(si_at <= size && mp_pkg_chunk_crc(p, (size_t)si_at, &crc, &crc_len) == 0);
+    MP_CHECK_EQ_U64(crc_len, 4 * (si_at / BLK));
+    if (crc) MP_CHECK(contains(p + si_at, (size_t)(size - si_at), crc, crc_len));
+    free(digs);
+    free(crc);
     free(p);
     mp_remove_file(dst);
     game_free(&g);
@@ -405,6 +439,7 @@ MP_TEST(pkg_edges) {
     }
     memset(add(&g, "edge/zeros.bin", 2 * 1024 * 1024, 0)->data, 0, 2 * 1024 * 1024);
     seeded(add(&g, "edge/noise.bin", 600 * 1024, 0)->data, 600 * 1024, 9);
+    add(&g, "zz/last.bin", 0, 0);   // the last file in afid order, empty: no block of its own
     uint8_t *alt = add(&g, "edge/alternating.bin", 700 * 1024, 0)->data;
     alternating(alt, 700 * 1024);
     // Its blocks take the two-byte excess framing: both halves LZ, the byte after the even half's
@@ -688,6 +723,16 @@ MP_TEST(pkg_cancel) {
     mp_err e = {{0}};
     const char *code = NULL;
     MP_CHECK(write_game(dst, &g, &o, &code, &e) == -1);
+    MP_CHECK_STR(code, "cancelled");
+    MP_CHECK_CONTAINS(e.msg, "cancelled");
+    MP_CHECK(!exists(dst));
+    // and in the read-back: armed once the package is written
+    c = (cancel_ctx){0, UINT32_MAX};
+    o.before_read_back = arm_cancel;
+    o.hook_ctx = &c;
+    memset(&e, 0, sizeof e);
+    MP_CHECK(write_game(dst, &g, &o, &code, &e) == -1);
+    MP_CHECK(c.stop_after != UINT32_MAX);
     MP_CHECK_STR(code, "cancelled");
     MP_CHECK_CONTAINS(e.msg, "cancelled");
     MP_CHECK(!exists(dst));

@@ -48,10 +48,12 @@ int mp_originals_mismatch(const char *path, mp_err *e);
 
 // The source of the original files of src: *p5z (closed after *s) for a .p5z; sums filled for a MaxPack image
 // (*maxpack 1), checked first ("Checking the source image" on stderr when progress): its maxpack.sums must list no
-// replaced original (else *code "not_whole") and the image must match it (else "bad_input"); any other source through
-// mp_import_open (its codes kept). 0, or -1 with e and *code set (NULL for a cancel).
+// replaced original (else *code "not_whole") but those left_out_anyway (may be NULL) names, files the output leaves out
+// anyway (pack --pkg: mp_pkg_image_left_out; mp_originals_gather skips them too), and the image must match it (else
+// "bad_input"); any other source through mp_import_open (its codes kept). 0, or -1 with e and *code set (NULL for a
+// cancel).
 int mp_originals_open(const char *src, int progress, mp_p5z **p5z, mp_source **s, mp_sums *sums, int *maxpack,
-                      const char **code, mp_err *e);
+                      const char *(*left_out_anyway)(const char *path), const char **code, mp_err *e);
 
 // The originals of s: it[0..*n) (it holds mp_source_count(s) entries) in the source's order, without the leftovers
 // when they are proven not the game's and leave_out; for a MaxPack image (maxpack), the originals its maxpack.sums

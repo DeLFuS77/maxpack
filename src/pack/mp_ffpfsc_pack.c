@@ -46,7 +46,7 @@ int mp_ffpfsc_pack(const char *src, const char *dst, const mp_ffpfsc_pack_opts *
     mp_originals_bar vb = {"Verifying the image", o->progress, 0, 0};
 
     // 1. The source of the original files, and which they are.
-    if (mp_originals_open(src, o->progress, &p5z, &s, &sums, &maxpack, &r->code, e) != 0) goto done;
+    if (mp_originals_open(src, o->progress, &p5z, &s, &sums, &maxpack, NULL, &r->code, e) != 0) goto done;
     size_t ns = mp_source_count(s), n = 0;
     if (!(it = malloc((ns ? ns : 1) * sizeof *it)) || !(ord = malloc((ns ? ns : 1) * sizeof *ord)) ||
         !(pf = malloc((ns ? ns : 1) * sizeof *pf)) || !(man.v = calloc(ns ? ns : 1, sizeof *man.v)) ||

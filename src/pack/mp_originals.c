@@ -47,9 +47,11 @@ int mp_originals_mismatch(const char *path, mp_err *e) {
     return -1;
 }
 
-// A MaxPack image as a source of its original dump: its maxpack.sums (in sums) lists none that only a .p5z keeps,
-// and the image matches it. 0, or -1 with e and *code set.
-static int check_maxpack(const char *src, int kind, int progress, mp_sums *sums, const char **code, mp_err *e) {
+// A MaxPack image as a source of its original dump: its maxpack.sums (in sums) lists none that only a .p5z keeps (but
+// those left_out_anyway, may be NULL, names: files the output leaves out anyway), and the image matches it. 0, or -1
+// with e and *code set.
+static int check_maxpack(const char *src, int kind, int progress, const char *(*left_out_anyway)(const char *path),
+                         mp_sums *sums, const char **code, mp_err *e) {
     mp_source *s = NULL;
     *code = "bad_input";
     if (mp_maximg_open(src, kind, &s, e) != 0) return -1;
@@ -61,7 +63,10 @@ static int check_maxpack(const char *src, int kind, int progress, mp_sums *sums,
         return -1;
     }
     size_t replaced = 0;
-    for (size_t k = 0; k < sums->man.n; k++) replaced += (sums->man.v[k].flags & MP_MANIFEST_REPLACED) != 0;
+    for (size_t k = 0; k < sums->man.n; k++) {
+        const mp_manifest_entry *m = &sums->man.v[k];
+        if ((m->flags & MP_MANIFEST_REPLACED) && !(left_out_anyway && left_out_anyway(m->path))) replaced++;
+    }
     if (replaced) {
         *code = "not_whole";
         mp_err_set(e, "its original dump cannot be made whole: %zu files of it are only in a .p5z", replaced);
@@ -86,7 +91,7 @@ static int check_maxpack(const char *src, int kind, int progress, mp_sums *sums,
 }
 
 int mp_originals_open(const char *src, int progress, mp_p5z **p5z, mp_source **s, mp_sums *sums, int *maxpack,
-                      const char **code, mp_err *e) {
+                      const char *(*left_out_anyway)(const char *path), const char **code, mp_err *e) {
     *maxpack = 0;
     if (mp_p5z_is_file(src)) {
         *code = "bad_input";
@@ -95,7 +100,7 @@ int mp_originals_open(const char *src, int progress, mp_p5z **p5z, mp_source **s
         return 0;
     }
     int kind = mp_maximg_has_sums(src);
-    if (kind && check_maxpack(src, kind, progress, sums, code, e) != 0) return -1;
+    if (kind && check_maxpack(src, kind, progress, left_out_anyway, sums, code, e) != 0) return -1;
     *maxpack = kind != 0;
     mp_import_info imp;
     if (mp_import_open(src, MP_OPEN_GAME, s, &imp, e) != 0) {

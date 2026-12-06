@@ -438,7 +438,7 @@ MP_TEST(pack_not_kept_original) {
         int maxpack = 0;
         const char *code = NULL;
         mp_err e = {{0}};
-        if (mp_originals_open(TMP "/k.exfat", 0, &p5z, &s, &sums, &maxpack, &code, &e) != 0 || !maxpack) {
+        if (mp_originals_open(TMP "/k.exfat", 0, &p5z, &s, &sums, &maxpack, NULL, &code, &e) != 0 || !maxpack) {
             MP_FAIL_("opening the image: %s", e.msg);
             break;
         }
@@ -474,20 +474,95 @@ MP_TEST(pack_not_kept_original) {
     mpt_clear(TMP "/gk");
 }
 
-// A MaxPack .exfat of the game with its own ampr_emu.index, which the image replaced with MaxPack's: its dump cannot be
-// made whole ("not_whole", as for an .ffpfsc), and nothing is written.
-MP_TEST(pack_not_whole) {
-    mpt_xpack x = mpt_pack_exfat(FOLDER, TMP "/nw.exfat", NULL, MP_ZPK_VOLUME_LIMIT, NULL, 0);
+// A MaxPack .exfat of the game with its own ampr_emu.index, which the image replaced with MaxPack's (a real image of a
+// dump with the dump tool's list: its maxpack.sums marks it replaced). The package leaves that file out anyway, so pack
+// --pkg takes the image (mp_originals_open given mp_pkg_image_left_out) and the package holds the game without it;
+// with no such callback (pack --ffpfsc) the same image is still refused ("not_whole").
+MP_TEST(pack_replaced_left_out) {
+    make_game(TMP "/gw", 0);
+    mpt_xpack x = mpt_pack_exfat(TMP "/gw", TMP "/nw.exfat", NULL, MP_ZPK_VOLUME_LIMIT, NULL, 0);
     if (x.rc != 0) {
         MP_FAIL_("the .exfat: rc %d: %s", x.rc, x.e.msg);
         return;
     }
+    for (int given = 0; given < 2; given++) {
+        mp_p5z *p5z = NULL;
+        mp_source *s = NULL;
+        mp_sums sums;
+        memset(&sums, 0, sizeof sums);
+        int maxpack = 0;
+        const char *code = NULL;
+        mp_err e = {{0}};
+        int rc = mp_originals_open(TMP "/nw.exfat", 0, &p5z, &s, &sums, &maxpack, given ? mp_pkg_image_left_out : NULL,
+                                   &code, &e);
+        if (given) {
+            if (rc != 0 || !maxpack) MP_FAIL_("opening the image: %s", e.msg);
+        } else {
+            MP_CHECK(rc != 0);
+            MP_CHECK_STR(code, "not_whole");
+            MP_CHECK_CONTAINS(e.msg, "cannot be made whole");
+        }
+        if (rc == 0) mp_source_close(s);
+        mp_sums_free(&sums);
+    }
     kpack k = pkg_of(TMP "/nw.exfat", TMP "/nw.pkg", MP_KENC_FAST);
-    MP_CHECK(k.rc != 0);
-    MP_CHECK_STR(k.r.code, "not_whole");
-    MP_CHECK_CONTAINS(k.e.msg, "cannot be made whole");
-    MP_CHECK_EQ_U64(mp_path_kind(TMP "/nw.pkg"), 0);
+    if (kpacked_ok(&k, "the .exfat with its own ampr_emu.index")) {
+        uint64_t bytes = 0;
+        MP_CHECK_EQ_U64(holds_the_game(TMP "/nw.pkg", TMP "/gw", &bytes), 11);
+        result_ok(&k, TMP "/nw.pkg", 2, bytes);   // the image does not give the runtime nor the list back: not counted
+        mp_err e = {{0}};
+        mp_source *p = NULL;
+        if (mp_source_open(TMP "/nw.pkg", &p, &e) == 0) {
+            MP_CHECK(mp_source_find(p, "ampr_emu.index") < 0);
+            mp_source_close(p);
+        } else {
+            MP_FAIL_("the package: %s", e.msg);
+        }
+    }
     mpt_clear(TMP "/nw.exfat");
+    mpt_clear(TMP "/nw.pkg");
+    mpt_clear(TMP "/gw");
+}
+
+// A replaced original the package needs is still refused ("not_whole") with mp_pkg_image_left_out given: only what it
+// names is not counted. The image is the tiny tree with one of its loose files marked replaced in its maxpack.sums (no
+// dump tool makes one: it replaces only ampr_emu.index and the runtime), next to its replaced ampr_emu.index.
+MP_TEST(pack_replaced_needed) {
+    mpt_tiny t;
+    mp_err e = {{0}};
+    if (mpt_tiny_build(&t, 0) != 0) {
+        mpt_tiny_free(&t);
+        MP_FAIL_("out of memory");
+        return;
+    }
+    size_t k = 0;
+    while (k < t.man.n && (t.mv[k].flags != 0 || !strcmp(t.mv[k].path, "ampr_emu.index"))) k++;
+    MP_CHECK(k < t.man.n);
+    char path[128];
+    snprintf(path, sizeof path, "%s", k < t.man.n ? t.mv[k].path : "");
+    if (k < t.man.n) t.mv[k].flags = MP_MANIFEST_REPLACED;
+    mp_plan_file pf[MPT_TINY_ITEMS];
+    mp_pack_plan p;
+    mpt_xf_plan(t.it, t.n, &t.man, MPT_XF_MTIME, pf, &p);
+    int made = mpt_xf_image(TMP "/rn.exfat", NULL, t.it, t.n, &p, &t.man, &e);
+    mpt_tiny_free(&t);
+    if (made != 0) {
+        MP_FAIL_("the image: %s", e.msg);
+        return;
+    }
+    mp_p5z *p5z = NULL;
+    mp_source *s = NULL;
+    mp_sums sums;
+    memset(&sums, 0, sizeof sums);
+    int maxpack = 0;
+    const char *code = NULL;
+    int rc = mp_originals_open(TMP "/rn.exfat", 0, &p5z, &s, &sums, &maxpack, mp_pkg_image_left_out, &code, &e);
+    MP_CHECK(rc != 0);
+    MP_CHECK_STR(code, "not_whole");
+    MP_CHECK_CONTAINS(e.msg, "cannot be made whole: 1 files");   // the replaced ampr_emu.index is not counted
+    if (rc == 0) mp_source_close(s);
+    mp_sums_free(&sums);
+    mpt_clear(TMP "/rn.exfat");
 }
 
 // Each refusal: its code, its message, and nothing at the output.
@@ -580,7 +655,8 @@ int main(void) {
     MP_RUN(pack_from_exfat);
     MP_RUN(pack_from_exfat_runtime);
     MP_RUN(pack_not_kept_original);
-    MP_RUN(pack_not_whole);
+    MP_RUN(pack_replaced_left_out);
+    MP_RUN(pack_replaced_needed);
     MP_RUN(pack_refusals);
     MP_RUN(pack_sets_content_id);
     mpt_clear(FOLDER);

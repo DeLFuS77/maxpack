@@ -480,7 +480,7 @@ int mp_pkg_pack(const char *src, const char *dst, const mp_pkg_pack_opts *o, mp_
     int rc = -1, maxpack = 0;
 
     // 1. The originals, and what goes in (D4).
-    if (mp_originals_open(src, o->progress, &x.p5z, &x.s, &x.sums, &maxpack, &r->code, e) != 0) goto out;
+    if (mp_originals_open(src, o->progress, &x.p5z, &x.s, &x.sums, &maxpack, mp_pkg_image_left_out, &r->code, e) != 0) goto out;
     size_t ns = mp_source_count(x.s);
     if (!(x.it = malloc((ns ? ns : 1) * sizeof *x.it))) goto oom;
     // a MaxPack image's original it does not give is no matter when the package leaves it out anyway (its dump's own

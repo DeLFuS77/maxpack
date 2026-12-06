@@ -22,7 +22,8 @@
 //   last                    uroot's entries: ".", "..", pfs_image.dat, naps_pkg_layout.dat
 //
 // Nothing is encrypted and nothing comes from a seed: the seed slot holds the marker. Every date is
-// gen_mtime, its nanoseconds 0.
+// the one given to mp_pkg_outer_new, its nanoseconds 0: the package writer gives 0 (D11), as
+// stream.rs image_time is for a plaintext package.
 //
 // Ported from phantomptr/ps5upload (GPL-3.0-or-later), engine/crates/ps5upload-fpkg/src/outer_write.rs at 0341b87.
 //
@@ -44,7 +45,8 @@ typedef struct mp_pkg_outer mp_pkg_outer;
 // The layout (outer_write.rs layout) of an outer PFS around a stored inner image of inner_len bytes
 // (a multiple of 64 KiB, not 0) and a layout map of naps_len bytes (not 0). Refuses, with *e, what is
 // not that, an inner image or a map past 2^32 - 1 blocks (max_inner_blocks: the records' block field
-// is 32-bit) and an outer image of more than 2^32 - 1 blocks.
+// is 32-bit) and an outer image of more than 2^32 - 1 blocks. gen_mtime: every date of the outer
+// PFS (seconds; the package writer gives 0).
 int mp_pkg_outer_new(uint64_t inner_len, uint64_t naps_len, int64_t gen_mtime, mp_pkg_outer **out, mp_err *e);
 
 // The mount the stored image expands to (mp_pkg_inner_mount): pfs_image.dat's second size (0x10 of

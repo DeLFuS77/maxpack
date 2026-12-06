@@ -7,8 +7,9 @@
 // Ported from phantomptr/ps5upload (GPL-3.0-or-later), engine/crates/ps5upload-fpkg/src/outer_write.rs at 0341b87.
 //
 // On purpose unlike upstream:
-// - every date is gen_mtime, nanoseconds 0 (D11), where upstream's plaintext build writes 0
-//   (stream.rs image_time) and its native one the build time;
+// - every date is a parameter (gen_mtime, nanoseconds 0), where upstream writes 0 in its plaintext
+//   build (stream.rs image_time) and the build time in its native one; the package writer gives 0
+//   (D11), so its dates are upstream's plaintext ones;
 // - the seed slot holds MP_PKG_MARKER, always: nothing is derived from it (upstream derives the XTS
 //   keys from a random seed only in the native mode);
 // - the caller gives the map's block digests (digests[inner_blocks + k]) with the image's, where

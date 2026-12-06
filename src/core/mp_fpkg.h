@@ -51,6 +51,7 @@ typedef struct mp_fpkg {
     size_t nentries;
     // the outer PFS
     uint32_t nblocks, sb;    // 64 KiB blocks, and the superblock's
+    uint64_t inner_size;     // pfs_image.dat's length, from its inode (its blocks start at block 0)
     int plain;               // stored without encryption (the "PPRPLAIN-NOAUTH!" seed)
     int icv_ok;              // the superblock's SHA3-256 checksum matches
     mp_aes128 data_key, tweak_key;

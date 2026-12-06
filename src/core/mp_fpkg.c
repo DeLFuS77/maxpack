@@ -505,7 +505,6 @@ static int open_outer(mp_fpkg *p, uint64_t sb_field, mp_err *e) {
 #undef INODE_AT
     free(dir);
     free(tab);
-    (void)pfs_image;
     if (!have_image || !have_naps) {
         if (!have_image && !have_naps && !p->icv_ok)
             wrong_key(p, e);
@@ -520,12 +519,20 @@ static int open_outer(mp_fpkg *p, uint64_t sb_field, mp_err *e) {
             mp_err_set(e, "%s: damaged package (naps_pkg_layout.dat is not a file)", name);
         goto fail;
     }
-    // pfs_image.dat's data: the blocks before naps_pkg_layout.dat (data first: from block 0 up to the
-    // superblock, less the map's own block), as the reference reads it
+    // pfs_image.dat's data: its blocks are the first ones (data first, from block 0), as many as its
+    // inode's size needs. Its size is the inode's, not the blocks up to the superblock less one: the
+    // map that follows it spans as many blocks as it needs (Sony's are ~48 MB, MaxPack's many blocks).
     if (p->sb < 2) {
         mp_err_set(e, "%s: damaged package (its PFS has no room for pfs_image.dat)", name);
         goto fail;
     }
+    if ((pfs_image.mode & 0xF000) != 0x8000 || pfs_image.size == 0 ||
+        pfs_image.size > (uint64_t)p->sb * MP_FPKG_BLOCK) {
+        mp_err_set(e, "%s: damaged package (pfs_image.dat is not a file that fits before its PFS's superblock)",
+                   name);
+        goto fail;
+    }
+    p->inner_size = pfs_image.size;
     free(blk);
     return 0;
 fail:
@@ -537,8 +544,8 @@ typedef struct {
     mp_fpkg *p;
 } xts_view;
 
-// pfs_image.dat: bytes [off, off + len) of the blocks [0, sb - 1), decrypted. Reads outside 16-byte
-// boundaries go through a buffer of whole AES blocks.
+// pfs_image.dat: bytes [off, off + len) of its inner_size bytes from block 0, decrypted. Reads outside
+// 16-byte boundaries go through a buffer of whole AES blocks.
 static int view_read(mp_image *m, void *buf, size_t len, uint64_t off, mp_err *e) {
     mp_fpkg *p = ((xts_view *)m->impl)->p;
     uint64_t a = off & ~15ull, b = (off + len + 15) & ~15ull;
@@ -580,7 +587,7 @@ int mp_fpkg_inner_image(mp_fpkg *p, mp_image **out, mp_err *e) {
     sprintf(nm, "%s (pfs_image.dat)", p->file->name);
     v->p = p;
     m->name = nm;
-    m->size = (uint64_t)(p->sb - 1) * MP_FPKG_BLOCK;
+    m->size = p->inner_size;
     m->impl = v;
     m->read = view_read;
     m->close = view_close;

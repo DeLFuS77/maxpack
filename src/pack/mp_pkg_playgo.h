@@ -52,8 +52,12 @@ uint16_t mp_pkg_playgo_chunks_for_game(const uint8_t *game_chunk_dat, size_t n, 
                                        size_t npaths);
 
 // The four tables (playgo.rs build, cnt_write.rs game_languages and playgo_scenario_extra) for an
-// image whose files are paths[i], starting at mount_off[i] in the package (the offset PlayGo maps:
-// 0x10000 + where its bytes are stored) with sizes[i] bytes, whose container starts at cnt_offset,
+// image whose files are paths[i], each where its bytes are stored, as stream.rs gives them: from
+// mount_off[i] in the package (0x10000 + the stored offset) for sizes[i] bytes. For a compressed
+// image that is the stored extent of the file's blocks (0x10000 + the lowest stored_at, and the span
+// up to the end of its last block), not its logical offset and size; for a file without blocks, its
+// stored position and 0. The data's end sets the chunks' slices and the tail mchunk, so sizes that
+// reach too far change the tables. The image's container starts at cnt_offset,
 // in `chunks` chunks (1-255). game_scenario, game_chunk_dat and param_json are the game's own
 // sce_sys/playgo-scenario.json, sce_sys/playgo-chunk.dat and sce_sys/param.json, for the languages
 // only (each may be NULL, its length 0). Refuses, with *e, a content ID that is not 36 characters, a

@@ -204,8 +204,8 @@ MP_TEST(playgo_languages) {
     own_table(t, 1, 0x4000000000000000ull);
     const char *en[] = {"en-US"};
     check_declared(NULL, t, sizeof t,
-                   "{\"localizedParameters\":{\"defaultLanguage\":\"en-US\",\"en-US\":{\"titleName\":\"X\"},"
-                   "\"ja-JP\":{\"titleName\":\"Y\"}}}",
+                   "{\"localizedParameters\":{\"defaultLanguage\":\"en-US\",\"en-US\":{\"titleName\":\"Copper Vale\"},"
+                   "\"ja-JP\":{\"titleName\":\"Copper Vale\"}}}",
                    en, 1, "en-US");
     // Several: those, starting in param.json's default when the mask holds it, else in the first.
     own_table(t, 1, 0xE800000000000000ull);

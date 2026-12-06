@@ -8,6 +8,7 @@
 //
 // On purpose unlike upstream:
 // - the seed is always MP_PKG_MARKER (the plaintext build's seed, build.rs), not a parameter;
+// - inner_dir walks the tree with an explicit stack instead of recursing (the same lines);
 // - param.json is read with mp_json: a key given twice is read where it first appears (serde_json
 //   keeps the last), bytes that are not UTF-8 are copied as they are (from_utf8_lossy makes them
 //   U+FFFD), and nesting past 32 levels reads as no JSON (upstream's defaults then).
@@ -183,24 +184,51 @@ static uint64_t chunk_size(const mp_pkg_playgo *pg, size_t k) {
     return s;
 }
 
-// pfsimage.rs inner_dir: folder j (pre-order) of the inner tree, its children in dirent order, "."
-// and ".." left out. uroot keeps its name and the data flag; every other folder the table flags.
-static void inner_dir(text *t, const mp_pkg_inner *p, size_t j, int depth) {
+// The opening line of folder j (pre-order) of the inner tree, `depth` levels in: uroot keeps its
+// name and the data flag; every other folder gets the table flags and the folder mode.
+static void open_dir(text *t, const mp_pkg_inner *p, size_t j, int depth) {
     mp_pkg_inner_dir d;
     if (mp_pkg_inner_dir_of(p, j, &d) != 0) return;
-    int pad = depth * 2;
-    say(t, "%*s<dir plain=\"%" PRIu64 "\" poffset=\"%" PRIu64 "\" links=\"%u\"", pad, "", d.bytes, d.at,
+    say(t, "%*s<dir plain=\"%" PRIu64 "\" poffset=\"%" PRIu64 "\" links=\"%u\"", depth * 2, "", d.bytes, d.at,
         (unsigned)d.nlink);
     if (j) say(t, " mode=\"0x%04x\"", MODE_DIR);
     say(t, " imode=\"0x%08x\" inode=\"%u\" name=\"", j ? FLAGS_TABLE : FLAGS_DATA, (unsigned)d.inode);
     if (j) escape(t, d.name, d.namelen);
     else puts_(t, "uroot");
     puts_(t, "\">\n");
-    for (size_t m = 0; m < d.entries; m++) {
+}
+
+// pfsimage.rs inner_dir, from uroot at `depth`: each folder, then its children in dirent order ("."
+// and ".." left out), a sub-folder's own children before the next child. Upstream recurses; here an
+// explicit stack, one frame a folder level (at most every folder), so no tree is too deep for it.
+typedef struct {
+    size_t j, m;   // the folder (pre-order) and its next entry
+} frame;
+
+static void inner_tree(text *t, const mp_pkg_inner *p, size_t dirs, int depth) {
+    frame *st = malloc((dirs ? dirs : 1) * sizeof *st);
+    if (!st) {
+        t->oom = 1;
+        return;
+    }
+    size_t top = 0;
+    open_dir(t, p, 0, depth);
+    st[top++] = (frame){0, 0};
+    while (top) {
+        frame *f = &st[top - 1];
+        int pad = (depth + (int)(top - 1)) * 2;
         mp_pkg_inner_dirent de;
-        if (mp_pkg_inner_dirent_of(p, j, m, &de) != 0) break;
+        if (mp_pkg_inner_dirent_of(p, f->j, f->m, &de) != 0) {
+            say(t, "%*s</dir>\n", pad, "");
+            top--;
+            continue;
+        }
+        f->m++;
         if (de.kind == DIRENT_DIR) {
-            inner_dir(t, p, de.inode - FIRST_DIR_INODE, depth + 1);
+            size_t c = de.inode - FIRST_DIR_INODE;
+            if (top >= dirs || c >= dirs) continue;   // never in a plan's tree
+            open_dir(t, p, c, depth + (int)top);
+            st[top++] = (frame){c, 0};
         } else if (de.kind == DIRENT_FILE) {
             size_t i = mp_pkg_inner_by_inode(p, de.inode);
             if (i == (size_t)-1) continue;
@@ -211,7 +239,7 @@ static void inner_dir(text *t, const mp_pkg_inner *p, size_t j, int depth) {
             puts_(t, "\"/>\n");
         }
     }
-    say(t, "%*s</dir>\n", pad, "");
+    free(st);
 }
 
 int mp_pkg_pfsimage_build(const mp_pkg_pfsimage_in *in, uint8_t **xml, size_t *len, mp_err *e) {
@@ -425,7 +453,7 @@ int mp_pkg_pfsimage_build(const mp_pkg_pfsimage_in *in, uint8_t **xml, size_t *l
         say(&t, "      <file plain=\"%" PRIu64 "\" poffset=\"%" PRIu64 "\" imode=\"0x%08x\" inode=\"%u\" name=\"%s\"/>\n",
             extent[i][1], extent[i][0], FLAGS_TABLE, tables[i].inode, tables[i].name);
     // uroot and everything below it, in pre-order, exactly as the mount lays them out.
-    inner_dir(&t, in->inner, 0, 3);
+    inner_tree(&t, in->inner, il.dirs, 3);
     puts_(&t, "    </root>\n");
     puts_(&t, "  </nested-image>\n");
     puts_(&t, "</package-configuration>\n");

@@ -150,7 +150,8 @@ ps5upload - https://github.com/phantomptr/ps5upload
   (https://github.com/powzix/ooz, GPL-3.0-or-later, Copyright (C) 2016, Powzix); the package's layout
   (src/pack/mp_pkg_*.c) from src/plan.rs, inner.rs, flt.rs, kraken_image.rs, outer_write.rs, cnt_write.rs,
   fih_write.rs, si_write.rs, pfsimage.rs, playgo.rs, sdk_rules.rs, source.rs and rsa.rs, with the parts of
-  stream.rs, crypto.rs, cnt.rs and build.rs those files name. The public RSA-3072 moduli in
+  stream.rs, crypto.rs, cnt.rs and build.rs those files name, and the content ID an executable that is
+  fake-signed already gets in a package from fself.rs. The public RSA-3072 moduli in
   src/pack/mp_pkg_keys.c (the seven passcode moduli, the mount-image modulus and the metadata modulus:
   keys.rs's three public constants, copied from it) are the public moduli of the Prospero publishing tools
   as LibProsperoPKG (https://github.com/drakmor/LibProsperoPKG, GPL-3.0) publishes them. They are public

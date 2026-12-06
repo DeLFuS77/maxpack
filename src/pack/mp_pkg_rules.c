@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // What goes into a PS5 package and the param.json it carries (see mp_pkg_rules.h).
 //
-// Ported from phantomptr/ps5upload (GPL-3.0-or-later), engine/crates/ps5upload-fpkg/src/sdk_rules.rs and source.rs at 0341b87.
+// Ported from phantomptr/ps5upload (GPL-3.0-or-later), engine/crates/ps5upload-fpkg/src/sdk_rules.rs and source.rs at 0341b87;
+// the executables' names and an already fake-signed executable's content ID from its src/fself.rs at the same commit.
 //
 // The Rust edits the text of param.json (String::from_utf8_lossy, then offsets into it); this works on the
 // file's own bytes, so a file with bytes that are not UTF-8 keeps them (the Rust cuts the decoded text
@@ -175,13 +176,48 @@ const char *mp_pkg_unreal_saved(const char *path) {
     return NULL;
 }
 
-int mp_pkg_is_plain_elf(const char *path, const uint8_t head[4]) {
-    if (!path || !head) return 0;
+// fself.rs executable: by extension, a .bin only when named eboot* (games hold thousands of data .bin files).
+int mp_pkg_is_executable(const char *path) {
+    if (!path) return 0;
     const char *base = strrchr(path, '/');
     base = base ? base + 1 : path;
-    int named = iends(base, ".elf") || iends(base, ".self") || iends(base, ".prx") || iends(base, ".sprx") ||
-                (istarts(base, "eboot") && iends(base, ".bin") && strlen(base) >= 9);
-    return named && head[0] == 0x7F && head[1] == 'E' && head[2] == 'L' && head[3] == 'F';
+    return iends(base, ".elf") || iends(base, ".self") || iends(base, ".prx") || iends(base, ".sprx") ||
+           (istarts(base, "eboot") && iends(base, ".bin") && strlen(base) >= 9);
+}
+
+int mp_pkg_is_plain_elf(const char *path, const uint8_t head[4]) {
+    if (!path || !head) return 0;
+    return mp_pkg_is_executable(path) && head[0] == 0x7F && head[1] == 'E' && head[2] == 'L' && head[3] == 'F';
+}
+
+// fself.rs: the NPDRM control block (<H14x19s13s: its type, then the content ID at +0x10) closes the SELF header, and
+// the extended info (paid, program type, versions, the ELF's digest) sits right before it.
+#define NPDRM_BLOCK 0x30
+#define NPDRM_TYPE 3
+#define NPDRM_CONTENT_ID_AT 0x10
+#define EX_INFO 0x40
+#define PTYPE_FAKE 1   // make_fself's default program type
+
+static uint64_t le_at(const uint8_t *p, int n) {
+    uint64_t v = 0;
+    for (int i = n - 1; i >= 0; i--) v = v << 8 | p[i];
+    return v;
+}
+
+// fself.rs self_header, fself_header_size and fself_content_id_at.
+size_t mp_pkg_fself_content_id_at(const uint8_t *head, size_t n, uint64_t size) {
+    if (!head || n < 0x10) return 0;
+    if (memcmp(head, "\x54\x14\xF5\xEE", 4) != 0 && memcmp(head, "\x4F\x15\x3D\x1D", 4) != 0) return 0;
+    // The header this tool (and ampr-emu-ng's make_fself) writes: version 0, key type 0x101. make_fself's newer header
+    // (version 0x10, key type 0x10000101), whose block layout is not confirmed, keeps its content ID as it is, as does
+    // any other.
+    if (memcmp(head + 4, "\x00\x01\x01\x12", 4) != 0 || le_at(head + 8, 4) != 0x101) return 0;
+    uint64_t hs = le_at(head + 0xC, 2);
+    if (hs < NPDRM_BLOCK + EX_INFO || hs > size || hs > n) return 0;
+    // The program type must be fake (1): a Sony-signed SELF has the same header and blocks, and is never touched.
+    size_t block = (size_t)hs - NPDRM_BLOCK;
+    if (le_at(head + block - EX_INFO + 8, 8) != PTYPE_FAKE || le_at(head + block, 2) != NPDRM_TYPE) return 0;
+    return block + NPDRM_CONTENT_ID_AT;
 }
 
 int mp_pkg_licence_ok(const uint8_t *lic, size_t n, const char *content_id) {

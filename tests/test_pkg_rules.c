@@ -9,7 +9,9 @@
 // size_class_follows_the_limits and rewrite_inserts_or_replaces_only_the_values; launch_rewrite its
 // launch_rewrite_clears_update_and_patch_fields; drm_rewrite its a_non_standard_drm_is_rewritten_in_place;
 // content_id_rewrite its the_packaged_param_json_names_the_id_it_is_built_under; content_version_word its
-// content_version_packs_as_bcd. With this project's test content ID.
+// content_version_packs_as_bcd. The executables' names and where an already fake-signed one holds its content ID follow
+// fself.rs at 0341b87 (executable, self_header, fself_content_id_at; its only_a_fake_self_in_the_known_header_is_restamped).
+// With this project's test content ID.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -383,9 +385,86 @@ MP_TEST(rules_param) {
     }
 }
 
+static void le(uint8_t *p, uint64_t v, int n) {
+    for (int i = 0; i < n; i++) p[i] = (uint8_t)(v >> (8 * i));
+}
+
+// The first n bytes of a SELF as make_fself writes it (fself.rs): magic, version 00 01 01 12, key type 0x101 at 8,
+// header size hs at 0xC; the ex-info at hs - 0x70 (paid 0x3100000000000002, program type ptype at +8), the NPDRM block
+// at hs - 0x30 (type 3, a zero content ID at +0x10).
+static void fself(uint8_t *b, size_t n, const char *magic, uint16_t hs, uint64_t ptype) {
+    memset(b, 0, n);
+    memcpy(b, magic, 4);
+    memcpy(b + 4, "\x00\x01\x01\x12", 4);
+    le(b + 8, 0x101, 4);
+    le(b + 0xC, hs, 2);
+    le(b + hs - 0x70, 0x3100000000000002ull, 8);
+    le(b + hs - 0x70 + 8, ptype, 8);
+    le(b + hs - 0x30, 3, 2);
+}
+
+MP_TEST(rules_fself) {
+    // D5's names
+    MP_CHECK(mp_pkg_is_executable("eboot.bin"));
+    MP_CHECK(mp_pkg_is_executable("sub/EBOOT_x.BIN"));
+    MP_CHECK(mp_pkg_is_executable("sce_module/a.prx"));
+    MP_CHECK(mp_pkg_is_executable("FAKELIB/libX.SPRX"));
+    MP_CHECK(mp_pkg_is_executable("a/b/game.ELF"));
+    MP_CHECK(mp_pkg_is_executable("x.self"));
+    MP_CHECK(!mp_pkg_is_executable("data/x.bin"));
+    MP_CHECK(!mp_pkg_is_executable("data/eboot.txt"));
+    MP_CHECK(!mp_pkg_is_executable("data/noteboot.bin"));
+    MP_CHECK(!mp_pkg_is_executable("eboot.bin/x.dat"));
+    MP_CHECK(!mp_pkg_is_executable(""));
+    MP_CHECK(!mp_pkg_is_executable(NULL));
+
+    // A real dump's eboot.bin: header size 0x560, the content ID at 0x540; a PS4 SELF alike.
+    uint8_t b[0x600], c[0x600];
+    fself(b, sizeof b, "\x54\x14\xF5\xEE", 0x560, 1);
+    MP_CHECK_EQ_U64(MP_PKG_CID_PREFIX, 19);
+    MP_CHECK_EQ_U64(mp_pkg_fself_content_id_at(b, sizeof b, sizeof b), 0x540);
+    MP_CHECK_EQ_U64(mp_pkg_fself_content_id_at(b, 0x560, 0x10000), 0x540);   // the header read, the file bigger
+    fself(c, sizeof c, "\x4F\x15\x3D\x1D", 0x200, 1);
+    MP_CHECK_EQ_U64(mp_pkg_fself_content_id_at(c, sizeof c, sizeof c), 0x1E0);
+    // a content ID there already: the same place (the caller compares)
+    memcpy(b + 0x540, CID, 19);
+    MP_CHECK_EQ_U64(mp_pkg_fself_content_id_at(b, sizeof b, sizeof b), 0x540);
+
+    // Left as it is: a header not all read, or bigger than the file, or too small for the blocks; a Sony-signed SELF
+    // (program type 4); no NPDRM block; make_fself's newer header (version 0x10, key type 0x10000101), whose layout is
+    // not confirmed; another version or key type; a plain ELF; nothing.
+    MP_CHECK_EQ_U64(mp_pkg_fself_content_id_at(b, 0x55F, sizeof b), 0);
+    MP_CHECK_EQ_U64(mp_pkg_fself_content_id_at(b, sizeof b, 0x55F), 0);
+    memcpy(c, b, sizeof c);
+    le(c + 0xC, 0x6F, 2);
+    MP_CHECK_EQ_U64(mp_pkg_fself_content_id_at(c, sizeof c, sizeof c), 0);
+    memcpy(c, b, sizeof c);
+    le(c + 0x4F8, 4, 8);
+    MP_CHECK_EQ_U64(mp_pkg_fself_content_id_at(c, sizeof c, sizeof c), 0);
+    memcpy(c, b, sizeof c);
+    le(c + 0x530, 2, 2);
+    MP_CHECK_EQ_U64(mp_pkg_fself_content_id_at(c, sizeof c, sizeof c), 0);
+    memcpy(c, b, sizeof c);
+    c[4] = 0x10;
+    le(c + 8, 0x10000101, 4);
+    MP_CHECK_EQ_U64(mp_pkg_fself_content_id_at(c, sizeof c, sizeof c), 0);
+    memcpy(c, b, sizeof c);
+    c[7] = 0x13;
+    MP_CHECK_EQ_U64(mp_pkg_fself_content_id_at(c, sizeof c, sizeof c), 0);
+    memcpy(c, b, sizeof c);
+    le(c + 8, 0x100, 4);
+    MP_CHECK_EQ_U64(mp_pkg_fself_content_id_at(c, sizeof c, sizeof c), 0);
+    memcpy(c, b, sizeof c);
+    memcpy(c, "\x7F" "ELF", 4);
+    MP_CHECK_EQ_U64(mp_pkg_fself_content_id_at(c, sizeof c, sizeof c), 0);
+    MP_CHECK_EQ_U64(mp_pkg_fself_content_id_at(b, 0xD, sizeof b), 0);
+    MP_CHECK_EQ_U64(mp_pkg_fself_content_id_at(NULL, 0, 0), 0);
+}
+
 int main(void) {
     MP_RUN(rules_excluded);
     MP_RUN(rules_refusals);
     MP_RUN(rules_param);
+    MP_RUN(rules_fself);
     MP_TEST_MAIN_END();
 }

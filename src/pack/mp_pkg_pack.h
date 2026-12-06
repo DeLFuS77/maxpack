@@ -31,14 +31,16 @@ typedef struct {
 } mp_pkg_pack_opts;
 
 // What it wrote: the game's files that went in and their bytes (as the source gives them), the package's size, the
-// files the package leaves out of the source (D4: mp_pkg_excluded, then an Unreal game's Saved/ tree), the TITLE_ID
-// of the package's sce_sys/param.json, the completeness of the source (counts only, as mp_pack_result's), why it
-// stopped as a code for a front end (NULL when it says none), and a warning (static, NULL when none):
+// files the package leaves out of the source (D4: mp_pkg_excluded, then an Unreal game's Saved/ tree), the executables
+// that are fake SELFs already whose NPDRM content ID the package set to its own (content_id_set: those whose 19 bytes
+// said something else, zeros as a dump has them), the TITLE_ID of the package's sce_sys/param.json, the completeness
+// of the source (counts only, as mp_pack_result's), why it stopped as a code for a front end (NULL when it says none),
+// and a warning (static, NULL when none):
 // "over_450_gib" when the package's size plus param.json's acSizeInGib (GiB; read at the top level or under addcont,
 // a number or a string of digits) passes 450 GiB, the most a console on 13.x starts (ps5upload's package_limit.rs,
 // not measured).
 typedef struct {
-    uint64_t files, bytes, output_size, left_out;
+    uint64_t files, bytes, output_size, left_out, content_id_set;
     char title_id[16];
     const char *code;
     const char *warning;
@@ -60,8 +62,11 @@ typedef struct {
 // "unsigned_executables", naming up to 10 of them and how many); the writer's own, at mp_pkg_out_open, before the
 // output is created: a game whose layout map would be refused ("too_big"). Then the stream, in the inner image's order
 // ("Packing"), and the read-back ("Verifying the package": "verify_failed"); a MaxPack image's files are checked
-// against its maxpack.sums on the way ("bad_input"); a packed game's damaged packs keep mp_import's codes. A cancel
-// (mp_cancel_request) stops it with "cancelled" and code NULL. dst is deleted on any failure. 0, or -1 with e set.
+// against its maxpack.sums on the way, as read ("bad_input"); a packed game's damaged packs keep mp_import's codes. On
+// the way too, every executable (D5's names) that is a fake SELF already (mp_pkg_fself_content_id_at) gets the first 19
+// bytes of the package's content ID in its NPDRM block, as ps5upload's builds write it (its fself.rs); the read-back
+// expects them there. A cancel (mp_cancel_request) stops it with "cancelled" and code NULL. dst is deleted on any
+// failure. 0, or -1 with e set.
 int mp_pkg_pack(const char *src, const char *dst, const mp_pkg_pack_opts *o, mp_pkg_pack_result *r, mp_err *e);
 
 // What pack --pkg accepts a MaxPack image not giving back from its original dump (mp_originals_gather's left_out_anyway):

@@ -197,9 +197,11 @@ vf = [i for i, p in enumerate(phases) if "erif" in str(p)]
 check("progress_phases", rc == 0 and pk and vf and min(pk) < min(vf) and "Packing" in err
       and "Verifying the package" in err and err.index("Packing") < err.index("Verifying the package"),
       "rc=%d phases=%s %s" % (rc, phases, err[-300:]))
+# content_id_set: the executables that got the package's content ID; this game's are SELF-headed only, none a fake
+# SELF in make_fself's header, so 0 (test_pkg_pack sets it in some)
 check("progress_end", res.get("ok") is True and res.get("title_id") == mk.TITLE_ID and res.get("files", 0) > 2000
       and res.get("bytes", 0) > 8 * 1024 * 1024 and res.get("output_size") == size(pj)
-      and res.get("left_out") == len(LEFT_OUT) and "warning" not in res, so[-400:])
+      and res.get("left_out") == len(LEFT_OUT) and res.get("content_id_set") == 0 and "warning" not in res, so[-400:])
 fresh(pj)
 
 # ---- cli_refusals: each code from a game the script edits; exit 1, nothing at -o -------------------------------------

@@ -1078,12 +1078,19 @@ static int pack_pkg(const char *src, const char *dst, const mp_pack_opts *po, mp
     fprintf(hum, "\n  .pkg:   ");
     print_size(hum, r.output_size);
     fprintf(hum, "\n");
+    // the executables that are fake SELFs already, with the package's content ID in their NPDRM block (as ps5upload's
+    // builds write it)
+    if (r.content_id_set)
+        fprintf(hum, "  content ID: the package's, written into %llu already fake-signed executable%s\n",
+                (unsigned long long)r.content_id_set, r.content_id_set == 1 ? "" : "s");
     if (g_json) {
         mp_jbuf b = {0};
-        char num[160];
-        snprintf(num, sizeof num, ",\"files\":%llu,\"bytes\":%llu,\"output_size\":%llu,\"left_out\":%llu,\"title_id\":",
+        char num[256];
+        snprintf(num, sizeof num,
+                 ",\"files\":%llu,\"bytes\":%llu,\"output_size\":%llu,\"left_out\":%llu,\"content_id_set\":%llu,"
+                 "\"title_id\":",
                  (unsigned long long)r.files, (unsigned long long)r.bytes, (unsigned long long)r.output_size,
-                 (unsigned long long)r.left_out);
+                 (unsigned long long)r.left_out, (unsigned long long)r.content_id_set);
         mp_jbuf_raw(&b, num);
         mp_jbuf_str(&b, r.title_id);
         if (r.warning) {

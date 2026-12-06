@@ -3,13 +3,16 @@
 // package's rules (mp_pkg_rules.h) into the package writer (mp_pkg_out.h). Every refusal comes before the output is
 // created: here, or in mp_pkg_out_open before it creates it (a game whose layout map would be refused); the writer then
 // takes the files in the inner image's order, those read whole from their bytes and the others streamed from the
-// source once, and reads the package back. The writer borrows the files' paths (the source's) and bytes until
-// mp_pkg_out_close, so the source closes after it. The PC's only (mp_cancel_check, mp_progress).
+// source once, and reads the package back. An executable that is a fake SELF already reaches it with the package's
+// content ID in its NPDRM block, as ps5upload's builds write it (fself.rs). The writer borrows the files' paths (the
+// source's) and bytes until mp_pkg_out_close, so the source closes after it. The PC's only (mp_cancel_check,
+// mp_progress).
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "mp_fpkg.h"
+#include "mp_hash.h"
 #include "mp_import.h"
 #include "mp_json.h"
 #include "mp_maximg.h"
@@ -56,6 +59,7 @@ typedef struct {
     size_t chunk_len, scen_len;
     uint64_t whole_bytes;     // read whole so far
     const char **paths;       // kept[k].path
+    const char *cid;          // the package's content ID, once known
     mp_pkg_file *pf;
     uint8_t *buf;
     mp_pkg_out *w;
@@ -339,6 +343,25 @@ static int read_heads(run *x, mp_err *e) {
     return -1;
 }
 
+// The package's content ID in an executable that is a fake SELF already, as ps5upload's default build writes it since
+// its 12.6.39 (a dump's are zeros): ported from fself.rs of phantomptr/ps5upload (GPL-3.0-or-later) at 0341b87,
+// restamps and stamp, as its build.rs applies them through wrap_with. b[0..n) are the first bytes of kept[k] (the whole
+// file, or the stream's first piece: a SELF header is at most 64 KiB, so it is in there when the file holds it); where
+// the content ID goes, or 0 when kept[k] is left as it is: not an executable by its name (D5's), not a fake SELF in
+// make_fself's header (a Sony-signed SELF and make_fself's newer header among them: mp_pkg_fself_content_id_at), or
+// one that names the package's already. Its first MP_PKG_CID_PREFIX bytes go there; nothing else changes. ps5upload
+// takes at most 4096 executables (MAX_EXECUTABLES); a game has a few dozen, and here every one is looked at.
+static size_t content_id_at(const run *x, size_t k, const uint8_t *b, size_t n) {
+    if (!x->cid || !mp_pkg_is_executable(x->kept[k].path)) return 0;
+    size_t at = mp_pkg_fself_content_id_at(b, n, x->pf[k].size);
+    return at && memcmp(b + at, x->cid, MP_PKG_CID_PREFIX) != 0 ? at : 0;
+}
+
+static void set_content_id(run *x, uint8_t *b, size_t at) {
+    memcpy(b + at, x->cid, MP_PKG_CID_PREFIX);
+    x->r->content_id_set++;
+}
+
 // param.json's acSizeInGib (the add-on space the game keeps), at the top level or under addcont, a number or a
 // string of digits; 0 when it gives none.
 static uint64_t ac_size_gib(const uint8_t *p, size_t n) {
@@ -378,20 +401,29 @@ static void step(void *ctx, uint64_t done, uint64_t total) {
     mp_originals_bar_step(s->verifying ? s->verify : s->pack, done, total);
 }
 
-// The files the writer asks for, streamed from the source, each checked against its record of maxpack.sums.
+// The files the writer asks for, streamed from the source, each checked against its record of maxpack.sums; an
+// executable that is a fake SELF already with the package's content ID in its first piece (content_id_at), checked on
+// the bytes as read, since the writer's digest is of what it was given.
 static int stream(run *x, mp_err *e) {
     for (size_t i; (i = mp_pkg_out_next(x->w)) != (size_t)-1;) {
         const mp_original *t = &x->kept[i];
         uint64_t size = x->pf[i].size;
+        size_t at = 0;
+        mp_sha256 as_read;
+        mp_sha256_init(&as_read);
         for (uint64_t off = 0; off < size;) {
             size_t k = size - off < PIECE ? (size_t)(size - off) : PIECE;
             if (mp_cancel_check(e) != 0) return -1;
             if (mp_source_read(x->s, t->i, off, x->buf, k, e) != 0) return source_failed(x, e);
+            if (off == 0) at = content_id_at(x, i, x->buf, k);
+            if (at && t->want) mp_sha256_update(&as_read, x->buf, k);
+            if (off == 0 && at) set_content_id(x, x->buf, at);
             if (mp_pkg_out_write(x->w, x->buf, k, e) != 0) return -1;
             off += k;
         }
         uint8_t sha[32];
         if (mp_pkg_out_file_end(x->w, sha, e) != 0) return -1;
+        if (at && t->want) mp_sha256_final(&as_read, sha);
         if (t->want && memcmp(sha, t->want->sha, 32) != 0) {
             x->r->code = "bad_input";
             return mp_originals_mismatch(t->path, e);
@@ -472,12 +504,16 @@ int mp_pkg_pack(const char *src, const char *dst, const mp_pkg_pack_opts *o, mp_
     uint32_t version = 0;
     if (read_header_files(&x, e) != 0 || rewrite_param(&x, cid, &version, e) != 0 || check_licence(&x, cid, e) != 0)
         goto out;
+    x.cid = cid;
     int64_t newest = 0;
     for (size_t k = 0; k < x.nk; k++) {
         const char *path = x.kept[k].path;
         int is_param = !strcmp(path, PARAM);
         x.pf[k] = (mp_pkg_file){path, is_param ? x.param_len : mp_source_entry(x.s, x.kept[k].i)->size,
                                 x.kept[k].mtime, 0, is_param ? x.param : x.whole[k]};
+        // a file given whole gets the package's content ID before the writer has it (checked already as read)
+        size_t at = !is_param && x.whole[k] ? content_id_at(&x, k, x.whole[k], (size_t)x.pf[k].size) : 0;
+        if (at) set_content_id(&x, x.whole[k], at);
         if (x.kept[k].mtime > newest) newest = x.kept[k].mtime;
         r->bytes += mp_source_entry(x.s, x.kept[k].i)->size;
     }

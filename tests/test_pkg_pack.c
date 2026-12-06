@@ -7,7 +7,9 @@
 // generated PlayGo table rather than the game's; the .p5z gives the same bytes as the folder; a passcode of its own
 // (the licence reads back only with it), with 1 or 8 threads alike. The refusals, each with its code and nothing
 // left at the output: a plain ELF, no licence or another game's, no keystone, a DLC or an app, a name a package
-// cannot hold, a param.json that is not JSON, a cancel; a MaxPack image whose dump is not whole.
+// cannot hold, a param.json that is not JSON, a cancel; a MaxPack image whose dump is not whole. The package's content
+// ID in the executables that are fake SELFs already, from the folder and from a MaxPack .exfat (as ps5upload's builds
+// write it: fself.rs at 0341b87), and nowhere else.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -36,7 +38,14 @@ enum {
     G_NO_AMPR = 128,     // without fakelib/libSceAmpr.sprx and ampr_emu.index
     G_AC_450 = 256,      // addcont.acSizeInGib 450
     G_BAD_PARAM = 512,   // a param.json that is not JSON
+    G_FSELF = 1024,      // eboot.bin and sce_module/a.prx fake SELFs as make_fself writes them, and FSELF_OTHERS
 };
+
+// With G_FSELF: the fake SELFs that get the package's content ID, and the files beside them that are left as they are: a
+// Sony-signed SELF (program type 4), one in make_fself's newer header, and a fake SELF's bytes under a data file's name.
+static const char *const FSELF_SET[] = {"eboot.bin", "sce_module/a.prx"};
+static const char *const FSELF_OTHERS[] = {"sce_module/sony.prx", "sce_module/newer.sprx", "data/fself.bin"};
+#define CID_AT 0x540   // where a real dump's eboot.bin holds it: header size 0x560, its NPDRM block at 0x530
 
 // The files of the base game the package leaves out (D4); the game's own playgo-chunk.dat is among them, and the
 // package has its generated one there.
@@ -111,6 +120,33 @@ static void put_bytes(const char *dir, const char *rel, const void *p, size_t n)
     mpt_put(path, p, n);
 }
 
+static void le(uint8_t *p, uint64_t v, int n) {
+    for (int i = 0; i < n; i++) p[i] = (uint8_t)(v >> (8 * i));
+}
+
+// dir/rel, n bytes (at least 0x560) of a SELF as make_fself writes it (fself.rs) and a real dump's eboot.bin has it:
+// magic, version 00 01 01 12, key type 0x101 at 8 (newer: its newer header, version 0x10 and key type 0x10000101),
+// header size 0x560 at 0xC; the ex-info at 0x4F0 (paid 0x3100000000000002, program type ptype at 0x4F8), the NPDRM
+// block at 0x530 (type 3, a zero content ID at CID_AT); then text.
+static void put_fself(const char *dir, const char *rel, size_t n, uint64_t ptype, int newer, unsigned seed) {
+    uint8_t *b = malloc(n);
+    if (!b) {
+        MP_FAIL_("out of memory");
+        return;
+    }
+    text(b, n, seed);
+    memset(b, 0, 0x560);
+    memcpy(b, "\x54\x14\xF5\xEE", 4);
+    memcpy(b + 4, newer ? "\x10\x01\x01\x12" : "\x00\x01\x01\x12", 4);
+    le(b + 8, newer ? 0x10000101 : 0x101, 4);
+    le(b + 0xC, 0x560, 2);
+    le(b + 0x4F0, 0x3100000000000002ull, 8);
+    le(b + 0x4F8, ptype, 8);
+    le(b + 0x530, 3, 2);
+    put_bytes(dir, rel, b, n);
+    free(b);
+}
+
 // A well-formed licence for cid (D10): RIF\0, the content ID at 0x20, SHA-256(cid48)[0:16] at 0x260.
 static void licence(uint8_t lic[1024], const char *cid) {
     seeded(lic, 1024, 77);
@@ -163,6 +199,13 @@ static void make_game(const char *dir, unsigned flags) {
     put_kind(dir, "data/noise.bin", 200000, K_SEEDED, 8);
     put_bytes(dir, "data/empty.bin", "", 0);
     if (flags & G_BAD_NAME) put_kind(dir, "data/caf\xC3\xA9.bin", 10, K_TEXT, 9);
+    if (flags & G_FSELF) {
+        put_fself(dir, "eboot.bin", 300000, 1, 0, 1);
+        put_fself(dir, "sce_module/a.prx", 70000, 1, 0, 10);
+        put_fself(dir, "sce_module/sony.prx", 50000, 4, 0, 11);
+        put_fself(dir, "sce_module/newer.sprx", 40000, 1, 1, 12);
+        put_fself(dir, "data/fself.bin", 30000, 1, 0, 13);
+    }
 }
 
 // What mp_pkg_pack gave.
@@ -481,6 +524,55 @@ MP_TEST(pack_refusals) {
     mpt_clear(TMP "/r");
 }
 
+// The package's content ID in the executables that are fake SELFs already (D5's names, make_fself's header, program
+// type 1, an NPDRM block), its first 19 bytes over their NPDRM block's zeros, as ps5upload's builds write it (fself.rs
+// at 0341b87); every other byte of theirs, and the other files, as the game has them. From the folder, and from a
+// MaxPack .exfat of it, whose maxpack.sums records the executables as the dump has them (checked on the bytes read).
+MP_TEST(pack_sets_content_id) {
+    make_game(TMP "/gc", G_NO_AMPR | G_FSELF);
+    mpt_xpack x = mpt_pack_exfat(TMP "/gc", TMP "/c.exfat", NULL, MP_ZPK_VOLUME_LIMIT, NULL, 0);
+    if (x.rc != 0) {
+        MP_FAIL_("the .exfat: rc %d: %s", x.rc, x.e.msg);
+        return;
+    }
+    static const char *const SRC[] = {TMP "/gc", TMP "/c.exfat"};
+    for (size_t t = 0; t < sizeof SRC / sizeof *SRC; t++) {
+        kpack k = pkg_of(SRC[t], TMP "/c.pkg", MP_KENC_FAST);
+        if (!kpacked_ok(&k, SRC[t])) continue;
+        MP_CHECK_EQ_U64(k.r.content_id_set, 2);
+        mp_err e = {{0}};
+        mp_source *p = NULL;
+        if (mp_source_open(TMP "/c.pkg", &p, &e) != 0) {
+            MP_FAIL_("%s: %s", SRC[t], e.msg);
+            continue;
+        }
+        for (int set = 1; set >= 0; set--) {
+            const char *const *v = set ? FSELF_SET : FSELF_OTHERS;
+            size_t nv = set ? sizeof FSELF_SET / sizeof *FSELF_SET : sizeof FSELF_OTHERS / sizeof *FSELF_OTHERS;
+            for (size_t i = 0; i < nv; i++) {
+                char full[512];
+                snprintf(full, sizeof full, "%s/%s", TMP "/gc", v[i]);
+                size_t n = 0, m = 0;
+                uint8_t *want = mpt_slurp(full, &n), *got = mpt_source_whole(p, v[i], &m);
+                static const uint8_t ZERO[19] = {0};
+                if (want && n > CID_AT + 19) {
+                    MP_CHECK(memcmp(want + CID_AT, ZERO, 19) == 0);   // the game's: zeros, as a real dump's
+                    if (set) memcpy(want + CID_AT, "UP0000-PPSA01234_00", 19);
+                }
+                if (!want || !got || m != n || memcmp(got, want, n) != 0)
+                    MP_FAIL_("%s: %s comes back %s", SRC[t], v[i],
+                             set ? "without the content ID, or changed elsewhere" : "changed");
+                free(want);
+                free(got);
+            }
+        }
+        mp_source_close(p);
+    }
+    mpt_clear(TMP "/c.exfat");
+    mpt_clear(TMP "/c.pkg");
+    mpt_clear(TMP "/gc");
+}
+
 int main(void) {
     MP_RUN(pack_from_folder);
     MP_RUN(pack_from_p5z);
@@ -490,6 +582,7 @@ int main(void) {
     MP_RUN(pack_not_kept_original);
     MP_RUN(pack_not_whole);
     MP_RUN(pack_refusals);
+    MP_RUN(pack_sets_content_id);
     mpt_clear(FOLDER);
     MP_TEST_MAIN_END();
 }

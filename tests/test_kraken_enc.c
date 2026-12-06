@@ -379,6 +379,27 @@ static size_t huffman_half(wbuf *w, size_t n, int sparse) {
     return 8 + n;
 }
 
+// An even half with a new-offset match of mlen bytes 10 back, then a recent-offset match of 271
+// bytes: "ABCDEFGH" (the seed), "IJ", then copies of those 10 bytes. Its decoded bytes into want.
+static size_t new_offset_half(wbuf *w, unsigned mlen, uint8_t *want) {
+    memset(w, 0, sizeof *w);
+    put(w, "ABCDEFGH", 8);
+    put1(w, 0x80);                                       // excess framing, no excess bytes
+    put_raw_hdr(w, 2);                                   // literals "IJ"
+    put(w, "IJ", 2);
+    put_raw_hdr(w, 2);                                   // two commands:
+    put1(w, (uint8_t)(3u << 6 | (mlen - 2) << 2 | 2));  // 2 literals, a new offset, mlen bytes
+    put1(w, 0x3C);                                       // recent offset 0, length code 15
+    put_raw_hdr(w, 1);                                   // the new offset: 10 + 248 = 16 * 16 + 2,
+    put1(w, 0x02);                                       // code 0x02 and 4 extra bits 0000
+    put_raw_hdr(w, 1);                                   // lengths: 254, a match of 17 + 254
+    put1(w, 0xFE);
+    put1(w, 0x00);                                       // the forward offset stream: 0000, padded
+    size_t raw = 10 + mlen + 271;
+    for (size_t i = 0; i < raw; i++) want[i] = i < 10 ? (uint8_t)"ABCDEFGHIJ"[i] : want[i - 10];
+    return raw;
+}
+
 // An odd half whose lengths array holds `count` escapes (each 255 with an escape of 0 in the excess
 // streams) and nothing else: the form check counts escapes, the decoder would refuse the rest.
 static void escapes_half(uint8_t *h, size_t *len, size_t count) {
@@ -463,6 +484,15 @@ MP_TEST(enc_form_refusals) {
     free(blk);
     expect_refusal(odd, 13, 3, 0, "short_header");
     expect_refusal(odd, 12, 3, 0, "too_short");
+
+    // a new offset never carries a match under 4 bytes: a 3-byte one decodes but is refused, 4 passes
+    static uint8_t want[512];
+    raw = new_offset_half(&w, 3, want);
+    MP_CHECK(decodes(w.b, w.n, raw, MP_KRAKEN_NEWLZ0, want));
+    expect_refusal(w.b, w.n, raw, 1, "short_new_offset");
+    raw = new_offset_half(&w, 4, want);
+    MP_CHECK(decodes(w.b, w.n, raw, MP_KRAKEN_NEWLZ0, want));
+    MP_CHECK(mp_kenc_form_ok(w.b, w.n, raw, 1, &why) == 1);
 
     // 512 escapes are within the rule; 513 are not
     uint8_t *h = malloc(4096);

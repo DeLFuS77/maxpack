@@ -4,8 +4,9 @@
 // block's layout record), each raw or one Kraken LZ chunk body in the forms the console's hardware
 // decoder accepts: the traditional offset code (never the 0x80 scaling byte), arrays raw with the
 // 3-byte header or Huffman type 2 with the "old, full" code-length table only when the array is 256
-// bytes or more, code lengths 1-11, no match closer than 8 bytes, at most 512 length escapes, and a
-// half kept compressed only when it saves 2% and is 13 bytes or more.
+// bytes or more, code lengths 1-11, no match closer than 8 bytes nor a new offset for one under 4,
+// at most 512 length escapes, and a half kept compressed only when it saves 2% and is 13 bytes or
+// more.
 //
 // Ported from phantomptr/ps5upload (GPL-3.0-or-later), engine/crates/ps5upload-fpkg/src/kraken.rs
 // and kraken/huff.rs at 0341b87. ps5upload's encoder is written from powzix/ooz
@@ -70,6 +71,7 @@ size_t mp_kenc_first(const mp_kenc_info *b);
 //   excess_framing  no excess byte (0x80 | count), or more than 8191 excess bytes;
 //   short_header    a 2-byte raw or 3-byte Huffman array header;
 //   scaled_offsets  the 0x80 byte before the offsets array;
+//   short_new_offset a command taking a new offset for a match under 4 bytes (a recent one may be 2);
 //   array_type      an array neither raw (0) nor Huffman (2);
 //   small_huffman   a Huffman array under 256 bytes;
 //   new_table       the "new" code-length table;

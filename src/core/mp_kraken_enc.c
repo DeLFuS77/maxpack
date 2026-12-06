@@ -816,6 +816,10 @@ static int form(const uint8_t *h, size_t len, size_t raw_len, int even, const ch
     if (n_lits < 0) return 0;
     long n_cmds = read_array(h, &p, main_end, raw_len, 0, tmp, why);
     if (n_cmds < 0) return 0;
+    // a new offset (kind 3) never carries a match under 4 bytes; a recent one may be 2 (the check's
+    // own bound, apart from the parsers' MIN_MATCH)
+    for (long i = 0; i < n_cmds; i++)
+        if (tmp[i] >> 6 == 3 && ((tmp[i] >> 2) & 15) + 2 < 4) return refuse(why, "short_new_offset");
     long n_offs = read_array(h, &p, main_end, (size_t)n_cmds, 1, offs, why);
     if (n_offs < 0) return 0;
     long n_lens = read_array(h, &p, main_end, raw_len / 4, 0, lens, why);

@@ -66,6 +66,7 @@ size_t mp_kenc_first(const mp_kenc_info *b);
 // 1 when half[0..len), an LZ half decoding to raw_len bytes (even: the block's first half, with the
 // 8-byte seed), uses only the forms above; else 0 with *why (why may be NULL):
 //   too_short       under 13 bytes;
+//   bad_length      raw_len 0 or over 128 KiB, or an even half of 8 bytes or less;
 //   excess_framing  no excess byte (0x80 | count), or more than 8191 excess bytes;
 //   short_header    a 2-byte raw or 3-byte Huffman array header;
 //   scaled_offsets  the 0x80 byte before the offsets array;
@@ -73,15 +74,17 @@ size_t mp_kenc_first(const mp_kenc_info *b);
 //   small_huffman   a Huffman array under 256 bytes;
 //   new_table       the "new" code-length table;
 //   sparse_table    the old table in its sparse form;
-//   code_length     a code length outside 1-11;
+//   code_length     a code length outside 1-11, or a code-length table that does not read;
 //   incomplete_code code lengths that do not fill the code space;
 //   huffman_streams the three streams of a Huffman array do not meet;
 //   truncated       an array or table that runs past the half;
 //   array_size      an array larger than the decoder takes;
+//   offset_code     an offset code of 0xF0 or more (the large-distance form);
 //   offset_seam     the two offset bit streams do not meet;
 //   escapes         more than 512 length escapes;
 //   excess_seam     the two escape streams do not fill the excess bytes;
-//   not_smaller     it saves under 2% of raw_len (len + raw_len / 50 >= raw_len).
+//   not_smaller     it saves under 2% of raw_len (len + raw_len / 50 >= raw_len);
+//   out_of_memory   no room for the check's working space.
 int mp_kenc_form_ok(const uint8_t *half, size_t len, size_t raw_len, int even, const char **why);
 
 #endif

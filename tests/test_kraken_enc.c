@@ -4,10 +4,17 @@
 // halves are the bytes as they are; noise stays raw and zeros and text shrink; the Huffman arrays
 // use the "old, full" table; the strict form check refuses each form the console refuses (halves
 // built by hand, most of which the engine's decoder still reads) and passes every half the encoder
-// wrote; the bytes do not depend on the run or the object.
+// wrote; the bytes do not depend on the run, the object or the machine (digests pinned from this
+// encoder's own output).
 //
-// No byte-for-byte vectors at Fast: ps5upload's own tests (kraken.rs) hold no encoder output, only
-// decoder inputs (its all-zero entropy half and a 13-byte odd half with 2-byte headers, the latter
+// Several cases are ported from phantomptr/ps5upload (GPL-3.0-or-later), the tests of
+// engine/crates/ps5upload-fpkg/src/kraken.rs at 0341b87: its `records` and mixed block,
+// delta_literals_are_chosen_where_they_help, slower_levels_are_not_larger, the walk of
+// halves_use_only_the_accepted_forms and its 13-byte odd half. ps5upload's encoder is written from
+// powzix/ooz (GPL-3.0-or-later, Copyright (C) 2016, Powzix).
+//
+// No byte-for-byte vectors from upstream at Fast: ps5upload's own tests hold no encoder output, only
+// decoder inputs (its all-zero entropy half and the 13-byte odd half with 2-byte headers, the latter
 // reused below as a refusal).
 #include <stdio.h>
 #include <stdlib.h>
@@ -475,8 +482,35 @@ MP_TEST(enc_form_refusals) {
     MP_CHECK_EQ_U64(g_form_failed, 0);
 }
 
+// FNV-1a over a block's stored bytes and its halves' lengths and modes.
+static uint64_t digest(const uint8_t *p, size_t n, const mp_kenc_info *info) {
+    uint64_t h = 0xCBF29CE484222325ull;
+    for (size_t i = 0; i < n; i++) h = (h ^ p[i]) * 0x100000001B3ull;
+    for (int k = 0; k < 2; k++) {
+        uint32_t v[3] = {info->h[k].len, info->h[k].lz, info->h[k].delta};
+        for (int j = 0; j < 3; j++) h = (h ^ v[j]) * 0x100000001B3ull;
+    }
+    return h;
+}
+
 MP_TEST(enc_deterministic) {
     if (!setup()) return;
+    // The same bytes on every machine: the text and mix blocks at fast, balanced and smallest, as
+    // this encoder first wrote them (a change to the encoder's output must update these).
+    static const uint64_t PINNED[2][3] = {
+        {0x38699CC63EEBEEE4ull, 0x16D0065A2CF8FBF9ull, 0xBD9F9EE9AF3D46D9ull},
+        {0xADA22DB190CC8A3Eull, 0x2758CE08829F744Eull, 0x2758CE08829F744Eull},
+    };
+    for (int in = 0; in < 2; in++)
+        for (size_t l = 1; l < sizeof LEVELS / sizeof LEVELS[0]; l++) {
+            size_t n = 0;
+            mp_kenc_info info;
+            if (!enc(g_k, LEVELS[l], g_in[in == 0 ? IN_TEXT : IN_MIX], BLOCK, &n, &info)) continue;
+            uint64_t d = digest(g_out, n, &info);
+            if (d != PINNED[in][l - 1])
+                MP_FAIL_("%s at level %d: digest 0x%016" PRIx64 ", pinned 0x%016" PRIx64, in == 0 ? "text" : "mix",
+                         (int)LEVELS[l], d, PINNED[in][l - 1]);
+        }
     uint8_t *first = malloc(MP_KENC_OUT_MAX);
     mp_kenc *k2 = mp_kenc_new();
     if (!first || !k2) {

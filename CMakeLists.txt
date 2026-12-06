@@ -371,6 +371,10 @@ if(MAXPACK_BUILD_TESTS)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_pfs_cli.py $<TARGET_FILE:maxpack> ${MP_FIXTURES_DIR}
     ${MP_TEST_TMP}/pfs_cli)
   set_tests_properties(test_pfs_cli PROPERTIES FIXTURES_REQUIRED "exfat;images" TIMEOUT 600)
+  # pack --pkg from the command line, on a generated game (tests/tools/test_pkg_cli.py, make_pkg_game.py)
+  add_test(NAME test_pkg_cli COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_pkg_cli.py $<TARGET_FILE:maxpack> ${MP_TEST_TMP}/pkg_cli)
+  set_tests_properties(test_pkg_cli PROPERTIES FIXTURES_REQUIRED "exfat;fpkg" TIMEOUT 900)
   # the exFAT images through fsck.exfat -n (Linux) or fsck_exfat -n (macOS), and with MP_MOUNT_EXFAT=1
   # a read-only kernel mount; skipped without the tool unless MP_REQUIRE_FSCK=1 (tests/tools/test_exfat_fsck.py)
   add_test(NAME test_exfat_fsck COMMAND ${Python3_EXECUTABLE} -I

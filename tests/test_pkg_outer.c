@@ -274,6 +274,22 @@ MP_TEST(outer_geometry) {
     if ((o = make(3, 432))) {
         MP_CHECK_EQ_U64(mp_pkg_outer_blocks(o), 9);
         MP_CHECK_EQ_U64(mp_pkg_outer_sb_block(o), 4);
+        // no indirect table: three direct records, the map's one at block 3, uroot at block 8
+        if ((meta = meta_of(o, &dig, &len))) {
+            const uint8_t *img = meta + BLK + 3 * DINODE, *nap = meta + BLK + 4 * DINODE;
+            uint8_t d[32];
+            MP_CHECK_EQ_U64(len, 5 * BLK);
+            MP_CHECK_EQ_U64(le(img + 0x60, 4), 3);
+            for (unsigned i = 0; i < 3; i++) check_rec(img + DIRECT_AT + SIG * i, dig[i], i, "small direct");
+            MP_CHECK(zero(img + DIRECT_AT + 3 * SIG, DINODE - DIRECT_AT - 3 * SIG));
+            check_rec(nap + DIRECT_AT, dig[3], 3, "small map direct");
+            MP_CHECK(zero(nap + DIRECT_AT + SIG, DINODE - DIRECT_AT - SIG));
+            sha3(AT(meta, 4, 8), BLK, d);
+            check_rec(meta + BLK + 2 * DINODE + DIRECT_AT, d, 8, "small uroot");
+            MP_CHECK_EQ_U64(le(meta + 0x38, 8), 9);
+            free(meta);
+        }
+        free(dig);
         mp_pkg_outer_free(o);
     }
     // a_large_image_uses_indirect_blocks: 20 + 1 map block, then superblock, inode table, root, flat

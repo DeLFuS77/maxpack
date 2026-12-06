@@ -32,7 +32,7 @@ failures = []
 GENERATED = ("sce_sys/playgo-chunk.dat", "sce_sys/playgo-hash-table.dat", "sce_sys/playgo-ficm.dat",
              "sce_sys/playgo-scenario.json")
 MAYBE_ART = ("sce_sys/icon0.png", "sce_sys/icon0.dds")
-LEFT_OUT = ("entitlements.txt", "sce_sys/playgo-chunk.dat", "Game/Saved/Config/x.ini")
+LEFT_OUT = ("entitlements.txt", "sce_sys/playgo-chunk.dat", "Game/Saved/Config/x.ini", "fakelib/libSceAmpr.sprx")
 
 
 def run(*a, stdin=None):
@@ -79,6 +79,32 @@ def tree(root):
     return out
 
 
+def compare(back):
+    """What differs between the game's files and a package's (read back): D4's exclusions must be absent (the AMPR
+    emulator among them, and any ampr_* file), the generated PlayGo chunk table is not the game's own, and every other
+    file is the game's byte for byte but param.json (rewritten) and the art the package may add; dates are not compared."""
+    wrong = []
+    for path, data in GAME_FILES.items():
+        if path in LEFT_OUT:
+            if path in GENERATED:
+                if path in back and back[path] == data:
+                    wrong.append("the game's own: " + path)
+            elif path in back:
+                wrong.append("left in: " + path)
+        elif path == "sce_sys/param.json":
+            continue
+        elif path not in back:
+            wrong.append("missing: " + path)
+        elif back[path] != data:
+            wrong.append("differs: " + path)
+    wrong += ["ampr leaked: " + p for p in back if os.path.basename(p).lower().startswith("ampr_")
+              or p.lower() == "fakelib/libsceampr.sprx"]
+    wrong += ["extra: " + p for p in back if p not in GAME_FILES and p not in GENERATED and p not in MAYBE_ART]
+    if back.get("fakelib/libSceAgc.sprx") != GAME_FILES["fakelib/libSceAgc.sprx"]:
+        wrong.append("fakelib/libSceAgc.sprx not kept whole")
+    return wrong
+
+
 def size(p):
     return os.path.getsize(p) if os.path.isfile(p) else -1
 
@@ -99,8 +125,12 @@ check("game_has_files", len(GAME_FILES) > 2000 and GAME_FILES["sce_sys/keystone"
 # ---- cli_sources: a folder, a .p5z and an .exfat each become a package, and a package is a source -------------------
 p5z = fresh(os.path.join(TMP, "copper.p5z"))
 rc1, _, e1 = run("pack", GAME, "--p5z", "-o", p5z, "--level", "3")
+# an .exfat of the game with fakelib/libSceAmpr.sprx fails its own maxpack.sums check as a source, so its game lacks it
+noampr = fresh(os.path.join(TMP, "copper_noampr"))
+os.makedirs(noampr)
+mk.write_game(noampr, "no_ampr")
 exf = fresh(os.path.join(TMP, "copper.exfat"))
-rc2, _, e2 = run("pack", GAME, "--exfat", "-o", exf, "--threads", "2")
+rc2, _, e2 = run("pack", noampr, "--exfat", "-o", exf, "--threads", "2")
 check("sources_made", rc1 == 0 and rc2 == 0 and os.path.isfile(p5z) and os.path.isfile(exf), e1[-300:] + e2[-300:])
 
 params = {}
@@ -125,23 +155,8 @@ for label, src in (("folder", GAME), ("p5z", p5z), ("exfat", exf)):
     rc, so, err = run("unpack", fc, "--original", "-o", out)
     back = tree(out) if rc == 0 else {}
     check("sources_unpack_" + label, rc == 0 and len(back) > 2000, "rc=%d %s %s" % (rc, so[-300:], err[-300:]))
-    # D4's exclusions are absent; every other file is the game's byte for byte, but param.json (rewritten) and what the
-    # package generates (its PlayGo tables, art the game lacks); a package's dates are 0 and are not compared
-    wrong = []
-    for path, data in GAME_FILES.items():
-        if path in LEFT_OUT:
-            if path in GENERATED:
-                continue
-            if path in back:
-                wrong.append("left in: " + path)
-        elif path == "sce_sys/param.json":
-            continue
-        elif path not in back:
-            wrong.append("missing: " + path)
-        elif back[path] != data:
-            wrong.append("differs: " + path)
-    extra = [p for p in back if p not in GAME_FILES and p not in GENERATED and p not in MAYBE_ART]
-    check("sources_files_" + label, not wrong and not extra, "%s extra=%s" % (wrong[:5], extra[:5]))
+    problems = compare(back)
+    check("sources_files_" + label, not problems, str(problems[:6]))
     pj = back.get("sce_sys/param.json", b"")
     params[label] = pj
     try:
@@ -154,7 +169,30 @@ for label, src in (("folder", GAME), ("p5z", p5z), ("exfat", exf)):
     for p in (pkg, fc, out):
         fresh(p)
 check("sources_param_same", len(set(params.values())) == 1 and b"" not in params.values(), str(len(set(params.values()))))
-for p in (p5z, exf):
+for p in (p5z, exf, noampr):
+    fresh(p)
+
+# a game packed by another tool-shaped source: the engine's own --folder packing (zstd packs, ampr_emu.index and a
+# runtime, fakelib/libSceAmpr.sprx among them) is a source whose original files are what the package holds
+rt = os.path.join(TMP, "runtime.sprx")
+with open(rt, "wb") as f:
+    f.write(mk.SELF + b"fake runtime for the test\x00" * 40)
+packed = fresh(os.path.join(TMP, "packed"))
+rc, so, err = run("pack", GAME, "-o", packed, "--folder", "--level", "3", "--runtime", rt)
+ampr = [p for p in tree(packed) if os.path.basename(p).startswith("ampr_")] if rc == 0 else []
+check("packed_source_made", rc == 0 and ampr and os.path.isfile(os.path.join(packed, "fakelib", "libSceAmpr.sprx")),
+      "rc=%d %s %s" % (rc, err[-300:], ampr))
+pkg = fresh(os.path.join(TMP, "from_packed.pkg"))
+rc, so, err = run("pack", packed, "--pkg", "-o", pkg, "--pkg-level", "fast", "--progress", "json")
+check("packed_source_pack", rc == 0 and result_of(so).get("ok") is True, "rc=%d %s %s" % (rc, so[-300:], err[-300:]))
+fc = fresh(os.path.join(TMP, "from_packed.ffpfsc"))
+rc, _, err = run("pack", pkg, "--ffpfsc", "-o", fc, "--threads", "2")
+out = fresh(os.path.join(TMP, "back_packed"))
+rc2, _, err2 = run("unpack", fc, "--original", "-o", out)
+back = tree(out) if rc == 0 and rc2 == 0 else {}
+problems = compare(back) if back else ["unreadable " + err[-200:] + err2[-200:]]
+check("packed_source_files", not problems, str(problems[:6]))
+for p in (packed, pkg, fc, out, rt):
     fresh(p)
 
 # ---- cli_levels -------------------------------------------------------------------------------------------------

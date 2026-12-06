@@ -12,18 +12,25 @@ Deterministic (fixed seeds and times) and quick. The game has what the package r
   sce_sys/license.info   512 bytes
   eboot.bin, *.prx       SELF-headed (54 14 F5 EE), as a dump's are
   Game/Content/Paks/pakchunk3-PS5.pak and Game/Saved/Config/x.ini   an Unreal game, whose Saved/ stays out
+  fakelib/libSceAmpr.sprx, fakelib/libSceAgc.sprx   SELF-headed; the first is the AMPR emulator and stays out of a
+                         package, the second is any other fakelib file and stays in (no ampr_emu.index: with it the
+                         folder would be read as a game packed by another tool)
   entitlements.txt, sce_sys/playgo-chunk.dat   what a package leaves out
   data/many/f0000.txt ... 2,000 small files in one folder, data/big.txt (5 MiB of text), data/noise.bin (3 MiB)
+
+Needs Python 3.9 or later (random.Random.randbytes).
 
 --variant writes the same game with one edit, for the refusals of the package (each its error code):
   plain_elf        eboot.bin is a plain ELF                         unsigned_executables
   no_licence       no sce_sys/license.dat                           no_licence
   licence_other    the licence is for another content ID            no_licence
   no_keystone      no sce_sys/keystone                              no_keystone
-  dlc              a DLC's param.json (no eboot.bin)                not_a_game
+  dlc              a DLC's param.json (no eboot.bin, and no category or DRM type: with an eboot.bin that
+                   param.json would be a game's)                    not_a_game
   app              an app's param.json (applicationCategoryType 1)  not_a_game
   bad_name         a file name with a character that is not ASCII   bad_names
   bad_param        param.json that is not JSON                      bad_input
+  no_ampr          no fakelib/libSceAmpr.sprx (an .exfat cannot carry it: its maxpack.sums rejects it)   none: packs
 """
 import argparse
 import hashlib
@@ -37,7 +44,7 @@ TITLE_ID = "PPSA01234"
 MTIME = 1700000000   # 2023-11-14, the same on every run
 SELF = b"\x54\x14\xf5\xee"
 ELF = b"\x7fELF"
-VARIANTS = ("plain_elf", "no_licence", "licence_other", "no_keystone", "dlc", "app", "bad_name", "bad_param")
+VARIANTS = ("plain_elf", "no_licence", "licence_other", "no_keystone", "dlc", "app", "bad_name", "bad_param", "no_ampr")
 
 
 def param_json(category=0, with_drm=True):
@@ -84,6 +91,8 @@ def game_files(variant=None):
     files = [("eboot.bin", eboot),
              ("Game/Binaries/PS5/CopperVale.prx", SELF + r.randbytes(60000)),
              ("Engine/Binaries/PS5/libengine.sprx", SELF + r.randbytes(40000)),
+             ("fakelib/libSceAmpr.sprx", SELF + r.randbytes(9000)),
+             ("fakelib/libSceAgc.sprx", SELF + r.randbytes(7000)),
              ("sce_sys/param.json", param_json(1 if variant == "app" else 0, variant != "dlc")),
              ("sce_sys/icon0.png", b"\x89PNG\r\n\x1a\n" + r.randbytes(12000)),
              ("sce_sys/keystone", b"keystone" + r.randbytes(88)),
@@ -99,7 +108,8 @@ def game_files(variant=None):
              ("data/noise.bin", r.randbytes(3 * 1024 * 1024)),
              ("data/empty.bin", b"")]
     files += [("data/many/f%04d.txt" % i, b"small file %d\n" % i * (1 + i % 7)) for i in range(2000)]
-    drop = {"no_licence": "sce_sys/license.dat", "no_keystone": "sce_sys/keystone", "dlc": "eboot.bin"}.get(variant)
+    drop = {"no_licence": "sce_sys/license.dat", "no_keystone": "sce_sys/keystone", "dlc": "eboot.bin",
+            "no_ampr": "fakelib/libSceAmpr.sprx"}.get(variant)
     files = [(p, d) for p, d in files if p != drop]
     if variant == "bad_name":
         files.append(("data/café.txt", b"not ASCII\n"))

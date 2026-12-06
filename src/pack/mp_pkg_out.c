@@ -1106,7 +1106,12 @@ int mp_pkg_out_finish(mp_pkg_out *w, mp_err *e) {
     if (put(w, zip, zlen, cnt_offset + clen, e) != 0) goto done;
     const uint64_t size = cnt_offset + clen + zlen;
 
-    // 8. Closed, then read back (D13). The blocks' records and digests are not needed any more.
+    // 8. Synced (stream.rs: out.sync_all()) and closed, then read back (D13), so what is read back is what reached
+    // the disk as far as the system can tell. The blocks' records and digests are not needed any more.
+    if (mp_wfile_sync(w->f, e) != 0) {
+        broke(w, NULL);
+        goto done;
+    }
     mp_wfile *f = w->f;
     w->f = NULL;
     if (mp_wfile_close(f, e) != 0) {

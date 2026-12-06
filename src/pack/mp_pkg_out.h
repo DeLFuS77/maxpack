@@ -105,7 +105,7 @@ int mp_pkg_out_write(mp_pkg_out *w, const void *p, size_t len, mp_err *e);
 int mp_pkg_out_file_end(mp_pkg_out *w, uint8_t sha256[32], mp_err *e);
 
 // Once mp_pkg_out_next gives (size_t)-1: the rest of the package (stream.rs write_package's order),
-// then the read-back (D13): dst is opened with mp_source_open_passcode and every file that went in
+// synced to the disk (mp_wfile_sync) and closed, then the read-back (D13): dst is opened with mp_source_open_passcode and every file that went in
 // must come back with its size and SHA-256 (the dates are 0 and not compared). Of the files the
 // reader adds, only the generated PlayGo tables (sce_sys/playgo-chunk.dat, playgo-hash-table.dat,
 // playgo-ficm.dat, playgo-scenario.json), equal to what was generated, and an empty sce_sys/icon0.png

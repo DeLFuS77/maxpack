@@ -279,8 +279,12 @@ static void check_reads(const char *dst, const game *g, int compressed) {
         int ours = 0;
         for (size_t i = 0; i < g->n && !ours; i++) ours = !strcmp(g->f[i].path, en->path);
         if (ours) continue;
-        if (!strncmp(en->path, "sce_sys/playgo-", 15)) continue;
-        if (!strcmp(en->path, "sce_sys/icon0.dds") && en->size == 0) continue;
+        // the generated PlayGo tables, and an empty icon the game has none of: nothing else
+        if (!strcmp(en->path, "sce_sys/playgo-chunk.dat") || !strcmp(en->path, "sce_sys/playgo-hash-table.dat") ||
+            !strcmp(en->path, "sce_sys/playgo-ficm.dat") || !strcmp(en->path, "sce_sys/playgo-scenario.json"))
+            continue;
+        if ((!strcmp(en->path, "sce_sys/icon0.png") || !strcmp(en->path, "sce_sys/icon0.dds")) && en->size == 0)
+            continue;
         MP_FAIL_("the reader gives %s, which did not go in", en->path);
     }
     MP_CHECK_EQ_U64(matched, g->n);
@@ -674,38 +678,123 @@ MP_TEST(pkg_deterministic) {
     game_free(&g);
 }
 
-// Flips a byte of keystone's stored bytes (the first block, raw at the stored level, at 0x10000).
-static void corrupt(void *ctx, const char *dst) {
-    int *done = ctx;
-    mp_file *f = NULL;
+// What before_read_back changes in the package, which is written at the stored level: every block raw
+// and stored where it is in the mount, so pfs_image.dat (from 0x10000) is the mount byte for byte.
+//   T_BYTE    flips a byte of keystone's (the first file, at mount 0)
+//   T_SIZE    the inode's size at mount offset `at` (8 bytes, equal to `size`) one less
+//   T_RENAME  the one name `from` in the inner metadata becomes `to` (as long)
+enum { T_BYTE, T_SIZE, T_RENAME };
+typedef struct {
+    int mode;
+    uint64_t at, size;
+    const char *from, *to;
+    int done;
+} tamper;
+
+static void tamper_hook(void *ctx, const char *dst) {
+    tamper *t = ctx;
+    uint64_t size = 0;
+    uint8_t *p = slurp(dst, &size), patch[64];
+    size_t n = 0;
+    uint64_t at = 0;
+    if (!p || size < 2 * BLK) {
+        free(p);
+        return;
+    }
+    const uint64_t image_end = BLK + le(p + 0x90, 4) * BLK;
+    if (t->mode == T_BYTE) {
+        at = BLK + 10;
+        patch[0] = p[at] ^ 0x5A;
+        n = 1;
+    } else if (t->mode == T_SIZE) {
+        at = BLK + t->at;
+        if (at + 8 <= image_end && le(p + at, 8) == t->size) {
+            for (int k = 0; k < 8; k++) patch[k] = (uint8_t)((t->size - 1) >> (8 * k));
+            n = 8;
+        }
+    } else {
+        size_t len = strlen(t->from), hits = 0;
+        for (uint64_t i = BLK; i + len <= image_end; i++)
+            if (p[i] == (uint8_t)t->from[0] && memcmp(p + i, t->from, len) == 0) {
+                hits++;
+                at = i;
+            }
+        if (hits == 1 && strlen(t->to) == len && len <= sizeof patch) {
+            memcpy(patch, t->to, len);
+            n = len;
+        }
+    }
+    free(p);
     mp_wfile *w = NULL;
-    uint8_t b = 0;
-    size_t got = 0;
-    if (mp_file_open_read(dst, &f, NULL) != 0) return;
-    int ok = mp_file_pread(f, &b, 1, BLK + 10, &got, NULL) == 0 && got == 1;
-    mp_file_close(f);
-    if (!ok || mp_wfile_reopen(dst, &w, NULL) != 0) return;
-    b ^= 0x5A;
-    if (mp_wfile_pwrite(w, &b, 1, BLK + 10, NULL) == 0) *done = 1;
+    if (!n || mp_wfile_reopen(dst, &w, NULL) != 0) return;
+    if (mp_wfile_pwrite(w, patch, n, at, NULL) == 0) t->done = 1;
     mp_wfile_close(w, NULL);
 }
 
+// Where the inner image's inode of g's file `path` keeps its size, in the mount (the plan again, every
+// date 0: the inode table follows the metadata's superblock block, 390 inodes of 0xA8 to 64 KiB).
+static uint64_t inode_size_at(const game *g, const char *path) {
+    mp_pkg_in_file in[64];
+    size_t ni = 0, want = (size_t)-1;
+    for (size_t i = 0; i < g->n && ni < 64; i++) {
+        int role = mp_pkg_cnt_role(g->f[i].path);
+        if (role != MP_PKG_IMAGE && role != MP_PKG_BOTH) continue;
+        if (!strcmp(g->f[i].path, path)) want = ni;
+        in[ni++] = (mp_pkg_in_file){g->f[i].path, g->f[i].size, 0, g->f[i].module};
+    }
+    mp_pkg_inner *pl = NULL;
+    uint64_t at = 0;
+    if (want != (size_t)-1 && mp_pkg_inner_plan(in, ni, 0, &pl, NULL) == 0) {
+        uint64_t ino = mp_pkg_inner_file(pl, want)->inode;
+        at = mp_pkg_inner_meta_base(pl) + BLK + ino / 390 * BLK + ino % 390 * 0xA8 + 8;
+    }
+    mp_pkg_inner_free(pl);
+    return at;
+}
+
+// The read-back is the last check before a package counts: each way a package can come back other
+// than what went in is verify_failed, and nothing is left at dst. The package's bytes are changed in
+// place between the writing and the read-back (before_read_back): a file's bytes, an inode's size, a
+// name in the inner metadata so that the reader gives a file that did not go in, and one so that a
+// file that went in is not given (renamed to sce_sys/icon0.dds, empty, which the reader may add).
 MP_TEST(pkg_verify_failed) {
     game g = {0};
     base_game(&g);
-    const char *dst = TMP "/corrupt.pkg";
+    add(&g, "sce_sys/icon0.ddx", 0, 0);   // an empty file, named as long as icon0.dds
+    tamper cases[4] = {
+        {T_BYTE, 0, 0, NULL, NULL, 0},
+        {T_SIZE, inode_size_at(&g, "data/text.txt"), 1500000, NULL, NULL, 0},
+        {T_RENAME, 0, 0, "empty.bin", "empty.biz", 0},
+        {T_RENAME, 0, 0, "icon0.ddx", "icon0.dds", 0},
+    };
+    static const char *const WHY[4] = {"sce_sys/keystone comes back different",
+                                       "data/text.txt comes back another size",
+                                       "it has data/empty.biz, which did not go in",
+                                       "sce_sys/icon0.ddx is not in it"};
+    MP_CHECK(cases[1].at != 0);
+    for (int c = 0; c < 4; c++) {
+        const char *dst = TMP "/corrupt.pkg";
+        mp_remove_file(dst);
+        mp_pkg_opts o;
+        opts_of(&o, MP_KENC_STORED, 2);
+        o.before_read_back = tamper_hook;
+        o.hook_ctx = &cases[c];
+        mp_err e = {{0}};
+        const char *code = NULL;
+        MP_CHECK(write_game(dst, &g, &o, &code, &e) == -1);
+        if (!cases[c].done) MP_FAIL_("case %d: the package was not changed", c);
+        MP_CHECK_STR(code, "verify_failed");
+        MP_CHECK_CONTAINS(e.msg, WHY[c]);
+        MP_CHECK(!exists(dst));
+    }
+    // and untouched, the same game reads back
+    const char *dst = TMP "/untouched.pkg";
     mp_remove_file(dst);
     mp_pkg_opts o;
     opts_of(&o, MP_KENC_STORED, 2);
-    int done = 0;
-    o.before_read_back = corrupt;
-    o.hook_ctx = &done;
     mp_err e = {{0}};
-    const char *code = NULL;
-    MP_CHECK(write_game(dst, &g, &o, &code, &e) == -1);
-    MP_CHECK(done == 1);
-    MP_CHECK_STR(code, "verify_failed");
-    MP_CHECK(!exists(dst));
+    MP_CHECK(write_game(dst, &g, &o, NULL, &e) == 0);
+    mp_remove_file(dst);
     game_free(&g);
 }
 

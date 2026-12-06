@@ -21,6 +21,12 @@
 // Every date in the images is 0 (D11): the files' mtime is not used; gen_mtime only dates the SI's
 // members. The bytes do not depend on `threads`. No global state; OS calls through mp_platform.h.
 //
+// Lifetimes: the writer borrows, it does not copy. The files[] array given to mp_pkg_out_open, every
+// path and every bytes buffer in it, the options struct's strings and buffers (content_id, passcode,
+// game_scenario, game_chunk_dat) and the callbacks' contexts must stay valid and unchanged until
+// mp_pkg_out_close: mp_pkg_out_finish and its read-back read them again. Only dst and the options
+// struct itself (not what it points to) are copied.
+//
 // Ported from phantomptr/ps5upload (GPL-3.0-or-later), engine/crates/ps5upload-fpkg/src/stream.rs and
 // kraken_image.rs at 0341b87.
 #ifndef MP_PKG_OUT_H
@@ -36,7 +42,8 @@
 // whole file (size bytes), or NULL for a file the caller streams. Every file whose mp_pkg_cnt_role is
 // not MP_PKG_IMAGE must be given whole, sce_sys/param.json (the package's own, rewritten) among them.
 // The writer asks mp_pkg_cnt_role where each goes: MP_PKG_IMAGE and MP_PKG_BOTH files are in the
-// inner image, the others in the CNT only. mtime is not used (D11).
+// inner image, the others in the CNT only. mtime is not used (D11). path and bytes are borrowed until
+// mp_pkg_out_close.
 typedef struct {
     const char *path;
     uint64_t size;
@@ -47,10 +54,11 @@ typedef struct {
 
 // content_id: the package's (36 characters); passcode: NULL or "" for MP_PKG_DEFAULT_PASSCODE.
 // level: how the blocks are encoded; threads: how many threads encode them (0 is 1, at most 64), while
-// the caller's thread hashes and writes them. gen_mtime: the game's newest date (the SI's ZIP times). chunks: PlayGo chunks
-// (1-255, mp_pkg_playgo_chunks_for_game); game_scenario and game_chunk_dat: the game's own
-// sce_sys/playgo-scenario.json and playgo-chunk.dat, for the languages (may be NULL). content_version:
-// the BCD word of param.json's contentVersion (FIH 0x9C).
+// the caller's thread hashes and writes them. gen_mtime: the game's newest date (the SI's ZIP times).
+// chunks: PlayGo chunks (1-255, mp_pkg_playgo_chunks_for_game); game_scenario and game_chunk_dat: the
+// game's own sce_sys/playgo-scenario.json and playgo-chunk.dat, for the languages (may be NULL).
+// content_version: the BCD word of param.json's contentVersion (FIH 0x9C). The struct itself is
+// copied by mp_pkg_out_open; what its pointers point to is borrowed until mp_pkg_out_close.
 // step (may be NULL): while the image is written, the mount's bytes written so far out of the mount
 // (mp_pkg_inner_mount); then, in mp_pkg_out_finish's read-back, the bytes read back so far out of
 // all the files' (a new count from 0). cancelled (may be NULL): 1 stops the writing or the read-back
@@ -76,7 +84,8 @@ typedef struct {
 typedef struct mp_pkg_out mp_pkg_out;
 
 // Plans the inner image (mp_pkg_inner_plan, every date 0) and creates dst (refused if it exists).
-// files[0..n) and their bytes must stay valid until mp_pkg_out_close; the paths are copied. Refuses
+// dst is copied; files[0..n), their paths and bytes, and what o points to are borrowed until
+// mp_pkg_out_close (see Lifetimes above), never copied. Refuses
 // first, with *e, what would fail only after the stream: a content ID or passcode not of the CNT's
 // form, a chunk count outside 1-255, an unknown level, no sce_sys/param.json, a file that must be
 // given whole and is not, a CNT file given twice, and a game whose layout map would be refused (its

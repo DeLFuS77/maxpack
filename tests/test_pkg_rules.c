@@ -344,6 +344,29 @@ MP_TEST(rules_param) {
                          "\", \"titleId\": \"PPSA01234\"}",
                          GIB, 1, "{\"contentId\": \"" CID "\", \"titleId\": \"PPSA01234\"}"));
 
+    // The same names in a nested object ahead of the top-level ones (and a serviceIdForSharing outside
+    // addcont): only the top-level values change, the nested ones stay byte for byte.
+    {
+#define NESTED                                                                                         "\"other\": {\"titleId\": \"PPSA09999\", \"contentId\": \"EP0000-PPSA09999_00-OTHER00000000000\", "         "\"applicationDrmType\": \"free\", \"attributePub\": 7, \"versionFileUri\": \"u\", "                      "\"originContentVersion\": \"01.000.000\", \"addcontMountLevel\": 9, "                                  "\"serviceIdForSharing\": [\"KEEP-ME\"]}, \"list\": [{\"titleId\": \"x]\\\"}\"}], "
+        const char *in = "{" NESTED "\"applicationCategoryType\": 0, \"applicationDrmType\": \"free\", "
+                         "\"addcont\": {\"x\": {\"serviceIdForSharing\": [\"AA\"]}, \"serviceIdForSharing\": [\"UP4433-CUSA00744_00\"]}, "
+                         "\"contentId\": \"" CID "\", \"titleId\": \"PPSA09999\", \"attributePub\": 3, "
+                         "\"kernel\": {\"addcontMountLevel\": 2}, \"versionFileUri\": \"https://x\", "
+                         "\"originContentVersion\": \"01.000.000\"}";
+        const char *want = "{" NESTED "\"applicationCategoryType\": 0, \"applicationDrmType\": \"standard\", "
+                           "\"addcont\": {\"x\": {\"serviceIdForSharing\": [\"AA\"]}, \"serviceIdForSharing\": [\"                   \"]}, "
+                           "\"contentId\": \"" CID "\", \"titleId\": \"PPSA01234\", \"attributePub\": 0, "
+                           "\"kernel\": {\"addcontMountLevel\": 2}, \"versionFileUri\": \"\"}";
+        MP_CHECK(rewrites_to(in, GIB, 10, want));
+        // A top-level titleId that is missing is added, not borrowed from the nested one; a top-level
+        // addcont that is missing blanks nothing.
+        const char *in2 = "{\"other\": {\"titleId\": \"PPSA09999\", \"serviceIdForSharing\": [\"KEEP\"]}, "
+                          "\"contentId\": \"" CID "\"}";
+        const char *want2 = "{\"titleId\":\"PPSA01234\",\"other\": {\"titleId\": \"PPSA09999\", \"serviceIdForSharing\": [\"KEEP\"]}, "
+                            "\"contentId\": \"" CID "\"}";
+        MP_CHECK(rewrites_to(in2, GIB, 10, want2));
+    }
+
     // Bytes that are not UTF-8 (the engine's JSON reader refuses them): a clean refusal, no cut anywhere.
     {
         uint8_t p[256];

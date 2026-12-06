@@ -224,29 +224,64 @@ static int splice(buf *b, size_t start, size_t end, const void *rep, size_t rl) 
     return 0;
 }
 
-// The first place at or after from where the quoted key stands as a member's name (ws, ':', ws follow):
-// *key_at the key's opening quote, *val the first byte of its value. 0 if there is none.
-static int find_key(const buf *b, const char *key, size_t from, size_t *key_at, size_t *val) {
+// The member named by the quoted key directly inside the object that opens at b[lo] (lo may be before it:
+// the first '{' found is the object) and ends by hi: ws, ':', ws follow the name. Strings are skipped
+// whole and nested objects and arrays are passed over, so only a member of that object itself counts,
+// the one mp_json reads. *key_at the key's opening quote, *val the first byte of its value. 0 if none.
+static int find_member(const buf *b, const char *key, size_t lo, size_t hi, size_t *key_at, size_t *val) {
     size_t kl = strlen(key);
-    for (size_t i = from; i + kl <= b->n; i++) {
-        if (b->p[i] != (uint8_t)key[0] || memcmp(b->p + i, key, kl) != 0) continue;
-        size_t j = i + kl;
-        while (j < b->n && is_ws(b->p[j])) j++;
-        if (j >= b->n || b->p[j] != ':') continue;
-        j++;
-        while (j < b->n && is_ws(b->p[j])) j++;
-        *key_at = i;
-        *val = j;
-        return 1;
+    int depth = 0;
+    for (size_t i = lo; i < hi && i < b->n; i++) {
+        uint8_t c = b->p[i];
+        if (c == '{' || c == '[') {
+            depth++;
+        } else if (c == '}' || c == ']') {
+            if (--depth <= 0) return 0;
+        } else if (c == '"') {
+            size_t s = i;
+            for (i++; i < hi && i < b->n && b->p[i] != '"'; i++)
+                if (b->p[i] == '\\') i++;
+            if (i >= b->n) return 0;
+            if (depth != 1 || i - s + 1 != kl || memcmp(b->p + s, key, kl) != 0) continue;
+            size_t j = i + 1;
+            while (j < b->n && is_ws(b->p[j])) j++;
+            if (j >= b->n || b->p[j] != ':') continue;
+            j++;
+            while (j < b->n && is_ws(b->p[j])) j++;
+            *key_at = s;
+            *val = j;
+            return 1;
+        }
     }
     return 0;
+}
+
+// find_member in the file's top-level object.
+static int find_key(const buf *b, const char *key, size_t *key_at, size_t *val) {
+    return find_member(b, key, 0, b->n, key_at, val);
+}
+
+// The end (past its closing brace) of the object that opens at b[open], or the file's end.
+static size_t object_end(const buf *b, size_t open) {
+    int depth = 0;
+    for (size_t i = open; i < b->n; i++) {
+        uint8_t c = b->p[i];
+        if (c == '{' || c == '[') depth++;
+        else if (c == '}' || c == ']') {
+            if (--depth == 0) return i + 1;
+        } else if (c == '"') {
+            for (i++; i < b->n && b->p[i] != '"'; i++)
+                if (b->p[i] == '\\') i++;
+        }
+    }
+    return b->n;
 }
 
 // The inside of the string value of the first key (string_value_span): [*start, *end). 0 if the key is not
 // there or its value is not a string.
 static int string_span(const buf *b, const char *key, size_t *key_at, size_t *start, size_t *end) {
     size_t v;
-    if (!find_key(b, key, 0, key_at, &v) || v >= b->n || b->p[v] != '"') return 0;
+    if (!find_key(b, key, key_at, &v) || v >= b->n || b->p[v] != '"') return 0;
     size_t i = v + 1;
     while (i < b->n && b->p[i] != '"') i += b->p[i] == '\\' && i + 1 < b->n ? 2 : 1;
     if (i >= b->n) return 0;
@@ -262,10 +297,17 @@ static int set_string(buf *b, const char *key, const char *value) {
     return splice(b, s, e, value, strlen(value)) == 0 ? 1 : -1;
 }
 
-// sdk_rules.rs set_number: the number after the first key becomes value. 1, 0 (no such number), -1.
-static int set_number(buf *b, const char *key, uint64_t value) {
+// sdk_rules.rs set_number: the number of the top-level member key (of the top-level member parent, if
+// that is not NULL) becomes value. 1, 0 (no such number), -1.
+static int set_number(buf *b, const char *parent, const char *key, uint64_t value) {
     size_t k, v;
-    if (!find_key(b, key, 0, &k, &v)) return 0;
+    if (parent) {
+        size_t p;
+        if (!find_key(b, parent, &k, &p) || p >= b->n || b->p[p] != '{') return 0;
+        if (!find_member(b, key, p, object_end(b, p), &k, &v)) return 0;
+    } else if (!find_key(b, key, &k, &v)) {
+        return 0;
+    }
     size_t e = v;
     while (e < b->n && ((b->p[e] >= '0' && b->p[e] <= '9') || b->p[e] == '-')) e++;
     if (e == v) return 0;
@@ -344,10 +386,12 @@ static int remove_string_field(buf *b, const char *key) {
     return splice(b, c - 1, end, NULL, 0);
 }
 
-// source.rs blank_string_array: every string inside the first key's array becomes spaces of its length.
+// source.rs blank_string_array: every string inside the key's array becomes spaces of its length.
 static void blank_string_array(buf *b, const char *key) {
-    size_t k, v;
-    if (!find_key(b, key, 0, &k, &v) || v >= b->n || b->p[v] != '[') return;
+    size_t k, v, a;
+    // addcont.serviceIdForSharing only: the member of the top-level addcont object, nowhere else.
+    if (!find_key(b, "\"addcont\"", &k, &a) || a >= b->n || b->p[a] != '{') return;
+    if (!find_member(b, key, a, object_end(b, a), &k, &v) || v >= b->n || b->p[v] != '[') return;
     int in_str = 0;
     for (size_t i = v + 1; i < b->n; i++) {
         uint8_t c = b->p[i];
@@ -452,7 +496,7 @@ static int size_class_rewrite(buf *b, const mp_json *j, uint64_t unpacked, uint6
     if (!has_current || current != attribute) {
         int rc;
         if (has_current) {
-            rc = set_number(b, "\"attributePub\"", attribute);
+            rc = set_number(b, NULL, "\"attributePub\"", attribute);
         } else {
             char raw[4] = {(char)('0' + attribute), 0};
             rc = insert_raw(b, "attributePub", raw) == 0 ? 1 : -1;
@@ -468,7 +512,7 @@ static int size_class_rewrite(buf *b, const mp_json *j, uint64_t unpacked, uint6
     }
     // The level only ever comes down, so a field that is absent (level 0) never needs adding.
     if (level != mount) {
-        int rc = set_number(b, "\"addcontMountLevel\"", level);
+        int rc = set_number(b, "\"kernel\"", "\"addcontMountLevel\"", level);
         if (rc < 0) {
             mp_err_set(e, "out of memory");
             return -1;

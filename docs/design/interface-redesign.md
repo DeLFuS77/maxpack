@@ -180,14 +180,21 @@ Everything stays in its place: sections on the left, list in the centre, options
 progress at the bottom.
 
 - **Menu.**
-  - A highlight (blue gradient with a stripe on the left) slides with `translateY` to the open section.
+  - At its top, MaxPack's icon (`frontend/img/maxpack.png`, made by `go run ./build/icon`), its name and the
+    window's version, as the console's page shows them.
+  - A pill slides with `translateY` to the open section, as on the console's page: white with dark ink in the
+    dark theme, navy with white ink in the light one (`--pill`, `--pill-ink`, `--pill-sub`). On its first
+    placement it does not sweep in.
   - The little square of the open section's icon fills with the blue to cyan gradient and grows a
     little.
   - Verify and Details keep their teal tone.
 - **Section header.**
-  - Title at 26 px, weight 700.
+  - Title at 28 px, weight 800.
   - Little icon square with the gradient.
-  - A soft blue glow behind, which does not move.
+  - A soft blue glow behind, which does not move, and the work area lit as the console's page is: MaxPack
+    blue at the top left, violet at the top right (`--amb-1`, `--amb-2`).
+  - A section opened: its title, its list and its options come in one after the other (`enterPage`,
+    `rise-in` with `animation-fill-mode: backwards`).
 - **Empty list.**
   - The drop arrow floats slowly.
   - A ring pulses behind it, with `scale` and `opacity`.

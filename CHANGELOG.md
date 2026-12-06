@@ -6,6 +6,11 @@ All notable changes to MaxPack are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **A new icon**, the same as the console's: a package pressed flat by two arrows, on MaxPack's blue to violet light. `go run ./build/icon` now makes every icon of the window (Windows, macOS, Linux and the page's) from that drawing, `gui/build/icon/art.png`, whose source is `gui/build/icon/maxpack.svg`.
+- **The window matches the console's new page.** MaxPack's icon, name and version at the top of the menu; the open section on a pill that slides to it (white in the dark theme, navy in the light one); the work area lit in MaxPack's blue and violet; a bolder title; and a section that opens brings its title, list and options in one after the other.
+
 ## [1.5.0] - 2026-12-05
 
 The first stable version since 1.2.0. It holds everything in the pre-releases 1.3.0-beta.1 to 1.5.0-beta.2 below, and the changes here to 1.5.0-beta.2.

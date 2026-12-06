@@ -20,6 +20,9 @@
   --btn-grad: linear-gradient(90deg, #2d7dff, #36e2ff); --btn-ink: #04111f;
   --glow: rgba(54, 226, 255, .45); --head-glow: rgba(45, 125, 255, .22);
   --ease: cubic-bezier(.3, 1.35, .5, 1);
+  --amb-1: rgba(45, 125, 255, .2); --amb-2: rgba(138, 77, 255, .14);
+  /* the pill of the open section: white with dark ink in the dark theme, navy with white ink in the light one */
+  --pill: rgba(255, 255, 255, .94); --pill-ink: #0b1220; --pill-sub: #4a5568;
   --display: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, "SF Pro Display", sans-serif;
   color-scheme: dark;
 }
@@ -36,6 +39,8 @@
     --grad-console: linear-gradient(90deg, #6a48d7, #8b6cf0);
     --btn-grad: linear-gradient(90deg, #1b6ef3, #1259d6); --btn-ink: #fff;
     --glow: rgba(27, 110, 243, .28); --head-glow: rgba(27, 110, 243, .12);
+    --amb-1: rgba(27, 110, 243, .1); --amb-2: rgba(106, 72, 215, .07);
+    --pill: #0f1a33; --pill-ink: #fff; --pill-sub: rgba(255, 255, 255, .74);
     color-scheme: light;
   }
 }
@@ -50,6 +55,8 @@
   --grad-console: linear-gradient(90deg, #6a48d7, #8b6cf0);
   --btn-grad: linear-gradient(90deg, #1b6ef3, #1259d6); --btn-ink: #fff;
   --glow: rgba(27, 110, 243, .28); --head-glow: rgba(27, 110, 243, .12);
+  --amb-1: rgba(27, 110, 243, .1); --amb-2: rgba(106, 72, 215, .07);
+  --pill: #0f1a33; --pill-ink: #fff; --pill-sub: rgba(255, 255, 255, .74);
   color-scheme: light;
 }
 
@@ -60,7 +67,7 @@ body {
   background: var(--bg); color: var(--text); font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Ubuntu, Cantarell, sans-serif;
   display: flex; flex-direction: column; user-select: none; -webkit-user-select: none;
 }
-h1 { font: 700 26px/1.2 var(--display); letter-spacing: -.02em; margin: 0; }
+h1 { font: 800 28px/1.2 var(--display); letter-spacing: -.025em; margin: 0; }
 h2 { font-size: 13px; font-weight: 700; color: var(--text); margin: 0 0 10px; }
 .muted { color: var(--muted); }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
@@ -100,12 +107,13 @@ main { flex: 1; display: flex; min-height: 0; }
 
 /* the sections, by group; the highlight of the open one slides to it (placeNavHighlight) */
 nav { position: relative; width: 196px; flex: none; border-inline-end: 1px solid var(--line); background: var(--panel); padding: 12px 8px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+/* the open section on a pill (white in the dark theme), as the console's page marks its open screen and section */
 .nav-hl {
-  position: absolute; inset-inline: 8px; top: 0; height: 46px; border-radius: var(--radius);
-  background: linear-gradient(90deg, var(--accent-soft), transparent); box-shadow: inset 3px 0 0 var(--accent);
-  opacity: 0; transition: transform .4s var(--ease), opacity .2s; pointer-events: none;
+  position: absolute; inset-inline: 8px; top: 0; height: 46px; border-radius: 12px;
+  background: var(--pill); box-shadow: 0 4px 14px rgba(0, 0, 0, .32);
+  opacity: 0; pointer-events: none;
 }
-.nav-hl.on { opacity: 1; }
+.nav-hl.on { opacity: 1; transition: transform .4s var(--ease), opacity .2s; }
 nav .icon { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 nav .group { font-size: 12px; font-weight: 600; color: var(--muted); padding: 12px 12px 4px; }
 nav div.group:first-of-type { padding-top: 2px; }
@@ -114,7 +122,13 @@ nav button > span { min-width: 0; }
 nav button b { display: block; font-weight: 600; }
 nav button small { display: block; font-size: 11px; color: var(--muted); }
 nav button:hover:not(:disabled) { background: var(--hover); }
-nav button.on, nav button.on:hover:not(:disabled) { background: transparent; }
+nav button.on, nav button.on:hover:not(:disabled) { background: transparent; color: var(--pill-ink); }
+nav button.on small { color: var(--pill-sub); }
+/* MaxPack and its version, over the sections: the icon as a tile, lit in its blue and violet */
+.brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 12px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
+.brand img { width: 40px; height: 40px; flex: none; filter: drop-shadow(0 4px 10px rgba(60, 160, 255, .35)); }
+.brand b { display: block; font: 800 17px/1.1 var(--display); letter-spacing: -.02em; }
+.brand small { display: block; margin-top: 2px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 /* the icon of a section on a tile in the color of its group, filled when the section is open */
 .tile { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 10px; color: var(--tone); background: color-mix(in srgb, var(--tone) 15%, transparent); transition: transform .3s var(--ease); }
 .tone-space { --tone: var(--tone-space); --tone-grad: var(--grad); }
@@ -132,7 +146,9 @@ nav button.on .tile, nav button.on:hover:not(:disabled) .tile { background: var(
 @media (max-height: 640px) { nav button small { display: none; } }
 
 /* the work: title, list, progress */
-#work { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+/* the light of the console's page behind the work: MaxPack blue on the left, violet on the right; it does not move */
+#work { flex: 1; display: flex; flex-direction: column; min-width: 0;
+  background: radial-gradient(55% 45% at 12% 0%, var(--amb-1), transparent 70%), radial-gradient(45% 40% at 96% 0%, var(--amb-2), transparent 70%); }
 .page-head { position: relative; padding: 22px 24px 4px; }
 /* a soft light behind the title, in the blue of MaxPack; it does not move */
 #work .page-head::before { content: ""; position: absolute; left: -80px; top: -140px; width: 560px; height: 280px; background: radial-gradient(closest-side, var(--head-glow), transparent); pointer-events: none; }
@@ -627,6 +643,18 @@ label .has-help, button.has-help { cursor: pointer; }
 .help-pop.above .help-arrow { top: auto; bottom: -7px; background: var(--raised); border: 0; border-right: 1px solid color-mix(in srgb, var(--help-tone) 42%, var(--line)); border-bottom: 1px solid color-mix(in srgb, var(--help-tone) 42%, var(--line)); }
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 12px); } }
 @keyframes slide-down { from { opacity: 0; transform: translateY(-8px); } }
+
+/* a section opened (enterPage): its title, its list and its options come in one after the other; backwards, so
+   nothing is held at its last frame once it is over */
+@keyframes rise-in { from { opacity: 0; transform: translateY(10px) scale(.99); } }
+#work.enter > *, #options.enter > .block:not([hidden]) { animation: rise-in .42s var(--ease) backwards; }
+#work.enter > :nth-child(2), #options.enter > .block:nth-child(3) { animation-delay: .04s; }
+#work.enter > :nth-child(3), #options.enter > .block:nth-child(4) { animation-delay: .08s; }
+#work.enter > :nth-child(4), #options.enter > .block:nth-child(5) { animation-delay: .12s; }
+#work.enter > :nth-child(n+5), #options.enter > .block:nth-child(n+6) { animation-delay: .16s; }
+/* the icons of the sections nudge under the pointer */
+nav button .tile .icon { transition: transform .25s var(--ease); }
+nav button:hover:not(:disabled) .tile .icon { transform: scale(1.12); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

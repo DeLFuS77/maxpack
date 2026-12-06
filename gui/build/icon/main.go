@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Command icon draws the provisional icon of MaxPack: the glyph of Compress in the sidebar (two
-// arrows pointing at a line) in white on a rounded square of the accent color of the page. It
-// uses only the standard library, so the program of the window depends on nothing for it:
+// Command icon makes the icons of MaxPack from its drawing, build/icon/art.png: build/icon/maxpack.svg
+// (the same drawing as the console's ps5/icon.svg) at 1024 x 1024, full bleed. Here the drawing is put
+// in a rounded square with a margin around it, as the icons of macOS are, and averaged down to each
+// size. It uses only the standard library, so the program of the window depends on nothing for it:
 //
-//	go run ./build/icon            (from gui/, writes build/appicon.png, build/appicon.ico and
-//	                                build/linux/maxpack.png)
+//	go run ./build/icon            (from gui/, writes build/appicon.png, build/appicon.ico,
+//	                                build/linux/maxpack.png and frontend/img/maxpack.png)
+//
+// art.png is made from the SVG by a browser (a screenshot of it at device scale 4, 2048 px wide, halved
+// with a 2 x 2 average), which draws its gradients and filters smooth.
 package main
 
 import (
@@ -15,6 +19,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"image/draw"
 	"image/png"
 	"math"
 	"os"
@@ -26,44 +31,29 @@ const (
 	pngSize = 1024
 	margin  = 64.0 / 1024
 	corner  = 0.225 * (1 - 2*margin)
-	// the glyph is the 24 x 24 grid of the icons of the page, drawn this big (of the image) with a
-	// line of 2.4 of those units
-	glyph  = 23.0 * 24 / 1024
-	stroke = 2.4 * glyph / 24 / 2 // half the width of the line
-	sub    = 4                    // samples per side of a pixel, for smooth edges
+	sub     = 4 // samples per side of a pixel, for the smooth edge of the square
 )
 
 // the sizes of the Windows icon
 var icoSizes = []int{16, 32, 48, 64, 256}
 
-// the glyph of Compress in index.html: M12 3v6 m0 0-3-3 m3 3 3-3 M12 21v-6 m0 0-3 3 m3-3 3 3 M5 12h14
-var segments = [][4]float64{
-	{12, 3, 12, 9}, {12, 9, 9, 6}, {12, 9, 15, 6},
-	{12, 21, 12, 15}, {12, 15, 9, 18}, {12, 15, 15, 18},
-	{5, 12, 19, 12},
-}
-
 func main() {
 	dir := flag.String("dir", "build", "the build folder, where the icons are written")
+	artPath := flag.String("art", filepath.Join("build", "icon", "art.png"), "the drawing, full bleed")
+	page := flag.String("page", filepath.Join("frontend", "img", "maxpack.png"), "the icon of the window's page, in its menu")
 	flag.Parse()
-	var encoded bytes.Buffer
-	if err := png.Encode(&encoded, render(pngSize)); err != nil {
+	art, err := loadArt(*artPath)
+	if err != nil {
 		fail(err)
 	}
-	if err := os.WriteFile(filepath.Join(*dir, "appicon.png"), encoded.Bytes(), 0o644); err != nil {
-		fail(err)
-	}
-	if err := os.WriteFile(filepath.Join(*dir, "appicon.ico"), icon(), 0o644); err != nil {
+	writePNG(filepath.Join(*dir, "appicon.png"), render(art, pngSize))
+	if err := os.WriteFile(filepath.Join(*dir, "appicon.ico"), icon(art), 0o644); err != nil {
 		fail(err)
 	}
 	// the icon of the menu of Linux, at the size install.sh puts it for
-	encoded.Reset()
-	if err := png.Encode(&encoded, render(256)); err != nil {
-		fail(err)
-	}
-	if err := os.WriteFile(filepath.Join(*dir, "linux", "maxpack.png"), encoded.Bytes(), 0o644); err != nil {
-		fail(err)
-	}
+	writePNG(filepath.Join(*dir, "linux", "maxpack.png"), render(art, 256))
+	// the page shows it 40 px wide: 96 px is sharp on a screen at 2x or more
+	writePNG(*page, render(art, 96))
 }
 
 func fail(err error) {
@@ -71,44 +61,90 @@ func fail(err error) {
 	os.Exit(1)
 }
 
-// render draws the icon n pixels wide.
-func render(n int) *image.NRGBA {
-	// the accent of the light theme of the page (style.css), which white reads well on
-	back := color.NRGBA{R: 0x0a, G: 0x6f, B: 0xb0, A: 255}
+func writePNG(path string, img image.Image) {
+	var encoded bytes.Buffer
+	if err := (&png.Encoder{CompressionLevel: png.BestCompression}).Encode(&encoded, img); err != nil {
+		fail(err)
+	}
+	if err := os.WriteFile(path, encoded.Bytes(), 0o644); err != nil {
+		fail(err)
+	}
+}
+
+// loadArt reads the drawing as RGBA, so its pixels are read without an interface call each.
+func loadArt(path string) (*image.RGBA, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	src, err := png.Decode(f)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	art := image.NewRGBA(image.Rect(0, 0, src.Bounds().Dx(), src.Bounds().Dy()))
+	draw.Draw(art, art.Bounds(), src, src.Bounds().Min, draw.Src)
+	return art, nil
+}
+
+// render draws the icon n pixels wide: each pixel of the square is the mean of the part of the drawing
+// under it, and the square's edge and corners are smoothed with sub x sub samples.
+func render(art *image.RGBA, n int) *image.NRGBA {
 	img := image.NewNRGBA(image.Rect(0, 0, n, n))
+	aw, ah := float64(art.Rect.Dx()), float64(art.Rect.Dy())
+	lo, side := margin*float64(n), (1-2*margin)*float64(n) // the square, in pixels of the icon
 	for y := 0; y < n; y++ {
 		for x := 0; x < n; x++ {
-			var square, white float64
+			var in float64
 			for sy := 0; sy < sub; sy++ {
 				for sx := 0; sx < sub; sx++ {
-					px := (float64(x) + (float64(sx)+0.5)/sub) / float64(n)
-					py := (float64(y) + (float64(sy)+0.5)/sub) / float64(n)
-					if inSquare(px, py) {
-						square++
-						if inGlyph(px, py) {
-							white++
-						}
+					if inSquare((float64(x)+(float64(sx)+0.5)/sub)/float64(n), (float64(y)+(float64(sy)+0.5)/sub)/float64(n)) {
+						in++
 					}
 				}
 			}
-			if square == 0 {
+			if in == 0 {
 				continue
 			}
-			mix := white / square
-			img.SetNRGBA(x, y, color.NRGBA{
-				R: uint8(math.Round(float64(back.R)*(1-mix) + 255*mix)),
-				G: uint8(math.Round(float64(back.G)*(1-mix) + 255*mix)),
-				B: uint8(math.Round(float64(back.B)*(1-mix) + 255*mix)),
-				A: uint8(math.Round(255 * square / (sub * sub))),
-			})
+			c := area(art, (float64(x)-lo)/side*aw, (float64(y)-lo)/side*ah, (float64(x+1)-lo)/side*aw, (float64(y+1)-lo)/side*ah)
+			c.A = uint8(math.Round(255 * in / (sub * sub)))
+			img.SetNRGBA(x, y, c)
 		}
 	}
 	return img
 }
 
+// area is the mean colour of the drawing over the box [x0, x1) x [y0, y1), in its pixels: each pixel
+// weighs as much as the box covers of it, and what falls outside the drawing does not count.
+func area(art *image.RGBA, x0, y0, x1, y1 float64) color.NRGBA {
+	var r, g, b, weight float64
+	for j := int(math.Floor(y0)); float64(j) < y1; j++ {
+		wy := math.Min(y1, float64(j+1)) - math.Max(y0, float64(j))
+		if wy <= 0 || j < 0 || j >= art.Rect.Dy() {
+			continue
+		}
+		for i := int(math.Floor(x0)); float64(i) < x1; i++ {
+			wx := math.Min(x1, float64(i+1)) - math.Max(x0, float64(i))
+			if wx <= 0 || i < 0 || i >= art.Rect.Dx() {
+				continue
+			}
+			p := art.PixOffset(i, j)
+			w := wx * wy
+			r += float64(art.Pix[p]) * w
+			g += float64(art.Pix[p+1]) * w
+			b += float64(art.Pix[p+2]) * w
+			weight += w
+		}
+	}
+	if weight == 0 {
+		return color.NRGBA{}
+	}
+	return color.NRGBA{R: uint8(math.Round(r / weight)), G: uint8(math.Round(g / weight)), B: uint8(math.Round(b / weight))}
+}
+
 // icon is the Windows icon: the same drawing at several sizes, as bitmaps (what the installer
 // maker and the resources of a program take everywhere).
-func icon() []byte {
+func icon(art *image.RGBA) []byte {
 	var head, body bytes.Buffer
 	le := binary.LittleEndian
 	binary.Write(&head, le, [3]uint16{0, 1, uint16(len(icoSizes))})
@@ -124,7 +160,7 @@ func icon() []byte {
 			X, Y          int32
 			Used, Needed  uint32
 		}{40, int32(n), int32(2 * n), 1, 32, 0, uint32(4 * n * n), 0, 0, 0, 0})
-		img := render(n)
+		img := render(art, n)
 		for y := n - 1; y >= 0; y-- { // bottom up, as BGRA
 			for x := 0; x < n; x++ {
 				c := img.NRGBAAt(x, y)
@@ -155,24 +191,4 @@ func inSquare(x, y float64) bool {
 	cx := math.Min(math.Max(x, lo+corner), hi-corner)
 	cy := math.Min(math.Max(y, lo+corner), hi-corner)
 	return math.Hypot(x-cx, y-cy) <= corner
-}
-
-// inGlyph tells whether the point (in 0..1) is within the line of the glyph, round at its ends.
-func inGlyph(x, y float64) bool {
-	offset := (1 - glyph) / 2
-	gx, gy := (x-offset)/glyph*24, (y-offset)/glyph*24
-	for _, s := range segments {
-		if distance(gx, gy, s[0], s[1], s[2], s[3]) <= stroke/glyph*24 {
-			return true
-		}
-	}
-	return false
-}
-
-// distance is how far the point is from the segment.
-func distance(px, py, ax, ay, bx, by float64) float64 {
-	dx, dy := bx-ax, by-ay
-	t := ((px-ax)*dx + (py-ay)*dy) / (dx*dx + dy*dy)
-	t = math.Max(0, math.Min(1, t))
-	return math.Hypot(px-(ax+t*dx), py-(ay+t*dy))
 }

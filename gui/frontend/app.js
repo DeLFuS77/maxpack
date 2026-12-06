@@ -1516,6 +1516,7 @@ function setSection(section) {
   state.section = section;
   if (was === "console" && section !== "console") leaveConsole();
   render();
+  if (section !== was) enterPage();
   if (section === "settings") previewNames(state.settings.NameTemplate || defaultTemplate);
   return section === "console" && was !== "console" ? enterConsole() : Promise.resolve();
 }
@@ -1537,7 +1538,17 @@ function placeNavHighlight() {
   if (!on || !on.offsetHeight) return;
   highlight.style.height = on.offsetHeight + "px";
   highlight.style.transform = "translateY(" + on.offsetTop + "px)";
-  highlight.classList.add("on");
+  // the first time, the place is taken before the slide is on: it does not sweep in from the top
+  if (!highlight.classList.contains("on")) { void highlight.offsetWidth; highlight.classList.add("on"); }
+}
+
+// a section opened: its title, its list and its options come in one after the other (style.css, .enter)
+function enterPage() {
+  for (const element of [$("work"), $("options")]) {
+    element.classList.remove("enter");
+    void element.offsetWidth;
+    element.classList.add("enter");
+  }
 }
 
 function paintNav() {
@@ -1548,6 +1559,7 @@ function paintNav() {
   }
   placeNavHighlight();
   const setup = state.setup, core = $("side-core");
+  $("brand-version").textContent = setup && setup.version ? "v" + setup.version : "";
   core.classList.toggle("bad", !setup || !!setup.coreError);
   core.textContent = !setup ? t("noWindowShort") : setup.coreError ? (setup.coreOtherVersion ? t("coreOtherVersionShort") : t("coreMissingShort")) : "maxpack-core " + (setup.coreVersion.split(" ")[1] || "");
   core.title = setup ? coreText(setup) || setup.coreVersion : "";

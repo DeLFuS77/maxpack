@@ -14,7 +14,8 @@
 //   mp_pkg_licence_ok      the game's own sce_sys/license.dat is usable (D10: no key involved)
 //   mp_pkg_is_game         a full game (D16)
 //   mp_pkg_param_rewrite   sce_sys/param.json as the console needs it (D6), in build.rs's order: DRM type,
-//                          launch fields, content and title ID, size class
+//                          launch fields, content and title ID, size class, then kernel.appSizeInGib
+//                          dropped
 //
 // The rewrites edit the file's bytes where the values are and change nothing else (formatting, key
 // order, a byte-order mark, CRLF): the engine's mp_json only finds values, it never writes them.
@@ -102,6 +103,9 @@ int mp_pkg_is_game(const uint8_t *param_json, size_t n, int has_eboot);
 //   attributePub                  the size class (0 standard, 1 and 2 large package), added if absent,
 //                                 and kernel.addcontMountLevel brought down if the size needs it; a
 //                                 param.json whose applicationCategoryType is not 0 keeps both
+//   kernel.appSizeInGib           removed (member and joining comma, whatever its value), after the others:
+//                                 the console's mount of a fake package refuses it; nothing else of kernel
+//                                 changes, and an appSizeInGib anywhere else stays
 // content_id gets the package's content ID, read from the file's contentId (36 characters of
 // [A-Za-z0-9_-]); *content_version the BCD word of its contentVersion ("01.002.001" is 0x01002001), 0 if
 // it has none or not of the form MM.mmm.ppp. Refuses (-1, with *e, *out NULL): memory, a file that is not

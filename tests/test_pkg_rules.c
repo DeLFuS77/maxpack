@@ -385,6 +385,84 @@ MP_TEST(rules_param) {
     }
 }
 
+// The rewrite keeps the output parsing as JSON with kernel.flexibleMemorySize as it was (0 when the file has none).
+static int flexible_kept(const char *s, uint64_t want) {
+    uint8_t *out = NULL;
+    size_t on = 0;
+    char cid[37];
+    mp_err e = {0};
+    if (mp_pkg_param_rewrite((const uint8_t *)s, strlen(s), GIB, 1, &out, &on, cid, NULL, &e) != 0) return 0;
+    const uint8_t *t = out;
+    size_t tn = on;
+    while (tn >= 3 && t[0] == 0xEF && t[1] == 0xBB && t[2] == 0xBF) t += 3, tn -= 3;
+    mp_json *j = mp_json_parse((const char *)t, tn, NULL);
+    uint64_t got = 0;
+    int ok = j != NULL;
+    if (j && want) ok = mp_json_u64(mp_json_get(mp_json_get(j, "kernel"), "flexibleMemorySize"), &got) == 0 && got == want;
+    if (j && mp_json_get(mp_json_get(j, "kernel"), "appSizeInGib")) ok = 0;
+    mp_json_free(j);
+    free(out);
+    return ok;
+}
+
+// kernel.appSizeInGib: the console refuses a fake package that declares it, so the rewrite drops the member, in every
+// position, and nothing else.
+MP_TEST(rules_param_app_size) {
+#define HEAD "{\n    \"contentId\": \"" CID "\",\n    \"titleId\": \"PPSA01234\",\n    \"applicationDrmType\": \"standard\",\n    "
+    // GTA VI's shape: the first member of two, and the lines around it stay as they were.
+    const char *gta_in = HEAD "\"kernel\": {\n        \"appSizeInGib\": 320,\n        \"flexibleMemorySize\": 312475648\n    },\n    \"x\": 1\n}\n";
+    const char *gta_out = HEAD "\"kernel\": {\n        \"flexibleMemorySize\": 312475648\n    },\n    \"x\": 1\n}\n";
+    MP_CHECK(rewrites_to(gta_in, GIB, 1, gta_out));
+    MP_CHECK(flexible_kept(gta_in, 312475648));
+    // A middle member, and the last one (the comma before it goes).
+    MP_CHECK(rewrites_to(HEAD "\"kernel\": {\"a\": 1, \"appSizeInGib\": 256, \"b\": 2}}",
+                         GIB, 1, HEAD "\"kernel\": {\"a\": 1, \"b\": 2}}"));
+    MP_CHECK(rewrites_to("{\"contentId\":\"" CID "\",\"titleId\":\"PPSA01234\",\"applicationDrmType\":\"standard\","
+                         "\"kernel\":{\"flexibleMemorySize\":1,\"appSizeInGib\":256}}",
+                         GIB, 1,
+                         "{\"contentId\":\"" CID "\",\"titleId\":\"PPSA01234\",\"applicationDrmType\":\"standard\","
+                         "\"kernel\":{\"flexibleMemorySize\":1}}"));
+    MP_CHECK(rewrites_to(HEAD "\"kernel\": {\n        \"flexibleMemorySize\": 1,\n        \"appSizeInGib\": 256\n    }\n}\n",
+                         GIB, 1, HEAD "\"kernel\": {\n        \"flexibleMemorySize\": 1\n    }\n}\n"));
+    // The only member: an empty kernel, which is still JSON.
+    MP_CHECK(rewrites_to(HEAD "\"kernel\": {\"appSizeInGib\": 320}}", GIB, 1, HEAD "\"kernel\": {}}"));
+    MP_CHECK(flexible_kept(HEAD "\"kernel\": {\"appSizeInGib\": 320}}", 0));
+    // Whatever the number says, as a string too; acSizeInGib and the rest of kernel stay.
+    MP_CHECK(rewrites_to(HEAD "\"kernel\": {\"appSizeInGib\": 0,\"acSizeInGib\": 5}}", GIB, 1,
+                         HEAD "\"kernel\": {\"acSizeInGib\": 5}}"));
+    MP_CHECK(rewrites_to(HEAD "\"kernel\": {\"appSizeInGib\": \"3,}\", \"b\": 2}}", GIB, 1, HEAD "\"kernel\": {\"b\": 2}}"));
+    // CRLF and a byte-order mark: still there, the member gone.
+    for (int shape = 1; shape < 4; shape++) {
+        size_t in_n, want_n;
+        uint8_t *in = dress(gta_in, shape & 1, shape & 2, &in_n);
+        uint8_t *want = dress(gta_out, shape & 1, shape & 2, &want_n);
+        uint8_t *out = NULL;
+        size_t on = 0;
+        char cid[37];
+        mp_err e = {0};
+        MP_CHECK(mp_pkg_param_rewrite(in, in_n, GIB, 1, &out, &on, cid, NULL, &e) == 0);
+        MP_CHECK(out != NULL && on == want_n && !memcmp(out, want, on));
+        free(out);
+        free(in);
+        free(want);
+    }
+    // No kernel, a kernel without it, or one that is not an object: unchanged. An appSizeInGib that is not a member of the
+    // top-level kernel (top level, nested elsewhere, in a kernel inside another object) stays.
+    const char *none = HEAD "\"x\": 1}";
+    MP_CHECK(rewrites_to(none, GIB, 1, none));
+    const char *without = HEAD "\"kernel\": {\"flexibleMemorySize\": 1}}";
+    MP_CHECK(rewrites_to(without, GIB, 1, without));
+    const char *scalar = HEAD "\"kernel\": 7, \"appSizeInGib\": 5}";
+    MP_CHECK(rewrites_to(scalar, GIB, 1, scalar));
+    const char *elsewhere = HEAD "\"appSizeInGib\": 320, \"other\": {\"kernel\": {\"appSizeInGib\": 1}, \"appSizeInGib\": 2}, "
+                                 "\"kernel\": {\"deep\": {\"appSizeInGib\": 3}, \"flexibleMemorySize\": 1}}";
+    MP_CHECK(rewrites_to(elsewhere, GIB, 1, elsewhere));
+    // A key that only looks like it, inside a string.
+    const char *text = HEAD "\"kernel\": {\"note\": \"\\\"appSizeInGib\\\": 1,\", \"flexibleMemorySize\": 1}}";
+    MP_CHECK(rewrites_to(text, GIB, 1, text));
+#undef HEAD
+}
+
 static void le(uint8_t *p, uint64_t v, int n) {
     for (int i = 0; i < n; i++) p[i] = (uint8_t)(v >> (8 * i));
 }
@@ -465,6 +543,7 @@ int main(void) {
     MP_RUN(rules_excluded);
     MP_RUN(rules_refusals);
     MP_RUN(rules_param);
+    MP_RUN(rules_param_app_size);
     MP_RUN(rules_fself);
     MP_TEST_MAIN_END();
 }

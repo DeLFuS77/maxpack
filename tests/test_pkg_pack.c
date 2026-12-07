@@ -15,6 +15,7 @@
 #include <string.h>
 
 #include "mp_exfat_fixture.h"
+#include "mp_fpkg.h"
 #include "mp_hash.h"
 #include "mp_originals.h"
 #include "mp_parallel.h"
@@ -39,6 +40,7 @@ enum {
     G_AC_450 = 256,      // addcont.acSizeInGib 450
     G_BAD_PARAM = 512,   // a param.json that is not JSON
     G_FSELF = 1024,      // eboot.bin and sce_module/a.prx fake SELFs as make_fself writes them, and FSELF_OTHERS
+    G_APP_SIZE = 2048,   // kernel.appSizeInGib 320 beside flexibleMemorySize, which the console refuses in a package
 };
 
 // With G_FSELF: the fake SELFs that get the package's content ID, and the files beside them that are left as they are: a
@@ -169,10 +171,11 @@ static void make_game(const char *dir, unsigned flags) {
     else
         snprintf(param, sizeof param,
                  "{\"contentId\":\"%s\",\"titleId\":\"PPSA01234\",\"applicationCategoryType\":%d,"
-                 "\"applicationDrmType\":\"free\",\"contentVersion\":\"01.000.000\",%s"
+                 "\"applicationDrmType\":\"free\",\"contentVersion\":\"01.000.000\",%s%s"
                  "\"localizedParameters\":{\"defaultLanguage\":\"en-US\",\"en-US\":{\"titleName\":"
                  "\"Copper Vale\"}}}",
-                 CID, flags & G_APP ? 1 : 0, flags & G_AC_450 ? "\"addcont\":{\"acSizeInGib\":450}," : "");
+                 CID, flags & G_APP ? 1 : 0, flags & G_AC_450 ? "\"addcont\":{\"acSizeInGib\":450}," : "",
+                 flags & G_APP_SIZE ? "\"kernel\":{\"appSizeInGib\":320,\"flexibleMemorySize\":312475648}," : "");
     if (flags & G_BAD_PARAM) snprintf(param, sizeof param, "{\"contentId\":\"%s\",", CID);
     put_bytes(dir, "sce_sys/param.json", param, strlen(param));
     if (!(flags & G_NO_KEYSTONE)) put_kind(dir, "sce_sys/keystone", 96, K_SEEDED, 1);
@@ -326,6 +329,60 @@ MP_TEST(pack_from_folder) {
     MP_CHECK_EQ_U64(holds_the_game(TMP "/f.pkg", FOLDER, &bytes), 11);
     result_ok(&k, TMP "/f.pkg", 4, bytes);
     MP_CHECK(k.r.warning == NULL);
+}
+
+// kernel.appSizeInGib is in the game's param.json and in neither of the package's copies: the image's (what the
+// package's reader gives for sce_sys/param.json) and the container's entry (the one the installer turns into appmeta);
+// kernel.flexibleMemorySize stays in both.
+MP_TEST(pack_param_app_size) {
+    make_game(TMP "/gz", G_APP_SIZE);
+    kpack k = pkg_of(TMP "/gz", TMP "/z.pkg", MP_KENC_FAST);
+    if (kpacked_ok(&k, "appSizeInGib")) {
+        mp_err e = {{0}};
+        mp_source *s = NULL;
+        size_t m = 0;
+        uint8_t *img = NULL;
+        if (mp_source_open(TMP "/z.pkg", &s, &e) == 0) img = mpt_source_whole(s, "sce_sys/param.json", &m);
+        else MP_FAIL_("the package: %s", e.msg);
+        mp_source_close(s);
+        MP_CHECK(img != NULL);
+        char *t = malloc(m + 1);
+        if (t) {
+            memcpy(t, img, m);
+            t[m] = 0;
+            MP_CHECK(strstr(t, "appSizeInGib") == NULL);
+            MP_CHECK_CONTAINS(t, "\"kernel\":{\"flexibleMemorySize\":312475648},");
+        }
+        free(t);
+        free(img);
+        mp_image *im = NULL;
+        mp_fpkg *p = NULL;
+        int seen = 0;
+        if (mp_image_open_file(TMP "/z.pkg", &im, &e) == 0 && mp_fpkg_open(im, NULL, MP_FPKG_GAME, &p, &e) == 0) {
+            for (size_t i = 0; i < p->nentries; i++) {
+                const char *name = mp_fpkg_entry_path(p, i);
+                uint8_t *got = NULL;
+                size_t n = 0;
+                if (!name || strcmp(name, "param.json") || mp_fpkg_entry(p, i, &got, &n, &e) != 0) continue;
+                seen++;
+                char *c = malloc(n + 1);
+                if (c) {
+                    memcpy(c, got, n);
+                    c[n] = 0;
+                    MP_CHECK(strstr(c, "appSizeInGib") == NULL);
+                    MP_CHECK_CONTAINS(c, "\"kernel\":{\"flexibleMemorySize\":312475648},");
+                }
+                free(c);
+                free(got);
+            }
+        } else {
+            MP_FAIL_("the package's container: %s", e.msg);
+        }
+        mp_fpkg_close(p);
+        MP_CHECK_EQ_U64(seen, 1);
+    }
+    mpt_clear(TMP "/z.pkg");
+    mpt_clear(TMP "/gz");
 }
 
 // The folder into a .p5z, that into a package: the same bytes as from the folder (f.pkg).
@@ -659,6 +716,7 @@ int main(void) {
     MP_RUN(pack_replaced_needed);
     MP_RUN(pack_refusals);
     MP_RUN(pack_sets_content_id);
+    MP_RUN(pack_param_app_size);
     mpt_clear(FOLDER);
     MP_TEST_MAIN_END();
 }

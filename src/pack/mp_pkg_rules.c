@@ -422,6 +422,38 @@ static int remove_string_field(buf *b, const char *key) {
     return splice(b, c - 1, end, NULL, 0);
 }
 
+// The member key of the top-level object kernel cut out the way remove_string_field cuts a string one, whatever
+// its value (a number, a string, an object): with the comma that joined it to its neighbour and the whitespace
+// up to the next key, or, as the last member, with the comma before it. The only member leaves an empty
+// object. A file with no such member, or whose kernel is not an object, is left as it is. 0, or -1.
+static int remove_kernel_member(buf *b, const char *key) {
+    size_t k, open, key_at, v;
+    if (!find_key(b, "\"kernel\"", &k, &open) || open >= b->n || b->p[open] != '{') return 0;
+    if (!find_member(b, key, open, object_end(b, open), &key_at, &v)) return 0;
+    size_t end = v;
+    if (v < b->n && (b->p[v] == '{' || b->p[v] == '[')) {
+        end = object_end(b, v);
+    } else if (v < b->n && b->p[v] == '"') {
+        for (end = v + 1; end < b->n && b->p[end] != '"'; end++)
+            if (b->p[end] == '\\') end++;
+        end++;
+    } else {
+        while (end < b->n && !is_ws(b->p[end]) && b->p[end] != ',' && b->p[end] != '}') end++;
+    }
+    if (end > b->n) end = b->n;
+    size_t j = end;
+    while (j < b->n && is_ws(b->p[j])) j++;
+    if (j < b->n && b->p[j] == ',') {
+        end = j + 1;
+        while (end < b->n && is_ws(b->p[end])) end++;
+        return splice(b, key_at, end, NULL, 0);
+    }
+    size_t c = key_at;
+    while (c > 0 && is_ws(b->p[c - 1])) c--;
+    if (c > 0 && b->p[c - 1] == ',') return splice(b, c - 1, end, NULL, 0);
+    return splice(b, key_at, end, NULL, 0);   // the only member
+}
+
 // source.rs blank_string_array: every string inside the key's array becomes spaces of its length.
 static void blank_string_array(buf *b, const char *key) {
     size_t k, v, a;
@@ -622,12 +654,18 @@ int mp_pkg_param_rewrite(const uint8_t *in, size_t n, uint64_t unpacked, uint64_
         return -1;
     }
     memcpy(b.p, in, n);
-    // build.rs's order: DRM type, launch fields, content and title ID, size class.
+    // build.rs's order: DRM type, launch fields, content and title ID, size class; then kernel.appSizeInGib.
     int rc = drm_rewrite(&b);
     if (rc == 0) rc = launch_rewrite(&b);
     if (rc == 0) rc = content_id_rewrite(&b, j, content_id);
     if (rc != 0) mp_err_set(e, "out of memory");
     else rc = size_class_rewrite(&b, j, unpacked, files, e);
+    // The console refuses a fake package whose param.json declares kernel.appSizeInGib ("appSizeInGib should not be
+    // specified for the configuration", EINVAL, seen with a 320 GiB game on 13.60): it goes, whatever its value.
+    if (rc == 0 && remove_kernel_member(&b, "\"appSizeInGib\"") != 0) {
+        mp_err_set(e, "out of memory");
+        rc = -1;
+    }
     mp_json_free(j);
     if (rc != 0) {
         free(b.p);

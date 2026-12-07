@@ -409,11 +409,11 @@ static int flexible_kept(const char *s, uint64_t want) {
 // position, and nothing else.
 MP_TEST(rules_param_app_size) {
 #define HEAD "{\n    \"contentId\": \"" CID "\",\n    \"titleId\": \"PPSA01234\",\n    \"applicationDrmType\": \"standard\",\n    "
-    // GTA VI's shape: the first member of two, and the lines around it stay as they were.
-    const char *gta_in = HEAD "\"kernel\": {\n        \"appSizeInGib\": 320,\n        \"flexibleMemorySize\": 312475648\n    },\n    \"x\": 1\n}\n";
-    const char *gta_out = HEAD "\"kernel\": {\n        \"flexibleMemorySize\": 312475648\n    },\n    \"x\": 1\n}\n";
-    MP_CHECK(rewrites_to(gta_in, GIB, 1, gta_out));
-    MP_CHECK(flexible_kept(gta_in, 312475648));
+    // A large game's shape: the first member of two, and the lines around it stay as they were.
+    const char *big_in = HEAD "\"kernel\": {\n        \"appSizeInGib\": 320,\n        \"flexibleMemorySize\": 312475648\n    },\n    \"x\": 1\n}\n";
+    const char *big_out = HEAD "\"kernel\": {\n        \"flexibleMemorySize\": 312475648\n    },\n    \"x\": 1\n}\n";
+    MP_CHECK(rewrites_to(big_in, GIB, 1, big_out));
+    MP_CHECK(flexible_kept(big_in, 312475648));
     // A middle member, and the last one (the comma before it goes).
     MP_CHECK(rewrites_to(HEAD "\"kernel\": {\"a\": 1, \"appSizeInGib\": 256, \"b\": 2}}",
                          GIB, 1, HEAD "\"kernel\": {\"a\": 1, \"b\": 2}}"));
@@ -434,8 +434,8 @@ MP_TEST(rules_param_app_size) {
     // CRLF and a byte-order mark: still there, the member gone.
     for (int shape = 1; shape < 4; shape++) {
         size_t in_n, want_n;
-        uint8_t *in = dress(gta_in, shape & 1, shape & 2, &in_n);
-        uint8_t *want = dress(gta_out, shape & 1, shape & 2, &want_n);
+        uint8_t *in = dress(big_in, shape & 1, shape & 2, &in_n);
+        uint8_t *want = dress(big_out, shape & 1, shape & 2, &want_n);
         uint8_t *out = NULL;
         size_t on = 0;
         char cid[37];

@@ -52,7 +52,8 @@ int mp_ffpfsc_pack(const char *src, const char *dst, const mp_ffpfsc_pack_opts *
         !(pf = malloc((ns ? ns : 1) * sizeof *pf)) || !(man.v = calloc(ns ? ns : 1, sizeof *man.v)) ||
         !(buf = malloc(PIECE)))
         goto oom;
-    if (mp_originals_gather(s, &sums, maxpack, o->leave_out_leftovers, NULL, it, &n, &r->complete, &r->code, e) != 0)
+    if (mp_originals_gather(s, &sums, maxpack, o->leave_out_leftovers, NULL, it, &n, NULL, &r->complete, &r->code,
+                            e) != 0)
         goto done;
     if (n == 0) {
         mp_err_set(e, "the source has no files: %s", src);

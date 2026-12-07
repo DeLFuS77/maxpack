@@ -31,7 +31,9 @@ typedef struct {
 } mp_pkg_pack_opts;
 
 // What it wrote: the game's files that went in and their bytes (as the source gives them), the package's size, the
-// files the package leaves out of the source (D4: mp_pkg_excluded, then an Unreal game's Saved/ tree), the executables
+// files of the source the package leaves out (left_out: D4's, mp_pkg_excluded then an Unreal game's Saved/ tree; and
+// those the source did not give it, a MaxPack image's originals it does not give back that the package leaves out
+// anyway and the leftovers left out with leave_out_leftovers: none of them is in the package), the executables
 // that are fake SELFs already whose NPDRM content ID the package set to its own (content_id_set: those whose 19 bytes
 // said something else, zeros as a dump has them), the TITLE_ID of the package's sce_sys/param.json, the completeness
 // of the source (counts only, as mp_pack_result's), why it stopped as a code for a front end (NULL when it says none),

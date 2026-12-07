@@ -52,6 +52,7 @@ typedef struct {
     mp_sums sums;
     mp_original *it, *kept;   // the originals; those that go in
     size_t n, nk;
+    size_t skipped;           // the originals gather went through and did not give (mp_originals_gather's *skipped)
     uint8_t **whole;          // kept[k]'s bytes when read whole, else NULL
     uint8_t *param;           // the package's param.json (rewritten)
     size_t param_len;
@@ -136,7 +137,9 @@ static int read_whole(run *x, const mp_original *o, uint8_t **out, size_t *len, 
 }
 
 // D4: what the package leaves out of the originals, in order: mp_pkg_excluded, then an Unreal game's Saved/ tree
-// (the source's own exclusions, mp_import's, are made already). x->kept and x->nk; r->left_out.
+// (the source's own exclusions, mp_import's, are made already). x->kept and x->nk; r->left_out, every file of the
+// source the package does not carry: those, and the originals gather did not give (x->skipped: what a MaxPack image
+// does not give back that the package leaves out anyway, and the leftovers left out).
 static int leave_out(run *x, mp_err *e) {
     x->kept = malloc((x->n ? x->n : 1) * sizeof *x->kept);
     x->paths = malloc((x->n ? x->n : 1) * sizeof *x->paths);
@@ -155,7 +158,7 @@ static int leave_out(run *x, mp_err *e) {
         x->nk = m;
         for (size_t k = 0; k < x->nk; k++) x->paths[k] = x->kept[k].path;
     }
-    x->r->left_out = x->n - x->nk;
+    x->r->left_out = x->n - x->nk + x->skipped;
     return 0;
 }
 
@@ -484,9 +487,10 @@ int mp_pkg_pack(const char *src, const char *dst, const mp_pkg_pack_opts *o, mp_
     size_t ns = mp_source_count(x.s);
     if (!(x.it = malloc((ns ? ns : 1) * sizeof *x.it))) goto oom;
     // a MaxPack image's original it does not give is no matter when the package leaves it out anyway (its dump's own
-    // AMPR runtime, which mp_import_open leaves out of a packed image: mp_pkg_image_left_out, not all of mp_pkg_excluded)
-    if (mp_originals_gather(x.s, &x.sums, maxpack, o->leave_out_leftovers, mp_pkg_image_left_out, x.it, &x.n, &r->complete,
-                            &r->code, e) != 0)
+    // AMPR runtime, which mp_import_open leaves out of a packed image: mp_pkg_image_left_out, not all of mp_pkg_excluded);
+    // it is still a file of the source the package does not carry, and left_out counts it (x.skipped)
+    if (mp_originals_gather(x.s, &x.sums, maxpack, o->leave_out_leftovers, mp_pkg_image_left_out, x.it, &x.n,
+                            &x.skipped, &r->complete, &r->code, e) != 0)
         goto out;
     if (leave_out(&x, e) != 0) goto out;
     if (!(x.whole = calloc(x.nk ? x.nk : 1, sizeof *x.whole)) || !(x.pf = calloc(x.nk ? x.nk : 1, sizeof *x.pf)))

@@ -7,7 +7,6 @@
 #include "mp_import.h"
 #include "mp_p5z_internal.h"
 #include "mp_param.h"
-#include "mp_pkg_pack.h"
 #include "mp_playgo.h"
 #include "mp_rules.h"
 #include "mp_source.h"
@@ -149,7 +148,9 @@ static void describe_sums(const mp_sums *s, mp_describe *d) {
         d->packed_files += (m->v[i].flags & MP_MANIFEST_PACKED) != 0;
         if (m->v[i].flags & MP_MANIFEST_REPLACED) {
             d->not_stored++;
-            d->not_stored_for_pkg += mp_pkg_image_left_out(m->v[i].path) == NULL;
+            // the rule pack --pkg takes a MaxPack image by (mp_pkg_image_left_out is mp_import_left_out): a replaced
+            // file it names, the image's own AMPR runtime and packs, is one the package leaves out anyway
+            d->not_stored_for_pkg += !mp_import_left_out(m->v[i].path);
         }
     }
     d->files = m->n;

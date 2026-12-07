@@ -654,7 +654,8 @@ int mp_pkg_param_rewrite(const uint8_t *in, size_t n, uint64_t unpacked, uint64_
         return -1;
     }
     memcpy(b.p, in, n);
-    // build.rs's order: DRM type, launch fields, content and title ID, size class; then kernel.appSizeInGib.
+    // build.rs's order: DRM type, launch fields, content and title ID, size class. Then a step of MaxPack's own, not
+    // build.rs's: kernel.appSizeInGib removed, added after a console test.
     int rc = drm_rewrite(&b);
     if (rc == 0) rc = launch_rewrite(&b);
     if (rc == 0) rc = content_id_rewrite(&b, j, content_id);

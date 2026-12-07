@@ -111,13 +111,14 @@ int mp_originals_open(const char *src, int progress, mp_p5z **p5z, mp_source **s
 }
 
 int mp_originals_gather(mp_source *s, const mp_sums *sums, int maxpack, int leave_out,
-                        const char *(*left_out_anyway)(const char *path), mp_original *it, size_t *n,
+                        const char *(*left_out_anyway)(const char *path), mp_original *it, size_t *n, size_t *skipped,
                         mp_complete *checked, const char **code, mp_err *e) {
-    size_t ns = mp_source_count(s);
+    size_t ns = mp_source_count(s), passed = 0;
     uint8_t *cls = malloc(ns ? ns : 1);
     mp_complete c;
     memset(&c, 0, sizeof c);
     *n = 0;
+    if (skipped) *skipped = 0;
     if (!cls) {
         mp_err_set(e, "out of memory");
         return -1;
@@ -130,7 +131,10 @@ int mp_originals_gather(mp_source *s, const mp_sums *sums, int maxpack, int leav
         const mp_manifest_entry *m = maxpack ? &sums->man.v[k] : NULL;
         long i = maxpack ? mp_source_find(s, m->path) : (long)k;
         if (i < 0) {   // an original the image does not give (mp_import_open leaves out a packed image's runtime)
-            if (left_out_anyway && left_out_anyway(m->path)) continue;
+            if (left_out_anyway && left_out_anyway(m->path)) {
+                passed++;
+                continue;
+            }
             *code = "bad_input";
             mp_err_set(e, "the source image does not keep %s, a file of its original dump, whole", m->path);
             goto done;
@@ -140,10 +144,14 @@ int mp_originals_gather(mp_source *s, const mp_sums *sums, int maxpack, int leav
             mp_originals_mismatch(m->path, e);
             goto done;
         }
-        if (drop && cls[i] == MP_CF_LEFTOVER) continue;
+        if (drop && cls[i] == MP_CF_LEFTOVER) {
+            passed++;
+            continue;
+        }
         const mp_entry *en = mp_source_entry(s, (size_t)i);
         it[(*n)++] = (mp_original){(size_t)i, en->path, m ? m->mtime : en->mtime, m};
     }
+    if (skipped) *skipped = passed;
     rc = 0;
 done:
     mp_complete_counts_only(&c);

@@ -7,7 +7,9 @@
 // generated PlayGo table rather than the game's; the .p5z gives the same bytes as the folder; a passcode of its own
 // (the licence reads back only with it), with 1 or 8 threads alike. The refusals, each with its code and nothing
 // left at the output: a plain ELF, no licence or another game's, no keystone, a DLC or an app, a name a package
-// cannot hold, a param.json that is not JSON, a cancel; a MaxPack image whose dump is not whole. The package's content
+// cannot hold, a param.json that is not JSON, a cancel; a MaxPack image whose dump is not whole. left_out counts every
+// file of the source the package does not carry: what a MaxPack image does not give back, and the leftovers left out
+// (gather's skipped), among them. The package's content
 // ID in the executables that are fake SELFs already, from the folder and from a MaxPack .exfat (as ps5upload's builds
 // write it: fself.rs at 0341b87), and nowhere else.
 #include <stdio.h>
@@ -311,7 +313,8 @@ static size_t holds_the_game(const char *pkg, const char *folder, uint64_t *byte
     return in;
 }
 
-// The result of a package made of the base game (11 of its 15 files; 4 left out, or 2 without the AMPR files).
+// The result of a package made of the base game: 11 of its files in, and left_out every other file of the source (4 of
+// 15; 2 without the AMPR files; 3 when the image does not give back the runtime it keeps as its own).
 static void result_ok(const kpack *k, const char *pkg, uint64_t left_out, uint64_t bytes) {
     MP_CHECK(k->r.code == NULL);
     MP_CHECK_EQ_U64(k->r.files, 11);
@@ -455,7 +458,7 @@ MP_TEST(pack_from_exfat) {
 
 // A MaxPack .exfat of the game with its own fakelib/libSceAmpr.sprx and no ampr_emu.index: the image keeps that runtime
 // as its own and does not give it back as an original, but the package leaves it out anyway, so the package holds the
-// game as from the folder (the runtime is not counted as left out: the source does not give it).
+// game as from the folder; the runtime is counted as left out, a file of the source that the package does not carry.
 MP_TEST(pack_from_exfat_runtime) {
     make_game(TMP "/gr", 0);
     mp_remove_file(TMP "/gr/ampr_emu.index");
@@ -468,7 +471,7 @@ MP_TEST(pack_from_exfat_runtime) {
     if (kpacked_ok(&k, "the .exfat with a runtime")) {
         uint64_t bytes = 0;
         MP_CHECK_EQ_U64(holds_the_game(TMP "/r.pkg", TMP "/gr", &bytes), 11);
-        result_ok(&k, TMP "/r.pkg", 2, bytes);
+        result_ok(&k, TMP "/r.pkg", 3, bytes);
     }
     mpt_clear(TMP "/r.exfat");
     mpt_clear(TMP "/r.pkg");
@@ -515,7 +518,7 @@ MP_TEST(pack_not_kept_original) {
         mp_complete c;
         code = NULL;
         e.msg[0] = 0;
-        int rc = it ? mp_originals_gather(s, &sums, maxpack, 0, mp_pkg_image_left_out, it, &n, &c, &code, &e) : 0;
+        int rc = it ? mp_originals_gather(s, &sums, maxpack, 0, mp_pkg_image_left_out, it, &n, NULL, &c, &code, &e) : 0;
         MP_CHECK(rc != 0);
         MP_CHECK_STR(code, "bad_input");
         MP_CHECK_CONTAINS(e.msg, MISSING[t]);
@@ -576,7 +579,10 @@ MP_TEST(pack_replaced_left_out) {
     if (kpacked_ok(&k, "the .exfat with its own ampr_emu.index")) {
         uint64_t bytes = 0;
         MP_CHECK_EQ_U64(holds_the_game(TMP "/nw.pkg", TMP "/gw", &bytes), 11);
-        result_ok(&k, TMP "/nw.pkg", 2, bytes);   // the image does not give the runtime nor the list back: not counted
+        // the image gives back neither the runtime nor the list, and the package carries neither: both counted (the
+        // image holds files the package does not, and a front end that deletes a source only at 0 keeps it)
+        MP_CHECK(k.r.left_out >= 1);
+        result_ok(&k, TMP "/nw.pkg", 4, bytes);
         mp_err e = {{0}};
         mp_source *p = NULL;
         if (mp_source_open(TMP "/nw.pkg", &p, &e) == 0) {
@@ -637,6 +643,38 @@ MP_TEST(pack_replaced_needed) {
     if (rc == 0) mp_source_close(s);
     mp_sums_free(&sums);
     mpt_clear(TMP "/rn.exfat");
+}
+
+// The leftovers gather leaves out (leave_out, when the game's PlayGo table proves them not the game's) are counted as
+// skipped, which a package adds to left_out: files of the source it does not carry. The PlayGo fixture with 3 of them.
+MP_TEST(pack_leftovers_skipped) {
+    size_t got[2] = {0, 0}, skipped[2] = {9, 9};
+    for (int leave_out = 0; leave_out < 2; leave_out++) {
+        mp_p5z *p5z = NULL;
+        mp_source *s = NULL;
+        mp_sums sums;
+        memset(&sums, 0, sizeof sums);
+        int maxpack = 0;
+        const char *code = NULL;
+        mp_err e = {{0}};
+        if (mp_originals_open(MP_FIXTURES_DIR "/playgo/leftovers", 0, &p5z, &s, &sums, &maxpack, mp_pkg_image_left_out,
+                              &code, &e) != 0) {
+            MP_FAIL_("opening the fixture: %s", e.msg);
+            return;
+        }
+        size_t ns = mp_source_count(s);
+        mp_original *it = malloc((ns ? ns : 1) * sizeof *it);
+        mp_complete c;
+        if (!it || mp_originals_gather(s, &sums, maxpack, leave_out, mp_pkg_image_left_out, it, &got[leave_out],
+                                       &skipped[leave_out], &c, &code, &e) != 0)
+            MP_FAIL_("gather, leave_out %d: %s", leave_out, e.msg);
+        free(it);
+        mp_sums_free(&sums);
+        mp_source_close(s);
+    }
+    MP_CHECK_EQ_U64(skipped[0], 0);
+    MP_CHECK_EQ_U64(skipped[1], 3);
+    MP_CHECK_EQ_U64(got[0] - got[1], 3);
 }
 
 // Each refusal: its code, its message, and nothing at the output.
@@ -731,6 +769,7 @@ int main(void) {
     MP_RUN(pack_not_kept_original);
     MP_RUN(pack_replaced_left_out);
     MP_RUN(pack_replaced_needed);
+    MP_RUN(pack_leftovers_skipped);
     MP_RUN(pack_refusals);
     MP_RUN(pack_sets_content_id);
     MP_RUN(pack_param_app_size);

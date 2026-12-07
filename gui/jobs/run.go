@@ -623,8 +623,14 @@ func (r *Runner) one(ctx context.Context, i int, p Plan, o Options) outcome {
 	}
 	if o.Mode != ModeOriginal {
 		// the engine read a package back before it ended (its phase "verifying"), as far as it can: the window's
-		// verify is of a .p5z or an image, so a package has none, and holds every file it needs (skipped stays 0)
-		if o.Mode != ModePkg {
+		// verify is of a .p5z or an image, so a package has none; what it left out of the dump (left_out) is what an
+		// image's files_skipped is: said, and the original stays
+		if o.Mode == ModePkg {
+			skipped = number(result, "left_out")
+			if skipped > 0 {
+				notes = append(notes, fmt.Sprintf("files_skipped:%d", skipped))
+			}
+		} else {
 			r.item(i, StateVerifying, "")
 			var checked core.Event
 			checked, ok, failure = r.engine(ctx, i, []string{"verify", p.Tmp}, o, nil)
@@ -653,7 +659,8 @@ func (r *Runner) one(ctx context.Context, i int, p Plan, o Options) outcome {
 		// and saves nothing, as a conversion does
 		if original, output := number(result, "original_size"), number(result, "output_size"); loses {
 			// (the engine's is the game's files unpacked: of a game packed already, what it takes on disk too)
-			if IsImage(p.Item.Kind) || p.Item.PackedAlready() {
+			// (the package's result has no original_size: it is what the game took before)
+			if IsImage(p.Item.Kind) || p.Item.PackedAlready() || o.Mode == ModePkg {
 				if original = p.Item.SizeBefore(); original > 0 {
 					original += p.Item.AddDLCSize
 				}

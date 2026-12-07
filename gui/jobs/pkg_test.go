@@ -355,3 +355,27 @@ func TestRunPkgOriginals(t *testing.T) {
 		t.Error("LosesOriginal / Compresses")
 	}
 }
+
+// A package leaves out files of the dump (left_out): then the dump is the only copy of them and stays, with the note
+// an .ffpfsc's files_skipped gives, also with Keep leftovers on; with none left out it goes.
+func TestRunPkgKeepsOriginalLeftOut(t *testing.T) {
+	for _, c := range []struct {
+		leftOut      string
+		keepLeftover bool
+		kept         bool
+	}{{"0", false, false}, {"3", false, true}, {"3", true, true}, {"0", true, false}} {
+		t.Setenv(fakecore.PkgLeftOutEnv, c.leftOut)
+		it, bin := dumpSource(t)
+		p, o := pkgPlan(t, "", it, Options{Originals: OriginalsDelete, KeepLeftovers: c.keepLeftover})
+		rec := newRecorder()
+		sum := (&Runner{Core: os.Args[0], OnItem: rec.item}).Run(context.Background(), []Plan{p}, o)
+		state, detail := rec.last(0)
+		if c.kept {
+			if state != StateOK || !hasPart(detail, "original_kept_not_stored") || !hasPart(detail, "files_skipped:3") || !untouched(it, bin) || sum.Kept != 1 || sum.Deleted != 0 {
+				t.Errorf("left_out %s, keep leftovers %v: %s %q, %+v", c.leftOut, c.keepLeftover, state, detail, sum)
+			}
+		} else if state != StateOK || hasPart(detail, "original_kept_not_stored") || !gone(it.Path) || sum.Deleted != 1 || sum.Saved == 0 {
+			t.Errorf("left_out %s, keep leftovers %v: %s %q, %+v", c.leftOut, c.keepLeftover, state, detail, sum)
+		}
+	}
+}

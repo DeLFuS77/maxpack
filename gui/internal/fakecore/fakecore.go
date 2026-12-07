@@ -128,6 +128,9 @@ const FfpfsEnv = "MP_FAKE_FFPFS"
 // FfpfscEnv, "0", does the same for "ffpfsc" and "send_ffpfsc".
 const FfpfscEnv = "MP_FAKE_FFPFSC"
 
+// PkgLeftOutEnv is how many files of the dump pack --pkg says it left out (left_out of its result), 0 by default.
+const PkgLeftOutEnv = "MP_FAKE_PKG_LEFT_OUT"
+
 // PkgEnv, "0", does the same for "pkg".
 const PkgEnv = "MP_FAKE_PKG"
 
@@ -661,11 +664,16 @@ func packPkg(args []string, out string) int {
 		fmt.Println(`{"event":"result","ok":false,"error":"verify_failed"}`)
 		return 1
 	}
+	// the files of the dump it leaves out: PkgLeftOutEnv, 0 by default
+	leftOut := "0"
+	if n, err := strconv.Atoi(os.Getenv(PkgLeftOutEnv)); err == nil && n > 0 {
+		leftOut = strconv.Itoa(n)
+	}
 	warning := ""
 	if fail == "over_450_gib" {
 		warning = `,"warning":"over_450_gib"`
 	}
-	fmt.Println(`{"event":"result","ok":true,"files":2,"bytes":10,"original_size":10,"output_size":8,"title_id":"TEST00001","left_out":0,"content_id_set":0` + warning + `}`)
+	fmt.Println(`{"event":"result","ok":true,"files":2,"bytes":10,"output_size":4,"title_id":"TEST00001","left_out":` + leftOut + `,"content_id_set":0` + warning + `}`)
 	return 0
 }
 

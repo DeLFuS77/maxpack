@@ -2180,8 +2180,6 @@ console repository, which identifies games only by these numbers.
   the window is built and passes its tests on Windows, Linux and macOS; the packages are installed,
   compress a test image and are uninstalled.
 - **PS5 packages MaxPack writes** (`pack --pkg`): read back by MaxPack's own reader, file by file, at every level.
-  A check by ps5upload's own verifier and extractor, on a Linux job of GitHub Actions, was added in 1.6.0-beta.1 and is
-  not counted here as tested ([pkg-image.md](pkg-image.md#what-the-ci-checks)).
 - **Repair data:** the tests pack a test image to a `.p5z` with 5 % of repair data, damage it in several
   places, repair it and check that its bytes are the ones made; with more damage than it can repair, the
   `.p5z` stays as it was; making the set cancelled leaves nothing; a renamed `.p5z` still repairs; and the

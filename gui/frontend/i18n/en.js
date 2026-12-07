@@ -222,7 +222,7 @@ texts.en = {
   warn_fat32_exfat: "the destination is FAT32: if the .exfat passes 4 GiB, the drive refuses it and it is deleted",
   warn_fat32_ffpkg: "the destination is FAT32: if the .ffpkg passes 4 GiB, the drive refuses it and it is deleted",
   warn_fat32_pfs: "the destination is FAT32: if the image passes 4 GiB, the drive refuses it and it is deleted",
-  warn_pkg_over_450: "the package and its additional content may pass the 450 GiB that firmware 13.x installs",
+  warn_pkg_over_450: "the package and its additional content may pass 450 GiB: firmware 13.x installs such a package but does not start it",
   warn_fat32_pkg: "the destination is FAT32: if the package passes 4 GiB, the drive refuses it and it is deleted",
   notSmaller: (kind, estimate) => "This file is already compressed: MaxPack's " + kind + " would be about the same size or bigger (" + estimate + "). You can keep it as it is.",
   packedSame: (kind, size) => "Already packed: MaxPack keeps its packs as they are, so the " + kind + " would take about the same (" + size + ").",

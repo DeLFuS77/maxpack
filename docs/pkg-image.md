@@ -22,10 +22,10 @@ its own, which only a `.p5z` keeps) is refused with `not_whole`: make the `.pkg`
 Left out, because the console makes it at install or because it is not the game's:
 
 - the AMPR emulator and the packs of a game packed already: `fakelib/libSceAmpr.sprx` (every other `fakelib/` file
-  stays), `ampr_emu.index`, `ampr_zstd*`, `ampr_lz4*` and the emulator's logs, and `maxpack.sums`;
+  stays), `ampr_emu.index`, `ampr_zstd*`, `ampr_assets*` (LZ4 packs), `ampr_lz4*`, `ampr_commands.bin` and the emulator's logs, and `maxpack.sums`;
 - what dump and packaging tools leave behind (the list is ps5upload's): the copies of what the package makes anew,
-  in `sce_sys` (the old PlayGo files, `pfsimage.xml`, `param.sfo`, the delta and relocation tables and the like) and the
-  old licence files; `sce_suppl/`, `sce_sc/`, `decrypted/`, `playgo-languages/` and `.gp5-assets/` at the root;
+  in `sce_sys` (the old PlayGo files, `pfsimage.xml`, `param.sfo`, the delta and relocation tables and the like);
+  `sce_suppl/`, `sce_sc/`, `decrypted/`, `playgo-languages/` and `.gp5-assets/` at the root;
   `*.esbak`, `*.gp4` and `*.gp5`; `entitlements.txt` and `entitlement_key.dat`; and the `.auth_info` sidecars of an
   extraction in `sce_sys`;
 - an Unreal game's `<Project>/Saved/` tree.
@@ -52,7 +52,8 @@ All integers are little-endian.
 2. **The outer PFS**, stored **in the clear**: every block as it is, with the marker `PPRPLAIN-NOAUTH!` at the
    superblock's 0x370 and at the CNT's 0x4A0, SHA3 block digests, and the signature tree and the superblock's ICV
    computed as for an encrypted one. Nothing is encrypted. The console mounts a package nobody signed with Sony's keys
-   through that marked path; an encrypted one fails to mount with a kstuff that supports packages. The data blocks come
+   through that marked path: ps5upload's notes say the console serves only an image marked this way without
+   authenticating it. The data blocks come
    first (`pfs_image.dat`, then `naps_pkg_layout.dat`), then the superblock (version 2, magic 20130315, mode 0x0D,
    blocks of 64 KiB), the inode table, the super-root, the flat path table, the signature blocks and `uroot`.
 3. **`pfs_image.dat`**: the game's files as an inner PFS image, in Kraken blocks. The mount (logical) space is the
@@ -80,7 +81,7 @@ ps5upload's have it, so a MaxPack `.pkg` read back as a source gives files dated
 
 Kraken, with an encoder ported from ps5upload's (itself written from powzix/ooz, GPL-3.0-or-later). The levels are
 `stored` (the same layout, every half raw), `fast`, `balanced` (the default) and `smallest`. The shape of what the
-console accepts, as ps5upload measured it on hardware, is a rule of the encoder: offsets coded the traditional way,
+console accepts, as ps5upload found it on hardware, is a rule of the encoder: offsets coded the traditional way,
 arrays raw unless a Huffman table pays (code lengths 1 to 11), no match closer than 8 bytes, no match shorter than 4
 for a new offset or 2 for a recent one, at most 512 length escapes in a half, and a half is kept compressed only if it
 saves more than a fiftieth of its size. Every block is decoded at once with MaxPack's own decoder and compared, and
@@ -93,15 +94,16 @@ ps5upload's (its price estimates use floating point); they are the same kind of 
 `standard`; `versionFileUri` is cleared; `originContentVersion` and `targetContentVersion` are removed;
 `addcont.serviceIdForSharing` is blanked; `contentId` and `titleId` are made to agree with the package's content ID
 (which is taken from `param.json`); and **`kernel.appSizeInGib` is removed**. `requiredSystemSoftwareVersion` is left
-as it is. The last one was found on a console (see [What has been tried](#what-has-been-tried)): a game that declares
-it does not mount from a package.
+as it is. Removing `kernel.appSizeInGib` comes from a console test (see [What has been tried](#what-has-been-tried)): the
+large game declared it, and its package did not mount until it was removed (firmware 13.60, kstuff-ng 1.04). Nothing
+else was tried.
 
 ### PlayGo
 
 PlayGo is regenerated, not copied: `playgo-chunk.dat`, `playgo-hash-table.dat`, `playgo-ficm.dat` and
 `playgo-scenario.json` are written as ps5upload does, from the game's own counts. One chunk, or as many as the game
-declares (the number at 0x0A of its `playgo-chunk.dat`, or 1 plus the highest Unreal `pakchunk<N>` in its package file
-names), at most 255; the game's own languages (from its `playgo-scenario.json`, else its language mask, else every
+declares: the largest of 1, the number at 0x0A of its `playgo-chunk.dat` and 1 plus the highest Unreal `pakchunk<N>` in
+the names of its `.pak`, `.utoc` and `.ucas` files; at most 255; the game's own languages (from its `playgo-scenario.json`, else its language mask, else every
 language). The game's own PlayGo files are not copied.
 
 ### The licence and the keystone are the game's own
@@ -134,8 +136,9 @@ its check.
 ### Size limits
 
 A package over 1 TiB, the format's cap, is refused with `too_big`. One whose size plus the room its `param.json` keeps
-for add-ons (`acSizeInGib`) passes **450 GiB** is written, with a warning: that is the most ps5upload measured a
-console on firmware 13.x to start. MaxPack did not measure that ceiling.
+for add-ons (`acSizeInGib`) passes **450 GiB** is written, with a warning: that is the ceiling ps5upload gives for 13.x,
+from a firmware analysis; neither ps5upload nor MaxPack measured it. A console on 13.x installs such a package but
+does not start it.
 
 ## What has been tried
 
@@ -169,10 +172,12 @@ game is close to that of Sony's own package of the same game.
 The package writer is a port of phantomptr/ps5upload's `ps5upload-fpkg` crate at commit
 `0341b87d3eabcebd5275cd20ba232e9dbefdc119` (GPL-3.0-or-later): the Kraken encoder (`kraken.rs` and `kraken/huff.rs`),
 the PFS, CNT, SI and FIH writers, PlayGo and the content-ID rewrite of fake SELFs (`fself.rs`). The layout map and the
-encoder follow it because a package laid out as ps5upload's was the one that started on a console. The public moduli
-are those named above. [THIRD_PARTY_NOTICES](../THIRD_PARTY_NOTICES) lists these and the rest of what MaxPack uses.
+encoder are ps5upload's; MaxPack's own packages started on the console, as
+[What has been tried](#what-has-been-tried) says. The public moduli are those named above. [THIRD_PARTY_NOTICES](../THIRD_PARTY_NOTICES) lists these and the rest of what MaxPack uses.
 
-In the repository's CI, a Linux job builds ps5upload's own verifier and extractor from that commit and checks that its
+## What the CI checks
+
+A Linux job of the repository's CI builds ps5upload's own verifier and extractor from that commit and checks that its
 verifier accepts a stored and a balanced package MaxPack wrote, and that its extractor gives back the game's files
 (except those a package leaves out and the licence pair, which that reader does not take from the CNT). Nothing of
 ps5upload is built or run on a user's PC.

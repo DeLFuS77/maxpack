@@ -222,7 +222,7 @@ texts.zh = {
   warn_fat32_exfat: "目标位置是 FAT32：如果 .exfat 超过 4 GiB，磁盘会拒绝并删除它",
   warn_fat32_ffpkg: "目标位置是 FAT32：如果 .ffpkg 超过 4 GiB，磁盘会拒绝并删除它",
   warn_fat32_pfs: "目标位置是 FAT32：如果镜像超过 4 GiB，磁盘会拒绝并删除它",
-  warn_pkg_over_450: "安装包及其附加内容可能超过固件 13.x 能安装的 450 GiB",
+  warn_pkg_over_450: "安装包及其附加内容可能超过 450 GiB：固件 13.x 会安装这样的包，但不会启动它",
   warn_fat32_pkg: "目标位置是 FAT32：如果安装包超过 4 GiB，磁盘会拒绝并删除它",
   notSmaller: (kind, estimate) => "这个文件已经压缩过：MaxPack 的 " + kind + " 大小会差不多或更大（" + estimate + "）。你可以保持原样。",
   packedSame: (kind, size) => "已打包：MaxPack 会原样保留其包，所以 " + kind + " 的大小会差不多（" + size + "）。",

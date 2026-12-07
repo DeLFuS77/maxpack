@@ -222,7 +222,7 @@ texts.de = {
   warn_fat32_exfat: "das Ziel ist FAT32: Überschreitet die .exfat 4 GiB, lehnt das Laufwerk sie ab und sie wird gelöscht",
   warn_fat32_ffpkg: "das Ziel ist FAT32: Überschreitet die .ffpkg 4 GiB, lehnt das Laufwerk sie ab und sie wird gelöscht",
   warn_fat32_pfs: "das Ziel ist FAT32: Überschreitet das Abbild 4 GiB, lehnt das Laufwerk es ab und es wird gelöscht",
-  warn_pkg_over_450: "das Paket und sein zusätzlicher Inhalt können die 450 GiB überschreiten, die die Firmware 13.x installiert",
+  warn_pkg_over_450: "das Paket und sein zusätzlicher Inhalt können 450 GiB überschreiten: Die Firmware 13.x installiert ein solches Paket, startet es aber nicht",
   warn_fat32_pkg: "das Ziel ist FAT32: Überschreitet das Paket 4 GiB, lehnt das Laufwerk es ab und es wird gelöscht",
   notSmaller: (kind, estimate) => "Diese Datei ist schon komprimiert: Die " + kind + " von MaxPack wäre etwa gleich groß oder größer (" + estimate + "). Sie können sie lassen, wie sie ist.",
   packedSame: (kind, size) => "Schon gepackt: MaxPack behält seine Packs, wie sie sind, also wäre die " + kind + " etwa gleich groß (" + size + ").",

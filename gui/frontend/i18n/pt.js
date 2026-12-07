@@ -222,7 +222,7 @@ texts.pt = {
   warn_fat32_exfat: "o destino é FAT32: se o .exfat passar de 4 GiB, o disco o recusa e ele é apagado",
   warn_fat32_ffpkg: "o destino é FAT32: se o .ffpkg passar de 4 GiB, o disco o recusa e ele é apagado",
   warn_fat32_pfs: "o destino é FAT32: se a imagem passar de 4 GiB, o disco a recusa e ela é apagada",
-  warn_pkg_over_450: "o pacote e o conteúdo adicional dele podem passar dos 450 GiB que o firmware 13.x instala",
+  warn_pkg_over_450: "o pacote e o conteúdo adicional dele podem passar de 450 GiB: o firmware 13.x instala um pacote assim, mas não o inicia",
   warn_fat32_pkg: "o destino é FAT32: se o pacote passar de 4 GiB, o disco o recusa e ele é apagado",
   notSmaller: (kind, estimate) => "Este arquivo já vem comprimido: o " + kind + " do MaxPack ocuparia o mesmo ou mais (" + estimate + "). Você pode deixá-lo como está.",
   packedSame: (kind, size) => "Já vem empacotado: o MaxPack mantém os packs como estão, então o " + kind + " ocuparia mais ou menos o mesmo (" + size + ").",

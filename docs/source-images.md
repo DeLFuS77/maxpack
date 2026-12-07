@@ -33,7 +33,7 @@ with the game's own files Kraken-compressed and its own licence ([the format](pk
 | `.ffpkg` | UFS2 image (FreeBSD's file system), the game at its root | `mkufs2.sh` (`newfs -O 2 -b 65536 -f 65536 -m 0 -S 4096`), UFS2Tool |
 | `.ffpfs` | PFS image (the PlayStation File System, unsigned), the game at its root; its files may each be PFSC-compressed | `mkpfs pack folder --raw` |
 | `.ffpfsc` | a PFS image whose only file is another image (`.exfat`, `.ffpkg` or a PFS image), usually PFSC-compressed | `mkpfs pack file`, `mkpfs pack folder` |
-| `.pkg` | PS5 debug package (FPKG): the game in an encrypted PFS image, its files stored or Kraken-compressed | [ProsperoPkgTool](https://github.com/pearlxcore/ProsperoPkgTool) and the tools that port its builder |
+| `.pkg` | PS5 debug package (FPKG): the game in a PFS image, its files stored or Kraken-compressed; encrypted in the packages of other tools, in the clear (with a marker) in MaxPack's own | [ProsperoPkgTool](https://github.com/pearlxcore/ProsperoPkgTool) and the tools that port its builder; MaxPack's `pack --pkg` ([format](pkg-image.md)) |
 
 **The extension is only a hint.** What a file is comes from its contents: an exFAT boot sector, a
 UFS2 superblock (at 64 KiB, or the other places FreeBSD looks), a PFS header, a package's FIH
@@ -87,11 +87,12 @@ dates, the only thing in it that can differ from the `.p5z` of the original fold
 ## PS5 packages (FPKG, `.pkg`)
 
 A debug package (FPKG, a "fake PKG") is a dump made into something the console installs: the game's
-files in a PFS image, stored or Kraken-compressed, encrypted with keys that come from the package's
-content ID and a 32-character passcode chosen by whoever built it (32 zeros unless they chose
-another). MaxPack reads one as it reads an image, read-only: it decrypts and decompresses each block
-as it reads it, in memory, with nothing installed, mounted or written. It carries no keys and fetches
-none: the keys come from the content ID and the passcode, the way the package's builder makes them.
+files in a PFS image, stored or Kraken-compressed. In the packages of other tools that image is encrypted with keys that
+come from the package's content ID and a 32-character passcode chosen by whoever built it (32 zeros unless they chose
+another); the packages MaxPack writes store it in the clear, marked `PPRPLAIN-NOAUTH!`, and MaxPack reads both. MaxPack reads one as it reads an image, read-only: it decrypts and decompresses each block
+as it reads it, in memory, with nothing installed, mounted or written. It carries no secret key and fetches
+none: the keys come from the content ID and the passcode, the way the package's builder makes them. (To write a
+`.pkg`, MaxPack uses only three public RSA moduli of Sony's; see [pkg-image.md](pkg-image.md).)
 
 **The passcode.** `pack`, `analyze`, `info`, `icon` and `verify --against` take `--passcode <32
 characters>` (letters, digits or signs, no spaces); without it, the default. The PC window gives the

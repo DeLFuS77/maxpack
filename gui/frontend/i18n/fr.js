@@ -222,7 +222,7 @@ texts.fr = {
   warn_fat32_exfat: "la destination est en FAT32 : si le .exfat dépasse 4 Gio, le disque le refuse et il est supprimé",
   warn_fat32_ffpkg: "la destination est en FAT32 : si le .ffpkg dépasse 4 Gio, le disque le refuse et il est supprimé",
   warn_fat32_pfs: "la destination est en FAT32 : si l'image dépasse 4 Gio, le disque la refuse et elle est supprimée",
-  warn_pkg_over_450: "le paquet et son contenu additionnel peuvent dépasser les 450 Gio que le firmware 13.x installe",
+  warn_pkg_over_450: "le paquet et son contenu additionnel peuvent dépasser 450 Gio : le firmware 13.x installe un tel paquet mais ne le démarre pas",
   warn_fat32_pkg: "la destination est en FAT32 : si le paquet dépasse 4 Gio, le disque le refuse et il est supprimé",
   notSmaller: (kind, estimate) => "Ce fichier est déjà compressé : le " + kind + " de MaxPack ferait à peu près la même taille ou plus (" + estimate + "). Vous pouvez le garder tel quel.",
   packedSame: (kind, size) => "Déjà empaqueté : MaxPack garde ses packs tels quels, donc le " + kind + " ferait à peu près la même taille (" + size + ").",

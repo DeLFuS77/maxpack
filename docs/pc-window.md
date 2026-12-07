@@ -125,8 +125,8 @@ to check it against and is never unpacked.
   asked per row, by the row's **To**: a row that packs to an `.exfat`, an `.ffpkg` or a `.p5z` is estimated for that,
   one To `.ffpfs` as To `.exfat`, and one that does not pack (a `.p5z` or an image converted or unpacked, a folder) is not
   estimated and has no warning. A row To `.ffpfsc` is not estimated either ("an .ffpfsc is compressed with zlib,
-  which the estimate does not measure") and has no **Compare levels**; nor does a row To `.pkg` ("a .pkg is compressed with Kraken, which the estimate does not
-  measure"). Changing a row's **To** asks again.
+  which the estimate does not measure") and has no **Compare levels**; nor does a row To `.pkg` ("a .pkg is
+  compressed with Kraken, which the estimate does not measure"). Changing a row's **To** asks again.
 - **Delete the originals once checked** is for the pairs that pack only (a game packed to `.exfat`,
   `.ffpkg`, `.ffpfs`, `.ffpfsc`, `.pkg`, `.p5z` or folder). A `.p5z` or an image converted or unpacked, and a `.p5z` made
   into an `.ffpfsc` or a `.pkg`, are never touched, whatever was ticked. The original of a game made into a `.pkg` stays
@@ -493,7 +493,7 @@ there with nothing installed (`maxpack pack --dlc`, see the
 
 A DLC goes inside a game whose **To** packs (`.exfat`, `.ffpkg`, `.ffpfs`, `.p5z` or folder) and whose source is
 not a `.p5z`; the other rows get no DLC, and a DLC with no such game says what it says without one. A game To
-`.ffpfsc` goes without its DLC (see [To: .ffpfsc](#to-ffpfsc)).
+`.ffpfsc` or `.pkg` goes without its DLC (see [To: .ffpfsc](#to-ffpfsc) and [To: .pkg](#to-pkg)).
 
 ### To: .exfat
 
@@ -736,14 +736,15 @@ console in [What has been tried](pkg-image.md#what-has-been-tried).
   DLC or other content that is not a full game.
 - **No DLC.** A `.pkg` holds the game's own files only: a game To `.pkg` goes without its DLC and says so ("a .pkg
   holds only the game: its DLC stay out"), and each of its DLC rows says it is left out.
-- **What is left out of it:** the AMPR emulator and the packs of a game packed already, and what dump tools leave
-  behind. The row says how many files of the dump are not in the package ("a package leaves out what the console makes
+- **What is left out of it:** the AMPR emulator and the packs of a game packed already, what dump tools leave
+  behind and an Unreal game's `Saved/`. The row says how many files of the dump are not in the package ("a package leaves out what the console makes
   at install and what is not the game's"). Because of that, with **Delete the originals once checked** the original is
   kept (see above); a `.p5z` made into a `.pkg` always stays.
 - **Room and FAT32.** On a FAT32 drive a `.pkg` bigger than 4 GiB cannot be written: the row warns when it may be, and
   with **Go on anyway** the drive refuses it and MaxPack deletes what it wrote and tells you. A package whose size plus
-  the room its `param.json` keeps for add-ons may pass 450 GiB is warned about too, as firmware 13.x installs no more
-  (a figure ps5upload measured, not MaxPack).
+  the room its `param.json` keeps for add-ons may pass 450 GiB is warned about too: firmware 13.x installs such a
+  package but does not start it (the ceiling ps5upload gives, from a firmware analysis; neither it nor MaxPack
+  measured it).
 - **No repair data, no Verify and not sent.** A `.pkg` carries no `maxpack.sums`, so Add repair data, Verify and the
   **Console** tab do not take it; the read-back at the end of the conversion is its check.
 
@@ -1146,7 +1147,7 @@ minimized too: no service stays in the system.
   size, date or number of files) for a minute, all of it at once, so a game and its DLC go together.
 - **How:** as if dropped on Convert: its row, its bar and the end card, with the destination, level and
   repair data of Convert, and it makes what the **Convert all to** you last chose says among `.exfat`
-  image, `.p5z`, `.ffpkg` image, `.ffpfs`, `.ffpfsc` and folder (Settings keeps that choice); nothing is asked. It never unpacks: **Original
+  image, `.p5z`, `.ffpkg` image, `.ffpfs`, `.ffpfsc`, `.pkg` and folder (Settings keeps that choice); nothing is asked. It never unpacks: **Original
   dump** is not kept as that choice, and a source that cannot become the saved one (an `.exfat` MaxPack
   made, in a folder watched for `.exfat`) is left as it is, with its row saying why.
 - **Its original is always kept,** whatever Settings or the queue it joins say of originals: the watched
@@ -1296,5 +1297,7 @@ why.
 - **No ID.** If a game's `param.json` does not give its ID (TITLE_ID), MaxPack warns you before
   starting for a `.p5z`: MaxPack for the console does not accept a `.p5z` without one. A
   `param.json` with a BOM or with padding at the end is read fine.
-- MaxPack never writes to the source game, has no keys and does not touch DRM. The only encryption it
-  reads is that of a debug package (`.pkg`), with the passcode it was made with.
+- MaxPack never writes to the source game and carries no secret key: to write a package it uses only three public
+  RSA moduli of Sony's. It decrypts nothing, makes no licence and breaks no protection (a package carries the game's
+  own licence, and a game without one is refused). The only encryption it reads is that of a debug package (`.pkg`),
+  with the passcode it was made with.

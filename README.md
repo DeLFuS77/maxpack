@@ -103,7 +103,8 @@ The goal was to make PS5 games take less space and still play them. It went like
    image** for any loader, the default; a **.p5z** for keeping, the smallest; an **.ffpkg**, **.ffpfs** or
    **.ffpfsc image**, made to be mounted by MaxPack for the console or ShadowMountPlus, when the engine writes it;
    a **.pkg**, a PS5 package the console installs, when the engine writes it; or a **folder** for the USB) and press **Convert**. The game
-   is verified when it finishes and ends up as `<Title> [<TITLE_ID>].exfat`, `.ffpkg`, `.ffpfs`, `.ffpfsc` or `.p5z`. The steps below are for a `.p5z`, the way tried on a
+   is verified when it finishes and ends up as `<Title> [<TITLE_ID>].exfat`, `.ffpkg`, `.ffpfs`, `.ffpfsc`, `.pkg` or
+   `.p5z`. The steps below are for a `.p5z`, the way tried on a
    console the longest; an `.exfat` is made to be mounted by MaxPack for the console, ShadowMountPlus or
    Kraken Mount, and has been tried with MaxPack for the console, not yet with the other two. The engine
    can also write an `.ffpkg` (`maxpack pack --ffpkg`, UFS2), an `.ffpfs` and an `.ffpfsc` (PFS), made to be mounted by MaxPack for
@@ -227,6 +228,12 @@ from its `.p5z`, without unpacking it:
   PC, and `maxpack verify` checked it in 70 s.
 - **Reads from the `.p5z`** took about 2 ms each on average on the M.2 SSD. A launch reads about
   1.5–2.5 GB in its first 20 s.
+- **PS5 packages** (6 and 7 December 2026, the same console, firmware 13.60; packages copied to the root of an exFAT
+  USB drive and installed from Debug Settings › Game › Package Installer). With Kstuff Lite 1.11 a package installed
+  but did not start (`sceFsMountPprPkg` 0x80020016); with kstuff-ng 1.04 it started. A 9.5 GB game (8.44 GB as a
+  balanced package) installed and started; a 580.6 GB game (216.18 GB as a package) installed on an M.2 drive in
+  about 9 minutes and, with `kernel.appSizeInGib` removed from its `param.json`, started and played its opening
+  scene smoothly. No other firmware, kstuff or game was tried ([details](docs/pkg-image.md#what-has-been-tried)).
 - **A mechanical USB hard drive is far too slow** for a large `.p5z`: the game never got past its first
   screen. Use the internal SSD, or an SSD on a 10 Gbps USB port.
 - **Game C needed Fakelib Off.** With the backport libraries its dump carries, or with a bundled
@@ -813,8 +820,10 @@ Security problems go privately: see [SECURITY.md](SECURITY.md).
   ampr-emu-ng) is meant for backups of games you own, dumped from your own console, and for homebrew.
 - **No content included.** It includes and distributes no games, firmware, keys or other copyrighted
   content, and it does not help you obtain any.
-- **No circumvention.** It does not bypass, remove or weaken encryption, keys or DRM, and it has no
-  keys of any kind. It compresses, stores and serves the files of a dump. The only encryption it reads
+- **No circumvention.** It does not bypass, remove or weaken encryption, keys or DRM, and it carries no
+  secret key: to write a package it uses only three public RSA moduli of Sony's, it decrypts nothing, makes no
+  licence and breaks no protection (a package carries the game's own licence, and a game without one is
+  refused). It compresses, stores and serves the files of a dump. The only encryption it reads
   is that of a debug package (FPKG), the kind homebrew tools make from a dump, with the passcode its
   maker chose: the keys come from the package's own content ID and that passcode, as the tool that
   made it derives them. Retail packages are refused.
@@ -832,8 +841,8 @@ Security problems go privately: see [SECURITY.md](SECURITY.md).
 ## Credits and licence
 
 MaxPack is free software by DeLFuS77 under the **GPL-3.0-or-later** licence ([LICENSE](LICENSE)). The
-third-party software that the packages include (zstd, zlib, the code ported from ProsperoPkgTool,
-ampr-emu-ng, Wails and the window's Go libraries, and par2cmdline-turbo as `maxpack-par2`) and its
+third-party software that the packages include (zstd, zlib, the code ported from ProsperoPkgTool and
+from ps5upload, ampr-emu-ng, Wails and the window's Go libraries, and par2cmdline-turbo as `maxpack-par2`) and its
 licences are in
 [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES), regenerated with
 `python tools/gen_third_party.py`.
@@ -852,6 +861,10 @@ MaxPack stands on the work of others:
   and the passcode, the block map of the inner image and the Kraken decoder are ported from it, with
   [Alembic](https://github.com/fthdgn-gh/Alembic) (fthdgn-gh, GPL-3.0-or-later), which ports the same,
   as a second reading; the test packages follow its builder.
+- **phantomptr**: [ps5upload](https://github.com/phantomptr/ps5upload) (GPL-3.0-or-later), whose package
+  writer (`ps5upload-fpkg`) MaxPack's `pack --pkg` ports: the layout, the writers, PlayGo and the Kraken encoder,
+  which ps5upload writes from [powzix/ooz](https://github.com/powzix/ooz) (GPL-3.0-or-later, Copyright (C) 2016,
+  Powzix); see [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).
 - [zstd](https://github.com/facebook/zstd) (Meta) and [zlib](https://github.com/madler/zlib)
   (Jean-loup Gailly and Mark Adler), the compression.
 - [Wails](https://wails.io) and the window's Go libraries (full list in `THIRD_PARTY_NOTICES`).

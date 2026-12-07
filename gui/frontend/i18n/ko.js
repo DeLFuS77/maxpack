@@ -222,7 +222,7 @@ texts.ko = {
   warn_fat32_exfat: "대상이 FAT32입니다. .exfat가 4 GiB를 넘으면 드라이브가 받지 않아 삭제됩니다",
   warn_fat32_ffpkg: "대상이 FAT32입니다. .ffpkg가 4 GiB를 넘으면 드라이브가 받지 않아 삭제됩니다",
   warn_fat32_pfs: "대상이 FAT32입니다. 이미지가 4 GiB를 넘으면 드라이브가 받지 않아 삭제됩니다",
-  warn_pkg_over_450: "패키지와 추가 콘텐츠가 펌웨어 13.x가 설치하는 450 GiB를 넘을 수 있습니다",
+  warn_pkg_over_450: "패키지와 추가 콘텐츠가 450 GiB를 넘을 수 있습니다. 펌웨어 13.x는 이런 패키지를 설치하지만 실행하지 않습니다",
   warn_fat32_pkg: "대상이 FAT32입니다. 패키지가 4 GiB를 넘으면 드라이브가 받지 않아 삭제됩니다",
   notSmaller: (kind, estimate) => "이 파일은 이미 압축되어 있습니다. MaxPack의 " + kind + "는 크기가 거의 같거나 더 큽니다 (" + estimate + "). 그대로 두어도 됩니다.",
   packedSame: (kind, size) => "이미 패킹되어 있습니다. MaxPack은 그 팩을 그대로 두므로 " + kind + "도 크기가 거의 같습니다 (" + size + ").",

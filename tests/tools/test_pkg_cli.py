@@ -204,6 +204,23 @@ check("progress_end", res.get("ok") is True and res.get("title_id") == mk.TITLE_
       and res.get("left_out") == len(LEFT_OUT) and res.get("content_id_set") == 0 and "warning" not in res, so[-400:])
 fresh(pj)
 
+# ---- cli_over_450: a param.json that keeps 450 GiB for add-ons: written, with the warning, which says whose analysis
+# the 13.x ceiling is ----------------------------------------------------------------------------------------------
+g450 = fresh(os.path.join(TMP, "copper450"))
+os.makedirs(g450)
+mk.write_game(g450)
+with open(os.path.join(g450, "sce_sys", "param.json"), "wb") as f:
+    f.write(mk.param_json().replace(b'  "applicationCategoryType"', b'  "addcont": {"acSizeInGib": 450},\n'
+                                    b'  "applicationCategoryType"', 1))
+p450 = fresh(os.path.join(TMP, "over450.pkg"))
+rc, so, err = run("pack", g450, "--pkg", "-o", p450, "--pkg-level", "fast", "--progress", "json")
+res = result_of(so)
+check("over_450_warning", rc == 0 and res.get("ok") is True and res.get("warning") == "over_450_gib"
+      and "pass 450 GiB: by ps5upload's analysis, a console on 13.x installs it but does not start it" in err,
+      "rc=%d %s %s" % (rc, so[-300:], err[-400:]))
+fresh(p450)
+fresh(g450)
+
 # ---- cli_refusals: each code from a game the script edits; exit 1, nothing at -o -------------------------------------
 CODES = {"plain_elf": "unsigned_executables", "no_licence": "no_licence", "licence_other": "no_licence",
          "no_keystone": "no_keystone", "dlc": "not_a_game", "app": "not_a_game", "bad_name": "bad_names",

@@ -1103,7 +1103,7 @@ static int pack_pkg(const char *src, const char *dst, const mp_pack_opts *po, mp
     complete_warnings(&r.complete, po->leave_out_leftovers);
     if (r.warning)
         fprintf(stderr, "warning: the package and the room its sce_sys/param.json keeps for add-ons (acSizeInGib) "
-                        "pass 450 GiB: a console on 13.x does not start it\n");
+                        "pass 450 GiB: by ps5upload's analysis, a console on 13.x installs it but does not start it\n");
     return 0;
 }
 

@@ -16,8 +16,10 @@ says which Rust file it follows.
 
 The package holds **the game's original files**, from any source that gives them whole: a dump folder, an image or a
 package of another tool, a game packed by another tool (read from its packs), a `.p5z` (the files it was made of) or a
-MaxPack image that keeps every file of its dump. A MaxPack image that lacks some of them (what MaxPack replaced with
-its own, which only a `.p5z` keeps) is refused with `not_whole`: make the `.pkg` from the `.p5z`.
+MaxPack image that keeps every file of its dump that a package carries. Such an image need not keep its dump's own
+`ampr_emu.index` and AMPR runtime, which MaxPack replaced with its own and only a `.p5z` keeps: the package leaves them
+out anyway, so the image is taken (its `not_stored_for_pkg`, below, is 0). One that lacks any other file of its dump
+is refused with `not_whole`: make the `.pkg` from the `.p5z`.
 
 Left out, because the console makes it at install or because it is not the game's:
 
@@ -31,8 +33,9 @@ Left out, because the console makes it at install or because it is not the game'
 - an Unreal game's `<Project>/Saved/` tree.
 
 `maxpack info --json` of a MaxPack image says in `not_stored_for_pkg` how many files of its dump the image does not
-keep that a package would need: 0 means the package can be made from that image. The count of what a package left out
-comes back in the result of `pack` (`left_out`).
+keep that a package would need: 0 means the package can be made from that image. The count of the files of the source
+a package left out (those above, and from a MaxPack image the files of its dump it does not give back) comes back in
+the result of `pack` (`left_out`).
 
 A DLC, a patch or any content that is not a full game is not made a `.pkg` (`not_a_game`), and `--dlc` does not go with
 `--pkg`. Names are those of a PFS image (printable ASCII, 1 to 255 bytes, no `\`, not `.` or `..`, no two that differ
@@ -94,9 +97,12 @@ ps5upload's (its price estimates use floating point); they are the same kind of 
 `standard`; `versionFileUri` is cleared; `originContentVersion` and `targetContentVersion` are removed;
 `addcont.serviceIdForSharing` is blanked; `contentId` and `titleId` are made to agree with the package's content ID
 (which is taken from `param.json`); and **`kernel.appSizeInGib` is removed**. `requiredSystemSoftwareVersion` is left
-as it is. Removing `kernel.appSizeInGib` comes from a console test (see [What has been tried](#what-has-been-tried)): the
-large game declared it, and its package did not mount until it was removed (firmware 13.60, kstuff-ng 1.04). Nothing
-else was tried.
+as it is. Removing `kernel.appSizeInGib` comes from a console test (firmware 13.60, kstuff-ng 1.04; see
+[What has been tried](#what-has-been-tried)): the large game declared it, and the console refused to mount its package;
+it started once `kernel.appSizeInGib` was removed by hand from the installed copy of its `param.json`; the engine now
+leaves it out of the package itself, and a package written that way has not been installed yet. One more effect of
+leaving it out: on firmware 11.xx–12.xx ps5upload says the install size check counts `appSizeInGib`; without it a
+package over 256 GiB may be refused there — not tried.
 
 ### PlayGo
 
@@ -137,8 +143,8 @@ its check.
 
 A package over 1 TiB, the format's cap, is refused with `too_big`. One whose size plus the room its `param.json` keeps
 for add-ons (`acSizeInGib`) passes **450 GiB** is written, with a warning: that is the ceiling ps5upload gives for 13.x,
-from a firmware analysis; neither ps5upload nor MaxPack measured it. A console on 13.x installs such a package but
-does not start it.
+from a firmware analysis; neither ps5upload nor MaxPack measured it. By ps5upload's analysis, firmware 13.x installs
+such a package but does not start it.
 
 ## What has been tried
 
@@ -150,9 +156,10 @@ installed from Debug Settings › Game › Package Installer, with MaxPack for t
 - A 9.5 GB game, 8.44 GB as a balanced package, installed and started.
 - A 580.6 GB game, 216.18 GB as a balanced package, installed on an M.2 drive in about 9 minutes. Its `param.json`
   declared `kernel.appSizeInGib` as 320, and the console refused to mount the package ("appSizeInGib should not be
-  specified for the configuration"): the system showed "Please wait..." and hung when the game was closed. With that
-  member removed the game started and played its opening scene smoothly, with its textures loaded. The engine has
-  removed it since.
+  specified for the configuration"): the system showed "Please wait..." and hung when the game was closed. It started
+  once `kernel.appSizeInGib` was removed by hand from the installed copy of its `param.json`; the engine now leaves it
+  out of the package itself, and a package written that way has not been installed yet. Started that way, it played
+  its opening scene smoothly, with its textures loaded.
 - Not needed on the console: `naps_meta_18.dat` and any secret key.
 - A title MaxPack for the console had registered already (played from its `.p5z`) made the installer ask whether to
   overwrite it: yes. MaxPack for the console 1.4.1 then sees the installed copy and does not register or mount the
@@ -172,12 +179,13 @@ game is close to that of Sony's own package of the same game.
 The package writer is a port of phantomptr/ps5upload's `ps5upload-fpkg` crate at commit
 `0341b87d3eabcebd5275cd20ba232e9dbefdc119` (GPL-3.0-or-later): the Kraken encoder (`kraken.rs` and `kraken/huff.rs`),
 the PFS, CNT, SI and FIH writers, PlayGo and the content-ID rewrite of fake SELFs (`fself.rs`). The layout map and the
-encoder are ps5upload's; MaxPack's own packages started on the console, as
-[What has been tried](#what-has-been-tried) says. The public moduli are those named above. [THIRD_PARTY_NOTICES](../THIRD_PARTY_NOTICES) lists these and the rest of what MaxPack uses.
+encoder are ps5upload's; packages MaxPack wrote installed and started on the console as
+[What has been tried](#what-has-been-tried) tells, the large game's after a hand edit. The public moduli are those named above. [THIRD_PARTY_NOTICES](../THIRD_PARTY_NOTICES) lists these and the rest of what MaxPack uses.
 
 ## What the CI checks
 
-A Linux job of the repository's CI builds ps5upload's own verifier and extractor from that commit and checks that its
-verifier accepts a stored and a balanced package MaxPack wrote, and that its extractor gives back the game's files
-(except those a package leaves out and the licence pair, which that reader does not take from the CNT). Nothing of
-ps5upload is built or run on a user's PC.
+A Linux job added to the repository's CI in 1.6.0-beta.1 builds ps5upload's own verifier and extractor from that
+commit, and checks that its verifier accepts a stored and a balanced package MaxPack wrote and that its extractor
+gives back the game's files (except those a package leaves out and the licence pair, which that reader does not take
+from the CNT). It is a check the CI makes on each change, not a result this page reports. Nothing of ps5upload is
+built or run on a user's PC.

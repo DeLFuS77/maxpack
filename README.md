@@ -145,9 +145,11 @@ engine writes them, and verifies, repairs, unpacks and sends a MaxPack `.ffpfs` 
 
 It also writes a PS5 package, `.pkg` (`maxpack pack --pkg`): the game's own files, Kraken-compressed, with its own
 licence, which the console installs from Debug Settings › Game › Package Installer with a kstuff that supports packages.
-It has been tried on a PS5 on firmware 13.60: a 9.5 GB game and a 580.6 GB game (216.18 GB as a package) installed and
-started with kstuff-ng 1.04 ([the format and what was tried](docs/pkg-image.md)). The window offers it in **To** when the
-engine writes it.
+It has been tried on a PS5 on firmware 13.60 with kstuff-ng 1.04: the package of a 9.5 GB game installed and started;
+that of a 580.6 GB game (216.18 GB as a package) installed, and it started once `kernel.appSizeInGib` was removed by
+hand from the installed copy of its `param.json`; the engine now leaves it out of the package itself, and a package
+written that way has not been installed yet ([the format and what was tried](docs/pkg-image.md)). The window offers it
+in **To** when the engine writes it.
 
 A game kept in any of these goes to a `.p5z` in one step: MaxPack packs a dump folder or any image
 ShadowMountPlus mounts (`.exfat`, `.ffpkg`, `.ffpfs` and the compressed `.ffpfsc`), reading it itself,
@@ -231,9 +233,11 @@ from its `.p5z`, without unpacking it:
 - **PS5 packages** (6 and 7 December 2026, the same console, firmware 13.60; packages copied to the root of an exFAT
   USB drive and installed from Debug Settings › Game › Package Installer). With Kstuff Lite 1.11 a package installed
   but did not start (`sceFsMountPprPkg` 0x80020016); with kstuff-ng 1.04 it started. A 9.5 GB game (8.44 GB as a
-  balanced package) installed and started; a 580.6 GB game (216.18 GB as a package) installed on an M.2 drive in
-  about 9 minutes and, with `kernel.appSizeInGib` removed from its `param.json`, started and played its opening
-  scene smoothly. No other firmware, kstuff or game was tried ([details](docs/pkg-image.md#what-has-been-tried)).
+  balanced package) installed and started. A 580.6 GB game (216.18 GB as a package) installed on an M.2 drive in
+  about 9 minutes; it started once `kernel.appSizeInGib` was removed by hand from the installed copy of its
+  `param.json`; the engine now leaves it out of the package itself, and a package written that way has not been
+  installed yet. Started that way, it played its opening scene smoothly. No other firmware, kstuff or game was tried
+  ([details](docs/pkg-image.md#what-has-been-tried)).
 - **A mechanical USB hard drive is far too slow** for a large `.p5z`: the game never got past its first
   screen. Use the internal SSD, or an SSD on a 10 Gbps USB port.
 - **Game C needed Fakelib Off.** With the backport libraries its dump carries, or with a bundled
@@ -344,7 +348,8 @@ line does is there, without typing a command.
   compressed with zlib in a PFS container, from a game whose original dump is whole and without its DLC), both made
   to be mounted by MaxPack for the console or ShadowMountPlus, not tried on a console yet and shown when the engine
   writes them, **.pkg** (a PS5 package the console installs, the game's own files Kraken-compressed with its own
-  licence, from a game whose original dump is whole and without its DLC; shown when the engine writes it, and tried on
+  licence, from a game that gives every file of its dump a package carries and without its DLC; shown when the engine
+  writes it, and tried on
   a PS5 on firmware 13.60 with kstuff-ng 1.04), **Folder for the PS5** (a folder in
   `homebrew/<TITLE_ID>`, ready for ShadowMountPlus or Kraken Mount) and, from a `.p5z` or a MaxPack
   image, its **Original dump**. A `.p5z`, a MaxPack `.exfat`, a MaxPack `.ffpkg` and a MaxPack `.ffpfs` become one
@@ -818,10 +823,10 @@ Security problems go privately: see [SECURITY.md](SECURITY.md).
 
 - **Your own games only.** MaxPack (the PC app, MaxPack for the console and MaxPack's copy of
   ampr-emu-ng) is meant for backups of games you own, dumped from your own console, and for homebrew.
-- **No content included.** It includes and distributes no games, firmware, keys or other copyrighted
-  content, and it does not help you obtain any.
+- **No content included.** It includes and distributes no games, firmware, secret or private keys or other
+  copyrighted content, and it does not help you obtain any.
 - **No circumvention.** It does not bypass, remove or weaken encryption, keys or DRM, and it carries no
-  secret key: to write a package it uses only three public RSA moduli of Sony's, it decrypts nothing, makes no
+  secret key: to write a package it uses only Sony's public RSA moduli, it decrypts nothing, makes no
   licence and breaks no protection (a package carries the game's own licence, and a game without one is
   refused). It compresses, stores and serves the files of a dump. The only encryption it reads
   is that of a debug package (FPKG), the kind homebrew tools make from a dump, with the passcode its

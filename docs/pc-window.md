@@ -84,7 +84,8 @@ queue now, each row run as its own pair.
 
 | From | To (in this order) |
 |---|---|
-| A dump folder, or an image or package MaxPack reads (`.pkg`, `.zstd`) | **.exfat**, **.p5z**, **.ffpkg**, **.ffpfs**, **.ffpfsc**, **.pkg**, **Folder for the PS5** |
+| A dump folder, or an image MaxPack reads (`.zstd`) | **.exfat**, **.p5z**, **.ffpkg**, **.ffpfs**, **.ffpfsc**, **.pkg**, **Folder for the PS5** |
+| A package (`.pkg`), another tool's or MaxPack's | **.exfat**, **.p5z**, **.ffpkg**, **.ffpfs**, **.ffpfsc**, **Folder for the PS5**, never its own format |
 | An `.exfat` another tool made | **.exfat**, **.p5z**, **.ffpkg**, **.ffpfs**, **.ffpfsc**, **.pkg**, **Folder for the PS5** |
 | An `.ffpkg`, `.ffpfs` or `.ffpfsc` another tool made | **.exfat**, **.p5z**, **.ffpkg**, **.ffpfs**, **.ffpfsc**, **.pkg**, **Folder for the PS5**, but never its own format |
 | An `.exfat` MaxPack made | **.p5z**, **.ffpkg** and **.ffpfs** (its packs copied, nothing compressed again), **.ffpfsc**, **.pkg**, **Folder for the PS5**, **Original dump** (it is an `.exfat` already) |
@@ -95,10 +96,12 @@ queue now, each row run as its own pair.
 | A DLC | **Inside its game** (see [DLC](#dlc)); a row that has nowhere to go says "Nothing to convert it to" and stays out of the queue |
 
 **.ffpkg**, **.ffpfs**, **.ffpfsc** and **.pkg** each show only when the engine (`maxpack-core`) writes it: with an
-older one that format is not in the table, and every image of it is taken as another tool's. **.ffpfsc** and **.pkg**
-are not offered for a MaxPack image whose dump is not whole in it (the files MaxPack replaced with its own are only in
-the `.p5z`, see [To: .ffpfsc](#to-ffpfsc) and [To: .pkg](#to-pkg)). An image another tool made has no **Original dump**: it has nothing of MaxPack's
-to check it against and is never unpacked.
+older one that format is not in the table, and every image of it is taken as another tool's. **.ffpfsc** is not
+offered for a MaxPack image whose dump is not whole in it (the files MaxPack replaced with its own are only in the
+`.p5z`, see [To: .ffpfsc](#to-ffpfsc)). **.pkg** is: when what the image lacks is only its dump's own `ampr_emu.index`
+and AMPR runtime, which a package leaves out anyway; a MaxPack image that lacks any other file of its dump is not
+offered **.pkg** either (see [To: .pkg](#to-pkg)). An image another tool made has no **Original dump**: it has nothing
+of MaxPack's to check it against and is never unpacked.
 
 - **The default of a row** is the **Convert all to** chosen when it is read, if the row has that
   destination, else the first of its list (the order of the table). **Convert all to** starts at the last
@@ -714,8 +717,8 @@ Each game is saved in **one `.pkg` file**, named `<Title> [<TITLE_ID>].pkg` by t
 that the console installs and plays as an installed game, with a kstuff that supports packages on its firmware. It holds
 **the game's own files**, Kraken-compressed, with the game's own licence and keystone; no zstd packs, no `fakelib/`
 emulator and no runtime. It shows in **To** and **Convert all to** only when the engine (`maxpack-core`) writes it, and
-only for a game whose original dump is whole. Its format is in [pkg-image.md](pkg-image.md), and what was tried on a
-console in [What has been tried](pkg-image.md#what-has-been-tried).
+only for a game that gives every file of its dump a package carries (see below). Its format is in
+[pkg-image.md](pkg-image.md), and what was tried on a console in [What has been tried](pkg-image.md#what-has-been-tried).
 
 - **Compressed its own way.** It takes no level, no packs, no games packed already choice and no runtime. **Estimate**
   and **Compare levels** do not measure Kraken: its row says "Not estimated". The window always writes it at the
@@ -723,13 +726,17 @@ console in [What has been tried](pkg-image.md#what-has-been-tried).
   ([`pack --pkg`](guide.md#pack---pkg-a-ps5-package-the-console-installs)). The steps are Packing and **Verifying the
   package** (the engine reads every file back from the package and compares its SHA-256; one that does not match is
   deleted and the game fails).
+- **The passcode.** A package is made with Settings' **FPKG passcode** when one is set, and with the default (32
+  zeros) otherwise; only the default passcode has been tried on a console.
 - **The name.** As in an `.exfat`: at most 63 bytes before `.pkg`, the title cut at a whole character and the
   TITLE_ID kept. The same in Rename and in Convert.
 - **Names it cannot hold** are those of an `.ffpfs`, and a source without `eboot.bin` and `sce_sys/param.json` makes
   no package; the row lists them.
-- **From any game whose original dump is whole**, as for an `.ffpfsc`: a dump folder, an image or package of any tool
-  and a `.p5z`, and a MaxPack image that keeps every file of its dump. A MaxPack image that lacks some is not offered it:
-  make the `.pkg` from its `.p5z`.
+- **From any game that gives every file of its dump a package carries**: a dump folder, an image of any tool and a
+  `.p5z` (a `.pkg` is never made a `.pkg` again), and a MaxPack image that keeps those files. Unlike an `.ffpfsc`, a
+  MaxPack image that lacks only its dump's own `ampr_emu.index` and AMPR runtime (which MaxPack replaced with its own)
+  is offered it, as a package leaves those out anyway; one that lacks any other file of its dump is not: make the
+  `.pkg` from its `.p5z`.
 - **What the engine refuses**, each with its own message on the row: executables that are plain ELF and not
   fake-signed ("a package needs them signed"), a game with no licence of its own for its content ID or no
   `sce_sys/keystone` (MaxPack does not make either), a game that is too big for a package or has too many files, a
@@ -742,9 +749,8 @@ console in [What has been tried](pkg-image.md#what-has-been-tried).
   kept (see above); a `.p5z` made into a `.pkg` always stays.
 - **Room and FAT32.** On a FAT32 drive a `.pkg` bigger than 4 GiB cannot be written: the row warns when it may be, and
   with **Go on anyway** the drive refuses it and MaxPack deletes what it wrote and tells you. A package whose size plus
-  the room its `param.json` keeps for add-ons may pass 450 GiB is warned about too: firmware 13.x installs such a
-  package but does not start it (the ceiling ps5upload gives, from a firmware analysis; neither it nor MaxPack
-  measured it).
+  the room its `param.json` keeps for add-ons may pass 450 GiB is warned about too: by ps5upload's analysis, firmware
+  13.x installs such a package but does not start it (a ceiling neither ps5upload nor MaxPack measured).
 - **No repair data, no Verify and not sent.** A `.pkg` carries no `maxpack.sums`, so Add repair data, Verify and the
   **Console** tab do not take it; the read-back at the end of the conversion is its check.
 
@@ -1193,7 +1199,9 @@ minimized too: no service stays in the system.
   the drive chosen last, once its queue ends. Its send shows in [Console](#console), on its row (under
   **Other files** when it is not in the library folder): it waits there, without the section opening,
   and goes with its bar and its end card as any send. One made again after its game changed, which the
-  console has already, says the console has the older copy: delete it there first, then send it again.
+  console has already, says the console has the older copy: delete it there first, then send it again. A `.pkg`
+  it made (with **Convert all to** set to `.pkg`) is not sent: the **Console** tab does not send a `.pkg`; install
+  it from a USB drive (see [To: .pkg](#to-pkg)).
 - **The folder gone** (a USB drive taken out) is said in Settings, and watching goes on when it is back.
 - **A share that drops:** the looks hold nothing else, so closing the window or choosing another folder does
   not wait for a slow listing, and once it is stopped nothing more of it is told; what one listing misses is
@@ -1297,7 +1305,7 @@ why.
 - **No ID.** If a game's `param.json` does not give its ID (TITLE_ID), MaxPack warns you before
   starting for a `.p5z`: MaxPack for the console does not accept a `.p5z` without one. A
   `param.json` with a BOM or with padding at the end is read fine.
-- MaxPack never writes to the source game and carries no secret key: to write a package it uses only three public
-  RSA moduli of Sony's. It decrypts nothing, makes no licence and breaks no protection (a package carries the game's
+- MaxPack never writes to the source game and carries no secret key: to write a package it uses only Sony's public
+  RSA moduli. It decrypts nothing, makes no licence and breaks no protection (a package carries the game's
   own licence, and a game without one is refused). The only encryption it reads is that of a debug package (`.pkg`),
   with the passcode it was made with.

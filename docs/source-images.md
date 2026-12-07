@@ -92,7 +92,7 @@ come from the package's content ID and a 32-character passcode chosen by whoever
 another); the packages MaxPack writes store it in the clear, marked `PPRPLAIN-NOAUTH!`, and MaxPack reads both. MaxPack reads one as it reads an image, read-only: it decrypts and decompresses each block
 as it reads it, in memory, with nothing installed, mounted or written. It carries no secret key and fetches
 none: the keys come from the content ID and the passcode, the way the package's builder makes them. (To write a
-`.pkg`, MaxPack uses only three public RSA moduli of Sony's; see [pkg-image.md](pkg-image.md).)
+`.pkg`, MaxPack uses only Sony's public RSA moduli; see [pkg-image.md](pkg-image.md).)
 
 **The passcode.** `pack`, `analyze`, `info`, `icon` and `verify --against` take `--passcode <32
 characters>` (letters, digits or signs, no spaces); without it, the default. The PC window gives the

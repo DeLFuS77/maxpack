@@ -74,6 +74,10 @@ them all at once:
 
   Both are made to be mounted by MaxPack for the console or ShadowMountPlus; neither has been tried on a PS5 yet
   (see [section 8](#8-what-is-tested-and-what-is-missing)).
+- **.pkg**, when the engine writes it: a PS5 package that the console installs (Debug Settings › Game › Package
+  Installer) with a kstuff that supports packages: the game's own files, Kraken-compressed, with the game's own
+  licence; from a game whose original dump is whole, and without its DLC. It has been tried on a PS5 on firmware 13.60
+  ([To: .pkg](pc-window.md#to-pkg), [the format](pkg-image.md)).
 - **Folder for the PS5**: one folder per game, ready to mount with ShadowMountPlus or Kraken Mount.
 
 From a `.p5z`, or an `.exfat`, `.ffpkg`, `.ffpfs` or `.ffpfsc` MaxPack made, **Convert** also gives back the
@@ -253,10 +257,10 @@ explained, with screenshots, in [pc-window.md](pc-window.md).
 
 Convert takes any game and says in each row what it is (**From**) and what it becomes (**To**): from a
 dump folder, an image or a package, an `.exfat`, an `.ffpkg`, an `.ffpfs`, an `.ffpfsc`, a `.p5z`, or an image another
-tool made; to an `.exfat`, a `.p5z`, an `.ffpkg`, an `.ffpfs`, an `.ffpfsc` (each of those three only when the engine
-writes it), a folder for the PS5 or, from a `.p5z` or an image MaxPack made, its original dump. **Convert all to**
+tool made; to an `.exfat`, a `.p5z`, an `.ffpkg`, an `.ffpfs`, an `.ffpfsc` or a `.pkg` (each of those four only when
+the engine writes it), a folder for the PS5 or, from a `.p5z` or an image MaxPack made, its original dump. **Convert all to**
 sets every row that has it and leaves the others as they were, saying so. It starts at the last `.exfat`, `.p5z`,
-`.ffpkg`, `.ffpfs`, `.ffpfsc` or folder you chose.
+`.ffpkg`, `.ffpfs`, `.ffpfsc`, `.pkg` or folder you chose.
 
 1. Drop the games on the window, or use **Add files** or **Add folder**. Dump folders and images are
    fine: `.exfat`, `.ffpkg`, `.ffpfs` and `.ffpfsc`, the ones ShadowMountPlus mounts, PS5 debug
@@ -277,11 +281,11 @@ sets every row that has it and leaves the others as they were, saying so. It sta
    See [The menu on each row](pc-window.md#the-menu-on-each-row).
 2. Check each row's **To**, or choose **Convert all to**: ".exfat" (one `.exfat`, the
    first time), ".p5z" (one `.p5z`), ".ffpkg" (one `.ffpkg`), ".ffpfs" (one `.ffpfs`), ".ffpfsc" (one
-   `.ffpfsc`), "Folder for the PS5" (a folder in `homebrew/`) or "Original dump" (from a `.p5z` or a MaxPack
+   `.ffpfsc`), ".pkg" (one PS5 package), "Folder for the PS5" (a folder in `homebrew/`) or "Original dump" (from a `.p5z` or a MaxPack
    image). A `.p5z`, a MaxPack `.exfat`, a MaxPack `.ffpkg` and a MaxPack `.ffpfs` become one another by copying
    their packs, and nothing is compressed again; an `.ffpfsc` is always compressed, from the game's own files.
    See [To: .exfat](pc-window.md#to-exfat), [To: .ffpkg](pc-window.md#to-ffpkg),
-   [To: .ffpfs](pc-window.md#to-ffpfs) and [To: .ffpfsc](pc-window.md#to-ffpfsc).
+   [To: .ffpfs](pc-window.md#to-ffpfs), [To: .ffpfsc](pc-window.md#to-ffpfsc) and [To: .pkg](pc-window.md#to-pkg).
 3. Pick the **Destination**.
 4. For the games that pack, change the **Compression level** if you want: 1 to 22, 19 by default, with the shortcuts
    **Light**, **Medium** and **Maximum**. 20 to 22 use a lot of memory and take much longer, to save
@@ -329,10 +333,14 @@ What it does by itself:
   name.
 - With **Delete the originals once checked**, the original of an `.exfat`, `.ffpkg` or `.ffpfs` that lacks files of it
   (what MaxPack replaces with its own, which a `.p5z` and an `.ffpfsc` keep) is kept, and its row says why; so is a
-  `.p5z` made into an `.ffpfsc`.
+  `.p5z` made into an `.ffpfsc` or a `.pkg`; so is the original of a game made into a `.pkg`, which leaves out files of
+  it.
 - A game To `.ffpfsc` takes no level, packs or runtime (the engine compresses it with zlib), goes without its DLC
   and is not estimated; a MaxPack image that lacks files of its dump is not offered `.ffpfsc`: make it from the
   `.p5z`.
+- A game To `.pkg` takes no level, packs or runtime, goes without its DLC and is not estimated either; it is
+  offered only when the engine writes it and the game's dump is whole, as for an `.ffpfsc`. What it needs on the
+  console is in [Installing a `.pkg`](#installing-a-pkg).
 - Before it starts, it checks that the whole queue fits on the destination drive, and says so with the
   numbers if it may not. It counts each game's own size, as `maxpack-core` reads it, not what its image
   takes: what is made of an `.ffpfsc` (or of a Kraken-compressed `.pkg`) may take more than the file
@@ -759,6 +767,7 @@ maxpack pack <folder|image|package> -o <game.exfat> --exfat [options]
 maxpack pack <folder|image|package> -o <game.ffpkg> --ffpkg [options]
 maxpack pack <folder|image|package> -o <game.ffpfs> --ffpfs [options]
 maxpack pack <folder|image|package|game.p5z> -o <game.ffpfsc> --ffpfsc [--threads N] [--passcode P] [--leave-out-leftovers] [--progress json]
+maxpack pack <folder|image|package|game.p5z> -o <game.pkg> --pkg [--pkg-level stored|fast|balanced|smallest] [--passcode P] [--threads N] [--leave-out-leftovers] [--progress json]
 maxpack pack <game.p5z> -o <image> --exfat|--ffpkg|--ffpfs [--runtime FILE]
 maxpack pack <game.exfat|game.ffpkg|game.ffpfs> -o <image> --exfat|--ffpkg|--ffpfs
 maxpack unpack <game.p5z|game.exfat|game.ffpkg|game.ffpfs|game.ffpfsc> --folder|--original -o <folder> [--threads N]
@@ -1072,6 +1081,69 @@ ampr-emu-ng: it is a smaller copy of the dump, not a packed game.
   inside, every block inflated. It keeps every file of the dump loose and has no packs, so its `verify` is its
   `verify --quick` (nothing skipped) and `unpack --original` gives back the whole dump. A `.ffpfsc` of
   another tool has no `maxpack.sums`: `info` describes it, and `verify` says `not_maxpack`.
+
+### `pack --pkg`: a PS5 package the console installs
+
+```
+maxpack pack "D:\dumps\MyGame.exfat" -o "E:\packages\PPSA00000.pkg" --pkg
+maxpack pack "D:\games\MyGame [PPSA00000].p5z" -o "E:\packages\PPSA00000.pkg" --pkg --pkg-level smallest
+```
+
+`--pkg` writes the game's own files, as the dump had them, into a PS5 debug package (FPKG) compressed with Kraken,
+which the console installs from **Debug Settings › Game › Package Installer** and then plays as an installed game. The
+bytes it writes are in [pkg-image.md](pkg-image.md).
+
+- Its source is any that gives the dump whole, as for `--ffpfsc`: a dump, another tool's image or package, a game
+  packed by another tool (read from its packs), a `.p5z`, or a MaxPack image that keeps every file of the dump
+  (`not_whole` otherwise; `info --json` says in `not_stored_for_pkg` how many files of the dump an image lacks for a
+  package, and 0 means it can be made).
+- `--pkg-level` is `stored` (the same layout, nothing compressed), `fast`, `balanced` (the default) or `smallest`.
+  The bytes do not depend on `--threads`. `--passcode` is, as always, the passcode of a package that is read; with
+  `--pkg` it is also the passcode of the package made. `--leave-out-leftovers` is as for `--ffpfsc`. `--level`,
+  `--keep-packs`, `--keep-loose`, `--dlc`, `--runtime`, `--volume-limit` and `--max-file-size` stop it with exit
+  code 2: a package holds the game's own files, and no DLC goes in (`not_a_game` for a DLC).
+- `-o` must be `<name>.pkg` (a name of 1 to 63 bytes, a file that does not exist, as for `--exfat`).
+- **What it leaves out**, because the console makes it at install or it is not the game's: the AMPR emulator and the
+  packs of a game packed already, `maxpack.sums`, what dump and packaging tools leave behind, and an Unreal game's
+  `Saved/`. The result says how many files that is (`left_out`).
+- **The licence and the keystone are the game's own.** MaxPack never makes either: a game without a valid
+  `sce_sys/license.dat` for its content ID stops with `no_licence`, and one without `sce_sys/keystone` with
+  `no_keystone`. The executables must be fake-signed already: a plain ELF stops it with `unsigned_executables`. MaxPack
+  uses only Sony's public RSA moduli, never a secret or a private key.
+- `sce_sys/param.json` goes in rewritten (its DRM type, its content and title IDs, `kernel.appSizeInGib` removed...);
+  the executables that are fake-signed already get the package's content ID in their NPDRM block (the result says
+  how many, `content_id_set`).
+- **Codes** (`--progress json`'s `code`): `bad_names` (a name a PFS image cannot hold; every one is listed),
+  `not_a_game` (a DLC or other content), `not_whole`, `bad_input` (a damaged source, or an `sce_sys` file over
+  256 MiB), `unsigned_executables`, `no_licence`, `no_keystone`, `too_big` (over 1 TiB, or more files than a package
+  holds) and `verify_failed` (the read-back did not match: the `.pkg` is deleted).
+- **450 GiB.** A package whose size plus the room its `param.json` keeps for add-ons (`acSizeInGib`) passes 450 GiB
+  is written, with a warning: ps5upload measured that as the most a console on firmware 13.x starts. MaxPack did not
+  measure it. The result line carries `warning`.
+- The phases are "Packing" and then "Verifying the package" (`packing` and `verifying` with `--progress json`): every
+  file is read back from the package and its SHA-256 compared. A cancel deletes it and exits with 130. The text result
+  says `.pkg: <size>`; the result line has `output_size`, `bytes` (the game's), `files`, `left_out`, `content_id_set`
+  and `title_id`.
+- A `.pkg` carries no `maxpack.sums`: `verify` and `verify --quick` do not take it (the read-back is its check),
+  and the **Console** tab does not send it.
+
+#### Installing a `.pkg`
+
+Copy the `.pkg` to the root of an exFAT USB drive, plug it into the PS5 and install it from Debug Settings › Game ›
+Package Installer (close MaxPack for the console during the install). The console needs a **kstuff with package
+support for its firmware**: on firmware 13.60 it was tried as follows (see [pkg-image.md](pkg-image.md#what-has-been-tried)).
+With Kstuff Lite 1.11 (fake packages up to firmware 11.60) a package installed but did not start
+(`sceFsMountPprPkg` 0x80020016); with kstuff-ng 1.04 it started. A 9.5 GB game (8.44 GB as a balanced package) installed
+and started; a 580.6 GB game (216.18 GB as a balanced package) installed on an M.2 drive in about 9 minutes and
+started, once its `param.json` no longer declared `kernel.appSizeInGib` (the engine removes it now). No other
+firmware, kstuff or game was tried.
+
+If MaxPack for the console had registered the title already (played from its `.p5z`), the installer asks whether to
+overwrite it: yes. MaxPack for the console 1.4.1 then sees the installed copy and does not register or mount the
+title's `.p5z`.
+
+On a PC with a Ryzen 9 7950X3D (32 threads), the 580.6 GB game from its `.p5z` became the 216.18 GB package in 3836 s
+(about 151 MB/s of game data, the read-back included), and the 9.5 GB game became 8.44 GB in 68 s (about 140 MB/s).
 
 ### A game packed already
 
@@ -1678,7 +1750,7 @@ for those, or rename the file back first.
 | Command | What it does | Example |
 |---|---|---|
 | `--version` | The engine's version and the zstd and zlib versions. | `maxpack --version` prints `maxpack 1.0.0 (zstd 1.5.6, zlib 1.3.1)` |
-| `--capabilities` | What this version can do, in JSON. The window uses it to know whether its `maxpack-core` is good enough. `"ffpkg":true` says it writes and reads `.ffpkg` images, and `"send_ffpkg":true` that `send` takes them; `"ffpfs":true` and `"ffpfsc":true`, that `pack` writes `.ffpfs` and `.ffpfsc` images, and `"send_ffpfs":true` and `"send_ffpfsc":true` that `send` takes them. | `maxpack --capabilities` |
+| `--capabilities` | What this version can do, in JSON. The window uses it to know whether its `maxpack-core` is good enough. `"ffpkg":true` says it writes and reads `.ffpkg` images, and `"send_ffpkg":true` that `send` takes them; `"pkg":true`, that `pack --pkg` writes a `.pkg`; `"ffpfs":true` and `"ffpfsc":true`, that `pack` writes `.ffpfs` and `.ffpfsc` images, and `"send_ffpfs":true` and `"send_ffpfsc":true` that `send` takes them. | `maxpack --capabilities` |
 | `--help` | The usage, with all the options (also `-h` or `help`). | `maxpack --help` |
 
 ## 7. Common problems

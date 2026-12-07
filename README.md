@@ -102,7 +102,7 @@ The goal was to make PS5 games take less space and still play them. It went like
 2. **Pack your dump.** Open MaxPack, drop the dump on **Convert**, choose its **To** (an **.exfat
    image** for any loader, the default; a **.p5z** for keeping, the smallest; an **.ffpkg**, **.ffpfs** or
    **.ffpfsc image**, made to be mounted by MaxPack for the console or ShadowMountPlus, when the engine writes it;
-   or a **folder** for the USB) and press **Convert**. The game
+   a **.pkg**, a PS5 package the console installs, when the engine writes it; or a **folder** for the USB) and press **Convert**. The game
    is verified when it finishes and ends up as `<Title> [<TITLE_ID>].exfat`, `.ffpkg`, `.ffpfs`, `.ffpfsc` or `.p5z`. The steps below are for a `.p5z`, the way tried on a
    console the longest; an `.exfat` is made to be mounted by MaxPack for the console, ShadowMountPlus or
    Kraken Mount, and has been tried with MaxPack for the console, not yet with the other two. The engine
@@ -141,6 +141,12 @@ and a MaxPack `.exfat` or `.ffpkg` become an `.ffpfs` with nothing compressed ag
 --original`, `info` and `send` read them as they read an `.exfat`. The window offers both in **To** when the
 engine writes them, and verifies, repairs, unpacks and sends a MaxPack `.ffpfs` or `.ffpfsc` as it does an
 `.exfat`. Neither has been tried on a console yet ([the format](docs/pfs-image.md)).
+
+It also writes a PS5 package, `.pkg` (`maxpack pack --pkg`): the game's own files, Kraken-compressed, with its own
+licence, which the console installs from Debug Settings › Game › Package Installer with a kstuff that supports packages.
+It has been tried on a PS5 on firmware 13.60: a 9.5 GB game and a 580.6 GB game (216.18 GB as a package) installed and
+started with kstuff-ng 1.04 ([the format and what was tried](docs/pkg-image.md)). The window offers it in **To** when the
+engine writes it.
 
 A game kept in any of these goes to a `.p5z` in one step: MaxPack packs a dump folder or any image
 ShadowMountPlus mounts (`.exfat`, `.ffpkg`, `.ffpfs` and the compressed `.ffpfsc`), reading it itself,
@@ -317,20 +323,22 @@ line does is there, without typing a command.
 |---|---|
 | ![The window with three games in the light theme](docs/img/window-light.jpg) | ![The same window in the dark theme](docs/img/window-dark.jpg) |
 
-- **Four sections:** **Convert** (any game to an `.exfat`, a `.p5z`, an `.ffpkg`, an `.ffpfs`, an `.ffpfsc` or a folder,
+- **Four sections:** **Convert** (any game to an `.exfat`, a `.p5z`, an `.ffpkg`, an `.ffpfs`, an `.ffpfsc`, a `.pkg` or a folder,
   and a `.p5z` or a MaxPack image back to its original dump: each row says what it is, **From**, and what it becomes,
   **To**, and **Convert all to** sets them all), **Verify** (`.p5z` files, MaxPack `.exfat`, `.ffpkg`, `.ffpfs` and
   `.ffpfsc` images and folders), **Details** (title, ID, version, sizes, files, packs) and
   **Rename** (names `.p5z` files, dump folders and images by what each holds, shown before anything
   changes).
-- **Seven things a game becomes**, chosen in **To** (or for all at once in **Convert all to**): **.exfat**, the default (one `.exfat` per
+- **Eight things a game becomes**, chosen in **To** (or for all at once in **Convert all to**): **.exfat**, the default (one `.exfat` per
   game, with the SHA-256 of every file so MaxPack can verify and repair it; made to be mounted by MaxPack
   for the console, ShadowMountPlus or Kraken Mount, and tried on a console with MaxPack for the console), **.p5z** (one `.p5z` per game, the smallest), **.ffpkg** (one `.ffpkg` per game, a UFS2 image with the same
   `maxpack.sums`, made to be mounted by MaxPack for the console or ShadowMountPlus; shown when the engine writes it),
   **.ffpfs** (one PFS image per game, with the same folder and `maxpack.sums`) and **.ffpfsc** (the game's own files,
   compressed with zlib in a PFS container, from a game whose original dump is whole and without its DLC), both made
   to be mounted by MaxPack for the console or ShadowMountPlus, not tried on a console yet and shown when the engine
-  writes them, **Folder for the PS5** (a folder in
+  writes them, **.pkg** (a PS5 package the console installs, the game's own files Kraken-compressed with its own
+  licence, from a game whose original dump is whole and without its DLC; shown when the engine writes it, and tried on
+  a PS5 on firmware 13.60 with kstuff-ng 1.04), **Folder for the PS5** (a folder in
   `homebrew/<TITLE_ID>`, ready for ShadowMountPlus or Kraken Mount) and, from a `.p5z` or a MaxPack
   image, its **Original dump**. A `.p5z`, a MaxPack `.exfat`, a MaxPack `.ffpkg` and a MaxPack `.ffpfs` become one
   another by Converting them (nothing compressed again), and the **Console** section sends any of them, and any

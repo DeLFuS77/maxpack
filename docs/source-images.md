@@ -22,6 +22,11 @@ holding the game's own files, in the layout of MkPFS 1.1.0, with `maxpack.sums`
 ([the format](pfs-image.md), [the commands](guide.md#pack---ffpfs-one-pfs-image)). They are made to be mounted by
 ShadowMountPlus, and have not been tried on a console yet.
 
+MaxPack also writes a `.pkg`: `maxpack pack --pkg` makes a PS5 package the console installs from any of these sources,
+with the game's own files Kraken-compressed and its own licence ([the format](pkg-image.md),
+[the command](guide.md#pack---pkg-a-ps5-package-the-console-installs)). It has been tried on a PS5 on firmware 13.60
+(see [What has been tried](pkg-image.md#what-has-been-tried)).
+
 | extension | what it is | made by |
 |---|---|---|
 | `.exfat` | exFAT image, the game at its root | `mkexfat.sh`, OSFMount, `mkpfs pack exfat` |

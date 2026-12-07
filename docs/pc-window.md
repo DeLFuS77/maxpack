@@ -84,25 +84,25 @@ queue now, each row run as its own pair.
 
 | From | To (in this order) |
 |---|---|
-| A dump folder, or an image or package MaxPack reads (`.pkg`, `.zstd`) | **.exfat**, **.p5z**, **.ffpkg**, **.ffpfs**, **.ffpfsc**, **Folder for the PS5** |
-| An `.exfat` another tool made | **.exfat**, **.p5z**, **.ffpkg**, **.ffpfs**, **.ffpfsc**, **Folder for the PS5** |
-| An `.ffpkg`, `.ffpfs` or `.ffpfsc` another tool made | **.exfat**, **.p5z**, **.ffpkg**, **.ffpfs**, **.ffpfsc**, **Folder for the PS5**, but never its own format |
-| An `.exfat` MaxPack made | **.p5z**, **.ffpkg** and **.ffpfs** (its packs copied, nothing compressed again), **.ffpfsc**, **Folder for the PS5**, **Original dump** (it is an `.exfat` already) |
-| An `.ffpkg` MaxPack made | **.exfat** and **.ffpfs** (its packs copied, nothing compressed again), **.p5z**, **.ffpfsc**, **Folder for the PS5**, **Original dump** (it is an `.ffpkg` already) |
-| An `.ffpfs` MaxPack made | **.exfat** and **.ffpkg** (its packs copied, nothing compressed again), **.p5z**, **.ffpfsc**, **Folder for the PS5**, **Original dump** (it is an `.ffpfs` already) |
-| An `.ffpfsc` MaxPack made | **.exfat**, **.p5z**, **.ffpkg**, **.ffpfs**, **Folder for the PS5** (each made from the game's files it holds), **Original dump** (it is an `.ffpfsc` already) |
-| A `.p5z` | **.exfat**, **.ffpkg** and **.ffpfs** (its packs copied, nothing compressed again), **.ffpfsc**, **Folder for the PS5**, **Original dump** |
+| A dump folder, or an image or package MaxPack reads (`.pkg`, `.zstd`) | **.exfat**, **.p5z**, **.ffpkg**, **.ffpfs**, **.ffpfsc**, **.pkg**, **Folder for the PS5** |
+| An `.exfat` another tool made | **.exfat**, **.p5z**, **.ffpkg**, **.ffpfs**, **.ffpfsc**, **.pkg**, **Folder for the PS5** |
+| An `.ffpkg`, `.ffpfs` or `.ffpfsc` another tool made | **.exfat**, **.p5z**, **.ffpkg**, **.ffpfs**, **.ffpfsc**, **.pkg**, **Folder for the PS5**, but never its own format |
+| An `.exfat` MaxPack made | **.p5z**, **.ffpkg** and **.ffpfs** (its packs copied, nothing compressed again), **.ffpfsc**, **.pkg**, **Folder for the PS5**, **Original dump** (it is an `.exfat` already) |
+| An `.ffpkg` MaxPack made | **.exfat** and **.ffpfs** (its packs copied, nothing compressed again), **.p5z**, **.ffpfsc**, **.pkg**, **Folder for the PS5**, **Original dump** (it is an `.ffpkg` already) |
+| An `.ffpfs` MaxPack made | **.exfat** and **.ffpkg** (its packs copied, nothing compressed again), **.p5z**, **.ffpfsc**, **.pkg**, **Folder for the PS5**, **Original dump** (it is an `.ffpfs` already) |
+| An `.ffpfsc` MaxPack made | **.exfat**, **.p5z**, **.ffpkg**, **.ffpfs**, **.pkg**, **Folder for the PS5** (each made from the game's files it holds), **Original dump** (it is an `.ffpfsc` already) |
+| A `.p5z` | **.exfat**, **.ffpkg** and **.ffpfs** (its packs copied, nothing compressed again), **.ffpfsc**, **.pkg**, **Folder for the PS5**, **Original dump** |
 | A DLC | **Inside its game** (see [DLC](#dlc)); a row that has nowhere to go says "Nothing to convert it to" and stays out of the queue |
 
-**.ffpkg**, **.ffpfs** and **.ffpfsc** each show only when the engine (`maxpack-core`) writes it: with an older
-one that format is not in the table, and every image of it is taken as another tool's. **.ffpfsc** is not offered
-for a MaxPack image whose dump is not whole in it (the files MaxPack replaced with its own are only in the `.p5z`,
-see [To: .ffpfsc](#to-ffpfsc)). An image another tool made has no **Original dump**: it has nothing of MaxPack's
+**.ffpkg**, **.ffpfs**, **.ffpfsc** and **.pkg** each show only when the engine (`maxpack-core`) writes it: with an
+older one that format is not in the table, and every image of it is taken as another tool's. **.ffpfsc** and **.pkg**
+are not offered for a MaxPack image whose dump is not whole in it (the files MaxPack replaced with its own are only in
+the `.p5z`, see [To: .ffpfsc](#to-ffpfsc) and [To: .pkg](#to-pkg)). An image another tool made has no **Original dump**: it has nothing of MaxPack's
 to check it against and is never unpacked.
 
 - **The default of a row** is the **Convert all to** chosen when it is read, if the row has that
   destination, else the first of its list (the order of the table). **Convert all to** starts at the last
-  **.exfat image**, **.p5z**, **.ffpkg image**, **.ffpfs**, **.ffpfsc** or **Folder for the PS5** you chose, which
+  **.exfat image**, **.p5z**, **.ffpkg image**, **.ffpfs**, **.ffpfsc**, **.pkg** or **Folder for the PS5** you chose, which
   Settings keeps (the first time, **.exfat**).
 - **Convert all to** sets the **To** of every row that has it. The rows that cannot become it keep what
   they had and each says so ("It cannot become .p5z: it stays .exfat."), with one notice counting them;
@@ -113,8 +113,8 @@ to check it against and is never unpacked.
 - The side panel has a block for each thing a pair may use, and each applies only to the rows whose pair
   uses it: **Convert all to**, the compression **level**, **Games packed already**, the **Destination**
   (its hint follows **Convert all to**), **Delete the originals once checked**, **Add repair data** and
-  ampr-emu-ng. Level, games packed already and repair data are for the rows that pack (a row To `.ffpfsc` takes
-  no level and no packs; repair data only for a `.p5z` or an image made here: a folder, an original dump and a
+  ampr-emu-ng. Level, games packed already and repair data are for the rows that pack (a row To `.ffpfsc` or `.pkg`
+  takes no level and no packs; repair data only for a `.p5z` or an image made here: a folder, an original dump and a
   conversion between a `.p5z`, an `.exfat`, an `.ffpkg` and an `.ffpfs` get none).
 - The explanation of each choice and option (the cards of **Convert all to** and **Games packed already**, the hints of
   the side panel and of Settings) is behind a small ⓘ after its name: rest the pointer on the name, tap it, or reach
@@ -125,10 +125,13 @@ to check it against and is never unpacked.
   asked per row, by the row's **To**: a row that packs to an `.exfat`, an `.ffpkg` or a `.p5z` is estimated for that,
   one To `.ffpfs` as To `.exfat`, and one that does not pack (a `.p5z` or an image converted or unpacked, a folder) is not
   estimated and has no warning. A row To `.ffpfsc` is not estimated either ("an .ffpfsc is compressed with zlib,
-  which the estimate does not measure") and has no **Compare levels**. Changing a row's **To** asks again.
+  which the estimate does not measure") and has no **Compare levels**; nor does a row To `.pkg` ("a .pkg is compressed with Kraken, which the estimate does not
+  measure"). Changing a row's **To** asks again.
 - **Delete the originals once checked** is for the pairs that pack only (a game packed to `.exfat`,
-  `.ffpkg`, `.ffpfs`, `.ffpfsc`, `.p5z` or folder). A `.p5z` or an image converted or unpacked, and a `.p5z` made
-  into an `.ffpfsc`, are never touched, whatever was ticked.
+  `.ffpkg`, `.ffpfs`, `.ffpfsc`, `.pkg`, `.p5z` or folder). A `.p5z` or an image converted or unpacked, and a `.p5z` made
+  into an `.ffpfsc` or a `.pkg`, are never touched, whatever was ticked. The original of a game made into a `.pkg` stays
+  too when the package leaves out files of it, and its row says so ("the original stays: the package leaves out files
+  of it").
 
 How to use it:
 
@@ -544,8 +547,8 @@ console; with the other two, take that as what it is made for, not as something 
 
 A saved choice of `.p5z` from before (MaxPack 1.2.0 or earlier, when it was **Made for**) becomes
 `.exfat` once, the first time this version reads it; choose **.p5z** in **Convert all to**
-afterwards and it stays so. Settings only keeps `.exfat`, `.p5z`, `.ffpkg`, `.ffpfs`, `.ffpfsc` and folder (an
-`.ffpkg`, `.ffpfs` or `.ffpfsc` saved with an engine that does not write it reads as `.exfat`, and nothing is
+afterwards and it stays so. Settings only keeps `.exfat`, `.p5z`, `.ffpkg`, `.ffpfs`, `.ffpfsc`, `.pkg` and folder (an
+`.ffpkg`, `.ffpfs`, `.ffpfsc` or `.pkg` saved with an engine that does not write it reads as `.exfat`, and nothing is
 written): any other value an older
 window saved (an original dump, the console, verify) reads as `.exfat`, and nothing is written to Settings
 for this until you change a setting.
@@ -704,6 +707,50 @@ Not yet tried on a PS5 with ShadowMountPlus.
 
 Afterwards: copy the `.ffpfsc` files to `homebrew/` on the console's storage, or send them from
 [Console](#console).
+
+### To: .pkg
+
+Each game is saved in **one `.pkg` file**, named `<Title> [<TITLE_ID>].pkg` by the template of Settings: a PS5 package
+that the console installs and plays as an installed game, with a kstuff that supports packages on its firmware. It holds
+**the game's own files**, Kraken-compressed, with the game's own licence and keystone; no zstd packs, no `fakelib/`
+emulator and no runtime. It shows in **To** and **Convert all to** only when the engine (`maxpack-core`) writes it, and
+only for a game whose original dump is whole. Its format is in [pkg-image.md](pkg-image.md), and what was tried on a
+console in [What has been tried](pkg-image.md#what-has-been-tried).
+
+- **Compressed its own way.** It takes no level, no packs, no games packed already choice and no runtime. **Estimate**
+  and **Compare levels** do not measure Kraken: its row says "Not estimated". The window always writes it at the
+  engine's default level, `balanced`; the other levels (`stored`, `fast`, `smallest`) are for the command line
+  ([`pack --pkg`](guide.md#pack---pkg-a-ps5-package-the-console-installs)). The steps are Packing and **Verifying the
+  package** (the engine reads every file back from the package and compares its SHA-256; one that does not match is
+  deleted and the game fails).
+- **The name.** As in an `.exfat`: at most 63 bytes before `.pkg`, the title cut at a whole character and the
+  TITLE_ID kept. The same in Rename and in Convert.
+- **Names it cannot hold** are those of an `.ffpfs`, and a source without `eboot.bin` and `sce_sys/param.json` makes
+  no package; the row lists them.
+- **From any game whose original dump is whole**, as for an `.ffpfsc`: a dump folder, an image or package of any tool
+  and a `.p5z`, and a MaxPack image that keeps every file of its dump. A MaxPack image that lacks some is not offered it:
+  make the `.pkg` from its `.p5z`.
+- **What the engine refuses**, each with its own message on the row: executables that are plain ELF and not
+  fake-signed ("a package needs them signed"), a game with no licence of its own for its content ID or no
+  `sce_sys/keystone` (MaxPack does not make either), a game that is too big for a package or has too many files, a
+  DLC or other content that is not a full game.
+- **No DLC.** A `.pkg` holds the game's own files only: a game To `.pkg` goes without its DLC and says so ("a .pkg
+  holds only the game: its DLC stay out"), and each of its DLC rows says it is left out.
+- **What is left out of it:** the AMPR emulator and the packs of a game packed already, and what dump tools leave
+  behind. The row says how many files of the dump are not in the package ("a package leaves out what the console makes
+  at install and what is not the game's"). Because of that, with **Delete the originals once checked** the original is
+  kept (see above); a `.p5z` made into a `.pkg` always stays.
+- **Room and FAT32.** On a FAT32 drive a `.pkg` bigger than 4 GiB cannot be written: the row warns when it may be, and
+  with **Go on anyway** the drive refuses it and MaxPack deletes what it wrote and tells you. A package whose size plus
+  the room its `param.json` keeps for add-ons may pass 450 GiB is warned about too, as firmware 13.x installs no more
+  (a figure ps5upload measured, not MaxPack).
+- **No repair data, no Verify and not sent.** A `.pkg` carries no `maxpack.sums`, so Add repair data, Verify and the
+  **Console** tab do not take it; the read-back at the end of the conversion is its check.
+
+When it is made, the end card says how to install it: copy it to the root of an exFAT USB drive and install it on the
+PS5 from Debug Settings › Game › Package Installer, with a kstuff that supports packages on your firmware. It has been
+tried on a PS5 on firmware 13.60: it installed and started with kstuff-ng 1.04, and installed but did not start with
+Kstuff Lite 1.11; see [Installing a `.pkg`](guide.md#installing-a-pkg) for the games and the numbers.
 
 ### To: Folder for the PS5
 

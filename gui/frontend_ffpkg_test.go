@@ -41,7 +41,7 @@ func TestPageFfpkgTo(t *testing.T) {
 			needs[node.Data+"#"+id] = need
 		}
 	})
-	if got := strings.Join(radios, ","); got != "exfat,p5z,ffpkg,ffpfs,ffpfsc,folder,original" {
+	if got := strings.Join(radios, ","); got != "exfat,p5z,ffpkg,ffpfs,ffpfsc,pkg,folder,original" {
 		t.Errorf("Convert all to: %s", got)
 	}
 	for _, key := range []string{"label#", "dt#", "dd#preview-ffpkg"} {

@@ -58,7 +58,7 @@ const convertFixture = `
 `
 
 // TestPageConvertSection: Convert is the first section, in place of Compress and Decompress, and opens at the start;
-// it takes every game (a dump, the images and a .p5z); Convert all to offers .exfat, .p5z, .ffpkg, .ffpfs, .ffpfsc, folder
+// it takes every game (a dump, the images and a .p5z); Convert all to offers .exfat, .p5z, .ffpkg, .ffpfs, .ffpfsc, .pkg, folder
 // and original dump, in that order, with the one of Settings' Mode checked; and a queue of Convert goes by each row's To (per_row).
 func TestPageConvertSection(t *testing.T) {
 	page, err := html.Parse(strings.NewReader(readPage(t, "index.html")))
@@ -85,7 +85,7 @@ func TestPageConvertSection(t *testing.T) {
 	if got := strings.Join(sections, ","); got != "convert,verify,details,rename,console,history,settings" {
 		t.Errorf("the sections: %s", got)
 	}
-	if got := strings.Join(radios, ","); got != "exfat,p5z,ffpkg,ffpfs,ffpfsc,folder,original" {
+	if got := strings.Join(radios, ","); got != "exfat,p5z,ffpkg,ffpfs,ffpfsc,pkg,folder,original" {
 		t.Errorf("Convert all to: %s (exfat, p5z, ffpkg, ffpfs, ffpfsc, folder and original, in this order)", got)
 	}
 	if checked != "exfat" {

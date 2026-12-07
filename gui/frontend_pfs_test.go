@@ -59,7 +59,7 @@ func TestPagePfsTo(t *testing.T) {
 			needs[node.Data+"#"+id+value] = need
 		}
 	})
-	if got := strings.Join(radios, ","); got != "exfat,p5z,ffpkg,ffpfs,ffpfsc,folder,original" {
+	if got := strings.Join(radios, ","); got != "exfat,p5z,ffpkg,ffpfs,ffpfsc,pkg,folder,original" {
 		t.Errorf("Convert all to: %s", got)
 	}
 	for key, want := range map[string]string{"label#ffpfs": "ffpfs", "label#ffpfsc": "ffpfsc", "dt#forFfpfs": "ffpfs", "dt#forFfpfsc": "ffpfsc",
@@ -109,7 +109,7 @@ func TestPagePfsTo(t *testing.T) {
 // .exfat, with nothing written, and only the .ffpfsc is hidden.
 func TestPagePfsNeedsEngine(t *testing.T) {
 	runPage(t, convertFixture+`
-  const radios = ["exfat", "p5z", "ffpkg", "ffpfs", "ffpfsc", "folder", "original"].map(value => ({ value, checked: false, addEventListener() {} }));
+  const radios = ["exfat", "p5z", "ffpkg", "ffpfs", "ffpfsc", "pkg", "folder", "original"].map(value => ({ value, checked: false, addEventListener() {} }));
   const needs = { ffpkg: [{ hidden: false }], ffpfs: [{ hidden: true }, { hidden: true }, { hidden: true }], ffpfsc: [{ hidden: false }, { hidden: false }, { hidden: false }] };
   document.querySelectorAll = selector => {
     if (selector.includes("convert-all")) return radios;

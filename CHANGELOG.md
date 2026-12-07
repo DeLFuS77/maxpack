@@ -6,6 +6,10 @@ All notable changes to MaxPack are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.6.0-beta.1] - 2026-12-07
+
+A pre-release, with the changes below to 1.5.0: MaxPack for the PC writes a PS5 package (`.pkg`) that the console installs, in Convert as a destination. The engine and the window have passed their tests on the PC, and packages made by MaxPack were installed and played on a PS5 on firmware 13.60 with kstuff-ng 1.04 (the details are in the Added lines and in `docs/pkg-image.md`); the window itself has not yet had a test in the real window.
+
 ### Added
 
 - **`pack --pkg`** writes a game's own files as a PS5 package (`.pkg`) that the console installs from Debug Settings › Game › Package Installer, with a kstuff that supports packages: Kraken-compressed (`--pkg-level stored|fast|balanced|smallest`, `balanced` by default), with the game's own licence and keystone, in the layout of phantomptr/ps5upload (a port in C, GPL-3.0-or-later; the Kraken encoder, the package writers and PlayGo). The bytes do not depend on `--threads`, and every file is read back from the package and compared before it counts. It leaves out the AMPR emulator and packs, what dump tools leave behind and an Unreal game's `Saved/`, and says how many files that is. A game with no licence of its own or no keystone (`no_licence`, `no_keystone`), executables that are plain ELF (`unsigned_executables`), a DLC (`not_a_game`) or a source that cannot give its dump whole (`not_whole`) is refused; so is a package over 1 TiB (`too_big`), and one that with its add-on room passes 450 GiB is written with a warning. `info --json` gains `not_stored_for_pkg`, and `--capabilities` `"pkg":true`. Only Sony's public RSA moduli are in it, never a secret key; `naps_meta_18.dat` is not written. [The format](docs/pkg-image.md).
@@ -1004,7 +1008,8 @@ risk. The authors are not responsible for data loss, lost saves, damage to the c
 bans or any other problem. MaxPack is not affiliated with or endorsed by Sony Interactive
 Entertainment. Full text: [Legal and disclaimer](README.md#legal-and-disclaimer).
 
-[Unreleased]: https://github.com/DeLFuS77/maxpack/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/DeLFuS77/maxpack/compare/v1.6.0-beta.1...HEAD
+[1.6.0-beta.1]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.6.0-beta.1
 [1.5.0]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.5.0
 [1.5.0-beta.2]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.5.0-beta.2
 [1.5.0-beta.1]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.5.0-beta.1

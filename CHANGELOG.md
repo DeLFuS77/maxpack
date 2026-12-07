@@ -6,9 +6,9 @@ All notable changes to MaxPack are listed here. The format follows
 
 ## [Unreleased]
 
-## [1.6.0-beta.1] - 2026-12-07
+## [1.6.0] - 2026-12-07
 
-A pre-release, with the changes below to 1.5.0: MaxPack for the PC writes a PS5 package (`.pkg`) that the console installs, in Convert as a destination. The engine and the window have passed their tests on the PC. On a PS5 on firmware 13.60 with kstuff-ng 1.04, the package MaxPack made of a 9.5 GB game installed and started; that of a 580.6 GB game installed and played its opening scene: it started once `kernel.appSizeInGib` was removed by hand from the installed copy of its `param.json`; the engine now leaves it out of the package itself, and a package written that way has not been installed yet (the details are in the Added lines and in `docs/pkg-image.md`). The window itself has not yet had a test in the real window.
+MaxPack for the PC writes a PS5 package (`.pkg`) that the console installs, in Convert as a destination. The engine and the window have passed their tests on the PC. On a PS5 on firmware 13.60 with kstuff-ng 1.04, the package MaxPack made of a 9.5 GB game installed and started; that of a 580.6 GB game installed and played its opening scene: it started once `kernel.appSizeInGib` was removed by hand from the installed copy of its `param.json`; the engine now leaves it out of the package itself, and a package written that way has not been installed yet (the details are in the Added lines and in `docs/pkg-image.md`). The window itself has not yet had a test in the real window.
 
 ### Added
 
@@ -1008,8 +1008,8 @@ risk. The authors are not responsible for data loss, lost saves, damage to the c
 bans or any other problem. MaxPack is not affiliated with or endorsed by Sony Interactive
 Entertainment. Full text: [Legal and disclaimer](README.md#legal-and-disclaimer).
 
-[Unreleased]: https://github.com/DeLFuS77/maxpack/compare/v1.6.0-beta.1...HEAD
-[1.6.0-beta.1]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.6.0-beta.1
+[Unreleased]: https://github.com/DeLFuS77/maxpack/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.6.0
 [1.5.0]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.5.0
 [1.5.0-beta.2]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.5.0-beta.2
 [1.5.0-beta.1]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.5.0-beta.1

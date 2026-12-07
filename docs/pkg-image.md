@@ -184,7 +184,7 @@ encoder are ps5upload's; packages MaxPack wrote installed and started on the con
 
 ## What the CI checks
 
-A Linux job added to the repository's CI in 1.6.0-beta.1 builds ps5upload's own verifier and extractor from that
+A Linux job added to the repository's CI in 1.6.0 builds ps5upload's own verifier and extractor from that
 commit, and checks that its verifier accepts a stored and a balanced package MaxPack wrote and that its extractor
 gives back the game's files (except those a package leaves out and the licence pair, which that reader does not take
 from the CNT). It is a check the CI makes on each change, not a result this page reports. Nothing of ps5upload is

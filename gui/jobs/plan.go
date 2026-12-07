@@ -36,6 +36,7 @@ const (
 	// a .p5z, or a MaxPack image of another format, made into an .ffpfs, its packs copied as they are (never saved)
 	ModeConvertFfpfs Mode = "convert_ffpfs"
 	ModeFfpfsc       Mode = "ffpfsc" // the game's original files into an .ffpfsc (a PFS container), compressed
+	ModePkg          Mode = "pkg"    // the game's original files into a .pkg (a PS5 package the console installs), Kraken-compressed
 )
 
 // imageFormat is the image a mode writes: its extension, the engine's flag and the kind info --json gives it.
@@ -46,7 +47,7 @@ var imageFormats = map[Mode]imageFormat{
 	ModeExfat: {".exfat", "--exfat", "exfat"}, ModeConvert: {".exfat", "--exfat", "exfat"},
 	ModeFfpkg: {".ffpkg", "--ffpkg", "ufs2"}, ModeConvertFfpkg: {".ffpkg", "--ffpkg", "ufs2"},
 	ModeFfpfs: {".ffpfs", "--ffpfs", "pfs"}, ModeConvertFfpfs: {".ffpfs", "--ffpfs", "pfs"},
-	ModeFfpfsc: {".ffpfsc", "--ffpfsc", "pfsc"},
+	ModeFfpfsc: {".ffpfsc", "--ffpfsc", "pfsc"}, ModePkg: {".pkg", "--pkg", "fpkg"},
 }
 
 // writesImage tells whether a mode writes an image (an .exfat, a .ffpkg, an .ffpfs or an .ffpfsc), compressed or
@@ -68,8 +69,19 @@ func isConversion(m Mode) bool {
 }
 
 // takesRepair tells whether what a mode makes gets repair data (Options.Repair): a .p5z or an image compressed, never
-// a folder nor a conversion.
-func takesRepair(m Mode) bool { return Compresses(m) && m != ModeFolder }
+// a folder, a .pkg nor a conversion.
+func takesRepair(m Mode) bool { return Compresses(m) && m != ModeFolder && m != ModePkg }
+
+// gameFilesOnly tells whether a mode writes the game's own files only (an .ffpfsc, a .pkg): no level, packs, runtime nor DLC.
+func gameFilesOnly(m Mode) bool { return m == ModeFfpfsc || m == ModePkg }
+
+// dlcNotIn is the code that says a mode takes no DLC ("dlc_not_in_ffpfsc", "dlc_not_in_pkg").
+func dlcNotIn(m Mode) string {
+	if m == ModePkg {
+		return "dlc_not_in_pkg"
+	}
+	return "dlc_not_in_ffpfsc"
+}
 
 // fat32Max is the most a file may have on FAT32 (4 GiB less one byte).
 const fat32Max = 1<<32 - 1
@@ -96,6 +108,14 @@ const exfatSlackFiles = 4096
 func pfscRoom(it Item) uint64 {
 	game := max(it.OriginalSize, it.UnpackedSize)
 	return game + it.Files*128*1024 + game/8192 + mib
+}
+
+// pkgRoom is the most a .pkg of a game may take (Ruling 3), an upper bound as a package is never larger than its game
+// stored: the game's size with each file rounded up to 64 KiB, 64 KiB for each file and for each folder (counted as
+// many as the files), and 64 MiB for the rest.
+func pkgRoom(it Item) uint64 {
+	game := max(it.OriginalSize, it.UnpackedSize)
+	return game + it.Files*2*64*1024 + 64*mib
 }
 
 // Item is a game the user gave. ContentID is the one of its param.json ("EP0001-PPSA10001_00-..."),
@@ -150,6 +170,8 @@ type Item struct {
 	Recovered                          bool
 	MaxpackImage                       bool
 	NotStored                          uint64
+	// NotStoredForPkg is how many of the files a package needs a MaxPack image does not keep (0: it can make one)
+	NotStoredForPkg uint64
 	// Files is how many files the game has, as info --json says it (0 when it is not known)
 	Files uint64
 	// Watched: the watched folder brought it (see watched.go): its original always stays
@@ -398,7 +420,7 @@ func FromInfo(path string, info map[string]any) Item {
 		Packs: text("packs"), PackedLevel: int(number("packed_level")), UnpackedSize: number("unpacked_size"),
 		Completeness: completenessOf(info), Content: text("content"), DLCData: flag("dlc_data"), DLC: dlcOf(info),
 		Grown: uint32(number("grown")), UnusedBytes: number("unused_bytes"), Recovered: flag("recovered"),
-		MaxpackImage: flag("maxpack_image"), NotStored: number("not_stored"), Files: number("files"),
+		MaxpackImage: flag("maxpack_image"), NotStored: number("not_stored"), NotStoredForPkg: number("not_stored_for_pkg"), Files: number("files"),
 	}
 	if it.Name == "" {
 		it.Name = baseName(path)
@@ -506,6 +528,8 @@ func plan(items []Item, o Options, fs FS, out func(Item) string, args func(it It
 		switch {
 		case o.Mode == ModeFfpfsc:
 			file = pfscRoom(it)
+		case o.Mode == ModePkg:
+			file = pkgRoom(it)
 		case image:
 			file = size + exfatRoom(size, it.Files)
 		}
@@ -528,6 +552,8 @@ func plan(items []Item, o Options, fs FS, out func(Item) string, args func(it It
 			// the file against the cap of FAT32 (the repair data is a file of its own), with the codes of its format
 			warning, block := "fat32", "fat32_too_big"
 			switch {
+			case o.Mode == ModePkg:
+				warning, block = "fat32_pkg", "fat32_too_big_pkg"
 			case ffpkgMode(o.Mode):
 				warning, block = "fat32_ffpkg", "fat32_too_big_ffpkg"
 			case pfsMode(o.Mode):
@@ -582,7 +608,7 @@ func plan(items []Item, o Options, fs FS, out func(Item) string, args func(it It
 // (o.Mode). An .ffpfsc holds the game's own files only (Ruling 3): no level, packs, runtime nor DLC, whose leaving out
 // its plan says ("dlc_not_in_ffpfsc", Ruling 11).
 func PlanCompress(items []Item, o Options, fs FS) []Plan {
-	gameOnly := o.Mode == ModeFfpfsc
+	gameOnly := gameFilesOnly(o.Mode)
 	out := func(it Item) string {
 		if o.Mode == ModeFolder {
 			return consoleOut(it, o, fs)
@@ -633,7 +659,7 @@ func PlanCompress(items []Item, o Options, fs FS) []Plan {
 		// an .ffpfsc takes no DLC: they stay out of it, and of what it is said to hold
 		if gameOnly && len(plans[i].Item.AddDLC) > 0 {
 			plans[i].Item.AddDLC, plans[i].Item.AddDLCSize = nil, 0
-			plans[i].Warnings = append(plans[i].Warnings, "dlc_not_in_ffpfsc")
+			plans[i].Warnings = append(plans[i].Warnings, dlcNotIn(o.Mode))
 		}
 		// the installer of the PS5 refuses a .p5z with no TITLE_ID
 		if o.Mode == ModeP5z && plans[i].Item.TitleID == "" && plans[i].Block == "" {
@@ -662,6 +688,10 @@ func namedImage(it Item) bool {
 func notMaxpack(it Item) bool {
 	return (it.Kind == "exfat" || it.Kind == "ufs2" || it.Kind == "pfs" || it.Kind == "pfsc") && !maxpackImage(it)
 }
+
+// wholeDumpPkg tells whether every file a package needs can be had from it (W9): as wholeDump, but a MaxPack image
+// need only keep the files a package needs (NotStoredForPkg), which are fewer than the ones a dump has.
+func wholeDumpPkg(it Item) bool { return it.Kind == "p5z" || !maxpackImage(it) || it.NotStoredForPkg == 0 }
 
 // wholeDump tells whether every file of its dump can be had from it (Ruling 13), as an .ffpfsc needs: a .p5z keeps
 // every one, another tool's image is read as it is, and an image MaxPack made keeps every one unless it replaced some

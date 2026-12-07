@@ -908,3 +908,27 @@ func TestDetailsPfsRepair(t *testing.T) {
 		}
 	}
 }
+
+// A saved Mode of pkg reads as exfat while the engine does not write .pkg, and Settings keeps what it had; a .pkg is a
+// queue's steps packing and verifying (what the engine tells of it).
+func TestEffectiveModePkg(t *testing.T) {
+	before := jobs.CanPkg()
+	t.Cleanup(func() { jobs.SetPkg(before) })
+	useSettings(t, t.TempDir())
+	saveSettings(t, func(s *settings.Settings) { s.Mode = jobs.ModePkg })
+	jobs.SetPkg(false)
+	if got := effectiveMode(jobs.ModePkg); got != jobs.ModeExfat {
+		t.Errorf("pkg without the engine: %q", got)
+	}
+	jobs.SetPkg(true)
+	if got := effectiveMode(jobs.ModePkg); got != jobs.ModePkg {
+		t.Errorf("pkg with the engine: %q", got)
+	}
+	jobs.SetPkg(false)
+	if saved, _ := settings.Load(); saved.Mode != jobs.ModePkg {
+		t.Errorf("Settings changed: %q", saved.Mode)
+	}
+	if got := strings.Join(stepsOf(jobs.ModePkg, 5), ","); got != "packing,verifying" {
+		t.Errorf("steps: %s", got)
+	}
+}

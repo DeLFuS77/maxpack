@@ -156,6 +156,12 @@ func IsFfpfscName(name string) bool { return strings.EqualFold(filepath.Ext(name
 // FfpfscNameAs is the name of the .ffpfsc of a game by a template (imageNameAs, Ruling 4), as an .exfat's.
 func FfpfscNameAs(it Item, template string) string { return imageNameAs(it, template, ".ffpfsc") }
 
+// IsPkgName tells whether a name ends in .pkg, in any case.
+func IsPkgName(name string) bool { return strings.EqualFold(filepath.Ext(name), ".pkg") }
+
+// PkgNameAs is the name of the .pkg of a game by a template (imageNameAs, Ruling 3), as an .exfat's.
+func PkgNameAs(it Item, template string) string { return imageNameAs(it, template, ".pkg") }
+
 // folderName is the name of the folder of an unpacked original by a template.
 func folderName(it Item, template string) string { return nameIn(it, template, maxName) }
 

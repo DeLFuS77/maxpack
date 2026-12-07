@@ -184,26 +184,26 @@ func TestDestinationsWithoutFfpkg(t *testing.T) {
 func TestPairMode(t *testing.T) {
 	useImages(t)
 	s := newSources(t)
-	// row is the pair of each To of ToOrder (exfat, p5z, ffpkg, ffpfs, ffpfsc, folder, original): its mode, or no
+	// row is the pair of each To of ToOrder (exfat, p5z, ffpkg, ffpfs, ffpfsc, pkg, folder, original): its mode (a .pkg is no destination here: the engine does not write it), or no
 	// (no_destination), or foreign (not_maxpack)
-	type row [7]Mode
+	type row [8]Mode
 	const no, foreign = Mode(""), Mode("!")
-	pack := row{ModeExfat, ModeP5z, ModeFfpkg, ModeFfpfs, ModeFfpfsc, ModeFolder, no}
+	pack := row{ModeExfat, ModeP5z, ModeFfpkg, ModeFfpfs, ModeFfpfsc, no, ModeFolder, no}
 	for name, c := range map[string]struct {
 		it   Item
 		want row
 	}{
 		"dump": {s.dump, pack}, "pkg": {s.pkg, pack},
-		"other":  {s.other, row{ModeExfat, ModeP5z, ModeFfpkg, ModeFfpfs, ModeFfpfsc, ModeFolder, foreign}},
-		"otherF": {s.otherF, row{ModeExfat, ModeP5z, no, ModeFfpfs, ModeFfpfsc, ModeFolder, foreign}},
-		"otherS": {s.otherS, row{ModeExfat, ModeP5z, ModeFfpkg, no, ModeFfpfsc, ModeFolder, foreign}},
-		"otherC": {s.otherC, row{ModeExfat, ModeP5z, ModeFfpkg, ModeFfpfs, no, ModeFolder, foreign}},
-		"mine":   {s.mine, row{no, ModeP5z, ModeConvertFfpkg, ModeConvertFfpfs, ModeFfpfsc, ModeFolder, ModeOriginal}},
-		"mineF":  {s.mineF, row{ModeConvert, ModeP5z, no, ModeConvertFfpfs, ModeFfpfsc, ModeFolder, ModeOriginal}},
-		"mineS":  {s.mineS, row{ModeConvert, ModeP5z, ModeConvertFfpkg, no, ModeFfpfsc, ModeFolder, ModeOriginal}},
+		"other":  {s.other, row{ModeExfat, ModeP5z, ModeFfpkg, ModeFfpfs, ModeFfpfsc, no, ModeFolder, foreign}},
+		"otherF": {s.otherF, row{ModeExfat, ModeP5z, no, ModeFfpfs, ModeFfpfsc, no, ModeFolder, foreign}},
+		"otherS": {s.otherS, row{ModeExfat, ModeP5z, ModeFfpkg, no, ModeFfpfsc, no, ModeFolder, foreign}},
+		"otherC": {s.otherC, row{ModeExfat, ModeP5z, ModeFfpkg, ModeFfpfs, no, no, ModeFolder, foreign}},
+		"mine":   {s.mine, row{no, ModeP5z, ModeConvertFfpkg, ModeConvertFfpfs, ModeFfpfsc, no, ModeFolder, ModeOriginal}},
+		"mineF":  {s.mineF, row{ModeConvert, ModeP5z, no, ModeConvertFfpfs, ModeFfpfsc, no, ModeFolder, ModeOriginal}},
+		"mineS":  {s.mineS, row{ModeConvert, ModeP5z, ModeConvertFfpkg, no, ModeFfpfsc, no, ModeFolder, ModeOriginal}},
 		// an .ffpfsc is compressed again from its game's files, never copied (D13)
-		"mineC": {s.mineC, row{ModeExfat, ModeP5z, ModeFfpkg, ModeFfpfs, no, ModeFolder, ModeOriginal}},
-		"p5z":   {s.p5z, row{ModeConvert, no, ModeConvertFfpkg, ModeConvertFfpfs, ModeFfpfsc, ModeConsole, ModeOriginal}},
+		"mineC": {s.mineC, row{ModeExfat, ModeP5z, ModeFfpkg, ModeFfpfs, no, no, ModeFolder, ModeOriginal}},
+		"p5z":   {s.p5z, row{ModeConvert, no, ModeConvertFfpkg, ModeConvertFfpfs, ModeFfpfsc, no, ModeConsole, ModeOriginal}},
 		"dlc":   {s.dlc, row{}}, "old": {s.old, row{}},
 	} {
 		for n, to := range ToOrder {

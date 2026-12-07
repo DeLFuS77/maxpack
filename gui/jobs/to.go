@@ -18,15 +18,16 @@ const (
 	ToFfpkg    = "ffpkg"    // a .ffpkg image, only when the engine writes it (CanFfpkg)
 	ToFfpfs    = "ffpfs"    // an .ffpfs (PFS) image, only when the engine writes it (CanFfpfs)
 	ToFfpfsc   = "ffpfsc"   // an .ffpfsc (PFS container) of the game's own files, only when the engine writes it
+	ToPkg      = "pkg"      // a .pkg (PS5 package the console installs) of the game's own files, only when the engine writes it
 	ToFolder   = "folder"   // a folder for the console
 	ToOriginal = "original" // its original dump
 )
 
 // ToOrder is the order the destinations are offered in.
-var ToOrder = []string{ToExfat, ToP5z, ToFfpkg, ToFfpfs, ToFfpfsc, ToFolder, ToOriginal}
+var ToOrder = []string{ToExfat, ToP5z, ToFfpkg, ToFfpfs, ToFfpfsc, ToPkg, ToFolder, ToOriginal}
 
 // imageTo is the To of the format of each kind of image: what an image is already, and is never made again.
-var imageTo = map[string]string{"exfat": ToExfat, "ufs2": ToFfpkg, "pfs": ToFfpfs, "pfsc": ToFfpfsc}
+var imageTo = map[string]string{"exfat": ToExfat, "ufs2": ToFfpkg, "pfs": ToFfpfs, "pfsc": ToFfpfsc, "fpkg": ToPkg}
 
 // Destinations are what a game can become in Convert, in ToOrder; nil when nothing.
 // Ruling 1: a .p5z becomes any image, a folder or its original dump; a MaxPack image, any other format, a folder or its
@@ -35,7 +36,7 @@ var imageTo = map[string]string{"exfat": ToExfat, "ufs2": ToFfpkg, "pfs": ToFfpf
 // a DLC (it goes inside its game) and a game compressed in a way Compress does not take, nothing. Each format only
 // when the engine writes it, and an .ffpfsc only of a whole dump (offered).
 func Destinations(it Item) []string {
-	every := []string{ToExfat, ToP5z, ToFfpkg, ToFfpfs, ToFfpfsc, ToFolder}
+	every := []string{ToExfat, ToP5z, ToFfpkg, ToFfpfs, ToFfpfsc, ToPkg, ToFolder}
 	switch {
 	case it.IsDLC():
 		return nil
@@ -56,9 +57,11 @@ func Destinations(it Item) []string {
 }
 
 // offered is the list less own (what the game is already, "" for none) and the formats it cannot be made: each one the
-// engine does not write, and an .ffpfsc when its dump is not whole (Ruling 13).
+// engine does not write, an .ffpfsc when its dump is not whole (Ruling 13) and a .pkg when the files a package needs
+// are not all there (W9).
 func offered(it Item, own string, list ...string) []string {
-	can := map[string]bool{ToFfpkg: CanFfpkg(), ToFfpfs: CanFfpfs(), ToFfpfsc: CanFfpfsc() && wholeDump(it)}
+	can := map[string]bool{ToFfpkg: CanFfpkg(), ToFfpfs: CanFfpfs(), ToFfpfsc: CanFfpfsc() && wholeDump(it),
+		ToPkg: CanPkg() && wholeDumpPkg(it)}
 	out := list[:0:0]
 	for _, d := range list {
 		if ok, gated := can[d]; d != own && (!gated || ok) {
@@ -71,7 +74,7 @@ func offered(it Item, own string, list ...string) []string {
 // PairMode is the mode a game runs with to become to, or "" and why it is blocked.
 // Ruling 2: a .p5z, or a MaxPack image but an .ffpfsc, made into an .exfat, a .ffpkg or an .ffpfs is a conversion
 // (ModeConvert, ModeConvertFfpkg, ModeConvertFfpfs), and a .p5z made a folder ModeConsole; any other pair compresses or
-// unpacks (ModeExfat, ModeP5z, ModeFfpkg, ModeFfpfs, ModeFfpfsc, ModeFolder, ModeOriginal). A pair that is not one of
+// unpacks (ModeExfat, ModeP5z, ModeFfpkg, ModeFfpfs, ModeFfpfsc, ModePkg, ModeFolder, ModeOriginal). A pair that is not one of
 // its Destinations is blocked: "not_maxpack" for an image of another tool asked for its original dump, else
 // "no_destination".
 func PairMode(it Item, to string) (Mode, string) {
@@ -92,7 +95,7 @@ func PairMode(it Item, to string) (Mode, string) {
 	if it.Kind == "p5z" && to == ToFolder {
 		return ModeConsole, ""
 	}
-	made := map[string]Mode{ToExfat: ModeExfat, ToP5z: ModeP5z, ToFfpkg: ModeFfpkg, ToFfpfs: ModeFfpfs, ToFfpfsc: ModeFfpfsc,
+	made := map[string]Mode{ToExfat: ModeExfat, ToP5z: ModeP5z, ToFfpkg: ModeFfpkg, ToFfpfs: ModeFfpfs, ToFfpfsc: ModeFfpfsc, ToPkg: ModePkg,
 		ToFolder: ModeFolder, ToOriginal: ModeOriginal}
 	return made[to], ""
 }
@@ -115,13 +118,13 @@ func DefaultTo(it Item, all string) string {
 // Compresses tells whether a mode packs a game (to an .exfat, a .ffpkg, an .ffpfs, an .ffpfsc, a .p5z or a folder):
 // only then may its original go.
 func Compresses(m Mode) bool {
-	return m == ModeP5z || m == ModeFolder || m == ModeExfat || m == ModeFfpkg || m == ModeFfpfs || m == ModeFfpfsc
+	return m == ModeP5z || m == ModeFolder || m == ModeExfat || m == ModeFfpkg || m == ModeFfpfs || m == ModeFfpfsc || m == ModePkg
 }
 
 // LosesOriginal tells whether game it, made by mode m, may lose its original: when m compresses, but a .p5z made into
 // an .ffpfsc keeps it (Ruling 14).
 func LosesOriginal(it Item, m Mode) bool {
-	return Compresses(m) && !(m == ModeFfpfsc && it.Kind == "p5z")
+	return Compresses(m) && !(gameFilesOnly(m) && it.Kind == "p5z")
 }
 
 // OptionsFor are the options a plan of mode m runs with in a queue of options o, the ones the section that did it
@@ -154,7 +157,7 @@ func planWithMode(items []Item, o Options, fs FS) []Plan {
 
 // PlanTo plans a Convert queue, in the order of the items, each by its pair (Item.To):
 //   - a pair that is not one of its Destinations is blocked (PairMode), with no arguments, and takes no room; a DLC
-//     that was to go inside a game To .ffpfsc, which takes none, is blocked "dlc_not_in_ffpfsc" (Ruling 11);
+//     that was to go inside a game To .ffpfsc or .pkg, which take none, is blocked "dlc_not_in_ffpfsc" or "dlc_not_in_pkg";
 //   - the others are planned by mode, each group with its planner and OptionsFor(o, mode), and each Plan.Mode set;
 //   - a plan's may_not_fit counts the room of its group only: Space, over the whole queue, stays the authority;
 //   - duplicate_target is checked again across all the plans, whatever their pair, and blocks a plan whose output
@@ -166,8 +169,10 @@ func PlanTo(items []Item, o Options, fs FS) []Plan {
 	for i, it := range items {
 		mode, block := PairMode(it, it.To)
 		if block != "" {
-			if it.IsDLC() && inFfpfsc(it, items) {
-				block = "dlc_not_in_ffpfsc"
+			if it.IsDLC() {
+				if mode := inGameFilesOnly(it, items); mode != "" {
+					block = dlcNotIn(mode)
+				}
 			}
 			plans[i] = Plan{Item: it, Block: block}
 			continue
@@ -220,20 +225,21 @@ func MakesSourceOf(p Plan, items []Item) bool {
 	return false
 }
 
-// inFfpfsc tells whether the DLC dlc was given to go inside a game of the queue To .ffpfsc (its AddDLC), which takes
-// none (Ruling 11).
-func inFfpfsc(dlc Item, items []Item) bool {
+// inGameFilesOnly tells the mode (ModeFfpfsc or ModePkg) of the game of the queue the DLC dlc was given to go inside
+// (its AddDLC), which takes none (Ruling 11); "" when there is none.
+func inGameFilesOnly(dlc Item, items []Item) Mode {
 	for _, it := range items {
-		if mode, _ := PairMode(it, it.To); mode != ModeFfpfsc {
+		mode, _ := PairMode(it, it.To)
+		if !gameFilesOnly(mode) {
 			continue
 		}
 		for _, path := range it.AddDLC {
 			if same(path, dlc.Path) {
-				return true
+				return mode
 			}
 		}
 	}
-	return false
+	return ""
 }
 
 // ffpkg says whether the engine writes .ffpkg (Setup sets it every time it reads the engine).

@@ -408,15 +408,16 @@ func (r *Runner) RunQueue(ctx context.Context, q *Queue, o Options) Summary {
 // writesFolder tells whether the output of a mode is a folder (else it is a file: a .p5z or an image).
 func writesFolder(mode Mode) bool { return !(mode == ModeP5z || writesImage(mode)) }
 
-// readingBack is the hook of a pack to an image (.exfat, .ffpkg, .ffpfs or .ffpfsc): then sees each line, and the
-// first progress of the engine's read-back of the image (its phase "verifying") says StateReadingBack.
-func (r *Runner) readingBack(i int, then func(core.Event)) func(core.Event) {
+// readingBack is the hook of a pack to an image (.exfat, .ffpkg, .ffpfs, .ffpfsc or .pkg): then sees each line, and the
+// first progress of the engine's read-back of the image (its phase "verifying") says state: StateReadingBack, or for a
+// .pkg, whose read-back is all its engine verifies of it, StateVerifying.
+func (r *Runner) readingBack(i int, state string, then func(core.Event)) func(core.Event) {
 	said := false
 	return func(e core.Event) {
 		then(e)
 		if !said && e.Kind == "progress" && e.Phase == "verifying" {
 			said = true
-			r.item(i, StateReadingBack, "")
+			r.item(i, state, "")
 		}
 	}
 }
@@ -434,6 +435,8 @@ func (r *Runner) imageFailure(i int, mode Mode, failure, stderr string) string {
 		format = "ffpkg"
 	case pfsMode(mode):
 		format = "pfs"
+	case mode == ModePkg:
+		format = "pkg"
 	}
 	switch {
 	case failure == "bad_names":
@@ -451,6 +454,16 @@ func (r *Runner) imageFailure(i int, mode Mode, failure, stderr string) string {
 		return "ffpfsc_not_whole"
 	case mode == ModeFfpfsc && failure == "bad_input":
 		return "ffpfsc_source_damaged"
+	case mode == ModePkg:
+		// what only a package says (Ruling 4)
+		switch failure {
+		case "not_whole":
+			return "pkg_not_whole"
+		case "bad_input":
+			return "pkg_source_damaged"
+		case "unsigned_executables", "no_licence", "no_keystone", "too_big":
+			return "pkg_" + failure
+		}
 	}
 	return failure
 }
@@ -560,7 +573,11 @@ func (r *Runner) one(ctx context.Context, i int, p Plan, o Options) outcome {
 	onPack, said := hide, &bytes.Buffer{}
 	var stderr io.Writer
 	if image {
-		onPack, stderr = r.readingBack(i, hide), said
+		readBack := StateReadingBack
+		if o.Mode == ModePkg {
+			readBack = StateVerifying
+		}
+		onPack, stderr = r.readingBack(i, readBack, hide), said
 	}
 	result, ok, failure := r.engineStderr(ctx, i, p.Args, o, onPack, stderr)
 	if !ok {
@@ -599,26 +616,35 @@ func (r *Runner) one(ctx context.Context, i int, p Plan, o Options) outcome {
 	// whether the verify said plainly how many files of the dump it skipped; when it did not, an .exfat is taken
 	// as lacking some, and its original stays (why is unsaid, for the log)
 	plain, unsaid := true, ""
+	if o.Mode == ModePkg {
+		if over, _ := result.Raw["warning"].(string); over == "over_450_gib" {
+			notes = append(notes, "pkg_over_450")
+		}
+	}
 	if o.Mode != ModeOriginal {
-		r.item(i, StateVerifying, "")
-		var checked core.Event
-		checked, ok, failure = r.engine(ctx, i, []string{"verify", p.Tmp}, o, nil)
-		if !ok {
-			state := endState(false, failure)
-			if failure != "cancelled" {
-				failure = "verify_failed: " + failure
+		// the engine read a package back before it ended (its phase "verifying"), as far as it can: the window's
+		// verify is of a .p5z or an image, so a package has none, and holds every file it needs (skipped stays 0)
+		if o.Mode != ModePkg {
+			r.item(i, StateVerifying, "")
+			var checked core.Event
+			checked, ok, failure = r.engine(ctx, i, []string{"verify", p.Tmp}, o, nil)
+			if !ok {
+				state := endState(false, failure)
+				if failure != "cancelled" {
+					failure = "verify_failed: " + failure
+				}
+				return fail(state, discard(failure))
 			}
-			return fail(state, discard(failure))
-		}
-		// the files of the dump an image does not hold, which only a .p5z keeps (the dump tool's
-		// ampr_emu.index, a fakelib/libSceAmpr.sprx the runtime replaced): said, and its original stays
-		if image && compress {
-			skipped, plain, unsaid = skippedOf(checked)
-		} else {
-			skipped = number(checked, "files_skipped")
-		}
-		if skipped > 0 && compress {
-			notes = append(notes, fmt.Sprintf("files_skipped:%d", skipped))
+			// the files of the dump an image does not hold, which only a .p5z keeps (the dump tool's
+			// ampr_emu.index, a fakelib/libSceAmpr.sprx the runtime replaced): said, and its original stays
+			if image && compress {
+				skipped, plain, unsaid = skippedOf(checked)
+			} else {
+				skipped = number(checked, "files_skipped")
+			}
+			if skipped > 0 && compress {
+				notes = append(notes, fmt.Sprintf("files_skipped:%d", skipped))
+			}
 		}
 		// against what the game took before: an image's file, what the disk gets back (an .ffpfsc is
 		// compressed, and the game in it is bigger than the file), else the game the engine read; and,

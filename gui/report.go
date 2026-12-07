@@ -221,6 +221,7 @@ var modeWords = map[string]string{
 	"ffpkg": "UFS2 image (.ffpkg)", "convert_ffpkg": "to a UFS2 image (.ffpkg), its packs copied",
 	"ffpfs": "PFS image (.ffpfs)", "convert_ffpfs": "to a PFS image (.ffpfs), its packs copied",
 	"ffpfsc":  "compressed PFS container (.ffpfsc) of the game's own files",
+	"pkg":     "PS5 package (.pkg) the console installs",
 	"per_row": "each game as its row says", "verify": "verify", "send": "send to the console",
 }
 

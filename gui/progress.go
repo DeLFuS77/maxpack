@@ -227,7 +227,7 @@ func stepsOf(mode jobs.Mode, repair int) []string {
 		return []string{jobs.StatePacking, jobs.StateReadingBack, jobs.StateVerifying}
 	case jobs.ModeConvert, jobs.ModeConvertFfpkg, jobs.ModeConvertFfpfs:
 		return []string{jobs.StateConverting, jobs.StateReadingBack, jobs.StateVerifying}
-	case jobs.ModeFolder:
+	case jobs.ModeFolder, jobs.ModePkg:
 		return []string{jobs.StatePacking, jobs.StateVerifying}
 	case jobs.ModeVerify:
 		return []string{jobs.StateVerifying}

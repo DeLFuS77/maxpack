@@ -87,6 +87,7 @@ import (
 //     Convert. Each call of it goes to CallsEnv when that is set.
 const Env = "MP_FAKE_CORE"
 
+// (pack --pkg takes the same: see packPkg; "over_450_gib" is no failure but the package's warning.)
 // ExfatFailEnv makes pack --exfat of the mode "exfat" fail as the real one does (and "files_bad:<part>" makes only
 // the verify of a file whose name has <part> in it fail as "files_bad" does): "bad_names" says three names an
 // image cannot hold on stderr ("bad name: <path>: <why>") and writes nothing; "not_a_game" writes nothing;
@@ -539,7 +540,7 @@ func exfat(args []string) int {
 	out := output(args)
 	// the image the flag asks for (by its extension), "" for none
 	to := ""
-	for _, ext := range []string{".exfat", ".ffpkg", ".ffpfs", ".ffpfsc"} {
+	for _, ext := range []string{".exfat", ".ffpkg", ".ffpfs", ".ffpfsc", ".pkg"} {
 		if hasArg(args, "--"+ext[1:]) {
 			to = ext
 		}
@@ -557,6 +558,9 @@ func exfat(args []string) int {
 	if len(args) < 2 || args[0] != "pack" || to == "" || out == "" {
 		fmt.Fprintln(os.Stderr, "error: not pack <source> -o <image> --exfat (or --ffpkg, --ffpfs, --ffpfsc):", args)
 		return 2
+	}
+	if to == ".pkg" {
+		return packPkg(args, out)
 	}
 	kind, head := "an exFAT", []byte("\xEB\x76\x90EXFAT   an image")
 	switch to {
@@ -619,6 +623,49 @@ func exfat(args []string) int {
 		return 1
 	}
 	fmt.Println(`{"event":"result","ok":true,"original_size":10,"output_size":8}`)
+	return 0
+}
+
+// packPkg is pack --pkg of the mode "exfat": it writes OUT (a small file), tells the progress of packing and then of
+// its read-back (the phases "packing" and "verifying"; from a MaxPack image, "working" first, as the real one checks the
+// source image), and ends well with the package's numbers; or fails with the code ExfatFailEnv names (bad_names,
+// not_a_game, not_whole, bad_input, unsigned_executables, no_licence, no_keystone, too_big or verify_failed, which
+// writes OUT and deletes it), or ends well with "warning":"over_450_gib" when it says that.
+func packPkg(args []string, out string) int {
+	fail := os.Getenv(ExfatFailEnv)
+	switch fail {
+	case "bad_names":
+		fmt.Fprintln(os.Stderr, "bad name: a:b.bin: forbidden_char")
+		fmt.Fprintln(os.Stderr, "bad name: q?.bin: forbidden_char")
+		fmt.Fprintln(os.Stderr, "bad name: x/ä.bin: case_clash")
+		fmt.Fprintln(os.Stderr, "\nerror: 3 names a package cannot hold: a:b.bin, q?.bin, x/ä.bin")
+		fmt.Println(`{"event":"result","ok":false,"error":"bad_names"}`)
+		return 1
+	case "not_a_game", "not_whole", "bad_input", "unsigned_executables", "no_licence", "no_keystone", "too_big":
+		fmt.Fprintln(os.Stderr, "error: refused as "+fail+":", args[1])
+		fmt.Printf("{\"event\":\"result\",\"ok\":false,\"error\":%q}\n", fail)
+		return 1
+	}
+	if err := os.WriteFile(out, []byte("a PS5 package"), 0o644); err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		return 1
+	}
+	if ext := strings.ToLower(filepath.Ext(args[1])); ext == ".exfat" || ext == ".ffpkg" || ext == ".ffpfs" {
+		fmt.Println(`{"event":"progress","phase":"working","done":1,"total":2}`)
+	}
+	fmt.Println(`{"event":"progress","phase":"packing","done":1,"total":2}`)
+	fmt.Println(`{"event":"progress","phase":"verifying","done":1,"total":1}`)
+	if fail == "verify_failed" {
+		os.Remove(out)
+		fmt.Fprintln(os.Stderr, "error: the package does not read back as it was written")
+		fmt.Println(`{"event":"result","ok":false,"error":"verify_failed"}`)
+		return 1
+	}
+	warning := ""
+	if fail == "over_450_gib" {
+		warning = `,"warning":"over_450_gib"`
+	}
+	fmt.Println(`{"event":"result","ok":true,"files":2,"bytes":10,"original_size":10,"output_size":8,"title_id":"TEST00001","left_out":0,"content_id_set":0` + warning + `}`)
 	return 0
 }
 

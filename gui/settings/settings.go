@@ -140,11 +140,11 @@ func (s Settings) EffectiveLang() string {
 }
 
 // validMode tells whether a saved Mode is one Settings keeps: only what packs a game (exfat, p5z, ffpkg, ffpfs, ffpfsc,
-// folder). Any other (original, console or verify, which windows before Convert saved) reads as the default, exfat,
+// pkg, folder). Any other (original, console or verify, which windows before Convert saved) reads as the default, exfat,
 // in memory: the file is not written for it.
 func validMode(m jobs.Mode) bool {
 	switch m {
-	case jobs.ModeExfat, jobs.ModeP5z, jobs.ModeFfpkg, jobs.ModeFfpfs, jobs.ModeFfpfsc, jobs.ModeFolder:
+	case jobs.ModeExfat, jobs.ModeP5z, jobs.ModeFfpkg, jobs.ModeFfpfs, jobs.ModeFfpfsc, jobs.ModePkg, jobs.ModeFolder:
 		return true
 	}
 	return false

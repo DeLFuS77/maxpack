@@ -916,13 +916,13 @@ func readsZstd(path string) error {
 	return nil
 }
 
-// effectiveMode is the saved Mode as the window reads it: an "ffpkg", "ffpfs" or "ffpfsc" kept while the engine does
+// effectiveMode is the saved Mode as the window reads it: an "ffpkg", "ffpfs", "ffpfsc" or "pkg" kept while the engine does
 // not write that format reads as exfat (as the page does), each by its own capability; nothing is written back to
 // Settings.
 func effectiveMode(mode jobs.Mode) jobs.Mode {
 	switch {
 	case mode == jobs.ModeFfpkg && !jobs.CanFfpkg(), mode == jobs.ModeFfpfs && !jobs.CanFfpfs(),
-		mode == jobs.ModeFfpfsc && !jobs.CanFfpfsc():
+		mode == jobs.ModeFfpfsc && !jobs.CanFfpfsc(), mode == jobs.ModePkg && !jobs.CanPkg():
 		return jobs.ModeExfat
 	}
 	return mode

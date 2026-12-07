@@ -163,6 +163,8 @@ texts.ko = {
   fat32AnywayExfat: "그래도 계속했는데 .exfat가 4 GiB를 넘으면 드라이브가 받지 않습니다. MaxPack이 기록한 것을 삭제하고 알려 드립니다.",
   fat32TextImage: "FAT32는 4 GiB보다 큰 파일을 저장할 수 없는데, 이 게임들의 이미지는 그보다 클 수 있습니다. USB에서 실행하는 폴더는 각 조각이 더 작아서 저장할 수 있습니다.",
   fat32AnywayImage: "그래도 계속했는데 이미지가 4 GiB를 넘으면 드라이브가 받지 않습니다. MaxPack이 기록한 것을 삭제하고 알려 드립니다.",
+  fat32TextPkg: "FAT32는 4 GiB보다 큰 파일을 저장할 수 없는데, 이 게임들의 .pkg는 그보다 클 수 있습니다. USB에서 실행하는 폴더는 각 조각이 더 작아서 저장할 수 있습니다.",
+  fat32AnywayPkg: "그래도 계속했는데 .pkg가 4 GiB를 넘으면 드라이브가 받지 않습니다. MaxPack이 기록한 것을 삭제하고 알려 드립니다.",
   fat32TextConvert: size => "이 드라이브는 FAT32라 4 GiB보다 큰 파일을 저장할 수 없는데, 이미지는 " + size + "가 됩니다. 게임을 그대로 두거나, exFAT 또는 NTFS 드라이브로 옮겨 거기서 변환하세요.",
   fat32Continue: "그래도 계속",
   fat32UseFolder: "폴더 사용",

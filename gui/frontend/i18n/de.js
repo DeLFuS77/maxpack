@@ -163,6 +163,8 @@ texts.de = {
   fat32AnywayExfat: "Wenn Sie trotzdem weitermachen und eine .exfat 4 GiB überschreitet, lehnt das Laufwerk sie ab: MaxPack löscht das Geschriebene und sagt es Ihnen.",
   fat32TextImage: "FAT32 nimmt keine Datei über 4 GiB auf, und das Abbild dieser Spiele kann größer sein. Der Ordner zum Spielen vom USB-Stick passt, da seine Teile kleiner sind.",
   fat32AnywayImage: "Wenn Sie trotzdem weitermachen und ein Abbild 4 GiB überschreitet, lehnt das Laufwerk es ab: MaxPack löscht das Geschriebene und sagt es Ihnen.",
+  fat32TextPkg: "FAT32 nimmt keine Datei über 4 GiB auf, und das .pkg dieser Spiele kann größer sein. Der Ordner zum Spielen vom USB-Stick passt, da seine Teile kleiner sind.",
+  fat32AnywayPkg: "Wenn Sie trotzdem weitermachen und ein .pkg 4 GiB überschreitet, lehnt das Laufwerk es ab: MaxPack löscht das Geschriebene und sagt es Ihnen.",
   fat32TextConvert: size => "Dieses Laufwerk ist FAT32, das keine Datei über 4 GiB aufnimmt, und das Abbild würde " + size + " belegen. Behalten Sie das Spiel, wie es ist, oder verschieben Sie es auf ein exFAT- oder NTFS-Laufwerk und wandeln Sie es dort um.",
   fat32Continue: "Trotzdem fortfahren",
   fat32UseFolder: "Ordner verwenden",

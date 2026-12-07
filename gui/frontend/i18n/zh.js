@@ -163,6 +163,8 @@ texts.zh = {
   fat32AnywayExfat: "如果仍然继续，而 .exfat 超过 4 GiB，磁盘会拒绝它：MaxPack 会删除已写入的内容并通知你。",
   fat32TextImage: "FAT32 不支持大于 4 GiB 的文件，而这些游戏的镜像可能更大。从 U 盘运行的文件夹可以放下，因为它的各部分更小。",
   fat32AnywayImage: "如果仍然继续，而镜像超过 4 GiB，磁盘会拒绝它：MaxPack 会删除已写入的内容并通知你。",
+  fat32TextPkg: "FAT32 不支持大于 4 GiB 的文件，而这些游戏的 .pkg 可能更大。从 U 盘运行的文件夹可以放下，因为它的各部分更小。",
+  fat32AnywayPkg: "如果仍然继续，而 .pkg 超过 4 GiB，磁盘会拒绝它：MaxPack 会删除已写入的内容并通知你。",
   fat32TextConvert: size => "此驱动器为 FAT32，无法容纳超过 4 GiB 的文件，而镜像将占用 " + size + "。请保留游戏原样，或将其移到 exFAT 或 NTFS 驱动器上再在那里转换。",
   fat32Continue: "仍然继续",
   fat32UseFolder: "改用文件夹",

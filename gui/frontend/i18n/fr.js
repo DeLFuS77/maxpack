@@ -163,6 +163,8 @@ texts.fr = {
   fat32AnywayExfat: "Si vous continuez quand même et qu'un .exfat dépasse 4 Gio, le disque le refuse : MaxPack supprime ce qu'il a écrit et vous le dit.",
   fat32TextImage: "FAT32 n'accepte aucun fichier de plus de 4 Gio, et l'image de ces jeux peut être plus grosse. Le dossier à jouer depuis la clé USB convient, car ses parties sont plus petites.",
   fat32AnywayImage: "Si vous continuez quand même et qu'une image dépasse 4 Gio, le disque la refuse : MaxPack supprime ce qu'il a écrit et vous le dit.",
+  fat32TextPkg: "FAT32 n'accepte aucun fichier de plus de 4 Gio, et le .pkg de ces jeux peut être plus gros. Le dossier à jouer depuis la clé USB convient, car ses parties sont plus petites.",
+  fat32AnywayPkg: "Si vous continuez quand même et qu'un .pkg dépasse 4 Gio, le disque le refuse : MaxPack supprime ce qu'il a écrit et vous le dit.",
   fat32TextConvert: size => "Ce disque est en FAT32, qui n'accepte aucun fichier de plus de 4 Gio, et l'image ferait " + size + ". Gardez le jeu tel quel, ou déplacez-le sur un disque exFAT ou NTFS et convertissez-le là-bas.",
   fat32Continue: "Continuer quand même",
   fat32UseFolder: "Utiliser un dossier",

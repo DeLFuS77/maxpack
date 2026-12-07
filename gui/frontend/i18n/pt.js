@@ -163,6 +163,8 @@ texts.pt = {
   fat32AnywayExfat: "Se você continuar mesmo assim e um .exfat passar de 4 GiB, o disco o recusa: o MaxPack apaga o que gravou e avisa você.",
   fat32TextImage: "O FAT32 não aceita arquivos maiores que 4 GiB, e a imagem desses jogos pode ser maior. A pasta para jogar pelo USB cabe, pois suas partes são menores.",
   fat32AnywayImage: "Se você continuar mesmo assim e uma imagem passar de 4 GiB, o disco a recusa: o MaxPack apaga o que gravou e avisa você.",
+  fat32TextPkg: "O FAT32 não aceita arquivos maiores que 4 GiB, e o .pkg desses jogos pode ser maior. A pasta para jogar pelo USB cabe, pois suas partes são menores.",
+  fat32AnywayPkg: "Se você continuar mesmo assim e um .pkg passar de 4 GiB, o disco o recusa: o MaxPack apaga o que gravou e avisa você.",
   fat32TextConvert: size => "Este disco é FAT32, que não aceita arquivos maiores que 4 GiB, e a imagem ocuparia " + size + ". Fique com o jogo como está, ou mova-o para um disco exFAT ou NTFS e converta-o lá.",
   fat32Continue: "Continuar mesmo assim",
   fat32UseFolder: "Usar uma pasta",

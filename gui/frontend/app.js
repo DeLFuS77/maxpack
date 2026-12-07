@@ -2844,11 +2844,13 @@ function readyRows(section, kind) {
 
 // the words of the FAT32 dialog, as [text, anyway], by what the games too big make (their modes, or one mode): a
 // conversion's own when all are converted (an image's anyway when one becomes an .ffpkg or an .ffpfs), an image's when
-// one is an .ffpkg, an .ffpfs or an .ffpfsc (made or converted), an .exfat's when one is an .exfat (packed, or
+// one is an .ffpkg, an .ffpfs, an .ffpfsc or a .pkg (made or converted; all .pkg have words of their own), an .exfat's when one is an .exfat (packed, or
 // converted), else the .p5z's
 function fat32Texts(modes) {
-  const list = [].concat(modes), image = list.some(mode => ["ffpkg", "convert_ffpkg", "ffpfs", "convert_ffpfs", "ffpfsc"].includes(mode));
+  const list = [].concat(modes), image = list.some(mode => ["ffpkg", "convert_ffpkg", "ffpfs", "convert_ffpfs", "ffpfsc", "pkg"].includes(mode));
   if (list.length && list.every(converts)) return ["fat32TextConvert", image ? "fat32AnywayImage" : "fat32AnywayExfat"];
+  // every game too big a .pkg: its own words (a .pkg with other images says the image's)
+  if (list.length && list.every(mode => mode === "pkg")) return ["fat32TextPkg", "fat32AnywayPkg"];
   if (image) return ["fat32TextImage", "fat32AnywayImage"];
   return list.some(mode => mode === "exfat" || mode === "convert") ? ["fat32TextExfat", "fat32AnywayExfat"] : ["fat32Text", "fat32Anyway"];
 }
@@ -2861,7 +2863,7 @@ async function plan(section, rows, opts, auto) {
     const plans = await go.call("Plan", section, rows.map(itemOf), opts);
     const names = n => plans[n].Item.Name;
     // FAT32: a .p5z or an image of more than 4 GiB does not fit; the folder does
-    const big = plans.map((p, n) => n).filter(n => ["fat32_too_big", "fat32_too_big_exfat", "fat32_too_big_ffpkg", "fat32_too_big_pfs"].includes(plans[n].Block));
+    const big = plans.map((p, n) => n).filter(n => ["fat32_too_big", "fat32_too_big_exfat", "fat32_too_big_ffpkg", "fat32_too_big_pfs", "fat32_too_big_pkg"].includes(plans[n].Block));
     // the watched folder asks nothing: what cannot go is left out, with why
     if (big.length && !auto) {
       // each by what its plan makes (a queue of Convert goes per row)

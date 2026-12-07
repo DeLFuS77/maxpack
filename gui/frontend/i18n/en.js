@@ -163,6 +163,8 @@ texts.en = {
   fat32AnywayExfat: "If you go on anyway and an .exfat passes 4 GiB, the drive refuses it: MaxPack deletes what it wrote and tells you.",
   fat32TextImage: "FAT32 takes no file bigger than 4 GiB, and the image of these games may be bigger. The folder to play from the USB fits, as its parts are smaller.",
   fat32AnywayImage: "If you go on anyway and an image passes 4 GiB, the drive refuses it: MaxPack deletes what it wrote and tells you.",
+  fat32TextPkg: "FAT32 takes no file bigger than 4 GiB, and the .pkg of these games may be bigger. The folder to play from the USB fits, as its parts are smaller.",
+  fat32AnywayPkg: "If you go on anyway and a .pkg passes 4 GiB, the drive refuses it: MaxPack deletes what it wrote and tells you.",
   fat32TextConvert: size => "This drive is FAT32, which cannot hold a file of more than 4 GiB, and the image would take " + size + ". Keep the game as it is, or move it to an exFAT or NTFS drive and convert it there.",
   fat32Continue: "Go on anyway",
   fat32UseFolder: "Use a folder",

@@ -154,3 +154,56 @@ func TestPagePkgDLC(t *testing.T) {
   if (!rowWarnings(dlc).includes(t("detail_dlc_not_in_ffpfsc"))) say("the DLC of a game to .ffpfsc: " + rowWarnings(dlc));
 `)
 }
+
+// TestPagePkgNextText: the install step names the console's menu in English in every language, and en and es say what was
+// given.
+func TestPagePkgNextText(t *testing.T) {
+	want := map[string]string{
+		"en": "Copy it to the root of an exFAT USB drive and install it on the PS5 from Debug Settings › Game › Package Installer, with a kstuff that supports packages on your firmware.",
+		"es": "Cópialo a la raíz de un USB en exFAT e instálalo en la PS5 desde Debug Settings › Game › Package Installer, con un kstuff que admita paquetes en tu firmware.",
+	}
+	for _, code := range []string{"en", "es", "de", "fr", "it", "pt", "ru", "ja", "ko", "zh", "ar"} {
+		source := readPage(t, "i18n/"+code+".js")
+		var line string
+		for _, l := range strings.Split(source, "\n") {
+			if strings.HasPrefix(l, "  nextPkg:") {
+				line = l
+			}
+		}
+		if !strings.Contains(line, "Debug Settings › Game › Package Installer") {
+			t.Errorf("%s: nextPkg lacks the console's menu: %s", code, line)
+		}
+		if w, ok := want[code]; ok && !strings.Contains(line, `"`+w+`"`) {
+			t.Errorf("%s: nextPkg is not the given text: %s", code, line)
+		}
+	}
+}
+
+// TestPagePkgFat32: a .pkg too big for FAT32 joins the FAT32 dialog as an .ffpfsc does, with Go on anyway and Use a
+// folder; alone it has its own words, with another image the image's.
+func TestPagePkgFat32(t *testing.T) {
+	runPage(t, pkgFixture+`
+  if (fat32Texts(["pkg"]).join() !== "fat32TextPkg,fat32AnywayPkg" || fat32Texts(["pkg", "pkg"]).join() !== "fat32TextPkg,fat32AnywayPkg") say("a .pkg: " + fat32Texts(["pkg"]));
+  if (fat32Texts(["pkg", "ffpfsc"]).join() !== "fat32TextImage,fat32AnywayImage") say("a .pkg and an .ffpfsc: " + fat32Texts(["pkg", "ffpfsc"]));
+  if (typeof texts.en.fat32TextPkg !== "string" || !texts.en.fat32AnywayPkg.includes(".pkg")) say("no pkg words");
+  line = (name, text) => ({});
+  const run = async (rows, blocks) => {
+    state.lists.convert = rows;
+    state.busy = true;
+    const planned = [];
+    window.go = { main: { App: {
+      Plan: async (section, items) => { planned.push(items.map(item => item.To).join()); return items.map((item, n) => ({ Item: { Name: "Copper Vale " + n, OriginalSize: 100 }, Mode: item.To, Warnings: [],
+        Block: item.To !== "folder" ? blocks[n] : "" })); },
+    } } };
+    const seen = { asked: 0 };
+    ask = () => { seen.asked++; seen.text = $("fat32-text").textContent; seen.anyway = $("fat32-anyway").textContent; seen.folderHidden = $("fat32-folder").hidden; seen.list = 1; return Promise.resolve("folder"); };
+    await plan("convert", rows, { Mode: "per_row", Runtime: "" });
+    return { seen, planned };
+  };
+  let r = await run([row("dump", { to: "pkg" }), row("other", { path: "D:/g/o2", to: "p5z" })], ["fat32_too_big_pkg", ""]);
+  if (r.seen.asked !== 1 || r.seen.text !== t("fat32TextPkg") || r.seen.anyway !== t("fat32AnywayPkg") || r.seen.folderHidden !== false) say("the dialog of a .pkg: " + JSON.stringify(r.seen));
+  if (r.planned.join("|") !== "pkg,p5z|folder,p5z") say("planned after Use a folder: " + r.planned);
+  r = await run([row("dump", { to: "pkg" }), row("p5z", { to: "ffpfsc" })], ["fat32_too_big_pkg", "fat32_too_big_pfs"]);
+  if (r.seen.asked !== 1 || r.seen.text !== t("fat32TextImage") || r.seen.anyway !== t("fat32AnywayImage")) say("the dialog of a .pkg and an .ffpfsc: " + JSON.stringify(r.seen));
+`)
+}

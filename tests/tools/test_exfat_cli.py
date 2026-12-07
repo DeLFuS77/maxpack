@@ -225,10 +225,11 @@ def json_of(text):
 rc, so, err = run("info", "--json", xi)
 d = json_of(so)
 check("info_json_maxpack_image", rc == 0 and d.get("kind") == "exfat" and d.get("maxpack_image") is True
-      and d.get("not_stored") == 2 and d.get("title_id") == "TEST00001", so + err[-300:])
+      and d.get("not_stored") == 2 and d.get("not_stored_for_pkg") == 0 and d.get("title_id") == "TEST00001", so + err[-300:])
 rc, so, err = run("info", "--json", BASIC)
 d = json_of(so)
-check("info_json_other_image", rc == 0 and d.get("maxpack_image") is False and d.get("not_stored") == 0,
+check("info_json_other_image", rc == 0 and d.get("maxpack_image") is False and d.get("not_stored") == 0
+      and d.get("not_stored_for_pkg") == 0,
       so + err[-300:])
 rc, so, err = run("info", xi)
 check("info_text", rc == 0 and "made by MaxPack" in so and "not made by MaxPack" not in so and "TEST00001" in so

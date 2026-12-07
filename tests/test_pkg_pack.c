@@ -14,6 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "mp_describe.h"
 #include "mp_exfat_fixture.h"
 #include "mp_fpkg.h"
 #include "mp_hash.h"
@@ -562,6 +563,15 @@ MP_TEST(pack_replaced_left_out) {
         if (rc == 0) mp_source_close(s);
         mp_sums_free(&sums);
     }
+    // info says the same: the image keeps back the one file, and the package does not need it
+    mp_describe d;
+    mp_err de = {{0}};
+    if (mp_describe_path(TMP "/nw.exfat", &d, &de) == 0) {
+        MP_CHECK_EQ_U64(d.not_stored, 1);
+        MP_CHECK_EQ_U64(d.not_stored_for_pkg, 0);
+    } else {
+        MP_FAIL_("describing the image: %s", de.msg);
+    }
     kpack k = pkg_of(TMP "/nw.exfat", TMP "/nw.pkg", MP_KENC_FAST);
     if (kpacked_ok(&k, "the .exfat with its own ampr_emu.index")) {
         uint64_t bytes = 0;
@@ -617,6 +627,13 @@ MP_TEST(pack_replaced_needed) {
     MP_CHECK(rc != 0);
     MP_CHECK_STR(code, "not_whole");
     MP_CHECK_CONTAINS(e.msg, "cannot be made whole: 1 files");   // the replaced ampr_emu.index is not counted
+    mp_describe d;
+    if (mp_describe_path(TMP "/rn.exfat", &d, &e) == 0) {
+        MP_CHECK_EQ_U64(d.not_stored, 2);   // the replaced file and the replaced ampr_emu.index
+        MP_CHECK_EQ_U64(d.not_stored_for_pkg, 1);   // only the first is one the package needs
+    } else {
+        MP_FAIL_("describing the image: %s", e.msg);
+    }
     if (rc == 0) mp_source_close(s);
     mp_sums_free(&sums);
     mpt_clear(TMP "/rn.exfat");

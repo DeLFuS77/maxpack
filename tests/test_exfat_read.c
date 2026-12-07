@@ -343,6 +343,7 @@ MP_TEST(describe_maxpack) {
     MP_CHECK_EQ_U64(d.files, g_n.originals);
     MP_CHECK_EQ_U64(d.packed_files, g_n.packed);
     MP_CHECK_EQ_U64(d.not_stored, 2);
+    MP_CHECK_EQ_U64(d.not_stored_for_pkg, 0);   // the dump tool's list and the runtime: a package leaves both out
     MP_CHECK_EQ_U64(d.packed_level, 19);
     MP_CHECK_EQ_U64(d.original_size, mpt_dir_size(SRC_A));
     MP_CHECK(d.packed == 1 && d.volumes == 1);

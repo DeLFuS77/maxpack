@@ -7,6 +7,7 @@
 #include "mp_import.h"
 #include "mp_p5z_internal.h"
 #include "mp_param.h"
+#include "mp_pkg_pack.h"
 #include "mp_playgo.h"
 #include "mp_rules.h"
 #include "mp_source.h"
@@ -142,11 +143,14 @@ static void describe_sums(const mp_sums *s, mp_describe *d) {
     snprintf(d->title_id, sizeof d->title_id, "%s", m->title_id);
     snprintf(d->version, sizeof d->version, "%s", m->content_version);
     snprintf(d->name, sizeof d->name, "%s", m->title_name);
-    d->original_size = d->packed_files = d->not_stored = 0;
+    d->original_size = d->packed_files = d->not_stored = d->not_stored_for_pkg = 0;
     for (size_t i = 0; i < m->n; i++) {
         d->original_size += m->v[i].size;
         d->packed_files += (m->v[i].flags & MP_MANIFEST_PACKED) != 0;
-        d->not_stored += (m->v[i].flags & MP_MANIFEST_REPLACED) != 0;
+        if (m->v[i].flags & MP_MANIFEST_REPLACED) {
+            d->not_stored++;
+            d->not_stored_for_pkg += mp_pkg_image_left_out(m->v[i].path) == NULL;
+        }
     }
     d->files = m->n;
     d->packed_level = m->level;

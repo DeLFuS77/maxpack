@@ -1481,7 +1481,8 @@ reads; `kind` stays `exfat`, `ufs2`, `pfs` or `pfsc` (with `inner` `pfs`), and a
 `name`, `original_size`, `files` and `packed_files` are those of the dump `maxpack.sums` lists, and
 `packed_level` its level; an image whose `maxpack.sums` is damaged is described as any other, and `verify`
 says what is wrong), `not_stored` (of such an image, the files of the dump it does not keep, which only a
-`.p5z` keeps; else 0), `content`,
+`.p5z` keeps; else 0), `not_stored_for_pkg` (how many of the files the image does not keep a package
+(`pack --pkg`) would need; 0 means `pack --pkg` can make the package from this image), `content`,
 `dlc_data`, `dlc` and `completeness` (below). Of a `.p5z` it also has `loose_bytes`, `grown`, `unused_bytes`, `recovered`, and
 what `info --sums` prints: `archive_id` (32 lowercase hex digits), `level` (the packs' zstd level) and
 `volume_sums`, one `{"name","size","sha256"}` per volume (left out when the index cannot give them).

@@ -44,9 +44,11 @@ typedef struct {
     // an .exfat or .ffpkg MaxPack made, whose maxpack.sums reads (one whose maxpack.sums is damaged is described
     // as any image, and verify says so): title_id, version, name, original_size, files and packed_files are those
     // of the dump that maxpack.sums lists, and packed_level its level; not_stored, the files of the dump it does
-    // not keep (replaced by MaxPack's own: only a .p5z keeps them)
+    // not keep (replaced by MaxPack's own: only a .p5z keeps them); not_stored_for_pkg, how many of those a package
+    // (pack --pkg) would need, that is, that mp_pkg_image_left_out does not name: 0 means pack --pkg takes the image
     int maxpack_image;
     uint64_t not_stored;
+    uint64_t not_stored_for_pkg;
 } mp_describe;
 
 // 0 if it could describe it; -1 with the reason in e.

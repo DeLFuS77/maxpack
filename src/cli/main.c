@@ -1927,8 +1927,9 @@ static int cmd_info_json(const char *path, int read_only) {
     printf(",\"packs\":\"%s\",\"packed_level\":%d,\"unpacked_size\":%llu", d.packs, d.packed_level,
            (unsigned long long)d.unpacked_size);
     // an .exfat or .ffpkg MaxPack made (its maxpack.sums reads), and the files of the dump it does not keep
-    printf(",\"maxpack_image\":%s,\"not_stored\":%llu", d.maxpack_image ? "true" : "false",
-           (unsigned long long)d.not_stored);
+    // (not_stored_for_pkg: how many of them pack --pkg would need; 0 means it can make the package from the image)
+    printf(",\"maxpack_image\":%s,\"not_stored\":%llu,\"not_stored_for_pkg\":%llu", d.maxpack_image ? "true" : "false",
+           (unsigned long long)d.not_stored, (unsigned long long)d.not_stored_for_pkg);
     // a game or a DLC (and whether that one has files of its own), and the DLC the game carries
     printf(",\"content\":\"%s\",\"dlc_data\":%s,\"dlc\":[", d.dlc ? "dlc" : "game", d.dlc_data ? "true" : "false");
     for (size_t i = 0; i < dlc.n; i++) {

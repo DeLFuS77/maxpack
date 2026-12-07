@@ -113,6 +113,26 @@ func TestPagePkgDetails(t *testing.T) {
   const painted = (r.tr.cells[".bad-names"].children || []).map(item => item.textContent);
   const want = [...badNameLines(names, 3), t("badNamesHint")];
   if (painted.join("|") !== want.join("|")) say("the names of a dump to .pkg: " + painted.join("|"));
+  // the reasons of a .pkg's names hold for its format, not exFAT's: other characters, other levels, and ASCII only
+  const pkgNames = [{ path: "a:b", why: "forbidden_char" }, { path: "d/e", why: "too_deep" }, { path: "café", why: "not_ascii" }];
+  const pr = row("dump", { to: "pkg", mode: "pkg", state: "error", detail: "bad_names_pkg:3", names: pkgNames });
+  paintRow(pr);
+  const pkgPainted = (pr.tr.cells[".bad-names"].children || []).map(item => item.textContent);
+  const pkgWant = ["a:b — " + t("badWhy_forbidden_char"), "d/e — " + t("badWhy_too_deep"), "café — " + t("badWhy_not_ascii"), t("badNamesHint")];
+  if (pkgPainted.join("|") !== pkgWant.join("|") || /exFAT/.test(pkgPainted.join("|")) || !t("badWhy_not_ascii").includes("ASCII"))
+    say("the reasons of a .pkg's names: " + pkgPainted.join("|"));
+  // an .exfat's own rules keep exFAT's words in its row
+  const er = row("dump", { to: "exfat", mode: "exfat", state: "error", detail: "bad_names:2", names: pkgNames.slice(0, 2) });
+  paintRow(er);
+  const exfatPainted = (er.tr.cells[".bad-names"].children || []).map(item => item.textContent);
+  if (exfatPainted[0] !== "a:b — " + t("badWhy_forbidden_char_exfat") || exfatPainted[1] !== "d/e — " + t("badWhy_too_deep_exfat"))
+    say("the reasons of an .exfat's names: " + exfatPainted.join("|"));
+  // the engine's own reason for a .pkg's bad input, in its words (what is not a damaged MaxPack image)
+  const reason = "sce_sys/param.json is not valid JSON";
+  if (detailText("pkg_bad_input:" + reason) !== t("detail_pkg_bad_input")(reason) || !t("detail_pkg_bad_input")(reason).includes(reason))
+    say("the detail pkg_bad_input: " + detailText("pkg_bad_input:" + reason));
+  if (detailText("pkg_bad_input:" + reason + "; tmp_not_deleted: D:/x: busy").split("; ")[0] !== t("detail_pkg_bad_input")(reason))
+    say("pkg_bad_input with another part: " + detailText("pkg_bad_input:" + reason + "; tmp_not_deleted: D:/x: busy"));
   // the plan's warning of a game to a FAT32 destination
   const g = row("dump", { to: "pkg", warnings: ["fat32_pkg", "pkg_over_450"] });
   if (!rowWarnings(g).includes(t("warn_fat32_pkg")) || !rowWarnings(g).includes(t("warn_pkg_over_450"))) say("the warnings of a .pkg: " + rowWarnings(g));

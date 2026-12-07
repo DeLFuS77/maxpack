@@ -1005,6 +1005,9 @@ function partText(part, mode) {
   if (found) return t("detail_not_stored")(+found[1]);
   found = /^send_letting_go: (\d+)$/.exec(part);
   if (found) return t("detail_send_letting_go")(+found[1]);
+  // a .pkg the engine refused as bad input, not of a damaged MaxPack image: its reason, in the engine's words
+  found = /^pkg_bad_input:\s*([\s\S]*)$/.exec(part);
+  if (found) return t("detail_pkg_bad_input")(found[1]);
   found = /^watch_(other|older)_version: (\S+) (\S+)$/.exec(part);
   if (found) return t("detail_watch_" + found[1] + "_version")(found[2], found[3]);
   found = /^([a-z][a-z0-9_]*)(?:: ([\s\S]*))?$/.exec(part);
@@ -1018,10 +1021,17 @@ function partText(part, mode) {
   return t("detail_other") + ": " + part;
 }
 
-// the names an .exfat cannot hold, as the row lists them: each "path — why" (its reason in the language, else its
-// code), then how many more there are of total, which the window does not give one by one
-function badNameLines(names, total) {
-  const lines = (names || []).map(name => name.path + " — " + (typeof texts.en["badWhy_" + name.why] === "string" ? t("badWhy_" + name.why) : name.why));
+// the names an image or a .pkg cannot hold, as the row lists them: each "path — why" (its reason in the language, else
+// its code), then how many more there are of total, which the window does not give one by one. format is "exfat" for
+// an .exfat, whose own rules some reasons name (badWhy_<why>_exfat: exFAT's characters, its 32 levels); the other
+// formats, and none given, have the words that hold for any of them
+function badNameLines(names, total, format) {
+  const why = name => {
+    const own = format ? "badWhy_" + name.why + "_" + format : "";
+    if (own && typeof texts.en[own] === "string") return t(own);
+    return typeof texts.en["badWhy_" + name.why] === "string" ? t("badWhy_" + name.why) : name.why;
+  };
+  const lines = (names || []).map(name => name.path + " — " + why(name));
   if (total > lines.length) lines.push(t("badNamesMore")(total - lines.length));
   return lines;
 }
@@ -1369,12 +1379,14 @@ function paintRow(row) {
   }
   // the names an image cannot hold, each with why, and that a .p5z holds them
   const badNames = tr.querySelector(".bad-names"), names = row.names || [];
-  const badCount = /^bad_names(?:_ffpkg|_pfs|_pkg)?:(\d+)$/.exec(row.detail || "");
+  // (an .exfat's count has no suffix: its reasons are told in exFAT's own words where they are exFAT's)
+  const badCount = /^bad_names(_ffpkg|_pfs|_pkg)?:(\d+)$/.exec(row.detail || "");
   badNames.hidden = !names.length;
   if (names.length) {
     // a .p5z converted stays a .p5z, which holds them; a game packed, or an image converted, can be made a .p5z instead
     const fromP5z = converts(row.mode) && !!row.game && row.game.Kind === "p5z";
-    const lines = [...badNameLines(names, badCount ? +badCount[1] : names.length), t(fromP5z ? "badNamesHintConvert" : "badNamesHint")];
+    const format = badCount && !badCount[1] ? "exfat" : "";
+    const lines = [...badNameLines(names, badCount ? +badCount[2] : names.length, format), t(fromP5z ? "badNamesHintConvert" : "badNamesHint")];
     badNames.replaceChildren(...lines.map((text, n) => {
       const item = document.createElement("li");
       item.textContent = text;
@@ -2843,9 +2855,9 @@ function readyRows(section, kind) {
 }
 
 // the words of the FAT32 dialog, as [text, anyway], by what the games too big make (their modes, or one mode): a
-// conversion's own when all are converted (an image's anyway when one becomes an .ffpkg or an .ffpfs), an image's when
-// one is an .ffpkg, an .ffpfs, an .ffpfsc or a .pkg (made or converted; all .pkg have words of their own), an .exfat's when one is an .exfat (packed, or
-// converted), else the .p5z's
+// conversion's own when all are converted (an image's anyway when one becomes an .ffpkg or an .ffpfs); a .pkg's own
+// when every one is a .pkg; an image's when one is an .ffpkg, an .ffpfs, an .ffpfsc or a .pkg among others (made or
+// converted); an .exfat's when one is an .exfat (packed, or converted); else the .p5z's
 function fat32Texts(modes) {
   const list = [].concat(modes), image = list.some(mode => ["ffpkg", "convert_ffpkg", "ffpfs", "convert_ffpfs", "ffpfsc", "pkg"].includes(mode));
   if (list.length && list.every(converts)) return ["fat32TextConvert", image ? "fat32AnywayImage" : "fat32AnywayExfat"];
@@ -3012,8 +3024,9 @@ async function startQueue(kind, only, extra, auto) {
       return;
     }
     // the originals that go once checked: said with what each takes and where it goes; only a game compressed loses its
-    // original (a .p5z converted, unpacked or made an .ffpfsc and an image unpacked keep theirs: losesOriginal); what the
-    // watched folder brought keeps its original whatever this queue does (jobs/watched.go), and is not listed
+    // original (a .p5z converted, unpacked or made an .ffpfsc or a .pkg and an image unpacked keep theirs:
+    // losesOriginal); what the watched folder brought keeps its original whatever this queue does (jobs/watched.go),
+    // and is not listed
     const goes = going.filter(n => !rows[n].watched && losesOriginal(rows[n].game, plans[n].Mode || opts.Mode));
     if (opts.DeleteOriginals && !auto && goes.length) {
       const answer = await askOriginals(goes.map(n => plans[n]), opts);
@@ -4165,7 +4178,7 @@ function showDone(job, summary) {
 }
 
 // what the games packed well took before and take now, when every one of them says its size; null otherwise (nothing
-// packed, a size missing). A game of Convert unpacked or converted, or a .p5z made an .ffpfsc (it keeps its
+// packed, a size missing). A game of Convert unpacked or converted, or a .p5z made an .ffpfsc or a .pkg (it keeps its
 // source), is not counted: it saves nothing. Before is an image's file, what the disk gets back, as the summary's saved is (sizeBefore)
 function doneSizes(job) {
   if (job.section !== "convert") return null;

@@ -50,8 +50,16 @@ vm.runInContext(` + "`" + `(async () => {
   if (lines.length !== 101 || lines[100] !== t("badNamesMore")(52) || lines[0] !== "f0 — " + t("badWhy_too_long")) say("100 of 152 names: " + lines.length + " " + lines[0] + " " + lines[100]);
   if (badNameLines([{ path: "a: b.bin", why: "forbidden_char" }], 1)[0] !== "a: b.bin — " + t("badWhy_forbidden_char")) say("a name with a colon: " + badNameLines([{ path: "a: b.bin", why: "forbidden_char" }], 1));
   if (badNameLines([{ path: "z", why: "zzz" }], 1)[0] !== "z — zzz" || badNameLines([{ path: "z", why: "zzz" }], 1).length !== 1) say("an unknown reason: " + badNameLines([{ path: "z", why: "zzz" }], 1));
-  for (const why of ["forbidden_char", "not_utf8", "too_long", "not_nfc", "replacement_char", "case_clash", "too_deep", "path_too_long", "file_and_folder", "folder_too_big", "reserved", "empty"])
+  for (const why of ["forbidden_char", "not_utf8", "not_ascii", "too_long", "not_nfc", "replacement_char", "case_clash", "too_deep", "path_too_long", "file_and_folder", "folder_too_big", "reserved", "empty"])
     if (typeof t("badWhy_" + why) !== "string") say("no text for the reason " + why);
+  // the reasons that are exFAT's own rules say exFAT in an .exfat's list, and words that hold for any format in the
+  // others' (a .pkg's, a PFS or UFS2 image's: other characters, 64 levels); the others are the same for all
+  for (const why of ["forbidden_char", "too_deep"]) {
+    const exfat = badNameLines([{ path: "a", why }], 1, "exfat")[0], other = badNameLines([{ path: "a", why }], 1, "")[0];
+    if (exfat !== "a — " + t("badWhy_" + why + "_exfat") || other !== "a — " + t("badWhy_" + why) || exfat === other) say("the reason " + why + ": " + exfat + " | " + other);
+  }
+  if (/exFAT|32/.test(t("badWhy_forbidden_char") + t("badWhy_too_deep"))) say("a reason for any format names exFAT's rules: " + t("badWhy_forbidden_char") + " | " + t("badWhy_too_deep"));
+  if (badNameLines([{ path: "a", why: "too_long" }], 1, "exfat")[0] !== "a — " + t("badWhy_too_long")) say("a reason of every format in an .exfat: " + badNameLines([{ path: "a", why: "too_long" }], 1, "exfat"));
   // a row keeps the names of its event, and a new run clears them
   {
     const row = { section: "convert", path: "D:/g", game: { Name: "Copper Vale", OriginalSize: 10 }, warnings: [], state: "", detail: "", tr: document.createElement("tr"), names: [] };

@@ -128,7 +128,8 @@ const FfpfsEnv = "MP_FAKE_FFPFS"
 // FfpfscEnv, "0", does the same for "ffpfsc" and "send_ffpfsc".
 const FfpfscEnv = "MP_FAKE_FFPFSC"
 
-// PkgLeftOutEnv is how many files of the dump pack --pkg says it left out (left_out of its result), 0 by default.
+// PkgLeftOutEnv is how many files of the dump pack --pkg says it left out (left_out of its result), 0 by default;
+// "none" leaves left_out out of its result.
 const PkgLeftOutEnv = "MP_FAKE_PKG_LEFT_OUT"
 
 // PkgEnv, "0", does the same for "pkg".
@@ -632,8 +633,9 @@ func exfat(args []string) int {
 // packPkg is pack --pkg of the mode "exfat": it writes OUT (a small file), tells the progress of packing and then of
 // its read-back (the phases "packing" and "verifying"; from a MaxPack image, "working" first, as the real one checks the
 // source image), and ends well with the package's numbers; or fails with the code ExfatFailEnv names (bad_names,
-// not_a_game, not_whole, bad_input, unsigned_executables, no_licence, no_keystone, too_big or verify_failed, which
-// writes OUT and deletes it), or ends well with "warning":"over_450_gib" when it says that.
+// not_a_game, not_whole, bad_input with the real one's words for a param.json that is not JSON, unsigned_executables,
+// no_licence, no_keystone, too_big or verify_failed, which writes OUT and deletes it), or ends well with
+// "warning":"over_450_gib" when it says that.
 func packPkg(args []string, out string) int {
 	fail := os.Getenv(ExfatFailEnv)
 	switch fail {
@@ -644,7 +646,15 @@ func packPkg(args []string, out string) int {
 		fmt.Fprintln(os.Stderr, "\nerror: 3 names a package cannot hold: a:b.bin, q?.bin, x/ä.bin")
 		fmt.Println(`{"event":"result","ok":false,"error":"bad_names"}`)
 		return 1
-	case "not_a_game", "not_whole", "bad_input", "unsigned_executables", "no_licence", "no_keystone", "too_big":
+	case "bad_input":
+		// as the real one says it of a game whose param.json is not JSON, its progress before it on stderr: the code
+		// of a damaged source too, which only its words tell apart
+		fmt.Fprint(os.Stderr, "Packing:  10.0 %\r")
+		fmt.Fprintln(os.Stderr, "\nerror: sce_sys/param.json is not valid JSON")
+		fmt.Fprintln(os.Stderr, "(nothing is left written in "+out+")")
+		fmt.Println(`{"event":"result","ok":false,"error":"bad_input"}`)
+		return 1
+	case "not_a_game", "not_whole", "unsigned_executables", "no_licence", "no_keystone", "too_big":
 		fmt.Fprintln(os.Stderr, "error: refused as "+fail+":", args[1])
 		fmt.Printf("{\"event\":\"result\",\"ok\":false,\"error\":%q}\n", fail)
 		return 1
@@ -664,16 +674,19 @@ func packPkg(args []string, out string) int {
 		fmt.Println(`{"event":"result","ok":false,"error":"verify_failed"}`)
 		return 1
 	}
-	// the files of the dump it leaves out: PkgLeftOutEnv, 0 by default
-	leftOut := "0"
-	if n, err := strconv.Atoi(os.Getenv(PkgLeftOutEnv)); err == nil && n > 0 {
-		leftOut = strconv.Itoa(n)
+	// the files of the dump it leaves out: PkgLeftOutEnv, 0 by default; "none" says nothing of them
+	leftOut := `,"left_out":0`
+	switch n, err := strconv.Atoi(os.Getenv(PkgLeftOutEnv)); {
+	case os.Getenv(PkgLeftOutEnv) == "none":
+		leftOut = ""
+	case err == nil && n > 0:
+		leftOut = `,"left_out":` + strconv.Itoa(n)
 	}
 	warning := ""
 	if fail == "over_450_gib" {
 		warning = `,"warning":"over_450_gib"`
 	}
-	fmt.Println(`{"event":"result","ok":true,"files":2,"bytes":10,"output_size":4,"title_id":"TEST00001","left_out":` + leftOut + `,"content_id_set":0` + warning + `}`)
+	fmt.Println(`{"event":"result","ok":true,"files":2,"bytes":10,"output_size":4,"title_id":"TEST00001"` + leftOut + `,"content_id_set":0` + warning + `}`)
 	return 0
 }
 

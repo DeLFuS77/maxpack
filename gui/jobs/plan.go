@@ -110,12 +110,14 @@ func pfscRoom(it Item) uint64 {
 	return game + it.Files*128*1024 + game/8192 + mib
 }
 
-// pkgRoom is the most a .pkg of a game may take (Ruling 3), an upper bound as a package is never larger than its game
-// stored: the game's size with each file rounded up to 64 KiB, 64 KiB for each file and for each folder (counted as
-// many as the files), and 64 MiB for the rest.
+// pkgRoom is the most a .pkg of a game may take (Ruling 3), an upper bound, as a package is never larger than its game
+// stored. To the game's size it adds: 128 KiB for each file (its end rounded up to a block of 64 KiB, and 64 KiB for a
+// folder, the folders counted as many as the files); the game's size / 1024, for what grows with the game itself, the
+// outer image's signature tables (36 bytes for each block of 64 KiB) and the layout map's records (9 bytes for each
+// block of the game, of at most 256 KiB), together about 1/1700 of it; and 64 MiB for the rest.
 func pkgRoom(it Item) uint64 {
 	game := max(it.OriginalSize, it.UnpackedSize)
-	return game + it.Files*2*64*1024 + 64*mib
+	return game + it.Files*2*64*1024 + game/1024 + 64*mib
 }
 
 // Item is a game the user gave. ContentID is the one of its param.json ("EP0001-PPSA10001_00-..."),
@@ -604,9 +606,9 @@ func plan(items []Item, o Options, fs FS, out func(Item) string, args func(it It
 	return plans
 }
 
-// PlanCompress plans the compression of games to .exfat, to .ffpkg, to .ffpfs, to .ffpfsc, to .p5z or to folders
-// (o.Mode). An .ffpfsc holds the game's own files only (Ruling 3): no level, packs, runtime nor DLC, whose leaving out
-// its plan says ("dlc_not_in_ffpfsc", Ruling 11).
+// PlanCompress plans the compression of games to .exfat, to .ffpkg, to .ffpfs, to .ffpfsc, to .pkg, to .p5z or to
+// folders (o.Mode). An .ffpfsc and a .pkg hold the game's own files only (Ruling 3): no level, packs, runtime nor DLC,
+// whose leaving out its plan says ("dlc_not_in_ffpfsc", Ruling 11; "dlc_not_in_pkg").
 func PlanCompress(items []Item, o Options, fs FS) []Plan {
 	gameOnly := gameFilesOnly(o.Mode)
 	out := func(it Item) string {

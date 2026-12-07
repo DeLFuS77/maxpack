@@ -269,11 +269,12 @@ func number(e core.Event, key string) uint64 {
 	return uint64(n)
 }
 
-// skippedOf is how many files of the dump the verify of an .exfat says it skipped (files_skipped), and whether it
-// says so plainly: a whole number, of none or more, that a count can be. When it does not, unsaid is what it says
-// instead ("missing" when it says nothing), and the image is to be taken as lacking files of its dump.
-func skippedOf(checked core.Event) (skipped uint64, plain bool, unsaid string) {
-	said, there := checked.Raw["files_skipped"]
+// skippedOf is how many files of the dump an event says what was made lacks (key: files_skipped of the verify of an
+// .exfat, left_out of the end of a .pkg), and whether it says so plainly: a whole number, of none or more, that a
+// count can be. When it does not, unsaid is what it says instead ("missing" when it says nothing), and what was made
+// is to be taken as lacking files of its dump.
+func skippedOf(checked core.Event, key string) (skipped uint64, plain bool, unsaid string) {
+	said, there := checked.Raw[key]
 	n, isNumber := said.(float64)
 	switch {
 	case !there:
@@ -422,13 +423,29 @@ func (r *Runner) readingBack(i int, state string, then func(core.Event)) func(co
 	}
 }
 
-// imageFailure is the detail of an image the engine did not make (mode says which), from its failure and what it
-// wrote on stderr: the names the image cannot hold go to OnNames, and the detail says how many there are
-// ("bad_names:<n>" of an .exfat, "bad_names_ffpkg:<n>" of a .ffpkg, "bad_names_pfs:<n>" of an .ffpfs or an .ffpfsc);
-// what is not a game is "exfat_not_a_game", "ffpkg_not_a_game" or "pfs_not_a_game", as the window's not_a_game is
-// Update's. An .ffpfsc refused as its dump is not whole is "ffpfsc_not_whole", and as its source is damaged
-// "ffpfsc_source_damaged" (Ruling 5). Any other failure stays as it is.
-func (r *Runner) imageFailure(i int, mode Mode, failure, stderr string) string {
+// engineError is the reason the engine gave on stderr for stopping: the words of its last "error: " line, kept on one
+// line and without "; " (which parts a row's detail), so that it stays one part; "" when it gave none.
+func engineError(stderr string) string {
+	said := ""
+	for _, line := range strings.FieldsFunc(stderr, func(r rune) bool { return r == '\n' || r == '\r' }) {
+		if rest, ok := strings.CutPrefix(line, "error: "); ok {
+			said = strings.TrimSpace(rest)
+		}
+	}
+	return strings.ReplaceAll(said, "; ", ", ")
+}
+
+// imageFailure is the detail of an image or a .pkg the engine did not make (mode says which) of the game it, from its
+// failure and what it wrote on stderr: the names the image cannot hold go to OnNames, and the detail says how many
+// there are ("bad_names:<n>" of an .exfat, "bad_names_ffpkg:<n>" of a .ffpkg, "bad_names_pfs:<n>" of an .ffpfs or an
+// .ffpfsc, "bad_names_pkg:<n>" of a .pkg); what is not a game is "exfat_not_a_game", "ffpkg_not_a_game",
+// "pfs_not_a_game" or "pkg_not_a_game", as the window's not_a_game is Update's. An .ffpfsc refused as its dump is not
+// whole is "ffpfsc_not_whole", and as its source is damaged "ffpfsc_source_damaged" (Ruling 5). A .pkg has codes of its
+// own (Ruling 4): "pkg_not_whole", "pkg_<code>" of what only a package refuses, and for "bad_input"
+// "pkg_source_damaged" only when it comes from a MaxPack image (its maxpack.sums does not match), else
+// "pkg_bad_input:<the engine's reason>" (a param.json the package cannot take, an sce_sys file too big for its header,
+// a damaged .p5z...). Any other failure stays as it is.
+func (r *Runner) imageFailure(i int, it Item, mode Mode, failure, stderr string) string {
 	format := "exfat"
 	switch {
 	case ffpkgMode(mode):
@@ -460,7 +477,16 @@ func (r *Runner) imageFailure(i int, mode Mode, failure, stderr string) string {
 		case "not_whole":
 			return "pkg_not_whole"
 		case "bad_input":
-			return "pkg_source_damaged"
+			// the engine says bad_input for more than an image that does not match its maxpack.sums: its own reason
+			// says which, in its words (English, as it writes them)
+			if maxpackImage(it) {
+				return "pkg_source_damaged"
+			}
+			said := engineError(stderr)
+			if said == "" {
+				said = failure
+			}
+			return "pkg_bad_input:" + said
 		case "unsigned_executables", "no_licence", "no_keystone", "too_big":
 			return "pkg_" + failure
 		}
@@ -582,7 +608,7 @@ func (r *Runner) one(ctx context.Context, i int, p Plan, o Options) outcome {
 	result, ok, failure := r.engineStderr(ctx, i, p.Args, o, onPack, stderr)
 	if !ok {
 		if image {
-			failure = r.imageFailure(i, o.Mode, failure, said.String())
+			failure = r.imageFailure(i, p.Item, o.Mode, failure, said.String())
 		}
 		return fail(endState(false, failure), discard(failure))
 	}
@@ -613,8 +639,8 @@ func (r *Runner) one(ctx context.Context, i int, p Plan, o Options) outcome {
 	// "unpack --original" checks every file against its SHA-256 as it writes it; the others are
 	// verified by the engine before they take their name (an .exfat, read back already, wholly too)
 	saved, skipped := uint64(0), uint64(0)
-	// whether the verify said plainly how many files of the dump it skipped; when it did not, an .exfat is taken
-	// as lacking some, and its original stays (why is unsaid, for the log)
+	// whether the verify (of a .pkg, the engine's end) said plainly how many files of the dump it skipped (left out);
+	// when it did not, an .exfat or a .pkg is taken as lacking some, and its original stays (why is unsaid, for the log)
 	plain, unsaid := true, ""
 	if o.Mode == ModePkg {
 		if over, _ := result.Raw["warning"].(string); over == "over_450_gib" {
@@ -624,9 +650,10 @@ func (r *Runner) one(ctx context.Context, i int, p Plan, o Options) outcome {
 	if o.Mode != ModeOriginal {
 		// the engine read a package back before it ended (its phase "verifying"), as far as it can: the window's
 		// verify is of a .p5z or an image, so a package has none; what it left out of the dump (left_out) is what an
-		// image's files_skipped is: said, and the original stays
+		// image's files_skipped is: said, and the original stays; an end that does not say it plainly keeps the
+		// original too (fail closed)
 		if o.Mode == ModePkg {
-			skipped = number(result, "left_out")
+			skipped, plain, unsaid = skippedOf(result, "left_out")
 			if skipped > 0 {
 				notes = append(notes, fmt.Sprintf("files_skipped:%d", skipped))
 			}
@@ -644,7 +671,7 @@ func (r *Runner) one(ctx context.Context, i int, p Plan, o Options) outcome {
 			// the files of the dump an image does not hold, which only a .p5z keeps (the dump tool's
 			// ampr_emu.index, a fakelib/libSceAmpr.sprx the runtime replaced): said, and its original stays
 			if image && compress {
-				skipped, plain, unsaid = skippedOf(checked)
+				skipped, plain, unsaid = skippedOf(checked, "files_skipped")
 			} else {
 				skipped = number(checked, "files_skipped")
 			}
@@ -744,9 +771,14 @@ func (r *Runner) one(ctx context.Context, i int, p Plan, o Options) outcome {
 		notes = append(notes, "original_kept_watched") // the watched folder never takes an original away
 	case loses && ro.Originals != OriginalsKeep && !p.KeepOriginal && (skipped > 0 || !plain):
 		// what was made lacks files of it, or may: the original is the only copy of them, and is never taken away
-		if plain {
+		switch {
+		case plain && o.Mode == ModePkg:
+			r.log("Kept, %d of its files are not in %s (a package leaves them out): %s", skipped, p.Out, p.Item.Path)
+		case plain:
 			r.log("Kept, %d of its files are not in %s (only a .p5z keeps them): %s", skipped, p.Out, p.Item.Path)
-		} else {
+		case o.Mode == ModePkg:
+			r.log("Kept, the engine did not say how many of its files %s leaves out (left_out %s): %s", p.Out, unsaid, p.Item.Path)
+		default:
 			r.log("Kept, the verify of %s did not say how many of its files it lacks (files_skipped %s): %s", p.Out, unsaid, p.Item.Path)
 		}
 		end.original = originalFate{how: originalKept, note: "original_kept_not_stored"}

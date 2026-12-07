@@ -115,14 +115,14 @@ func DefaultTo(it Item, all string) string {
 	return ""
 }
 
-// Compresses tells whether a mode packs a game (to an .exfat, a .ffpkg, an .ffpfs, an .ffpfsc, a .p5z or a folder):
-// only then may its original go.
+// Compresses tells whether a mode packs a game (to an .exfat, a .ffpkg, an .ffpfs, an .ffpfsc, a .pkg, a .p5z or a
+// folder): only then may its original go.
 func Compresses(m Mode) bool {
 	return m == ModeP5z || m == ModeFolder || m == ModeExfat || m == ModeFfpkg || m == ModeFfpfs || m == ModeFfpfsc || m == ModePkg
 }
 
 // LosesOriginal tells whether game it, made by mode m, may lose its original: when m compresses, but a .p5z made into
-// an .ffpfsc keeps it (Ruling 14).
+// an .ffpfsc or a .pkg keeps it (Ruling 14).
 func LosesOriginal(it Item, m Mode) bool {
 	return Compresses(m) && !(gameFilesOnly(m) && it.Kind == "p5z")
 }

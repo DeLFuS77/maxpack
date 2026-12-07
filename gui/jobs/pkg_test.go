@@ -145,8 +145,19 @@ func TestPkgNames(t *testing.T) {
 	if !IsPkgName("A.PKG") || IsPkgName("A.pkg.part") {
 		t.Error("IsPkgName")
 	}
-	if pkgRoom(Item{OriginalSize: 10 * gib, Files: 3}) != 10*gib+3*128*1024+64<<20 {
-		t.Errorf("room %d", pkgRoom(Item{OriginalSize: 10 * gib, Files: 3}))
+	// the room: a large game in few files has room for what grows with its size (the outer digests and the block
+	// records), and each file adds its own
+	big := Item{OriginalSize: 500 * gib, Files: 3}
+	if room := pkgRoom(big); room < big.OriginalSize+big.OriginalSize/1024+64*mib {
+		t.Errorf("room of 500 GiB in 3 files: %d", room)
+	}
+	more := big
+	more.Files = 1000
+	if pkgRoom(more) < pkgRoom(big)+997*128*1024 {
+		t.Errorf("room of 500 GiB in 1000 files: %d, of 3: %d", pkgRoom(more), pkgRoom(big))
+	}
+	if unpacked := (Item{OriginalSize: 10 * gib, UnpackedSize: 40 * gib, Files: 3}); pkgRoom(unpacked) < 40*gib+40*gib/1024+64*mib {
+		t.Errorf("room of a game packed already, 40 GiB unpacked: %d", pkgRoom(unpacked))
 	}
 }
 
@@ -244,12 +255,14 @@ func pkgPlan(t *testing.T, fail string, it Item, o Options) (Plan, Options) {
 	return PlanCompress([]Item{it}, o, newFS())[0], o
 }
 
-// Each refusal of the engine says its own detail, leaves nothing at the destination and keeps the original.
+// Each refusal of the engine says its own detail, leaves nothing at the destination and keeps the original. The
+// engine's bad_input of a dump (its param.json is not JSON) is its own reason, in its words: never a damaged MaxPack
+// image, which only a MaxPack image's bad_input says.
 func TestRunPkgFailures(t *testing.T) {
 	for fail, want := range map[string]string{
-		"bad_names": "bad_names_pkg:3", "not_a_game": "pkg_not_a_game", "not_whole": "pkg_not_whole", "bad_input": "pkg_source_damaged",
-		"unsigned_executables": "pkg_unsigned_executables", "no_licence": "pkg_no_licence", "no_keystone": "pkg_no_keystone",
-		"too_big": "pkg_too_big", "verify_failed": "verify_failed",
+		"bad_names": "bad_names_pkg:3", "not_a_game": "pkg_not_a_game", "not_whole": "pkg_not_whole",
+		"bad_input": "pkg_bad_input:sce_sys/param.json is not valid JSON", "unsigned_executables": "pkg_unsigned_executables",
+		"no_licence": "pkg_no_licence", "no_keystone": "pkg_no_keystone", "too_big": "pkg_too_big", "verify_failed": "verify_failed",
 	} {
 		it, bin := dumpSource(t)
 		p, o := pkgPlan(t, fail, it, Options{Originals: OriginalsDelete})
@@ -266,6 +279,24 @@ func TestRunPkgFailures(t *testing.T) {
 		if !gone(p.Out) || !gone(p.Tmp) || !untouched(it, bin) {
 			t.Errorf("%s: left: Out %v, Tmp %v, original kept %v", fail, !gone(p.Out), !gone(p.Tmp), untouched(it, bin))
 		}
+	}
+	// a MaxPack .exfat whose bad_input is that it does not match its maxpack.sums: the source is damaged
+	s := newSources(t)
+	p, o := pkgPlan(t, "bad_input", s.mine, Options{})
+	if p.Block != "" || !maxpackImage(p.Item) {
+		t.Fatalf("a MaxPack .exfat to .pkg: %+v", p)
+	}
+	rec := newRecorder()
+	(&Runner{Core: os.Args[0], OnItem: rec.item}).Run(context.Background(), []Plan{p}, o)
+	if state, detail := rec.last(0); state != StateError || detail != "pkg_source_damaged" {
+		t.Errorf("a MaxPack .exfat, bad_input: %s %q", state, detail)
+	}
+	// what the engine said, on one line and one part of a detail; nothing said, nothing
+	if got := engineError("Packing:  10.0 %\r\nerror: a; b\n(nothing is left written in x)\n"); got != "a, b" {
+		t.Errorf("engineError: %q", got)
+	}
+	if got := engineError("warning: something\n"); got != "" {
+		t.Errorf("engineError of no error: %q", got)
 	}
 }
 
@@ -353,6 +384,26 @@ func TestRunPkgOriginals(t *testing.T) {
 	}
 	if !LosesOriginal(s.dump, ModePkg) || LosesOriginal(p5z, ModePkg) || !Compresses(ModePkg) {
 		t.Error("LosesOriginal / Compresses")
+	}
+}
+
+// An end of a package that does not say how many files of the dump it left out (no left_out) keeps the original
+// (fail closed), with the note of one that left some out, and the log says why.
+func TestRunPkgKeepsOriginalLeftOutUnsaid(t *testing.T) {
+	t.Setenv(fakecore.PkgLeftOutEnv, "none")
+	it, bin := dumpSource(t)
+	p, o := pkgPlan(t, "", it, Options{Originals: OriginalsDelete})
+	rec := newRecorder()
+	var logged []string
+	r := &Runner{Core: os.Args[0], OnItem: rec.item, Log: func(line string) { logged = append(logged, line) }}
+	sum := r.Run(context.Background(), []Plan{p}, o)
+	state, detail := rec.last(0)
+	if state != StateOK || !hasPart(detail, "original_kept_not_stored") || strings.Contains(detail, "files_skipped") ||
+		!untouched(it, bin) || sum.Kept != 1 || sum.Deleted+sum.Trashed != 0 {
+		t.Errorf("no left_out: %s %q, %+v", state, detail, sum)
+	}
+	if len(logged) != 1 || !strings.Contains(logged[0], "did not say how many of its files") || !strings.Contains(logged[0], "(left_out missing)") {
+		t.Errorf("the log: %q", logged)
 	}
 }
 

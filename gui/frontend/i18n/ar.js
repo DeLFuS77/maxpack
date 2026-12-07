@@ -192,6 +192,7 @@ texts.ar = {
   nextFfpkg: "ضعه في \u200Ehomebrew/\u200E على التخزين الداخلي لجهاز PS5 أو على USB، أو أرسله من «جهاز اللعب». إنه مصنوع ليُركَّب مثل أي صورة \u200E.ffpkg\u200E بواسطة MaxPack لجهاز اللعب أو ShadowMountPlus.",
   nextFfpfs: "ضعه في \u200Ehomebrew/\u200E على التخزين الداخلي لجهاز PS5 أو على USB، أو أرسله من «جهاز اللعب». إنه مصنوع ليُركَّب مثل أي صورة \u200E.ffpfs\u200E بواسطة MaxPack لجهاز اللعب أو ShadowMountPlus.",
   nextFfpfsc: "ضعه في \u200Ehomebrew/\u200E على التخزين الداخلي لجهاز PS5 أو على USB، أو أرسله من «جهاز اللعب». إنه مصنوع ليُركَّب مثل أي صورة \u200E.ffpfsc\u200E بواسطة MaxPack لجهاز اللعب أو ShadowMountPlus.",
+  nextPkg: "انسخه إلى جذر محرك USB بنظام exFAT وثبّته على PS5 من Debug Settings › Game › Package Installer، مع kstuff يدعم الحزم على البرنامج الثابت لديك.",
   nextFolder: "سيراه ShadowMountPlus داخل homebrew/\u200E.",
   nextMove: folder => "الألعاب في " + folder + ". لا يراها ShadowMountPlus إلا داخل homebrew/\u200E: انقلها إلى homebrew/\u200E على USB أو على التخزين الداخلي لجهاز اللعب.",
   nextOriginal: dest => "نسخ Dump في " + dest + ".",

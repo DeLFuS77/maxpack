@@ -189,6 +189,7 @@ texts.de = {
   nextFfpkg: "Legen Sie sie in homebrew/ auf dem internen Speicher der PS5 oder einem USB-Laufwerk ab, oder senden Sie sie unter Konsole. Sie ist gemacht, um wie jedes .ffpkg-Abbild mit MaxPack für die Konsole oder ShadowMountPlus eingebunden zu werden.",
   nextFfpfs: "Legen Sie sie in homebrew/ auf dem internen Speicher der PS5 oder einem USB-Laufwerk ab, oder senden Sie sie unter Konsole. Sie ist gemacht, um wie jedes .ffpfs-Abbild mit MaxPack für die Konsole oder ShadowMountPlus eingebunden zu werden.",
   nextFfpfsc: "Legen Sie sie in homebrew/ auf dem internen Speicher der PS5 oder einem USB-Laufwerk ab, oder senden Sie sie unter Konsole. Sie ist gemacht, um wie jedes .ffpfsc-Abbild mit MaxPack für die Konsole oder ShadowMountPlus eingebunden zu werden.",
+  nextPkg: "Kopieren Sie es in das Stammverzeichnis eines exFAT-USB-Laufwerks und installieren Sie es auf der PS5 unter Debug Settings › Game › Package Installer, mit einem kstuff, das Pakete auf Ihrer Firmware unterstützt.",
   nextFolder: "ShadowMountPlus sieht es in homebrew/.",
   nextMove: folder => "Die Spiele liegen in " + folder + ". ShadowMountPlus sieht sie nur in homebrew/: Verschieben Sie sie nach homebrew/ auf dem USB-Stick oder im internen Speicher der Konsole.",
   nextOriginal: dest => "Die Dumps liegen in " + dest + ".",

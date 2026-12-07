@@ -31,8 +31,8 @@ func TestPagePkgNeedsEngine(t *testing.T) {
 			needs[node.Data] = need
 		}
 	})
-	if needs["label"] != "pkg" {
-		t.Errorf("the .pkg option does not need the engine: %v", needs)
+	if needs["label"] != "pkg" || needs["dt"] != "pkg" || needs["dd"] != "pkg" {
+		t.Errorf("the .pkg option and its name preview do not need the engine: %v", needs)
 	}
 	runPage(t, convertFixture+`
   const radios = ["exfat", "p5z", "ffpkg", "ffpfs", "ffpfsc", "pkg", "folder", "original"].map(value => ({ value, checked: false, addEventListener() {} }));
@@ -60,8 +60,7 @@ func TestPagePkgNeedsEngine(t *testing.T) {
 }
 
 // TestPagePkgDestinations: a game To .pkg runs as one To .ffpfsc does (compresses, takes no DLC, level, packs, runtime nor
-// repair data, is not estimated), has its own steps, says where Convert all to puts it, and leaves no next step to
-// claim what was not tried; a .p5z made a .pkg keeps its source.
+// repair data, is not estimated), has its own steps, says where Convert all to puts it, and says how to install it; a .p5z made a .pkg keeps its source.
 func TestPagePkgDestinations(t *testing.T) {
 	runPage(t, pkgFixture+`
   if (toLabel("pkg") !== t("forPkg") || !t("forPkg") || !t("forPkgHint")) say("toLabel(pkg): " + toLabel("pkg"));
@@ -85,9 +84,11 @@ func TestPagePkgDestinations(t *testing.T) {
   if (estimateLineText(zlib) !== t("estimateNotPkg") || !t("estimateNotPkg") || estimateWarning(zlib) !== "") say("the line of a .pkg: " + estimateLineText(zlib));
   if (estimateLineText(row("dump", { to: "ffpfsc" })) !== t("estimateNotFfpfsc")) say("the .ffpfsc line changed");
   if (levelMade({ P5zSize: 1, FolderSize: 1 }, "pkg", 10) !== null) say("levelMade of a .pkg");
-  // nothing is claimed of what to do with a .pkg
+  // a finished job with a .pkg says how to install it
   const made = row("dump", { to: "pkg", state: "ok", mode: "pkg", out: "D:/out/a.pkg" });
-  if (nextStep({ section: "convert", mode: "per_row", dest: "D:/out", rows: [made] }) !== "") say("nextStep of a .pkg: " + nextStep({ section: "convert", mode: "per_row", dest: "D:/out", rows: [made] }));
+  const next = nextStep({ section: "convert", mode: "per_row", dest: "D:/out", rows: [made] });
+  if (next !== t("nextPkg") || !t("nextPkg").includes(".pkg") && !t("nextPkg").includes("Package Installer")) say("nextStep of a .pkg: " + next);
+  if (nextStep({ section: "convert", mode: "per_row", dest: "D:/out", rows: [made, row("other", { to: "exfat", state: "ok", mode: "exfat", out: "D:/out/b.exfat" })] }) !== t("nextExfat") + " " + t("nextPkg")) say("nextStep of an .exfat and a .pkg");
   // it needs the capability to be kept as Mode
   state.settings = Object.assign({}, state.settings, { Mode: "pkg" });
   state.setup = { canPkg: false };

@@ -2749,6 +2749,7 @@ async function previewNames(template) {
   $("preview-ffpkg").textContent = preview.Ffpkg || "";
   $("preview-ffpfs").textContent = preview.Ffpfs || "";
   $("preview-ffpfsc").textContent = preview.Ffpfsc || "";
+  $("preview-pkg").textContent = preview.Pkg || "";
   $("preview-original").textContent = preview.Original;
   $("preview-folder").textContent = preview.Folder;
   $("template-bad").hidden = !preview.Error;
@@ -4225,13 +4226,11 @@ function nextStep(job) {
   // a queue of Convert: what to do with each mode made, in this order (a folder packed or unpacked says one thing)
   if (job.mode === "per_row") {
     const made = job.rows.filter(row => row && row.state === "ok");
-    // a .pkg has no next step here: the console installs it, and no text claims more than was tried
     const kind = row => (row.mode === "console" ? "folder" : converts(row.mode) ? "convert" : row.mode);
-    return ["exfat", "ffpkg", "ffpfs", "ffpfsc", "convert", "p5z", "folder", "original"].filter(mode => made.some(row => kind(row) === mode))
+    return ["exfat", "ffpkg", "ffpfs", "ffpfsc", "pkg", "convert", "p5z", "folder", "original"].filter(mode => made.some(row => kind(row) === mode))
       .map(mode => nextStep(Object.assign({}, job, { mode, rows: made.filter(row => kind(row) === mode) }))).join(" ");
   }
-  if (job.mode === "pkg") return "";
-  const next = { p5z: "nextP5z", exfat: "nextExfat", ffpkg: "nextFfpkg", ffpfs: "nextFfpfs", ffpfsc: "nextFfpfsc" }[job.mode];
+  const next = { p5z: "nextP5z", exfat: "nextExfat", ffpkg: "nextFfpkg", ffpfs: "nextFfpfs", ffpfsc: "nextFfpfsc", pkg: "nextPkg" }[job.mode];
   if (next) return t(next);
   if (converts(job.mode)) return t("nextConvert");
   if (grows.includes(job.mode)) return t("nextGrow");

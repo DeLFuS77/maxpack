@@ -90,9 +90,10 @@ func TestPagePfsTo(t *testing.T) {
     if ($("dest-hint").textContent !== t(key) || !t(key)) say("the dest hint of " + all + ": " + $("dest-hint").textContent);
   }
   // the names preview
-  window.answers = { NamePreview: { Exfat: "a.exfat", Ffpkg: "a.ffpkg", Ffpfs: "a.ffpfs", Ffpfsc: "a.ffpfsc", P5z: "a.p5z", Original: "a", Folder: "PPSA01234" } };
+  window.answers = { NamePreview: { Exfat: "a.exfat", Ffpkg: "a.ffpkg", Ffpfs: "a.ffpfs", Ffpfsc: "a.ffpfsc", Pkg: "a.pkg", P5z: "a.p5z", Original: "a", Folder: "PPSA01234" } };
   await previewNames("{title}");
   if ($("preview-ffpfs").textContent !== "a.ffpfs" || $("preview-ffpfsc").textContent !== "a.ffpfsc") say("the preview: " + $("preview-ffpfs").textContent + " " + $("preview-ffpfsc").textContent);
+  if ($("preview-pkg").textContent !== "a.pkg") say("the .pkg preview: " + $("preview-pkg").textContent);
   // shown with an engine that writes them
   const needs = { ffpfs: [{ hidden: true }, { hidden: true }, { hidden: true }], ffpfsc: [{ hidden: true }, { hidden: true }, { hidden: true }] };
   document.querySelectorAll = selector => { const m = /^\[data-needs="(\w+)"\]$/.exec(selector); return (m && needs[m[1]]) || []; };

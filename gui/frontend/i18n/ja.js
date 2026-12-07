@@ -189,6 +189,7 @@ texts.ja = {
   nextFfpkg: "PS5 の内蔵ストレージまたは USB の homebrew/ に置くか、「コンソール」から送ってください。コンソール版 MaxPack や ShadowMountPlus で通常の .ffpkg イメージと同じようにマウントできるように作られています。",
   nextFfpfs: "PS5 の内蔵ストレージまたは USB の homebrew/ に置くか、「コンソール」から送ってください。コンソール版 MaxPack や ShadowMountPlus で通常の .ffpfs イメージと同じようにマウントできるように作られています。",
   nextFfpfsc: "PS5 の内蔵ストレージまたは USB の homebrew/ に置くか、「コンソール」から送ってください。コンソール版 MaxPack や ShadowMountPlus で通常の .ffpfsc イメージと同じようにマウントできるように作られています。",
+  nextPkg: "exFAT の USB ドライブのルートにコピーし、お使いのファームウェアでパッケージに対応した kstuff を使って、PS5 の Debug Settings › Game › Package Installer からインストールしてください。",
   nextFolder: "ShadowMountPlus が homebrew/ 内で認識します。",
   nextMove: folder => "ゲームは " + folder + " にあります。ShadowMountPlus は homebrew/ 内のものしか認識しません。USB またはコンソール内蔵ストレージの homebrew/ に移動してください。",
   nextOriginal: dest => "ダンプは " + dest + " にあります。",

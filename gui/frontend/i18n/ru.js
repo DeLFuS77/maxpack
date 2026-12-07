@@ -192,6 +192,7 @@ texts.ru = {
   nextFfpkg: "Положите его в homebrew/ на внутреннем накопителе PS5 или на USB-накопителе либо отправьте из раздела «Консоль». Он сделан для монтирования как любой образ .ffpkg в MaxPack для консоли или ShadowMountPlus.",
   nextFfpfs: "Положите его в homebrew/ на внутреннем накопителе PS5 или на USB-накопителе либо отправьте из раздела «Консоль». Он сделан для монтирования как любой образ .ffpfs в MaxPack для консоли или ShadowMountPlus.",
   nextFfpfsc: "Положите его в homebrew/ на внутреннем накопителе PS5 или на USB-накопителе либо отправьте из раздела «Консоль». Он сделан для монтирования как любой образ .ffpfsc в MaxPack для консоли или ShadowMountPlus.",
+  nextPkg: "Скопируйте его в корень USB-накопителя с exFAT и установите на PS5 через Debug Settings › Game › Package Installer, используя kstuff с поддержкой пакетов для вашей прошивки.",
   nextFolder: "ShadowMountPlus увидит игру в homebrew/.",
   nextMove: folder => "Игры лежат в " + folder + ". ShadowMountPlus видит их только в homebrew/: переместите их в homebrew/ на USB или во внутреннюю память консоли.",
   nextOriginal: dest => "Дампы лежат в " + dest + ".",

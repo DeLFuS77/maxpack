@@ -189,6 +189,7 @@ texts.zh = {
   nextFfpkg: "将它放到 PS5 内置存储或 U 盘的 homebrew/ 中，或从“主机”发送。它按普通 .ffpkg 镜像的方式制作，供主机版 MaxPack 或 ShadowMountPlus 挂载。",
   nextFfpfs: "将它放到 PS5 内置存储或 U 盘的 homebrew/ 中，或从“主机”发送。它按普通 .ffpfs 镜像的方式制作，供主机版 MaxPack 或 ShadowMountPlus 挂载。",
   nextFfpfsc: "将它放到 PS5 内置存储或 U 盘的 homebrew/ 中，或从“主机”发送。它按普通 .ffpfsc 镜像的方式制作，供主机版 MaxPack 或 ShadowMountPlus 挂载。",
+  nextPkg: "将它复制到 exFAT U 盘的根目录，然后在 PS5 的 Debug Settings › Game › Package Installer 中安装，并使用在你的固件上支持安装包的 kstuff。",
   nextFolder: "ShadowMountPlus 会在 homebrew/ 中看到它。",
   nextMove: folder => "游戏位于 " + folder + "。ShadowMountPlus 只能在 homebrew/ 中看到它们：请把它们移到 U 盘或主机内置存储的 homebrew/ 中。",
   nextOriginal: dest => "转储位于 " + dest + "。",

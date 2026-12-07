@@ -189,6 +189,7 @@ texts.ko = {
   nextFfpkg: "PS5 내장 저장소나 USB의 homebrew/에 넣거나, 콘솔에서 보내세요. 콘솔용 MaxPack이나 ShadowMountPlus에서 일반 .ffpkg 이미지처럼 마운트되도록 만들어졌습니다.",
   nextFfpfs: "PS5 내장 저장소나 USB의 homebrew/에 넣거나, 콘솔에서 보내세요. 콘솔용 MaxPack이나 ShadowMountPlus에서 일반 .ffpfs 이미지처럼 마운트되도록 만들어졌습니다.",
   nextFfpfsc: "PS5 내장 저장소나 USB의 homebrew/에 넣거나, 콘솔에서 보내세요. 콘솔용 MaxPack이나 ShadowMountPlus에서 일반 .ffpfsc 이미지처럼 마운트되도록 만들어졌습니다.",
+  nextPkg: "exFAT USB 드라이브의 루트에 복사한 뒤, 사용 중인 펌웨어에서 패키지를 지원하는 kstuff와 함께 PS5의 Debug Settings › Game › Package Installer에서 설치하세요.",
   nextFolder: "ShadowMountPlus가 homebrew/에서 인식합니다.",
   nextMove: folder => "게임은 " + folder + "에 있습니다. ShadowMountPlus는 homebrew/ 안에 있는 것만 인식합니다. USB나 콘솔 내장 저장소의 homebrew/로 옮기세요.",
   nextOriginal: dest => "덤프는 " + dest + "에 있습니다.",

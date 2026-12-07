@@ -678,6 +678,19 @@ func TestNamePreviewPfs(t *testing.T) {
 	}
 }
 
+// TestNamePreviewPkg: the .pkg is named as the .exfat is, with its own extension and the same stem limit.
+func TestNamePreviewPkg(t *testing.T) {
+	a := &App{}
+	p := a.NamePreview("{title} [{id}] [{region}] [v{version}]", nil)
+	if p.Pkg != strings.TrimSuffix(p.Exfat, ".exfat")+".pkg" {
+		t.Errorf("%+v", p)
+	}
+	long := jobs.Item{Path: "x", Name: strings.Repeat("Long ", 30), TitleID: "PPSA10002", Version: "01.000.000", Kind: "exfat"}
+	if p = a.NamePreview("{title} [{id}]", &long); !strings.HasSuffix(p.Pkg, ".pkg") || len(strings.TrimSuffix(p.Pkg, ".pkg")) > jobs.ExfatStemMax || !strings.Contains(p.Pkg, "PPSA10002") {
+		t.Errorf("a long title: %q", p.Pkg)
+	}
+}
+
 // Skip stops the game at work of the section whose queue runs, which ends Skipped ("skipped_now"), and the queue
 // goes on; with no queue, or for another section, or for a game not at work, it does nothing and says false.
 func TestAppSkip(t *testing.T) {

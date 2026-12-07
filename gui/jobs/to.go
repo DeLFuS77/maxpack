@@ -259,3 +259,12 @@ func SetFfpfsc(on bool) { ffpfsc.Store(on) }
 
 // CanFfpfsc tells whether the engine writes .ffpfsc.
 func CanFfpfsc() bool { return ffpfsc.Load() }
+
+// pkg says whether the engine writes .pkg (Setup sets it like ffpkg).
+var pkg atomic.Bool
+
+// SetPkg says whether the engine writes .pkg; until then, it does not.
+func SetPkg(on bool) { pkg.Store(on) }
+
+// CanPkg tells whether the engine writes .pkg.
+func CanPkg() bool { return pkg.Load() }

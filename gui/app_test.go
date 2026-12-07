@@ -135,6 +135,26 @@ func TestSetupCanPfs(t *testing.T) {
 	}
 }
 
+// The page and the jobs learn whether the engine writes .pkg, on its own; an engine of another version does not.
+func TestSetupCanPkg(t *testing.T) {
+	useSettings(t, t.TempDir())
+	t.Setenv("MAXPACK_CORE", os.Args[0])
+	t.Cleanup(func() { jobs.SetPkg(false) })
+	t.Setenv(fakecore.Env, "exfat")
+	if setup := (&App{}).Setup(); !setup.CanPkg || !jobs.CanPkg() || setup.CoreError != "" {
+		t.Errorf("with pkg: %+v, jobs %v", setup, jobs.CanPkg())
+	}
+	t.Setenv(fakecore.PkgEnv, "0")
+	if setup := (&App{}).Setup(); setup.CanPkg || jobs.CanPkg() || !setup.CanFfpfsc || setup.CoreError != "" || setup.CoreOtherVersion {
+		t.Errorf("without pkg: %+v, jobs %v", setup, jobs.CanPkg())
+	}
+	t.Setenv(fakecore.PkgEnv, "")
+	t.Setenv(fakecore.Env, "partial")
+	if setup := (&App{}).Setup(); setup.CanPkg || jobs.CanPkg() {
+		t.Errorf("partial: %+v, jobs %v", setup, jobs.CanPkg())
+	}
+}
+
 func TestSetupCanFfpkg(t *testing.T) {
 	useSettings(t, t.TempDir())
 	t.Setenv("MAXPACK_CORE", os.Args[0])

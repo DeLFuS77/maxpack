@@ -141,10 +141,12 @@ type Setup struct {
 	// CanFfpkg: the engine writes .ffpkg (it does all the window needs and says "ffpkg")
 	CanFfpkg bool `json:"canFfpkg"`
 	// CanFfpfs, CanFfpfsc: the same for .ffpfs and .ffpfsc, each on its own
-	CanFfpfs  bool   `json:"canFfpfs"`
-	CanFfpfsc bool   `json:"canFfpfsc"`
-	Lang      string `json:"lang"`
-	Theme     string `json:"theme"`
+	CanFfpfs  bool `json:"canFfpfs"`
+	CanFfpfsc bool `json:"canFfpfsc"`
+	// CanPkg: the engine writes .pkg (pack --pkg), on its own
+	CanPkg bool   `json:"canPkg"`
+	Lang   string `json:"lang"`
+	Theme  string `json:"theme"`
 	// BuiltInRuntime is the libSceAmpr.sprx of the ampr-emu-ng that comes with MaxPack, in the
 	// folder of the settings, and BuiltInRuntimeVersion its release; both "" when it could not be
 	// written there (then a game needs one chosen in Settings, as before)
@@ -193,6 +195,7 @@ func (a *App) Setup() (setup Setup) {
 		jobs.SetFfpkg(setup.CanFfpkg)
 		jobs.SetFfpfs(setup.CanFfpfs)
 		jobs.SetFfpfsc(setup.CanFfpfsc)
+		jobs.SetPkg(setup.CanPkg)
 	}()
 	saved, _ := settings.Load()
 	core.SetPasscode(saved.Passcode)
@@ -222,6 +225,7 @@ func (a *App) Setup() (setup Setup) {
 		setup.CoreError, setup.CoreOtherVersion = "maxpack-core is of another version", true
 	} else {
 		setup.CanFfpkg, setup.CanFfpfs, setup.CanFfpfsc = can["ffpkg"], can["ffpfs"], can["ffpfsc"]
+		setup.CanPkg = can["pkg"]
 	}
 	return setup
 }

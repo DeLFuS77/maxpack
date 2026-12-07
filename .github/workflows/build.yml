@@ -122,6 +122,8 @@ jobs:
           git fetch --depth 1 origin "${PS5UPLOAD_COMMIT}"
           git checkout -q FETCH_HEAD
           test "$(git rev-parse HEAD)" = "${PS5UPLOAD_COMMIT}"
+          # its Cargo workspace lists a crate of this submodule, so cargo needs it to read the workspace
+          git submodule update --init --depth 1 --recursive third_party/ava1
           cd engine
           cargo build --release --locked -p ps5upload-fpkg --example fpkg_verify --example tree_extract
           ls -l target/release/examples/fpkg_verify target/release/examples/tree_extract

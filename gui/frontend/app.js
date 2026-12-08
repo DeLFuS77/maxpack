@@ -418,6 +418,13 @@ function takeTo(row, section) {
 // images (sendable) go under Other files, marked, and nothing else goes anywhere
 async function dropped(paths) {
   showDrop(false);
+  // the Saves section uploads the backups dropped on it, one after another
+  if (state.section === "saves") {
+    const taken = (paths || []).filter(p => /\.mpsave$/i.test(p));
+    if (taken.length < (paths || []).length) toast(t("savesDropOnly"));
+    for (const p of taken) await savesUpload(p);
+    return;
+  }
   if (state.section === "console") {
     const taken = (paths || []).filter(sendable);
     if (taken.length < (paths || []).length) toast(t("dropConsoleOnlyP5z"));
@@ -1539,8 +1546,10 @@ function setSection(section) {
   const was = state.section;
   state.section = section;
   if (was === "console" && section !== "console") leaveConsole();
+  if (was === "saves" && section !== "saves") leaveSaves();
   render();
   if (section === "settings") previewNames(state.settings.NameTemplate || defaultTemplate);
+  if (section === "saves" && was !== "saves") return enterSaves();
   return section === "console" && was !== "console" ? enterConsole() : Promise.resolve();
 }
 
@@ -1961,7 +1970,7 @@ function paintPackedChoice() {
 function paintOptions() {
   const section = state.section, s = state.settings;
   document.querySelectorAll("#options [data-for]").forEach(block => { block.hidden = !block.dataset.for.split(" ").includes(section); });
-  $("options").hidden = section === "details" || section === "settings" || section === "history" || section === "console";
+  $("options").hidden = section === "details" || section === "settings" || section === "history" || section === "console" || section === "saves";
   $("delete-originals").checked = state.deleteOriginals;
   $("delete-hint").textContent = state.deleteOriginals ? t(s.DeletePermanently ? "deleteForGood" : "deleteToBin") : "";
   $("rename-template").textContent = s.NameTemplate || defaultTemplate;
@@ -2298,13 +2307,16 @@ function paintSummary() {
 
 function render() {
   const section = state.section, settings = section === "settings", historyOn = section === "history", consoleOn = section === "console";
+  const savesOn = section === "saves";
   paintTexts();
   paintNav();
-  $("work").hidden = settings || historyOn;
+  $("work").hidden = settings || historyOn || savesOn;
   $("settings").hidden = !settings;
   $("history").hidden = !historyOn;
+  $("saves").hidden = !savesOn;
   document.body.classList.toggle("busy", state.busy);
   if (historyOn) paintHistory();
+  else if (savesOn) paintSaves();
   else if (!settings) {
     paintHead();
     // the Console section has its own page in place of the list
@@ -4826,7 +4838,7 @@ function onKey(event) {
     Object.assign(keyMenu, { row, at: Date.now() });
     return;
   }
-  const works = state.section !== "settings" && state.section !== "history";
+  const works = state.section !== "settings" && state.section !== "history" && state.section !== "saves";
   if (action === "addFiles" || action === "addFolder") {
     // the Console section's .p5z are its library folder's and the ones sent to it
     if (!works || state.section === "console" || !go.has()) return;
@@ -5106,6 +5118,7 @@ async function main() {
   // event is listened to first, so none is lost between the two
   go.on("files:add", addSent);
   go.on("job:item", onItem);
+  setupSaves();
   go.on("job:progress", onProgress);
   go.on("job:done", onDone);
   go.on("job:paused", onPaused);
@@ -5169,6 +5182,241 @@ async function offerLeftovers() {
   if (await ask($("leftover-dialog")) !== "delete") return;
   const failed = await go.call("CleanLeftovers").catch(error => [message(error)]);
   toast(failed && failed.length ? t("leftoverFailed")(failed.length) + " " + failed.join("; ") : t("leftoverDone"));
+}
+
+// ---- the Saves section (saves.go) ------------------------------------------------------------------
+// The console's saves of a user, the backups it keeps, and the backups in the saves folder of this PC. The console
+// makes and restores backups (its job comes in its list, asked every 2 s while the section is open); the window
+// downloads and uploads them (saves:progress).
+
+const saves = { view: null, user: "", drive: "internal", timer: 0, asking: false, transfer: null, busy: false };
+
+// a backup's name: <title id>_<save>_<user>_<date>_<x|o>.mpsave (the save may hold "_"); null for another name
+function savesSlotOf(name) {
+  const m = /^([A-Z]{4}\d{5})_(.+)_([0-9a-f]{8})_(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)\d\d_([xo])\.mpsave$/.exec(name || "");
+  return m ? { tid: m[1], dir: m[2], uid: m[3], date: `${m[4]}-${m[5]}-${m[6]} ${m[7]}:${m[8]}`, kind: m[9] } : null;
+}
+
+// what an error of saves.go says, in the language
+function savesErrorText(error, code, detail) {
+  const byError = { no_console: "savesErrNoConsole", unreachable: "consoleUnreachable", bad_code: "savesErrCode", locked: "savesErrCode",
+    receive_off: "consoleReceiveOff", old_console: "savesErrOld", bad_name: "savesErrName", exists: "savesErrExists", io: "savesErrIo",
+    cancelled: "savesErrCancelled", busy: "savesErrBusy" };
+  const byCode = { game_running: "savesErrGame", save_in_use: "savesErrGame", no_slot: "savesErrNoSlot", other_slot: "savesErrOtherSlot",
+    other_console: "savesErrOtherConsole", other_game: "savesErrOtherGame", bad_backup: "savesErrBad", incomplete_backup: "savesErrBad",
+    no_space: "savesErrSpace", too_big: "savesErrTooBig", exists: "savesErrExists", saves_running: "savesErrBusy", upload_running: "savesErrBusy",
+    busy: "savesErrBusy" };
+  const key = error === "console" ? byCode[code] : byError[error];
+  const text = key ? t(key) : t("savesErrOther");
+  return detail && (!key || error === "io" || error === "console") ? text + " (" + detail + ")" : text;
+}
+
+function enterSaves() {
+  if (saves.timer) clearInterval(saves.timer);
+  saves.timer = setInterval(() => { if (state.section === "saves") loadSaves(); }, 2000);
+  return loadSaves();
+}
+function leaveSaves() {
+  if (saves.timer) clearInterval(saves.timer);
+  saves.timer = 0;
+}
+
+async function loadSaves() {
+  if (saves.asking) return;
+  saves.asking = true;
+  const view = await go.call("SavesList").catch(error => ({ error: "unreachable", message: message(error), data: null, files: [] }));
+  saves.asking = false;
+  saves.view = view;
+  if (state.section === "saves") paintSaves();
+}
+
+function savesData() {
+  return (saves.view && saves.view.data) || { users: [], backups: [], drives: [], job: null, last: null };
+}
+
+function paintSaves() {
+  const view = saves.view || { error: "", files: [] }, data = savesData();
+  const failed = view.error ? savesErrorText(view.error, view.code, view.message) : "";
+  $("saves-banner").hidden = !failed;
+  $("saves-banner-text").textContent = failed;
+  $("saves-connect").hidden = !["no_console", "bad_code", "locked", "unreachable"].includes(view.error);
+  // the user and the drive backups go to
+  const users = data.users || [];
+  if (!users.some(u => u.uid === saves.user)) saves.user = users.length ? users[0].uid : "";
+  savesFill($("saves-user"), users.map(u => [u.uid, u.uid]), saves.user);
+  const drives = data.drives || [];
+  if (!drives.includes(saves.drive)) saves.drive = drives[0] || "internal";
+  savesFill($("saves-drive"), drives.map(d => [d, savesDriveName(d)]), saves.drive);
+  const job = data.job, blocked = !!job || saves.busy || !!view.error;
+  // the saves of the user, by game
+  const list = (users.find(u => u.uid === saves.user) || {}).saves || [];
+  $("saves-none").hidden = !!view.error || list.length > 0;
+  $("saves-none").textContent = t("savesNone");
+  $("saves-list").replaceChildren(...list.map(s => {
+    const item = savesItem(s.title_id + " · " + (s.main_title || s.dir), [s.dir, s.size != null ? size(s.size) : "", savesDate(s.mtime),
+      s.ps4 ? t("savesPs4") : s.broken ? t("savesBroken") : ""].filter(Boolean).join(" · "));
+    if (!s.ps4 && s.size != null) {
+      item.append(savesButton(t("savesExact"), blocked, () => savesBackup(s, "encrypted"), t("savesExactTip")),
+        savesButton(t("savesOpen"), blocked, () => savesBackup(s, "decrypted"), t("savesOpenTip")));
+    }
+    return item;
+  }));
+  // the backups the console keeps
+  const backups = data.backups || [];
+  $("saves-backups-none").hidden = !!view.error || backups.length > 0;
+  $("saves-backups").replaceChildren(...backups.map(b => {
+    const item = savesItem(b.name, [size(b.size), savesDriveName(b.drive), savesDate(b.mtime)].join(" · "));
+    const slot = savesSlotOf(b.name);
+    item.append(savesButton(t("savesDownload"), saves.busy || !!view.error, () => savesDownload(b)));
+    if (slot && !slot.tid.startsWith("CUSA")) item.append(savesButton(t("savesRestore"), blocked, () => savesRestore(b, slot)));
+    return item;
+  }));
+  // the backups on this PC
+  $("saves-folder").textContent = ltr(view.folder || "");
+  const files = view.files || [];
+  $("saves-files-none").hidden = files.length > 0;
+  $("saves-files").replaceChildren(...files.map(f => {
+    const item = savesItem(f.name, [size(f.size), savesDate(f.mtime)].join(" · "));
+    item.append(savesButton(t("savesUpload"), saves.busy || !!view.error, () => savesUpload(f.path)));
+    return item;
+  }));
+  $("saves-upload-other").disabled = saves.busy || !!view.error;
+  paintSavesJob();
+}
+
+// the console's job, or this PC's download or upload, with its bar
+function paintSavesJob() {
+  const job = savesData().job, tr = saves.transfer;
+  const box = $("saves-job");
+  box.hidden = !job && !tr;
+  if (box.hidden) return;
+  const stage = job ? { copy_image: "savesStageCopy", pack: "savesStagePack", restore_check: "savesStageCheck", auto_backup: "savesStageAuto",
+    restore_write: "savesStageWrite", restore_swap: "savesStageSwap" }[job.stage] : "";
+  const text = job ? job.title_id + " / " + job.dir + " · " + t(stage || "savesStageWork")
+    : t(tr.kind === "upload" ? "savesUploading" : "savesDownloading") + " " + tr.name;
+  const done = job ? job.done : tr.done, total = job ? job.total : tr.total;
+  $("saves-job-text").textContent = text + (total > 0 ? " · " + size(done) + " / " + size(total) : "");
+  const percent = total > 0 ? Math.min(100, Math.round(done * 100 / total)) : 0;
+  $("saves-job-bar").firstElementChild.style.transform = "scaleX(" + percent / 100 + ")";
+  $("saves-job-bar").setAttribute("aria-valuenow", String(percent));
+}
+
+function onSavesProgress(p) {
+  if (!p) return;
+  saves.transfer = p;
+  if (state.section === "saves") paintSavesJob();
+}
+
+function savesFill(select, items, value) {
+  if (select.dataset.items !== JSON.stringify(items)) {
+    select.dataset.items = JSON.stringify(items);
+    select.replaceChildren(...items.map(([v, text]) => { const o = document.createElement("option"); o.value = v; o.textContent = text; return o; }));
+  }
+  if (select.value !== value) select.value = value;
+}
+function savesDriveName(drive) {
+  if (drive === "internal") return t("savesDriveConsole");
+  if (drive === "auto") return t("savesDriveAuto");
+  return drive;
+}
+function savesDate(secs) {
+  return secs ? new Date(secs * 1000).toLocaleString(languageInfo(state.lang)[2] || undefined, { dateStyle: "short", timeStyle: "short" }) : "";
+}
+function savesItem(name, meta) {
+  const item = document.createElement("li");
+  item.className = "game saves-item";
+  const main = document.createElement("div");
+  main.className = "saves-main";
+  const b = document.createElement("b");
+  b.textContent = name;
+  const small = document.createElement("span");
+  small.className = "muted";
+  small.textContent = meta;
+  main.append(b, small);
+  item.append(main);
+  return item;
+}
+function savesButton(text, disabled, onClick, title) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = text;
+  button.disabled = disabled;
+  if (title) button.title = title;
+  button.addEventListener("click", onClick);
+  return button;
+}
+
+// an action of saves.go: the page waits for it, then says how it went
+async function savesRun(call, done) {
+  if (saves.busy) return;
+  saves.busy = true;
+  paintSaves();
+  const r = await call().catch(error => ({ error: "io", message: message(error) }));
+  saves.busy = false;
+  saves.transfer = null;
+  if (r && r.error) toast(savesErrorText(r.error, r.code, r.message));
+  else if (done) toast(done(r));
+  await loadSaves();
+}
+
+function savesBackup(s, kind) {
+  return savesRun(() => go.call("SavesBackup", saves.user, s.title_id, s.dir, kind, saves.drive), () => t("savesBackupStarted"));
+}
+function savesDownload(b) {
+  return savesRun(() => go.call("SavesDownload", b.drive, b.name), r => t("savesDownloaded") + " " + ltr(r.path));
+}
+function savesUpload(path) {
+  return savesRun(() => go.call("SavesUpload", path), () => t("savesUploaded"));
+}
+async function savesUploadOther() {
+  const path = await go.call("SavesChoose").catch(error => { toast(message(error)); return ""; });
+  if (path) await savesUpload(path);
+}
+
+// Restore: into a save of the game of the user chosen (an exact backup only into its own save); the dialog names
+// the user and the save, and says when the backup is another user's or of another save
+async function savesRestore(b, slot) {
+  const users = savesData().users || [], dialog = $("saves-restore-dialog");
+  const userSelect = $("saves-restore-user"), dirSelect = $("saves-restore-dir");
+  const targets = uid => ((users.find(u => u.uid === uid) || {}).saves || []).filter(s => s.title_id === slot.tid && !s.ps4 && !s.broken &&
+    s.size != null && !s.dir.startsWith("sce_bu_") && (slot.kind === "o" || (uid === slot.uid && s.dir === slot.dir))).map(s => s.dir);
+  const choices = users.filter(u => targets(u.uid).length).map(u => [u.uid, u.uid]);
+  if (!choices.length) { toast(t("savesNeedSlot")); return; }
+  const firstUser = choices.some(c => c[0] === saves.user) ? saves.user : choices[0][0];
+  savesFill(userSelect, choices, firstUser);
+  const paintTargets = () => {
+    const dirs = targets(userSelect.value);
+    savesFill(dirSelect, dirs.map(d => [d, d]), dirs.includes(slot.dir) ? slot.dir : dirs[0]);
+    $("saves-restore-text").textContent = b.name + ": " + t("savesRestoreAsk") + " " + slot.tid + " " + dirSelect.value + " · " + t("savesUser") + " " + userSelect.value + ".";
+    const notes = [t("savesAutoNote")];
+    if (slot.uid !== userSelect.value || dirSelect.value !== slot.dir) notes.push(t("savesTransferNote"));
+    if (dirSelect.value !== slot.dir) notes.push(t("savesOtherDirNote"));
+    $("saves-restore-note").textContent = notes.join(" ");
+  };
+  userSelect.onchange = paintTargets;
+  dirSelect.onchange = paintTargets;
+  paintTargets();
+  if (await ask(dialog) !== "go") return;
+  const uid = userSelect.value, dir = dirSelect.value;
+  await savesRun(() => go.call("SavesRestore", b.drive, b.name, uid, slot.tid, dir), () => t("savesRestoreStarted"));
+}
+
+function setupSaves() {
+  go.on("saves:progress", onSavesProgress);
+  $("saves-user").addEventListener("change", event => { saves.user = event.target.value; paintSaves(); });
+  $("saves-drive").addEventListener("change", event => { saves.drive = event.target.value; });
+  $("saves-reread").addEventListener("click", () => loadSaves());
+  $("saves-open").addEventListener("click", () => go.call("SavesOpenFolder").catch(error => toast(message(error))));
+  $("saves-folder-choose").addEventListener("click", async () => {
+    const folder = await go.call("SavesChooseFolder").catch(error => { toast(message(error)); return ""; });
+    if (folder) { state.settings.SavesFolder = folder; loadSaves(); }
+  });
+  $("saves-upload-other").addEventListener("click", savesUploadOther);
+  $("saves-connect").addEventListener("click", () => setSection("console"));
+  $("saves-job-cancel").addEventListener("click", () => {
+    if (saves.transfer) go.call("SavesStop").catch(() => {});
+    else go.call("SavesCancel").then(r => { if (r && r.error) toast(savesErrorText(r.error, r.code, r.message)); }, error => toast(message(error)));
+  });
 }
 
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", main);

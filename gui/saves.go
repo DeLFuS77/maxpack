@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/DeLFuS77/maxpack/gui/internal/system"
+	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // The Saves section: the saves of MaxPack for the console (GET /api/saves and the routes beside it), behind the
@@ -448,4 +449,29 @@ func (c *savesCounter) Read(p []byte) (int, error) {
 		c.tell(c.done)
 	}
 	return n, err
+}
+
+// SavesChoose asks for a backup (.mpsave) to upload, starting in the saves folder; "" when none was chosen.
+func (a *App) SavesChoose() (string, error) {
+	if a.ctx == nil {
+		return "", errNoWindow
+	}
+	return wailsruntime.OpenFileDialog(a.ctx, wailsruntime.OpenDialogOptions{
+		DefaultDirectory: system.Existing(a.SavesFolder()),
+		Filters:          []wailsruntime.FileFilter{{DisplayName: "*.mpsave", Pattern: "*.mpsave"}},
+	})
+}
+
+// SavesChooseFolder asks for another saves folder and keeps it in Settings; "" when none was chosen.
+func (a *App) SavesChooseFolder() (string, error) {
+	if a.ctx == nil {
+		return "", errNoWindow
+	}
+	folder, err := wailsruntime.OpenDirectoryDialog(a.ctx, wailsruntime.OpenDialogOptions{DefaultDirectory: system.Existing(a.SavesFolder())})
+	if err != nil || folder == "" {
+		return "", err
+	}
+	s := a.GetSettings()
+	s.SavesFolder = folder
+	return folder, a.SetSettings(s)
 }

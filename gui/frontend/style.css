@@ -332,7 +332,7 @@ label.check { display: flex; align-items: center; gap: 8px; cursor: pointer; mar
 .warning::before { content: "⚠ "; }
 
 /* Settings, in groups */
-#settings, #history { flex: 1; min-width: 0; overflow-y: auto; display: flex; flex-direction: column; animation: fade-up .35s ease-out; }
+#settings, #history, #saves { flex: 1; min-width: 0; overflow-y: auto; display: flex; flex-direction: column; animation: fade-up .35s ease-out; }
 /* History: the works by day, each a card that opens on its games */
 .history-empty { margin: 0; padding: 32px 24px; text-align: center; }
 .history-list { padding: 4px 24px 24px; display: flex; flex-direction: column; gap: 8px; }
@@ -645,3 +645,15 @@ label .has-help, button.has-help { cursor: pointer; }
 [dir="rtl"] .work-card[open] > summary::before { transform: rotate(-90deg); }
 [dir="rtl"] .work-card > summary::before { content: "‹"; }
 [dir="rtl"] #work .page-head::before { left: auto; right: -80px; }
+
+/* the Saves section */
+#saves .console-cols { margin-top: 4px; }
+#saves .banner { margin-bottom: 12px; }
+.saves-pick { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0 0 10px; }
+.saves-pick label { display: flex; align-items: center; gap: 6px; }
+.saves-item { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.saves-main { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.saves-main b { overflow-wrap: anywhere; }
+.saves-job { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.saves-job .bar { flex: 1; min-width: 120px; margin-top: 0; }
+#saves-job-text { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }

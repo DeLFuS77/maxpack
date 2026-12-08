@@ -670,3 +670,7 @@ label .has-help, button.has-help { cursor: pointer; }
 .saves-ed-byte.changed { color: #ff8a65; font-weight: 700; }
 .saves-ed-byte.cursor { outline: 2px solid currentColor; }
 .saves-ed-text { margin-inline-start: 12px; color: var(--muted); }
+/* the cheats of a game, one box each; the name of a new one */
+.saves-cheats { list-style: none; margin: 8px 0; padding: 0; max-height: 50vh; overflow-y: auto; }
+.saves-cheats li { padding: 4px 0; }
+#saves-cheat-name { width: 100%; margin: 8px 0; }

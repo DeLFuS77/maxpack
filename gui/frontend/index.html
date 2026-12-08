@@ -453,6 +453,7 @@
       </div>
       <div class="console-buttons">
         <button id="saves-ed-undo" class="quiet" data-t="savesEdUndo"></button>
+        <button id="saves-ed-cheat" data-t="savesEdCheat"></button>
         <button id="saves-ed-save" class="primary" data-t="savesEdSave"></button>
         <span class="muted" id="saves-ed-changed"></span>
       </div>
@@ -475,7 +476,7 @@
         <div class="path"><span id="saves-folder"></span><button id="saves-folder-choose" data-t="choose"></button></div>
         <p class="muted console-note" id="saves-files-none" data-t="savesNoFiles" hidden></p>
         <ul class="console-games" id="saves-files"></ul>
-        <div class="console-buttons"><button id="saves-upload-other" data-t="savesUploadOther"></button></div>
+        <div class="console-buttons"><button id="saves-upload-other" data-t="savesUploadOther"></button><button id="saves-cheat-import" class="quiet" data-t="savesCheatImport"></button><button id="saves-cheat-open" class="quiet" data-t="savesCheatOpen"></button></div>
         <p class="hint" data-t="savesPcHint"></p>
       </section>
     </div>
@@ -549,6 +550,22 @@
   </div>
   <p class="hint" id="saves-restore-note"></p>
   <form method="dialog" class="dialog-actions"><button value="cancel" class="quiet" data-t="cancel" autofocus></button><button value="go" class="primary" data-t="savesRestore"></button></form>
+</dialog>
+
+<!-- The name of a cheat made of the editor's changes -->
+<dialog id="saves-cheat-name-dialog" class="warn-dialog" aria-labelledby="saves-cheat-name-title">
+  <h2 id="saves-cheat-name-title" data-t="savesCheatNameTitle"></h2>
+  <p class="muted" data-t="savesCheatNameText"></p>
+  <input id="saves-cheat-name" type="text" spellcheck="false" autocomplete="off" maxlength="120" data-t-label="savesCheatNameTitle">
+  <form method="dialog" class="dialog-actions"><button value="cancel" class="quiet" data-t="cancel"></button><button value="go" class="primary" data-t="savesEdCheat"></button></form>
+</dialog>
+
+<!-- The cheats of a game, to apply to a copy for another user: a new copy is written -->
+<dialog id="saves-cheats-dialog" class="warn-dialog" aria-labelledby="saves-cheats-title">
+  <h2 id="saves-cheats-title" data-t="savesCheatsTitle"></h2>
+  <p class="muted" data-t="savesCheatsText"></p>
+  <ul class="saves-cheats" id="saves-cheats-list"></ul>
+  <form method="dialog" class="dialog-actions"><button value="cancel" class="quiet" data-t="cancel"></button><button value="go" class="primary" data-t="savesCheatApply"></button></form>
 </dialog>
 
 <!-- Leave the editor with changes not saved -->

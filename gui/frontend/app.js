@@ -5201,14 +5201,14 @@ function savesSlotOf(name) {
 function savesErrorText(error, code, detail) {
   const byError = { no_console: "savesErrNoConsole", unreachable: "consoleUnreachable", bad_code: "savesErrCode", locked: "savesErrLocked",
     receive_off: "consoleReceiveOff", old_console: "savesErrOld", bad_name: "savesErrName", exists: "savesErrExists", io: "savesErrIo",
-    cancelled: "savesErrCancelled", busy: "savesErrBusy" };
+    cancelled: "savesErrCancelled", busy: "savesErrBusy", cheat: "savesCheatFailed" };
   const byCode = { game_running: "savesErrGame", save_in_use: "savesErrGame", no_slot: "savesErrNoSlot", other_slot: "savesErrOtherSlot",
     other_console: "savesErrOtherConsole", other_game: "savesErrOtherGame", bad_backup: "savesErrBad", incomplete_backup: "savesErrBad",
     no_space: "savesErrSpace", too_big: "savesErrTooBig", exists: "savesErrExists", saves_running: "savesErrBusy", upload_running: "savesErrBusy",
     busy: "savesErrBusy", install_running: "savesErrBusy", verify_running: "savesErrBusy", receive_running: "savesErrBusy", copy_running: "savesErrBusy" };
   const key = error === "console" ? byCode[code] : byError[error];
   const text = key ? t(key) : t("savesErrOther");
-  return detail && (!key || error === "io" || error === "console") ? text + " (" + detail + ")" : text;
+  return detail && (!key || error === "io" || error === "console" || error === "cheat") ? text + " (" + detail + ")" : text;
 }
 
 function enterSaves() {
@@ -5288,7 +5288,10 @@ function paintSaves() {
   $("saves-files").replaceChildren(...files.map(f => {
     const item = savesItem(f.name, [size(f.size), savesDate(f.mtime)].join(" · "));
     const slot = savesSlotOf(f.name);
-    if (slot && slot.kind === "o") item.append(savesButton(t("savesEdit"), saves.busy, () => savesEditOpen(f.path)));
+    if (slot && slot.kind === "o") {
+      item.append(savesButton(t("savesEdit"), saves.busy, () => savesEditOpen(f.path)));
+      item.append(savesButton(t("savesCheats"), saves.busy, () => savesCheatsFor(f, slot)));
+    }
     item.append(savesButton(t("savesUpload"), saves.busy || !!view.error, () => savesUpload(f.path)));
     return item;
   }));
@@ -5528,6 +5531,7 @@ function edPaint() {
   $("saves-ed-pagenext").disabled = ed.page + ED_PAGE >= total;
   $("saves-ed-undo").disabled = !ed.undo.length;
   $("saves-ed-save").disabled = !ed.patches.size || !!ed.saving;
+  $("saves-ed-cheat").disabled = !ed.patches.size || !!ed.saving;
   for (const id of ["saves-ed-replace"]) $(id).disabled = edFileInfo().readOnly || ed.found < 0;
 }
 
@@ -5651,7 +5655,57 @@ async function edKeyDo(k, undo, digit) {
   if (edWrite(at, [value]) && at + 1 < total) await edShow(at + 1, at + 1, true);
 }
 
+// the changes of the editor kept as a cheat of the game, with a name
+async function edCheat() {
+  if (!ed || !ed.patches.size || ed.saving) return;
+  $("saves-cheat-name").value = "";
+  const dialog = $("saves-cheat-name-dialog");
+  setTimeout(() => $("saves-cheat-name").focus(), 0);
+  if (await ask(dialog) !== "go") return;
+  const name = $("saves-cheat-name").value.trim();
+  if (!name) return;
+  try {
+    await go.call("SavesCheatAdd", ed.id, name, edPatchList());
+    toast(t("savesCheatSaved") + " " + name);
+  } catch (error) { toast(message(error)); }
+}
+
+// the cheats of a copy's game, with a box each; those chosen are applied to a new copy
+async function savesCheatsFor(f, slot) {
+  const list = await go.call("SavesCheats", slot.tid).catch(error => { toast(message(error)); return null; });
+  if (!list) return;
+  if (!list.length) { toast(t("savesCheatsNone")); return; }
+  $("saves-cheats-list").replaceChildren(...list.map(c => {
+    const item = document.createElement("li"), label = document.createElement("label");
+    label.className = "check";
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.value = c.name;
+    box.checked = c.applicable && c.default;
+    box.disabled = !c.applicable;
+    const text = document.createElement("span");
+    text.textContent = c.name + (c.applicable ? "" : " — " + t("savesCheatOff") + " " + c.why);
+    label.append(box, text);
+    item.append(label);
+    return item;
+  }));
+  if (await ask($("saves-cheats-dialog")) !== "go") return;
+  const names = [...document.querySelectorAll("#saves-cheats-list input:checked")].map(box => box.value);
+  if (!names.length) return;
+  await savesRun(() => go.call("SavesCheatApply", f.path, names).catch(error => ({ error: "cheat", message: message(error) })),
+    path => t("savesCheatApplied") + " " + ltr(baseName(path)));
+}
+
 function setupSavesEditor() {
+  $("saves-ed-cheat").addEventListener("click", edCheat);
+  $("saves-cheat-name").addEventListener("keydown", event => {
+    if (event.key === "Enter") { event.preventDefault(); $("saves-cheat-name-dialog").close("go"); }
+  });
+  $("saves-cheat-import").addEventListener("click", async () => {
+    const title = await go.call("SavesCheatImport").catch(error => { toast(message(error)); return ""; });
+    if (title) toast(t("savesCheatImported") + " " + title);
+  });
+  $("saves-cheat-open").addEventListener("click", () => go.call("SavesOpenCheats").catch(error => toast(message(error))));
   $("saves-ed-back").addEventListener("click", savesEditLeave);
   $("saves-ed-file").addEventListener("change", event => edSelectFile(event.target.value));
   $("saves-ed-goto").addEventListener("keydown", async event => {

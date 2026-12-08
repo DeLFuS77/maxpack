@@ -929,6 +929,7 @@ texts.ko = {
   savesStageWork: "작업 중",
   savesErrNoConsole: "먼저 콘솔 섹션에서 콘솔에 연결하세요.",
   savesErrCode: "콘솔이 페어링 코드를 받지 않았습니다: 콘솔 섹션에서 확인하세요.",
+  savesErrLocked: "잘못된 코드가 너무 많습니다: 약 1분 후에 이 PC에서 다시 시도할 수 있습니다.",
   savesErrOld: "콘솔의 MaxPack이 너무 오래되어 세이브를 지원하지 않습니다: 업데이트하세요.",
   savesErrName: "이 파일은 MaxPack 백업이 아닙니다(이름은 MaxPack처럼 _x.mpsave 또는 _o.mpsave로 끝나야 합니다).",
   savesErrExists: "같은 이름의 백업이 이미 있습니다.",

@@ -142,6 +142,11 @@ func savesFail(status int, body []byte, err error) (string, string, string) {
 
 // savesAsk makes one short request of the console: its body when it answers 200.
 func (a *App) savesAsk(method, path string, body any) ([]byte, SavesResult) {
+	return a.savesAskWith(context.Background(), savesAskClient, method, path, body)
+}
+
+// savesAskWith is savesAsk with a context and a client of its own (a finish that takes long).
+func (a *App) savesAskWith(ctx context.Context, client *http.Client, method, path string, body any) ([]byte, SavesResult) {
 	addr, code := a.savesConsole()
 	if addr == "" || code == "" {
 		return nil, SavesResult{Error: "no_console"}
@@ -151,7 +156,7 @@ func (a *App) savesAsk(method, path string, body any) ([]byte, SavesResult) {
 		b, _ := json.Marshal(body)
 		rd = bytes.NewReader(b)
 	}
-	req, err := http.NewRequest(method, consoleURL(addr, path), rd)
+	req, err := http.NewRequestWithContext(ctx, method, consoleURL(addr, path), rd)
 	if err != nil {
 		return nil, SavesResult{Error: "unreachable", Message: err.Error()}
 	}
@@ -159,7 +164,7 @@ func (a *App) savesAsk(method, path string, body any) ([]byte, SavesResult) {
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	resp, err := savesAskClient.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		e, c, m := savesFail(0, nil, err)
 		return nil, SavesResult{Error: e, Code: c, Message: m}
@@ -190,7 +195,8 @@ func (a *App) SavesList() SavesView {
 	v := SavesView{Folder: a.SavesFolder()}
 	v.Files = savesFiles(v.Folder)
 	data, r := a.savesAsk("GET", "/api/saves", nil)
-	if r.Error == "console" && r.Code == "not_found" {
+	// a MaxPack for the console from before saves answers 404 (in plain text)
+	if r.Error == "console" && (r.Code == "not_found" || r.Code == "404") {
 		r.Error = "old_console"
 	}
 	v.Error, v.Code, v.Message, v.Data = r.Error, r.Code, r.Message, data
@@ -279,7 +285,8 @@ func (a *App) savesProgress(p SavesProgress) {
 
 // SavesDownload copies a backup of the console to the saves folder of this PC, under its name: never over a file
 // there (Error "exists", with its Path). It goes to "<name>.part" first.
-func (a *App) SavesDownload(drive, name string) SavesResult {
+// size is the one the console's list gave (0: not known); a console that sends another one is refused.
+func (a *App) SavesDownload(drive, name string, size int64) SavesResult {
 	if !savesValidName(name) || filepath.Base(name) != name {
 		return SavesResult{Error: "bad_name"}
 	}
@@ -323,11 +330,19 @@ func (a *App) SavesDownload(drive, name string) SavesResult {
 		return SavesResult{Error: "io", Message: err.Error()}
 	}
 	total := resp.ContentLength
-	n, err := io.Copy(f, &savesCounter{r: resp.Body, every: 1 << 20, tell: func(done int64) {
-		a.savesProgress(SavesProgress{Kind: "download", Name: name, Done: done, Total: total})
-	}})
-	if err == nil && total >= 0 && n != total {
-		err = fmt.Errorf("the console sent %d of %d bytes", n, total)
+	var n int64
+	if size > 0 && total != size {
+		err = fmt.Errorf("the console sends %d bytes, not the %d it listed", total, size)
+	} else {
+		if size <= 0 {
+			size = total
+		}
+		n, err = io.Copy(f, &savesCounter{r: io.LimitReader(resp.Body, size+1), every: 1 << 20, tell: func(done int64) {
+			a.savesProgress(SavesProgress{Kind: "download", Name: name, Done: done, Total: total})
+		}})
+		if err == nil && n != size {
+			err = fmt.Errorf("the console sent %d of %d bytes", n, size)
+		}
 	}
 	if err == nil {
 		err = f.Sync()
@@ -342,13 +357,19 @@ func (a *App) SavesDownload(drive, name string) SavesResult {
 		}
 		return SavesResult{Error: "io", Message: err.Error()}
 	}
-	if _, err := os.Lstat(to); err == nil {
+	// a link never replaces a file that came meanwhile (a rename on Windows would); where a link cannot be made, a
+	// rename once the name is still free
+	if err := os.Link(part, to); err != nil {
+		if _, serr := os.Lstat(to); serr == nil {
+			os.Remove(part)
+			return SavesResult{Error: "exists", Path: to}
+		}
+		if err := os.Rename(part, to); err != nil {
+			os.Remove(part)
+			return SavesResult{Error: "io", Message: err.Error()}
+		}
+	} else {
 		os.Remove(part)
-		return SavesResult{Error: "exists", Path: to}
-	}
-	if err := os.Rename(part, to); err != nil {
-		os.Remove(part)
-		return SavesResult{Error: "io", Message: err.Error()}
 	}
 	a.savesProgress(SavesProgress{Kind: "download", Name: name, Done: n, Total: n})
 	return SavesResult{Path: to}
@@ -416,7 +437,16 @@ func (a *App) SavesUpload(path string) SavesResult {
 			break
 		}
 	}
-	_, r := a.savesAsk("POST", "/api/saves/upload/finish", map[string]any{"name": name, "size": size})
+	// the console reads the whole backup back before it answers: some time per MiB
+	finishCtx, stop := context.WithTimeout(ctx, savesAskTimeout+time.Duration(size>>20)*200*time.Millisecond)
+	defer stop()
+	_, r := a.savesAskWith(finishCtx, savesTransferClient, "POST", "/api/saves/upload/finish", map[string]any{"name": name, "size": size})
+	if r.Error == "unreachable" || (r.Error == "cancelled" && ctx.Err() == nil) {
+		// no answer in time: the console may have taken it all the same
+		if v := a.SavesList(); v.Error == "" && strings.Contains(string(v.Data), `"`+name+`"`) {
+			r = SavesResult{}
+		}
+	}
 	if r.Error == "" {
 		a.savesProgress(SavesProgress{Kind: "upload", Name: name, Done: size, Total: size})
 	}

@@ -929,6 +929,7 @@ texts.de = {
   savesStageWork: "Läuft",
   savesErrNoConsole: "Verbinde dich zuerst mit der Konsole, im Bereich Konsole.",
   savesErrCode: "Die Konsole hat den Kopplungscode nicht angenommen: Prüfe ihn im Bereich Konsole.",
+  savesErrLocked: "Zu viele falsche Codes: Die Konsole lässt diesen PC in etwa einer Minute wieder zu.",
   savesErrOld: "MaxPack auf der Konsole ist zu alt für Spielstände: Aktualisiere es.",
   savesErrName: "Diese Datei ist keine MaxPack-Sicherung (ihr Name muss auf _x.mpsave oder _o.mpsave enden, wie MaxPack sie benennt).",
   savesErrExists: "Eine Sicherung mit diesem Namen ist schon da.",

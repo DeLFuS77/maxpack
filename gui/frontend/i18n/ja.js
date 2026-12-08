@@ -929,6 +929,7 @@ texts.ja = {
   savesStageWork: "処理中",
   savesErrNoConsole: "先に「コンソール」セクションでコンソールに接続してください。",
   savesErrCode: "コンソールがペアリングコードを受け付けませんでした：「コンソール」セクションで確認してください。",
+  savesErrLocked: "間違ったコードが多すぎます：約 1 分後にこの PC から再試行できます。",
   savesErrOld: "コンソールの MaxPack はセーブに対応していません：更新してください。",
   savesErrName: "そのファイルは MaxPack のバックアップではありません（名前は MaxPack と同じく _x.mpsave または _o.mpsave で終わる必要があります）。",
   savesErrExists: "同じ名前のバックアップが既にあります。",

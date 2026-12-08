@@ -929,6 +929,7 @@ texts.zh = {
   savesStageWork: "处理中",
   savesErrNoConsole: "请先在“主机”部分连接主机。",
   savesErrCode: "主机不接受配对码：请在“主机”部分检查。",
+  savesErrLocked: "错误的配对码过多：主机大约一分钟后才允许此电脑重试。",
   savesErrOld: "主机上的 MaxPack 太旧，不支持存档：请更新。",
   savesErrName: "该文件不是 MaxPack 备份（文件名必须以 _x.mpsave 或 _o.mpsave 结尾，与 MaxPack 的命名相同）。",
   savesErrExists: "已有同名备份。",

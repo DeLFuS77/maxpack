@@ -929,6 +929,7 @@ texts.pt = {
   savesStageWork: "Trabalhando",
   savesErrNoConsole: "Primeiro conecte-se ao console, na seção Console.",
   savesErrCode: "O console não aceitou o código de pareamento: verifique-o na seção Console.",
+  savesErrLocked: "Códigos errados demais: o console deixa tentar de novo em cerca de um minuto.",
   savesErrOld: "O MaxPack do console é antigo demais para salvamentos: atualize-o.",
   savesErrName: "Esse arquivo não é uma cópia do MaxPack (o nome deve terminar em _x.mpsave ou _o.mpsave, como o MaxPack os nomeia).",
   savesErrExists: "Já existe uma cópia com esse nome.",

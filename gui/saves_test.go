@@ -137,7 +137,7 @@ func TestSavesErrors(t *testing.T) {
 func TestSavesDownloadNeverOverwrites(t *testing.T) {
 	f := &fakeSavesConsole{}
 	a, dir := newSavesApp(t, f)
-	r := a.SavesDownload("internal", fakeBackupName)
+	r := a.SavesDownload("internal", fakeBackupName, int64(len(fakeBackupData)))
 	if r.Error != "" || r.Path != filepath.Join(dir, fakeBackupName) {
 		t.Fatalf("first download %+v", r)
 	}
@@ -146,7 +146,7 @@ func TestSavesDownloadNeverOverwrites(t *testing.T) {
 	}
 	// the same name again (the name carries the date): the copy there is kept, never written over
 	os.WriteFile(r.Path, []byte("mine"), 0o644)
-	r2 := a.SavesDownload("internal", fakeBackupName)
+	r2 := a.SavesDownload("internal", fakeBackupName, int64(len(fakeBackupData)))
 	if r2.Error != "exists" || r2.Path != r.Path {
 		t.Fatalf("second download %+v", r2)
 	}
@@ -158,10 +158,35 @@ func TestSavesDownloadNeverOverwrites(t *testing.T) {
 	}
 }
 
+func TestSavesDownloadTakesOnlyTheSizeListed(t *testing.T) {
+	a, dir := newSavesApp(t, &fakeSavesConsole{})
+	if r := a.SavesDownload("internal", fakeBackupName, 10); r.Error != "io" {
+		t.Fatalf("a console that sends another size gives %+v", r)
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Fatalf("%d files left", len(entries))
+	}
+}
+
+func TestSavesOldConsole(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain")
+		w.WriteHeader(404)
+		io.WriteString(w, "not found")
+	}))
+	defer srv.Close()
+	a := &App{}
+	a.savesTarget = func() (string, string) { return strings.TrimPrefix(srv.URL, "http://"), "123456" }
+	a.savesFolder = func() string { return t.TempDir() }
+	if v := a.SavesList(); v.Error != "old_console" {
+		t.Fatalf("a console without saves gives %q %q", v.Error, v.Code)
+	}
+}
+
 func TestSavesDownloadRefusesBadNames(t *testing.T) {
 	a, dir := newSavesApp(t, &fakeSavesConsole{})
 	for _, bad := range []string{"../x.mpsave", `..\x.mpsave`, "a/b.mpsave", "x.zip", ""} {
-		if r := a.SavesDownload("internal", bad); r.Error != "bad_name" {
+		if r := a.SavesDownload("internal", bad, 1); r.Error != "bad_name" {
 			t.Errorf("%q gives %+v", bad, r)
 		}
 	}

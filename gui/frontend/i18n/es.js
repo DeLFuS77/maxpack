@@ -929,6 +929,7 @@ texts.es = {
   savesStageWork: "Trabajando",
   savesErrNoConsole: "Primero conecta con la consola, en la sección Consola.",
   savesErrCode: "La consola no aceptó el código de emparejamiento: revísalo en la sección Consola.",
+  savesErrLocked: "Demasiados códigos erróneos: la consola deja volver a intentarlo dentro de un minuto.",
   savesErrOld: "MaxPack de la consola es demasiado antiguo para las partidas: actualízalo.",
   savesErrName: "Ese archivo no es una copia de MaxPack (su nombre debe acabar en _x.mpsave o _o.mpsave, como los pone MaxPack).",
   savesErrExists: "Ya hay una copia con ese nombre.",

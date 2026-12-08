@@ -505,7 +505,6 @@
 <!-- a game of a warning: its name, and what to know of it -->
 <template id="line-template"><li><b></b><span></span></li></template>
 
-<!-- the warnings that need a choice, before a queue starts; Escape starts nothing -->
 <!-- Restore a backup into a save of a user of the console: the console makes its automatic backup first -->
 <dialog id="saves-restore-dialog" class="warn-dialog" aria-labelledby="saves-restore-title" aria-describedby="saves-restore-text">
   <h2 id="saves-restore-title" data-t="savesRestoreTitle"></h2>
@@ -517,6 +516,8 @@
   <p class="hint" id="saves-restore-note"></p>
   <form method="dialog" class="dialog-actions"><button value="cancel" class="quiet" data-t="cancel" autofocus></button><button value="go" class="primary" data-t="savesRestore"></button></form>
 </dialog>
+
+<!-- the warnings that need a choice, before a queue starts; Escape starts nothing -->
 <dialog id="replace-dialog" class="warn-dialog" aria-labelledby="replace-title" aria-describedby="replace-text">
   <h2 id="replace-title"><svg class="warn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 2.8 19.5h18.4z"/><path d="M12 9.5v4.5M12 16.8v.2"/></svg><span data-t="replaceTitle"></span></h2>
   <p class="muted" id="replace-text"></p>

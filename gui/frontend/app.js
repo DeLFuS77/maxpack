@@ -420,7 +420,7 @@ async function dropped(paths) {
   showDrop(false);
   // the Saves section uploads the backups dropped on it, one after another
   if (state.section === "saves") {
-    const taken = (paths || []).filter(p => /\.mpsave$/i.test(p));
+    const taken = (paths || []).filter(p => /\.mpsave$/.test(p));
     if (taken.length < (paths || []).length) toast(t("savesDropOnly"));
     for (const p of taken) await savesUpload(p);
     return;
@@ -5199,22 +5199,25 @@ function savesSlotOf(name) {
 
 // what an error of saves.go says, in the language
 function savesErrorText(error, code, detail) {
-  const byError = { no_console: "savesErrNoConsole", unreachable: "consoleUnreachable", bad_code: "savesErrCode", locked: "savesErrCode",
+  const byError = { no_console: "savesErrNoConsole", unreachable: "consoleUnreachable", bad_code: "savesErrCode", locked: "savesErrLocked",
     receive_off: "consoleReceiveOff", old_console: "savesErrOld", bad_name: "savesErrName", exists: "savesErrExists", io: "savesErrIo",
     cancelled: "savesErrCancelled", busy: "savesErrBusy" };
   const byCode = { game_running: "savesErrGame", save_in_use: "savesErrGame", no_slot: "savesErrNoSlot", other_slot: "savesErrOtherSlot",
     other_console: "savesErrOtherConsole", other_game: "savesErrOtherGame", bad_backup: "savesErrBad", incomplete_backup: "savesErrBad",
     no_space: "savesErrSpace", too_big: "savesErrTooBig", exists: "savesErrExists", saves_running: "savesErrBusy", upload_running: "savesErrBusy",
-    busy: "savesErrBusy" };
+    busy: "savesErrBusy", install_running: "savesErrBusy", verify_running: "savesErrBusy", receive_running: "savesErrBusy", copy_running: "savesErrBusy" };
   const key = error === "console" ? byCode[code] : byError[error];
   const text = key ? t(key) : t("savesErrOther");
   return detail && (!key || error === "io" || error === "console") ? text + " (" + detail + ")" : text;
 }
 
 function enterSaves() {
+  enterSavesTimer();
+  return loadSaves();
+}
+function enterSavesTimer() {
   if (saves.timer) clearInterval(saves.timer);
   saves.timer = setInterval(() => { if (state.section === "saves") loadSaves(); }, 2000);
-  return loadSaves();
 }
 function leaveSaves() {
   if (saves.timer) clearInterval(saves.timer);
@@ -5226,8 +5229,13 @@ async function loadSaves() {
   saves.asking = true;
   const view = await go.call("SavesList").catch(error => ({ error: "unreachable", message: message(error), data: null, files: [] }));
   saves.asking = false;
+  // a refused code is not sent again by itself (five wrong ones lock this PC out): only Reread, Connect or coming back
+  if (["bad_code", "locked", "receive_off", "no_console", "old_console"].includes(view.error)) leaveSaves();
+  else if (state.section === "saves" && !saves.timer) enterSavesTimer();
+  // painted again only when something changed: a repaint loses the focus of a button
+  const changed = JSON.stringify(view) !== JSON.stringify(saves.view);
   saves.view = view;
-  if (state.section === "saves") paintSaves();
+  if (state.section === "saves" && changed) paintSaves();
 }
 
 function savesData() {
@@ -5236,6 +5244,8 @@ function savesData() {
 
 function paintSaves() {
   const view = saves.view || { error: "", files: [] }, data = savesData();
+  const tile = $("saves-tile");
+  if (!tile.firstChild) tile.append(document.querySelector('nav button[data-section="saves"] svg').cloneNode(true));
   const failed = view.error ? savesErrorText(view.error, view.code, view.message) : "";
   $("saves-banner").hidden = !failed;
   $("saves-banner-text").textContent = failed;
@@ -5286,7 +5296,8 @@ function paintSaves() {
 
 // the console's job, or this PC's download or upload, with its bar
 function paintSavesJob() {
-  const job = savesData().job, tr = saves.transfer;
+  // this PC's download or upload first (Cancel stops it), else the console's job (Cancel asks the console)
+  const tr = saves.transfer, job = tr ? null : savesData().job;
   const box = $("saves-job");
   box.hidden = !job && !tr;
   if (box.hidden) return;
@@ -5302,7 +5313,8 @@ function paintSavesJob() {
 }
 
 function onSavesProgress(p) {
-  if (!p) return;
+  // a late event of a transfer that ended is dropped
+  if (!p || !saves.transfer || saves.transfer.name !== p.name) return;
   saves.transfer = p;
   if (state.section === "saves") paintSavesJob();
 }
@@ -5347,15 +5359,17 @@ function savesButton(text, disabled, onClick, title) {
 }
 
 // an action of saves.go: the page waits for it, then says how it went
-async function savesRun(call, done) {
-  if (saves.busy) return;
+async function savesRun(call, done, transfer) {
+  if (saves.busy) { toast(t("savesErrBusy")); return; }
   saves.busy = true;
+  saves.transfer = transfer || null;
   paintSaves();
   const r = await call().catch(error => ({ error: "io", message: message(error) }));
   saves.busy = false;
   saves.transfer = null;
   if (r && r.error) toast(savesErrorText(r.error, r.code, r.message));
   else if (done) toast(done(r));
+  saves.view = null;
   await loadSaves();
 }
 
@@ -5363,10 +5377,12 @@ function savesBackup(s, kind) {
   return savesRun(() => go.call("SavesBackup", saves.user, s.title_id, s.dir, kind, saves.drive), () => t("savesBackupStarted"));
 }
 function savesDownload(b) {
-  return savesRun(() => go.call("SavesDownload", b.drive, b.name), r => t("savesDownloaded") + " " + ltr(r.path));
+  return savesRun(() => go.call("SavesDownload", b.drive, b.name, b.size || 0), r => t("savesDownloaded") + " " + ltr(r.path),
+    { kind: "download", name: b.name, done: 0, total: b.size || 0 });
 }
 function savesUpload(path) {
-  return savesRun(() => go.call("SavesUpload", path), () => t("savesUploaded"));
+  const name = baseName(path);
+  return savesRun(() => go.call("SavesUpload", path), () => t("savesUploaded"), { kind: "upload", name, done: 0, total: 0 });
 }
 async function savesUploadOther() {
   const path = await go.call("SavesChoose").catch(error => { toast(message(error)); return ""; });
@@ -5405,7 +5421,7 @@ function setupSaves() {
   go.on("saves:progress", onSavesProgress);
   $("saves-user").addEventListener("change", event => { saves.user = event.target.value; paintSaves(); });
   $("saves-drive").addEventListener("change", event => { saves.drive = event.target.value; });
-  $("saves-reread").addEventListener("click", () => loadSaves());
+  $("saves-reread").addEventListener("click", () => { enterSavesTimer(); loadSaves(); });
   $("saves-open").addEventListener("click", () => go.call("SavesOpenFolder").catch(error => toast(message(error))));
   $("saves-folder-choose").addEventListener("click", async () => {
     const folder = await go.call("SavesChooseFolder").catch(error => { toast(message(error)); return ""; });

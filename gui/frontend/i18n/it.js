@@ -929,6 +929,7 @@ texts.it = {
   savesStageWork: "In corso",
   savesErrNoConsole: "Prima connettiti alla console, nella sezione Console.",
   savesErrCode: "La console non ha accettato il codice di abbinamento: controllalo nella sezione Console.",
+  savesErrLocked: "Troppi codici errati: la console permette di riprovare tra circa un minuto.",
   savesErrOld: "MaxPack sulla console è troppo vecchio per i salvataggi: aggiornalo.",
   savesErrName: "Quel file non è una copia di MaxPack (il nome deve finire con _x.mpsave o _o.mpsave, come li chiama MaxPack).",
   savesErrExists: "C'è già una copia con quel nome.",

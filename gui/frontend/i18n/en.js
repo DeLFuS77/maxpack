@@ -929,6 +929,7 @@ texts.en = {
   savesStageWork: "Working",
   savesErrNoConsole: "Connect to the console first, in the Console section.",
   savesErrCode: "The console did not take the pairing code: check it in the Console section.",
+  savesErrLocked: "Too many wrong codes: the console lets this PC try again in about a minute.",
   savesErrOld: "MaxPack on the console is too old for saves: update it.",
   savesErrName: "That file is not a MaxPack backup (its name must end in _x.mpsave or _o.mpsave, as MaxPack names them).",
   savesErrExists: "A backup of that name is already there.",

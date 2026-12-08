@@ -932,6 +932,7 @@ texts.ar = {
   savesStageWork: "قيد العمل",
   savesErrNoConsole: "اتصل بالجهاز أولًا من قسم الجهاز.",
   savesErrCode: "لم يقبل الجهاز رمز الاقتران: تحقق منه في قسم الجهاز.",
+  savesErrLocked: "رموز خاطئة كثيرة: يسمح الجهاز لهذا الكمبيوتر بالمحاولة مجددًا بعد دقيقة تقريبًا.",
   savesErrOld: "MaxPack على الجهاز قديم جدًا لملفات الحفظ: حدّثه.",
   savesErrName: "هذا الملف ليس نسخة من MaxPack (يجب أن ينتهي اسمه بـ _x.mpsave أو _o.mpsave كما يسميها MaxPack).",
   savesErrExists: "توجد نسخة بهذا الاسم بالفعل.",

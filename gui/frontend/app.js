@@ -5266,7 +5266,7 @@ function paintSaves() {
   $("saves-list").replaceChildren(...list.map(s => {
     const item = savesItem(s.title_id + " · " + (s.main_title || s.dir), [s.dir, s.size != null ? size(s.size) : "", savesDate(s.mtime),
       s.ps4 ? t("savesPs4") : s.broken ? t("savesBroken") : ""].filter(Boolean).join(" · "));
-    if (!s.ps4 && s.size != null) {
+    if (s.size != null) {
       item.append(savesButton(t("savesExact"), blocked, () => savesBackup(s, "encrypted"), t("savesExactTip")),
         savesButton(t("savesOpen"), blocked, () => savesBackup(s, "decrypted"), t("savesOpenTip")));
     }
@@ -5279,7 +5279,7 @@ function paintSaves() {
     const item = savesItem(b.name, [size(b.size), savesDriveName(b.drive), savesDate(b.mtime)].join(" · "));
     const slot = savesSlotOf(b.name);
     item.append(savesButton(t("savesDownload"), saves.busy || !!view.error, () => savesDownload(b)));
-    if (slot && !slot.tid.startsWith("CUSA")) item.append(savesButton(t("savesRestore"), blocked, () => savesRestore(b, slot)));
+    if (slot) item.append(savesButton(t("savesRestore"), blocked, () => savesRestore(b, slot)));
     return item;
   }));
   // the backups on this PC
@@ -5400,7 +5400,7 @@ async function savesUploadOther() {
 async function savesRestore(b, slot) {
   const users = savesData().users || [], dialog = $("saves-restore-dialog");
   const userSelect = $("saves-restore-user"), dirSelect = $("saves-restore-dir");
-  const targets = uid => ((users.find(u => u.uid === uid) || {}).saves || []).filter(s => s.title_id === slot.tid && !s.ps4 && !s.broken &&
+  const targets = uid => ((users.find(u => u.uid === uid) || {}).saves || []).filter(s => s.title_id === slot.tid && !s.broken &&
     s.size != null && !s.dir.startsWith("sce_bu_") && (slot.kind === "o" || (uid === slot.uid && s.dir === slot.dir))).map(s => s.dir);
   const choices = users.filter(u => targets(u.uid).length).map(u => [u.uid, u.uid]);
   if (!choices.length) { toast(t("savesNeedSlot")); return; }
@@ -5659,16 +5659,19 @@ async function edKeyDo(k, undo, digit) {
 // what a cheat error of cheats.go ("cheat:<code>:<detail>") or a reason a cheat is off says, in the language
 const CHEAT_WHY = { python: "savesWhy_python", savewizard: "savesWhy_savewizard", no_file: "savesWhy_no_file", note: "savesWhy_note",
   no_code: "savesWhy_no_code", search_alone: "savesWhy_search_alone", next_alone: "savesWhy_next_alone", position: "savesWhy_position",
-  value: "savesWhy_value", command: "savesWhy_command" };
+  value: "savesWhy_value", command: "savesWhy_command", mixed: "savesWhy_mixed" };
 const CHEAT_ERRORS = { name: "savesCE_name", no_changes: "savesCE_no_changes", files: "savesCE_files", no_title: "savesCE_no_title",
   dup: "savesCE_dup", none: "savesCE_none", off: "savesCE_off", no_target: "savesCE_no_target", read_only: "savesCE_read_only",
-  required: "savesCE_required", not_found: "savesCE_not_found", outside: "savesCE_outside", empty: "savesCE_empty", already: "savesCE_already" };
+  required: "savesCE_required", not_found: "savesCE_not_found", outside: "savesCE_outside", empty: "savesCE_empty", already: "savesCE_already",
+  apollo_none: "savesCE_apollo_none", apollo_net: "savesCE_apollo_net" };
 function cheatText(text) {
   const m = /^cheat:([a-z_]+):([\s\S]*)$/.exec(String(text || ""));
   if (!m || !CHEAT_ERRORS[m[1]]) return String(text || "");
   return t(CHEAT_ERRORS[m[1]]) + (m[2] ? " (" + m[2] + ")" : "");
 }
 function cheatWhy(c) {
+  // "type X)" closes the parenthesis the Save Wizard text opens
+  if (c.why === "savewizard") return t("savesWhy_savewizard") + " " + (c.detail || "?") + ")";
   return CHEAT_WHY[c.why] ? t(CHEAT_WHY[c.why]) + (c.detail ? " (" + c.detail + ")" : "") : c.why;
 }
 
@@ -5689,9 +5692,31 @@ async function edCheat() {
 
 // the cheats of a copy's game, with a box each; those chosen are applied to a new copy
 async function savesCheatsFor(f, slot) {
+  const ps4 = slot.tid.startsWith("CUSA");
   const list = await go.call("SavesCheats", slot.tid).catch(error => { toast(cheatText(message(error))); return null; });
   if (!list) return;
-  if (!list.length) { toast(t("savesCheatsNone")); return; }
+  // a PS4 game can take Apollo's cheats: the dialog opens with its button even when there are none yet
+  if (!list.length && !ps4) { toast(t("savesCheatsNone")); return; }
+  $("saves-cheats-apollo").hidden = !ps4;
+  $("saves-cheats-apollo").onclick = async () => {
+    $("saves-cheats-apollo").disabled = true;
+    const title = await go.call("SavesCheatApollo", slot.tid).catch(error => { toast(cheatText(message(error))); return ""; });
+    $("saves-cheats-apollo").disabled = false;
+    if (!title) return;
+    toast(t("savesCheatApolloDone") + " " + title);
+    savesCheatsPaint(await go.call("SavesCheats", slot.tid).catch(() => []));
+  };
+  savesCheatsPaint(list);
+  if (await ask($("saves-cheats-dialog")) !== "go") return;
+  const chosen = [...document.querySelectorAll("#saves-cheats-list input:checked")].map(box => Number(box.value));
+  if (!chosen.length) return;
+  await savesRun(() => go.call("SavesCheatApply", f.path, chosen).catch(error => ({ error: "cheat", message: cheatText(message(error)) })),
+    path => t("savesCheatApplied") + " " + ltr(baseName(path)));
+}
+
+// the cheats of the dialog, a box each (those that cannot be applied say why)
+function savesCheatsPaint(list) {
+  $("saves-cheats-none").hidden = list.length > 0;
   $("saves-cheats-list").replaceChildren(...list.map(c => {
     const item = document.createElement("li"), label = document.createElement("label");
     label.className = "check";
@@ -5706,11 +5731,6 @@ async function savesCheatsFor(f, slot) {
     item.append(label);
     return item;
   }));
-  if (await ask($("saves-cheats-dialog")) !== "go") return;
-  const chosen = [...document.querySelectorAll("#saves-cheats-list input:checked")].map(box => Number(box.value));
-  if (!chosen.length) return;
-  await savesRun(() => go.call("SavesCheatApply", f.path, chosen).catch(error => ({ error: "cheat", message: cheatText(message(error)) })),
-    path => t("savesCheatApplied") + " " + ltr(baseName(path)));
 }
 
 function setupSavesEditor() {

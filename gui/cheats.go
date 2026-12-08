@@ -4,10 +4,14 @@ package main
 
 import (
 	"bytes"
+	"crypto/md5"
+	"crypto/sha1"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"hash"
 	"os"
 	"path"
 	"path/filepath"
@@ -48,9 +52,10 @@ type SaveCheat struct {
 	Why      string // the code of why MaxPack does not apply it ("python", "savewizard", …); "" when it does
 	Detail   string // what Why is about (a command, a value), as the file has it
 	ops      []cheatOp
-	sw       []swCode // its Save Wizard codes, when it is of them
-	swLines  []string // their lines, as read
-	big      bool     // [BE:]: its Save Wizard values are big-endian
+	sw       []swCode        // its Save Wizard codes, when it is of them
+	swLines  []string        // their lines, as read
+	big      bool            // [BE:]: its Save Wizard values are big-endian
+	vars     map[string]bool // the variables its "set" lines made so far (while it is read)
 }
 
 // a write: at At, or At bytes after the Nth (Nth from 1) place where Search is found (Search not nil)
@@ -59,6 +64,53 @@ type cheatOp struct {
 	nth    int
 	at     int64
 	value  []byte
+	// the checksum lines of a BSD cheat: "set" a variable to expr, "range" (expr to expr2), "writevar" (the
+	// variable name written at at)
+	kind, name, expr, expr2 string
+}
+
+var (
+	cheatSet      = regexp.MustCompile(`(?i)^set\s+\[(\w+)\]\s*:\s*(.+)$`)
+	cheatSetRange = regexp.MustCompile(`(?i)^set\s+range\s*:\s*(.+?)\s*,\s*(.+)$`)
+	cheatRead     = regexp.MustCompile(`(?i)^read\(\s*(\S+?)\s*,\s*(\S+?)\s*\)$`)
+	cheatArith    = regexp.MustCompile(`^\[(\w+)\]\s*(?:([+-])\s*(\S+))?$`)
+	cheatVarRef   = regexp.MustCompile(`^\[(\w+)\]$`)
+)
+
+// cheatExprOK tells whether MaxPack computes a "set [var]:" expression, with the variables set so far.
+func cheatExprOK(expr string, vars map[string]bool) bool {
+	e := strings.TrimSpace(expr)
+	switch strings.ToLower(e) {
+	case "endian_swap", "md5", "sha1", "sha256":
+		return true
+	}
+	if m := cheatRead.FindStringSubmatch(e); m != nil {
+		_, e1 := cheatNumber(m[1])
+		n, e2 := cheatNumber(m[2])
+		return e1 == nil && e2 == nil && n > 0 && n <= 64
+	}
+	if m := cheatArith.FindStringSubmatch(e); m != nil {
+		if !vars[strings.ToLower(m[1])] {
+			return false
+		}
+		_, err := cheatNumber(m[3])
+		return m[2] == "" || err == nil
+	}
+	_, err := cheatNumber(e)
+	return err == nil && (strings.HasPrefix(strings.ToLower(e), "0x") || strings.HasPrefix(e, "("))
+}
+
+// cheatBoundOK tells whether a range end is a number, a variable set so far, or EOF.
+func cheatBoundOK(b string, vars map[string]bool) bool {
+	b = strings.TrimSpace(b)
+	if strings.EqualFold(b, "eof") {
+		return true
+	}
+	if m := cheatVarRef.FindStringSubmatch(b); m != nil {
+		return vars[strings.ToLower(m[1])]
+	}
+	_, err := cheatNumber(b)
+	return err == nil
 }
 
 // Cheat is a cheat as the page lists it: by its place in the file (Index), as names may repeat.
@@ -228,9 +280,12 @@ func parseSavePatch(text string) (SavePatch, error) {
 				at, err := cheatNumber(m[2])
 				value, ok := cheatValue(m[3])
 				n := len(cur.ops)
+				v := cheatVarRef.FindStringSubmatch(strings.TrimSpace(m[3]))
 				switch {
 				case err != nil || at < 0:
 					off("position", m[2])
+				case v != nil && strings.EqualFold(m[1], "at") && cur.vars[strings.ToLower(v[1])]:
+					cur.ops = append(cur.ops, cheatOp{kind: "writevar", at: at, name: strings.ToLower(v[1])})
 				case !ok:
 					off("value", m[3])
 				case strings.EqualFold(m[1], "next"):
@@ -255,6 +310,23 @@ func parseSavePatch(text string) (SavePatch, error) {
 					off("value", m[1])
 				} else {
 					cur.ops = append(cur.ops, cheatOp{search: pattern, nth: nth})
+				}
+			} else if m := cheatSetRange.FindStringSubmatch(line); m != nil {
+				if cheatBoundOK(m[1], cur.vars) && cheatBoundOK(m[2], cur.vars) {
+					cur.ops = append(cur.ops, cheatOp{kind: "range", expr: m[1], expr2: m[2]})
+				} else {
+					off("value", m[1]+","+m[2])
+				}
+			} else if m := cheatSet.FindStringSubmatch(line); m != nil {
+				name := strings.ToLower(m[1])
+				if (strings.EqualFold(strings.TrimSpace(m[2]), "endian_swap") && !cur.vars[name]) || !cheatExprOK(m[2], cur.vars) {
+					off("command", "set "+strings.TrimSpace(m[2]))
+				} else {
+					cur.ops = append(cur.ops, cheatOp{kind: "set", name: name, expr: strings.TrimSpace(m[2])})
+					if cur.vars == nil {
+						cur.vars = map[string]bool{}
+					}
+					cur.vars[name] = true
 				}
 			} else {
 				off("command", strings.Fields(line)[0])
@@ -508,7 +580,8 @@ func (a *App) SavesCheatApply(copyPath string, chosen []int) (string, error) {
 		}
 	}
 	var patches []SavesPatch
-	for _, j := range append(required, jobs...) {
+	// a "(Required)" cheat is most often the save's checksum: it goes after the changes
+	for _, j := range append(jobs, required...) {
 		for _, file := range j.files {
 			if len(j.cheat.sw) > 0 {
 				if patches, err = a.saveWizardRun(view.ID, c, file, j.cheat, patches); err != nil {
@@ -517,7 +590,33 @@ func (a *App) SavesCheatApply(copyPath string, chosen []int) (string, error) {
 				continue
 			}
 			size := c.files[file].size
+			vars := map[string][]byte{}
+			lo, hi := int64(0), size-1
 			for _, op := range j.cheat.ops {
+				switch op.kind {
+				case "set":
+					v, err := cheatEval(c, file, op.expr, vars[op.name], vars, lo, hi, patches)
+					if err != nil {
+						return "", cheatError("outside", j.cheat.Name+": "+err.Error())
+					}
+					vars[op.name] = v
+					continue
+				case "range":
+					l, e1 := cheatBound(op.expr, vars, size)
+					h, e2 := cheatBound(op.expr2, vars, size)
+					if e1 != nil || e2 != nil || l < 0 || h < l || h >= size {
+						return "", cheatError("outside", j.cheat.Name)
+					}
+					lo, hi = l, h
+					continue
+				case "writevar":
+					v := vars[op.name]
+					if op.at < 0 || op.at > size || int64(len(v)) > size-op.at {
+						return "", cheatError("outside", j.cheat.Name)
+					}
+					patches = append(patches, SavesPatch{File: file, Offset: op.at, Bytes: base64.StdEncoding.EncodeToString(v)})
+					continue
+				}
 				at := op.at
 				if op.search != nil {
 					found := int64(-1)
@@ -568,6 +667,12 @@ func (a *App) cheatsImport(file string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return a.cheatsImportData(data, file)
+}
+
+// cheatsImportData adds the cheats of a .savepatch's bytes (file names it, for its game when its first line does not)
+// to that game's file.
+func (a *App) cheatsImportData(data []byte, file string) (string, error) {
 	data = bytes.TrimPrefix(data, []byte("\xEF\xBB\xBF"))
 	if bytes.IndexByte(data, 0) >= 0 {
 		return "", cheatError("empty", filepath.Base(file))
@@ -609,4 +714,98 @@ func (a *App) SavesOpenCheats() error {
 		return err
 	}
 	return system.OpenFile(folder)
+}
+
+// cheatNumberOf is a variable's bytes as a big-endian number (Apollo's scripts swap a little-endian value first).
+func cheatNumberOf(b []byte) uint64 {
+	var n uint64
+	for _, x := range b[max(0, len(b)-8):] {
+		n = n<<8 | uint64(x)
+	}
+	return n
+}
+
+// cheatBytesOf is n as width big-endian bytes.
+func cheatBytesOf(n uint64, width int) []byte {
+	out := make([]byte, width)
+	for i := width - 1; i >= 0; i-- {
+		out[i] = byte(n)
+		n >>= 8
+	}
+	return out
+}
+
+// cheatBound is a range end: a number, a variable's value, or EOF (the last byte).
+func cheatBound(b string, vars map[string][]byte, size int64) (int64, error) {
+	b = strings.TrimSpace(b)
+	if strings.EqualFold(b, "eof") {
+		return size - 1, nil
+	}
+	if m := cheatVarRef.FindStringSubmatch(b); m != nil {
+		v, ok := vars[strings.ToLower(m[1])]
+		if !ok {
+			return 0, errors.New("no such variable")
+		}
+		n := cheatNumberOf(v)
+		if n > 1<<62 {
+			return 0, errors.New("too large")
+		}
+		return int64(n), nil
+	}
+	return cheatNumber(b)
+}
+
+// cheatEval computes a "set [var]:" expression on the file with the changes so far: read(at, n), endian_swap (of the
+// variable itself), [var] + or - a number, a number, or the md5, sha1 or sha256 of the range lo..hi.
+func cheatEval(c *savesEditCopy, file, expr string, self []byte, vars map[string][]byte, lo, hi int64, patches []SavesPatch) ([]byte, error) {
+	switch strings.ToLower(expr) {
+	case "endian_swap":
+		out := make([]byte, len(self))
+		for i := range self {
+			out[i] = self[len(self)-1-i]
+		}
+		return out, nil
+	case "md5", "sha1", "sha256":
+		var h hash.Hash
+		switch strings.ToLower(expr) {
+		case "md5":
+			h = md5.New()
+		case "sha1":
+			h = sha1.New()
+		default:
+			h = sha256.New()
+		}
+		for at := lo; at <= hi; at += savesEditChunk {
+			b, err := c.readPatched(file, at, min(savesEditChunk, hi-at+1), patches)
+			if err != nil {
+				return nil, err
+			}
+			h.Write(b)
+		}
+		return h.Sum(nil), nil
+	}
+	if m := cheatRead.FindStringSubmatch(expr); m != nil {
+		at, _ := cheatNumber(m[1])
+		n, _ := cheatNumber(m[2])
+		return c.readPatched(file, at, n, patches)
+	}
+	if m := cheatArith.FindStringSubmatch(expr); m != nil {
+		v := vars[strings.ToLower(m[1])]
+		if m[2] == "" {
+			return append([]byte(nil), v...), nil
+		}
+		d, _ := cheatNumber(m[3])
+		n := cheatNumberOf(v)
+		if m[2] == "+" {
+			n += uint64(d)
+		} else {
+			n -= uint64(d)
+		}
+		return cheatBytesOf(n, max(len(v), 1)), nil
+	}
+	n, err := cheatNumber(expr)
+	if err != nil {
+		return nil, err
+	}
+	return cheatBytesOf(uint64(n), 4), nil
 }

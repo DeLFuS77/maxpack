@@ -657,3 +657,16 @@ label .has-help, button.has-help { cursor: pointer; }
 .saves-job { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
 .saves-job .bar { flex: 1; min-width: 120px; margin-top: 0; }
 #saves-job-text { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }
+/* the editor of a copy: 16 bytes a row, its position, then the text */
+.saves-ed-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 8px 0; }
+.saves-ed-tools label { display: flex; align-items: center; gap: 6px; }
+.saves-ed-grid { font-family: ui-monospace, Consolas, monospace; font-size: 13px; line-height: 1.6; padding: 8px; border: 1px solid var(--line); border-radius: 8px; overflow-x: auto; direction: ltr; }
+.saves-ed-grid:focus-visible { outline: 2px solid var(--accent, #7c6cff); outline-offset: 2px; }
+.saves-ed-row { display: flex; gap: 6px; white-space: pre; }
+.saves-ed-at { color: var(--muted); margin-inline-end: 8px; }
+.saves-ed-byte { cursor: pointer; padding: 0 1px; border-radius: 3px; }
+.saves-ed-byte.differs { background: rgba(255, 196, 0, .25); }
+.saves-ed-byte.found { background: rgba(80, 160, 255, .3); }
+.saves-ed-byte.changed { color: #ff8a65; font-weight: 700; }
+.saves-ed-byte.cursor { outline: 2px solid currentColor; }
+.saves-ed-text { margin-inline-start: 12px; color: var(--muted); }

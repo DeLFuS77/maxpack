@@ -5287,6 +5287,8 @@ function paintSaves() {
   $("saves-files-none").hidden = files.length > 0;
   $("saves-files").replaceChildren(...files.map(f => {
     const item = savesItem(f.name, [size(f.size), savesDate(f.mtime)].join(" · "));
+    const slot = savesSlotOf(f.name);
+    if (slot && slot.kind === "o") item.append(savesButton(t("savesEdit"), saves.busy, () => savesEditOpen(f.path)));
     item.append(savesButton(t("savesUpload"), saves.busy || !!view.error, () => savesUpload(f.path)));
     return item;
   }));
@@ -5417,7 +5419,254 @@ async function savesRestore(b, slot) {
   await savesRun(() => go.call("SavesRestore", b.drive, b.name, uid, slot.tid, dir), () => t("savesRestoreStarted"));
 }
 
+// ---- the editor of a copy for another user (savesedit.go) -------------------------------------------------------
+// A page of 256 bytes of a file at a time, as hexadecimal and text. The changes stay here (ed.patches: "file|offset" →
+// byte) until "Save as a new copy", which writes them into a new copy beside the one opened.
+
+const ED_PAGE = 256;
+let ed = null;
+
+const edKey = (file, offset) => file + "|" + offset;
+const edB64ToBytes = text => Uint8Array.from(atob(text || ""), c => c.charCodeAt(0));
+const edBytesToB64 = bytes => btoa(String.fromCharCode(...bytes));
+const edHex2 = n => n.toString(16).toUpperCase().padStart(2, "0");
+
+async function savesEditOpen(path) {
+  const view = await go.call("SavesEditOpen", path).catch(error => { toast(message(error)); return null; });
+  if (!view) return;
+  ed = { id: view.id, name: view.name, files: view.files || [], file: "", page: 0, cursor: 0, data: new Uint8Array(0),
+    patches: new Map(), undo: [], diff: [], found: -1, foundLen: 0, nibble: "" };
+  const first = ed.files.find(f => !f.readOnly) || ed.files[0];
+  savesFill($("saves-ed-file"), ed.files.map(f => [f.path, f.path.replace(/^files\//, "") + " · " + size(f.size)]), first.path);
+  $("saves-ed-name").textContent = ed.name;
+  $("saves-lists").hidden = true;
+  $("saves-editor").hidden = false;
+  await edSelectFile(first.path);
+  $("saves-ed-grid").focus();
+}
+
+async function savesEditLeave() {
+  if (!ed) return;
+  if (ed.patches.size && await ask($("saves-leave-dialog")) !== "go") return;
+  go.call("SavesEditClose", ed.id).catch(() => {});
+  ed = null;
+  $("saves-editor").hidden = true;
+  $("saves-lists").hidden = false;
+  loadSaves();
+}
+
+const edFileInfo = () => ed.files.find(f => f.path === ed.file) || { size: 0, readOnly: true };
+
+async function edSelectFile(path) {
+  ed.file = path;
+  ed.diff = [];
+  ed.found = -1;
+  $("saves-ed-diffs").textContent = "";
+  $("saves-ed-nextdiff").hidden = true;
+  $("saves-ed-readonly").hidden = !edFileInfo().readOnly;
+  await edShow(0, 0);
+}
+
+// show the page that holds `offset`, the cursor there
+async function edShow(offset, cursor) {
+  const total = edFileInfo().size;
+  offset = Math.max(0, Math.min(offset, Math.max(0, total - 1)));
+  const page = Math.floor(offset / ED_PAGE) * ED_PAGE;
+  if (page !== ed.page || !ed.data.length || ed.dataFile !== ed.file) {
+    const text = await go.call("SavesEditRead", ed.id, ed.file, page, ED_PAGE).catch(error => { toast(message(error)); return ""; });
+    ed.data = edB64ToBytes(text);
+    ed.page = page;
+    ed.dataFile = ed.file;
+  }
+  ed.cursor = Math.max(0, Math.min(cursor, Math.max(0, total - 1)));
+  ed.nibble = "";
+  edPaint();
+}
+
+const edByte = offset => {
+  const key = edKey(ed.file, offset);
+  return ed.patches.has(key) ? ed.patches.get(key) : ed.data[offset - ed.page];
+};
+const edInDiff = offset => ed.diff.some(r => offset >= r.offset && offset < r.offset + r.length);
+
+function edPaint() {
+  const grid = $("saves-ed-grid"), total = edFileInfo().size, rows = [];
+  for (let row = ed.page; row < Math.min(ed.page + ED_PAGE, total); row += 16) {
+    const line = document.createElement("div");
+    line.className = "saves-ed-row";
+    line.setAttribute("role", "row");
+    const at = document.createElement("span");
+    at.className = "saves-ed-at";
+    at.textContent = row.toString(16).toUpperCase().padStart(8, "0");
+    line.append(at);
+    let text = "";
+    for (let off = row; off < Math.min(row + 16, total); off++) {
+      const value = edByte(off), cell = document.createElement("span");
+      cell.className = "saves-ed-byte" + (ed.patches.has(edKey(ed.file, off)) ? " changed" : "") + (edInDiff(off) ? " differs" : "") +
+        (off === ed.cursor ? " cursor" : "") + (ed.found >= 0 && off >= ed.found && off < ed.found + ed.foundLen ? " found" : "");
+      cell.setAttribute("role", "gridcell");
+      cell.textContent = value === undefined ? "  " : edHex2(value);
+      cell.dataset.offset = String(off);
+      line.append(cell);
+      text += value >= 32 && value < 127 ? String.fromCharCode(value) : ".";
+    }
+    const chars = document.createElement("span");
+    chars.className = "saves-ed-text";
+    chars.textContent = text;
+    line.append(chars);
+    rows.push(line);
+  }
+  grid.replaceChildren(...rows);
+  $("saves-ed-where").textContent = t("savesEdOffset") + " 0x" + ed.cursor.toString(16).toUpperCase() + " (" + ed.cursor + ") / " + total;
+  // the numbers under the cursor, little-endian as the PS5 keeps them
+  const get = n => { let v = 0; for (let i = n - 1; i >= 0; i--) { const b = edByte(ed.cursor + i); if (b === undefined) return null; v = v * 256 + b; } return v; };
+  const values = [[1, get(1)], [2, get(2)], [4, get(4)]].filter(([, v]) => v !== null).map(([n, v]) => (n * 8) + " bits: " + v);
+  $("saves-ed-values").textContent = values.join(" · ");
+  $("saves-ed-changed").textContent = ed.patches.size ? ed.patches.size + " " + t("savesEdChanged") : "";
+  $("saves-ed-prev").disabled = ed.page === 0;
+  $("saves-ed-pagenext").disabled = ed.page + ED_PAGE >= total;
+  $("saves-ed-undo").disabled = !ed.undo.length;
+  $("saves-ed-save").disabled = !ed.patches.size;
+  for (const id of ["saves-ed-replace"]) $(id).disabled = edFileInfo().readOnly || ed.found < 0;
+}
+
+// write bytes at offset (one undo step)
+function edWrite(offset, bytes) {
+  if (edFileInfo().readOnly) { toast(t("savesEdReadOnly")); return; }
+  if (offset < 0 || offset + bytes.length > edFileInfo().size) { toast(t("savesEdBadOffset")); return; }
+  const step = [];
+  bytes.forEach((b, i) => {
+    const key = edKey(ed.file, offset + i);
+    step.push([key, ed.patches.has(key) ? ed.patches.get(key) : null]);
+    const original = offset + i >= ed.page && offset + i < ed.page + ed.data.length ? ed.data[offset + i - ed.page] : undefined;
+    if (original === b) ed.patches.delete(key); else ed.patches.set(key, b);
+  });
+  ed.undo.push(step);
+  edPaint();
+}
+
+function edUndo() {
+  const step = ed && ed.undo.pop();
+  if (!step) return;
+  for (const [key, before] of step.reverse()) { if (before === null) ed.patches.delete(key); else ed.patches.set(key, before); }
+  edPaint();
+}
+
+function edPatchList() {
+  return [...ed.patches].map(([key, value]) => {
+    const cut = key.lastIndexOf("|");
+    return { file: key.slice(0, cut), offset: Number(key.slice(cut + 1)), bytes: edBytesToB64([value]) };
+  });
+}
+
+// the bytes of a text box: hexadecimal ("FF 00 1A") or text
+function edParse(text, isHex) {
+  if (!isHex) return [...new TextEncoder().encode(text)];
+  const clean = text.replace(/\s+/g, "");
+  if (!clean || clean.length % 2 || /[^0-9a-f]/i.test(clean)) return null;
+  return clean.match(/../g).map(h => parseInt(h, 16));
+}
+
+async function edFind() {
+  const pattern = $("saves-ed-find").value, isHex = $("saves-ed-hex").checked;
+  const bytes = edParse(pattern, isHex);
+  if (!bytes || !bytes.length) { toast(t("savesEdBadHex")); return; }
+  const from = ed.found >= 0 ? ed.found + 1 : ed.cursor;
+  const at = await go.call("SavesEditFind", ed.id, ed.file, pattern, isHex, from, edPatchList()).catch(error => { toast(message(error)); return -1; });
+  if (at < 0) { ed.found = -1; toast(t("savesEdNotFound")); edPaint(); return; }
+  ed.found = at;
+  ed.foundLen = bytes.length;
+  await edShow(at, at);
+}
+
+function edReplace() {
+  if (ed.found < 0) return;
+  const bytes = edParse($("saves-ed-with").value, $("saves-ed-hex").checked);
+  if (!bytes || !bytes.length) { toast(t("savesEdBadHex")); return; }
+  edWrite(ed.found, bytes);
+}
+
+async function edCompare() {
+  const other = await go.call("SavesChoose").catch(error => { toast(message(error)); return ""; });
+  if (!other) return;
+  const ranges = await go.call("SavesEditDiff", ed.id, ed.file, other).catch(error => { toast(message(error)); return null; });
+  if (!ranges) return;
+  ed.diff = ranges;
+  const bytes = ranges.reduce((n, r) => n + r.length, 0);
+  $("saves-ed-diffs").textContent = ranges.length ? bytes + " " + t("savesEdDiffs") : t("savesEdNoDiffs");
+  $("saves-ed-nextdiff").hidden = !ranges.length;
+  if (ranges.length) await edShow(ranges[0].offset, ranges[0].offset); else edPaint();
+}
+
+async function edNextDiff() {
+  const next = ed.diff.find(r => r.offset > ed.cursor) || ed.diff[0];
+  if (next) await edShow(next.offset, next.offset);
+}
+
+async function edSave() {
+  const path = await go.call("SavesEditSave", ed.id, edPatchList()).catch(error => { toast(message(error)); return ""; });
+  if (!path) return;
+  ed.patches.clear();
+  ed.undo = [];
+  toast(t("savesEdSaved") + " " + ltr(baseName(path)));
+  edPaint();
+}
+
+async function edKeys(event) {
+  if (!ed) return;
+  const total = edFileInfo().size, k = event.key;
+  const moves = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -16, ArrowDown: 16, PageUp: -ED_PAGE, PageDown: ED_PAGE, Home: -ed.cursor, End: total - 1 - ed.cursor };
+  if (k in moves) {
+    event.preventDefault();
+    const to = Math.max(0, Math.min(total - 1, ed.cursor + moves[k]));
+    await edShow(to, to);
+    return;
+  }
+  if ((event.ctrlKey || event.metaKey) && k.toLowerCase() === "z") { event.preventDefault(); edUndo(); return; }
+  if (/^[0-9a-f]$/i.test(k) && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    event.preventDefault();
+    ed.nibble += k;
+    if (ed.nibble.length === 2) {
+      const at = ed.cursor, value = parseInt(ed.nibble, 16);
+      ed.nibble = "";
+      edWrite(at, [value]);
+      if (at + 1 < total) await edShow(at + 1, at + 1);
+    }
+  }
+}
+
+function setupSavesEditor() {
+  $("saves-ed-back").addEventListener("click", savesEditLeave);
+  $("saves-ed-file").addEventListener("change", event => edSelectFile(event.target.value));
+  $("saves-ed-goto").addEventListener("keydown", async event => {
+    if (event.key !== "Enter") return;
+    const text = event.target.value.trim(), at = /^0x/i.test(text) ? parseInt(text.slice(2), 16) : parseInt(text, 10);
+    if (!Number.isFinite(at) || at < 0 || at >= edFileInfo().size) { toast(t("savesEdBadOffset")); return; }
+    await edShow(at, at);
+    $("saves-ed-grid").focus();
+  });
+  $("saves-ed-find").addEventListener("keydown", event => { if (event.key === "Enter") { ed.found = -1; edFind(); } });
+  $("saves-ed-find").addEventListener("input", () => { ed.found = -1; edPaint(); });
+  $("saves-ed-next").addEventListener("click", edFind);
+  $("saves-ed-replace").addEventListener("click", edReplace);
+  $("saves-ed-prev").addEventListener("click", () => edShow(ed.page - ED_PAGE, ed.page - ED_PAGE));
+  $("saves-ed-pagenext").addEventListener("click", () => edShow(ed.page + ED_PAGE, ed.page + ED_PAGE));
+  $("saves-ed-compare").addEventListener("click", edCompare);
+  $("saves-ed-nextdiff").addEventListener("click", edNextDiff);
+  $("saves-ed-undo").addEventListener("click", edUndo);
+  $("saves-ed-save").addEventListener("click", edSave);
+  $("saves-ed-grid").addEventListener("keydown", edKeys);
+  $("saves-ed-grid").addEventListener("click", event => {
+    const cell = event.target.closest(".saves-ed-byte");
+    if (!cell) return;
+    ed.cursor = Number(cell.dataset.offset);
+    ed.nibble = "";
+    edPaint();
+  });
+}
+
 function setupSaves() {
+  setupSavesEditor();
   go.on("saves:progress", onSavesProgress);
   $("saves-user").addEventListener("change", event => { saves.user = event.target.value; paintSaves(); });
   $("saves-drive").addEventListener("change", event => { saves.drive = event.target.value; });

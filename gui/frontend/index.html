@@ -423,7 +423,41 @@
       <div class="bar" id="saves-job-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" data-t-label="saves"><div></div></div>
       <button id="saves-job-cancel" class="quiet" data-t="cancel"></button>
     </div>
-    <div class="console-cols">
+    <!-- the editor of a copy for another user on this PC, in place of the lists while it is open (saves.go: savesedit.go) -->
+    <section class="console-card saves-editor" id="saves-editor" aria-labelledby="saves-ed-name" hidden>
+      <div class="col-head"><h2 id="saves-ed-name"></h2><button id="saves-ed-back" class="quiet" data-t="savesEdBack"></button></div>
+      <p class="hint" data-t="savesEdWarn"></p>
+      <div class="saves-ed-tools">
+        <label><span data-t="savesEdFile"></span> <select id="saves-ed-file"></select></label>
+        <label><span data-t="savesEdGo"></span> <input id="saves-ed-goto" class="passcode short" type="text" spellcheck="false" autocomplete="off" placeholder="0x0"></label>
+      </div>
+      <div class="saves-ed-tools">
+        <label><span data-t="savesEdFind"></span> <input id="saves-ed-find" type="text" spellcheck="false" autocomplete="off"></label>
+        <label class="check"><input id="saves-ed-hex" type="checkbox" checked><span data-t="savesEdHex"></span></label>
+        <button id="saves-ed-next" data-t="savesEdNext"></button>
+        <label><span data-t="savesEdReplaceWith"></span> <input id="saves-ed-with" type="text" spellcheck="false" autocomplete="off"></label>
+        <button id="saves-ed-replace" data-t="savesEdReplace"></button>
+      </div>
+      <p class="hint" id="saves-ed-readonly" data-t="savesEdReadOnly" hidden></p>
+      <div class="saves-ed-grid" id="saves-ed-grid" tabindex="0" role="grid" data-t-label="savesEdit"></div>
+      <div class="saves-ed-tools">
+        <button id="saves-ed-prev" class="quiet" data-t="savesEdPrevPage"></button>
+        <button id="saves-ed-pagenext" class="quiet" data-t="savesEdNextPage"></button>
+        <span class="muted" id="saves-ed-where" aria-live="polite"></span>
+      </div>
+      <p class="muted" id="saves-ed-values"></p>
+      <div class="console-buttons">
+        <button id="saves-ed-compare" data-t="savesEdCompare"></button>
+        <button id="saves-ed-nextdiff" data-t="savesEdNextDiff" hidden></button>
+        <span class="muted" id="saves-ed-diffs"></span>
+      </div>
+      <div class="console-buttons">
+        <button id="saves-ed-undo" class="quiet" data-t="savesEdUndo"></button>
+        <button id="saves-ed-save" class="primary" data-t="savesEdSave"></button>
+        <span class="muted" id="saves-ed-changed"></span>
+      </div>
+    </section>
+    <div class="console-cols" id="saves-lists">
       <section class="console-card" aria-labelledby="saves-console-title">
         <div class="col-head"><h2 id="saves-console-title" data-t="savesOnConsole"></h2><button id="saves-reread" class="quiet" data-t="libraryReread"></button></div>
         <div class="saves-pick">
@@ -515,6 +549,13 @@
   </div>
   <p class="hint" id="saves-restore-note"></p>
   <form method="dialog" class="dialog-actions"><button value="cancel" class="quiet" data-t="cancel" autofocus></button><button value="go" class="primary" data-t="savesRestore"></button></form>
+</dialog>
+
+<!-- Leave the editor with changes not saved -->
+<dialog id="saves-leave-dialog" class="warn-dialog" aria-labelledby="saves-leave-title">
+  <h2 id="saves-leave-title" data-t="savesEdLeaveTitle"></h2>
+  <p class="muted" data-t="savesEdLeaveText"></p>
+  <form method="dialog" class="dialog-actions"><button value="cancel" class="quiet" data-t="cancel" autofocus></button><button value="go" class="danger" data-t="savesEdLeave"></button></form>
 </dialog>
 
 <!-- the warnings that need a choice, before a queue starts; Escape starts nothing -->

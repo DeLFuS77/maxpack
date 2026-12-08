@@ -1,0 +1,216 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+)
+
+// fakeSavesConsole is MaxPack for the console as the Saves section sees it: the code 123456, one backup to download,
+// and an upload kept in memory.
+type fakeSavesConsole struct {
+	mu       sync.Mutex
+	codes    []string // the X-MaxPack-Code of each request
+	upload   bytes.Buffer
+	offsets  []int64
+	finished map[string]any
+	restore  map[string]any
+	off      bool // "Receive from the PC" is off
+}
+
+const fakeBackupName = "PPSA00001_SAVEDATA00_10000001_20261207-101500_o.mpsave"
+
+var fakeBackupData = bytes.Repeat([]byte("mpsave"), 1000)
+
+func (f *fakeSavesConsole) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.codes = append(f.codes, r.Header.Get("X-MaxPack-Code"))
+	if f.off {
+		w.WriteHeader(403)
+		io.WriteString(w, `{"error":"off","detail":"receiving is off"}`)
+		return
+	}
+	if r.Header.Get("X-MaxPack-Code") != "123456" {
+		w.WriteHeader(401)
+		io.WriteString(w, `{"error":"bad_code","detail":"wrong pairing code"}`)
+		return
+	}
+	body, _ := io.ReadAll(r.Body)
+	switch {
+	case r.Method == "GET" && r.URL.Path == "/api/saves":
+		io.WriteString(w, `{"users":[{"uid":"10000001","saves":[]}],"backups":[{"drive":"internal","name":"`+fakeBackupName+`","size":6000}],"drives":["internal"],"errors":[],"job":null,"last":null}`)
+	case r.Method == "GET" && r.URL.Path == "/api/saves/file":
+		if r.URL.Query().Get("name") != fakeBackupName || r.URL.Query().Get("drive") != "internal" {
+			w.WriteHeader(404)
+			io.WriteString(w, `{"ok":false,"code":"not_found","detail":"no such backup"}`)
+			return
+		}
+		w.Header().Set("Content-Length", strconv.Itoa(len(fakeBackupData)))
+		w.Write(fakeBackupData)
+	case r.Method == "PUT" && r.URL.Path == "/api/saves/upload":
+		off, _ := strconv.ParseInt(r.URL.Query().Get("offset"), 10, 64)
+		if off != int64(f.upload.Len()) && off != 0 {
+			w.WriteHeader(409)
+			io.WriteString(w, `{"ok":false,"code":"bad_offset","detail":"x"}`)
+			return
+		}
+		if off == 0 {
+			f.upload.Reset()
+		}
+		f.offsets = append(f.offsets, off)
+		f.upload.Write(body)
+		io.WriteString(w, `{"ok":true,"have":`+strconv.Itoa(f.upload.Len())+`}`)
+	case r.Method == "POST" && r.URL.Path == "/api/saves/upload/finish":
+		json.Unmarshal(body, &f.finished)
+		io.WriteString(w, `{"ok":true}`)
+	case r.Method == "POST" && r.URL.Path == "/api/saves/restore":
+		json.Unmarshal(body, &f.restore)
+		io.WriteString(w, `{"ok":false,"code":"game_running","detail":"close the game first (PPSA00001)"}`)
+	default:
+		w.WriteHeader(404)
+		io.WriteString(w, `{"ok":false,"code":"not_found","detail":"no such route"}`)
+	}
+}
+
+func newSavesApp(t *testing.T, f *fakeSavesConsole) (*App, string) {
+	t.Helper()
+	srv := httptest.NewServer(f)
+	t.Cleanup(srv.Close)
+	dir := t.TempDir()
+	a := &App{}
+	a.savesTarget = func() (string, string) { return strings.TrimPrefix(srv.URL, "http://"), "123456" }
+	a.savesFolder = func() string { return dir }
+	return a, dir
+}
+
+func TestSavesListSendsTheCode(t *testing.T) {
+	f := &fakeSavesConsole{}
+	a, _ := newSavesApp(t, f)
+	v := a.SavesList()
+	if v.Error != "" {
+		t.Fatalf("error %q %q", v.Error, v.Message)
+	}
+	var data struct {
+		Backups []struct{ Name string } `json:"backups"`
+	}
+	if err := json.Unmarshal(v.Data, &data); err != nil || len(data.Backups) != 1 || data.Backups[0].Name != fakeBackupName {
+		t.Fatalf("data %s (%v)", v.Data, err)
+	}
+	if f.codes[0] != "123456" {
+		t.Fatalf("code %q", f.codes[0])
+	}
+}
+
+func TestSavesErrors(t *testing.T) {
+	f := &fakeSavesConsole{}
+	a, _ := newSavesApp(t, f)
+	addr, _ := a.savesTarget()
+	a.savesTarget = func() (string, string) { return addr, "000000" }
+	if v := a.SavesList(); v.Error != "bad_code" {
+		t.Fatalf("wrong code gives %q", v.Error)
+	}
+	f.off = true
+	if v := a.SavesList(); v.Error != "receive_off" {
+		t.Fatalf("receive off gives %q", v.Error)
+	}
+	a.savesTarget = func() (string, string) { return "127.0.0.1:1", "123456" }
+	if v := a.SavesList(); v.Error != "unreachable" {
+		t.Fatalf("no console gives %q", v.Error)
+	}
+	a.savesTarget = func() (string, string) { return "", "" }
+	if v := a.SavesList(); v.Error != "no_console" {
+		t.Fatalf("no address gives %q", v.Error)
+	}
+}
+
+func TestSavesDownloadNeverOverwrites(t *testing.T) {
+	f := &fakeSavesConsole{}
+	a, dir := newSavesApp(t, f)
+	r := a.SavesDownload("internal", fakeBackupName)
+	if r.Error != "" || r.Path != filepath.Join(dir, fakeBackupName) {
+		t.Fatalf("first download %+v", r)
+	}
+	if got, _ := os.ReadFile(r.Path); !bytes.Equal(got, fakeBackupData) {
+		t.Fatalf("file has %d bytes", len(got))
+	}
+	// the same name again (the name carries the date): the copy there is kept, never written over
+	os.WriteFile(r.Path, []byte("mine"), 0o644)
+	r2 := a.SavesDownload("internal", fakeBackupName)
+	if r2.Error != "exists" || r2.Path != r.Path {
+		t.Fatalf("second download %+v", r2)
+	}
+	if got, _ := os.ReadFile(r.Path); string(got) != "mine" {
+		t.Fatalf("the file there was written over")
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 1 {
+		t.Fatalf("%d files in the folder (a .part left?)", len(entries))
+	}
+}
+
+func TestSavesDownloadRefusesBadNames(t *testing.T) {
+	a, dir := newSavesApp(t, &fakeSavesConsole{})
+	for _, bad := range []string{"../x.mpsave", `..\x.mpsave`, "a/b.mpsave", "x.zip", ""} {
+		if r := a.SavesDownload("internal", bad); r.Error != "bad_name" {
+			t.Errorf("%q gives %+v", bad, r)
+		}
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Fatalf("%d files written", len(entries))
+	}
+}
+
+func TestSavesUploadInPieces(t *testing.T) {
+	f := &fakeSavesConsole{}
+	a, dir := newSavesApp(t, f)
+	a.savesPiece = 1000
+	src := filepath.Join(dir, fakeBackupName)
+	os.WriteFile(src, fakeBackupData, 0o644)
+	if r := a.SavesUpload(src); r.Error != "" {
+		t.Fatalf("upload %+v", r)
+	}
+	if !bytes.Equal(f.upload.Bytes(), fakeBackupData) {
+		t.Fatalf("console got %d bytes", f.upload.Len())
+	}
+	if len(f.offsets) != 6 || f.offsets[0] != 0 || f.offsets[5] != 5000 {
+		t.Fatalf("offsets %v", f.offsets)
+	}
+	if f.finished["name"] != fakeBackupName || f.finished["size"] != float64(len(fakeBackupData)) {
+		t.Fatalf("finish %v", f.finished)
+	}
+}
+
+func TestSavesUploadNeedsABackupName(t *testing.T) {
+	f := &fakeSavesConsole{}
+	a, dir := newSavesApp(t, f)
+	src := filepath.Join(dir, "my save.zip")
+	os.WriteFile(src, fakeBackupData, 0o644)
+	if r := a.SavesUpload(src); r.Error != "bad_name" {
+		t.Fatalf("upload %+v", r)
+	}
+	if len(f.offsets) != 0 {
+		t.Fatalf("pieces sent: %v", f.offsets)
+	}
+}
+
+func TestSavesRestoreSendsTheTargetAndGivesTheConsolesCode(t *testing.T) {
+	f := &fakeSavesConsole{}
+	a, _ := newSavesApp(t, f)
+	r := a.SavesRestore("internal", fakeBackupName, "10000002", "PPSA00001", "SAVEDATA01")
+	if r.Error != "console" || r.Code != "game_running" {
+		t.Fatalf("restore %+v", r)
+	}
+	if f.restore["uid"] != "10000002" || f.restore["dir"] != "SAVEDATA01" || f.restore["name"] != fakeBackupName {
+		t.Fatalf("sent %v", f.restore)
+	}
+}

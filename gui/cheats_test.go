@@ -52,7 +52,7 @@ func TestCheatsRoundTrip(t *testing.T) {
 }
 
 func TestCheatsUnsupportedStayOff(t *testing.T) {
-	p, err := parseSavePatch(";PPSA08576\n:memory.dat\n[PYTHON:Max money]\nsavedata[0] = 1\n[Save Wizard]\n2000006C 0001869F\n[Odd]\nmultiply at 0x10: 2\n[Fine]\nwrite at (16): \"AB\"\n")
+	p, err := parseSavePatch(";PPSA08576\n:memory.dat\n[PYTHON:Max money]\nsavedata[0] = 1\n[Save Wizard]\n7000006C 0001869F\n[Odd]\nmultiply at 0x10: 2\n[Fine]\nwrite at (16): \"AB\"\n")
 	if err != nil {
 		t.Fatal(err)
 	}

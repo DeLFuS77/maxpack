@@ -309,6 +309,24 @@ func apply(buf []byte, at int64, changes []savesChange) {
 	}
 }
 
+// readPatched reads length bytes of a file of the copy from offset, with the changes given applied: all of them, or
+// an error when they go past its end.
+func (c *savesEditCopy) readPatched(name string, offset, length int64, patches []SavesPatch) ([]byte, error) {
+	all, err := c.changes(patches, name)
+	if err != nil {
+		return nil, err
+	}
+	buf, err := c.readAt(name, offset, length)
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(buf)) != length {
+		return nil, errors.New("outside the file")
+	}
+	apply(buf, offset, all[name])
+	return buf, nil
+}
+
 // SavesEditFind gives where pattern is next in a file of the copy from `from`, with the changes not saved yet
 // applied; -1 when it is not. With isHex the pattern is hexadecimal bytes ("FF 00 1A"), else text.
 func (a *App) SavesEditFind(id, file, pattern string, isHex bool, from int64, patches []SavesPatch) (int64, error) {

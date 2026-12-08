@@ -22,9 +22,10 @@ import (
 
 // Cheats of the Saves section: one Apollo .savepatch file per game (Cheats/<title id>.savepatch in the saves folder),
 // in its text form (https://bucanero.github.io/apollo-lib/savepatch.html). MaxPack writes and applies the "BSD" kind
-// of code that needs no Python: `write at`, `search` (with `:N` for the Nth match) and `write next`. A cheat with
-// anything else (Python, Save Wizard codes, other commands) is listed but not applied, never half; a "(Required)"
-// cheat goes with every cheat of its file, and when it cannot be applied none of them is.
+// of code that needs no Python: `write at`, `search` (with `:N` for the Nth match) and `write next`, and most Save
+// Wizard codes (cheats_sw.go). A cheat with anything else (Python, other codes or commands, both kinds at once) is
+// listed but not applied, never half; a "(Required)" cheat goes with every cheat of its file, and when it cannot be
+// applied none of them is.
 //
 // The errors a page shows are "cheat:<code>:<detail>" (cheatError), so the page says them in its language.
 
@@ -47,6 +48,9 @@ type SaveCheat struct {
 	Why      string // the code of why MaxPack does not apply it ("python", "savewizard", …); "" when it does
 	Detail   string // what Why is about (a command, a value), as the file has it
 	ops      []cheatOp
+	sw       []swCode // its Save Wizard codes, when it is of them
+	swLines  []string // their lines, as read
+	big      bool     // [BE:]: its Save Wizard values are big-endian
 }
 
 // a write: at At, or At bytes after the Nth (Nth from 1) place where Search is found (Search not nil)
@@ -127,10 +131,18 @@ func parseSavePatch(text string) (SavePatch, error) {
 				off("search_alone", "")
 			}
 		}
-		if cur.Info && len(cur.ops) == 0 {
+		if len(cur.swLines) > 0 && cur.Why == "" {
+			codes, kind := parseSaveWizard(cur.swLines)
+			if codes == nil {
+				off("savewizard", kind)
+			}
+			cur.sw = codes
+		}
+		empty := len(cur.ops) == 0 && len(cur.swLines) == 0
+		if cur.Info && empty {
 			off("note", "")
 		}
-		if len(cur.ops) == 0 {
+		if empty {
 			off("no_code", "")
 		}
 		p.Cheats = append(p.Cheats, *cur)
@@ -181,7 +193,11 @@ func parseSavePatch(text string) (SavePatch, error) {
 					c.Info = true
 				case "PYTHON":
 					off("python", "")
-				case "SW", "BSD", "LE", "BE":
+				case "BE":
+					c.big = true
+				case "LE":
+					c.big = false
+				case "SW", "BSD":
 				default:
 					flag = ""
 				}
@@ -198,6 +214,15 @@ func parseSavePatch(text string) (SavePatch, error) {
 		case cur == nil:
 			// a code with no cheat before it
 		case cur.Why != "":
+		case cheatSaveWizard.MatchString(line):
+			if len(cur.ops) > 0 {
+				off("mixed", "")
+			} else {
+				cur.swLines = append(cur.swLines, line)
+			}
+		case len(cur.swLines) > 0:
+			// a line of another kind after Save Wizard codes
+			off("mixed", "")
 		default:
 			if m := cheatWriteAt.FindStringSubmatch(line); m != nil {
 				at, err := cheatNumber(m[2])
@@ -231,8 +256,6 @@ func parseSavePatch(text string) (SavePatch, error) {
 				} else {
 					cur.ops = append(cur.ops, cheatOp{search: pattern, nth: nth})
 				}
-			} else if cheatSaveWizard.MatchString(line) {
-				off("savewizard", "")
 			} else {
 				off("command", strings.Fields(line)[0])
 			}
@@ -487,6 +510,12 @@ func (a *App) SavesCheatApply(copyPath string, chosen []int) (string, error) {
 	var patches []SavesPatch
 	for _, j := range append(required, jobs...) {
 		for _, file := range j.files {
+			if len(j.cheat.sw) > 0 {
+				if patches, err = a.saveWizardRun(view.ID, c, file, j.cheat, patches); err != nil {
+					return "", err
+				}
+				continue
+			}
 			size := c.files[file].size
 			for _, op := range j.cheat.ops {
 				at := op.at

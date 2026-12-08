@@ -47,3 +47,20 @@ func TestCheatsSetUnknownStaysOff(t *testing.T) {
 		t.Fatalf("an unknown function or an unset variable was taken: %+v", p.Cheats)
 	}
 }
+
+// A required checksum ticked as well still runs after the changes, though it comes first in the file.
+func TestCheatsRequiredTickedRunsLast(t *testing.T) {
+	a, path, _ := editSample(t)
+	cheatsWrite(t, filepath.Dir(path), ";PPSA08576\n:memory.dat\n[Hash (Required)]\nset range:0x0,0xF\nset [h]:md5\nwrite at 0x100:[h]\n[Money]\nwrite at 0x5: 0xFF\n")
+	saved, err := a.SavesCheatApply(path, []int{0, 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	view, _ := a.SavesEditOpen(saved)
+	head, _ := a.SavesEditRead(view.ID, "files/memory.dat", 0, 16)
+	raw, _ := base64.StdEncoding.DecodeString(head)
+	sum := md5.Sum(raw)
+	if got, _ := a.SavesEditRead(view.ID, "files/memory.dat", 0x100, 16); got != b64(sum[:]) {
+		t.Fatal("the hash was made before the change")
+	}
+}

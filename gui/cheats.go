@@ -571,14 +571,16 @@ func (a *App) SavesCheatApply(copyPath string, chosen []int) (string, error) {
 		if ch.Why != "" {
 			return "", cheatError("required", ch.Name)
 		}
-		already := false
-		for _, j := range jobs {
-			already = already || j.cheat == ch
-		}
-		if !already {
-			required = append(required, job{ch, files})
+		required = append(required, job{ch, files})
+	}
+	// a required cheat ticked too goes with the required ones, after the others
+	others := jobs[:0]
+	for _, j := range jobs {
+		if !j.cheat.Required {
+			others = append(others, j)
 		}
 	}
+	jobs = others
 	var patches []SavesPatch
 	// a "(Required)" cheat is most often the save's checksum: it goes after the changes
 	for _, j := range append(jobs, required...) {

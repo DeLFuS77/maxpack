@@ -5265,7 +5265,7 @@ function paintSaves() {
   $("saves-none").textContent = t("savesNone");
   $("saves-list").replaceChildren(...list.map(s => {
     const item = savesItem(s.title_id + " · " + (s.main_title || s.dir), [s.dir, s.size != null ? size(s.size) : "", savesDate(s.mtime),
-      s.ps4 ? t("savesPs4") : s.broken ? t("savesBroken") : ""].filter(Boolean).join(" · "));
+      s.ps4 ? t("savesPs4") : "", s.broken ? t("savesBroken") : ""].filter(Boolean).join(" · "));
     if (s.size != null) {
       item.append(savesButton(t("savesExact"), blocked, () => savesBackup(s, "encrypted"), t("savesExactTip")),
         savesButton(t("savesOpen"), blocked, () => savesBackup(s, "decrypted"), t("savesOpenTip")));

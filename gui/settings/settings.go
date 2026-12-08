@@ -96,6 +96,8 @@ type Settings struct {
 	// The code goes only to the engine, in its environment: never into a log or a report
 	ConsoleIP   string
 	ConsoleCode string
+	// SavesFolder is where the Saves section keeps backups on this PC; "" for Documents\MaxPack\Saves.
+	SavesFolder string
 	// WatchOn watches WatchFolder while the window is open: what arrives in it is compressed with the
 	// settings of Compress, and with WatchSend each .p5z made goes to the console too. Off by default
 	WatchOn     bool
@@ -286,6 +288,7 @@ func Load() (Settings, error) {
 	read("KeepPacks", &s.KeepPacks)
 	read("ConsoleIP", &s.ConsoleIP)
 	read("ConsoleCode", &s.ConsoleCode)
+	read("SavesFolder", &s.SavesFolder)
 	read("WatchOn", &s.WatchOn)
 	read("WatchFolder", &s.WatchFolder)
 	read("WatchSend", &s.WatchSend)

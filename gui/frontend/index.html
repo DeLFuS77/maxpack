@@ -26,6 +26,7 @@
     <button data-section="rename" class="tone-check"><span class="tile"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg></span><span><b data-t="rename"></b><small data-t="hintRename"></small></span></button>
     <div class="group" data-t="groupConsole"></div>
     <button data-section="console" class="tone-console"><span class="tile"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 7h9a4.5 4.5 0 0 1 4.5 4.5v3.2a2.3 2.3 0 0 1-4.1 1.4L15.5 14h-7l-1.4 2.1A2.3 2.3 0 0 1 3 14.7v-3.2A4.5 4.5 0 0 1 7.5 7z"/><path d="M8 9.5v3M6.5 11h3M15 10.5h.01M17 12h.01"/></svg></span><span><b data-t="console"></b><small data-t="hintConsole"></small></span></button>
+    <button data-section="saves" class="tone-console"><span class="tile"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/></svg></span><span><b data-t="saves"></b><small data-t="hintSaves"></small></span></button>
     <div class="side-foot">
       <button data-section="history" class="tone-neutral side-item"><span class="tile"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3 4v4h4"/><path d="M12 8v4l3 2"/></svg></span><span><b data-t="history"></b></span></button>
       <button data-section="settings" class="tone-neutral side-item"><span class="tile"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9m4 0h3M4 12h3m4 0h9M4 18h11m4 0h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg></span><span><b data-t="settings"></b></span></button>
@@ -408,6 +409,78 @@
     <p id="history-empty" class="history-empty muted" hidden></p>
     <div id="history-list" class="history-list"></div>
   </section>
+
+  <!-- the Saves section: the saves of MaxPack for the console (behind the pairing code, as Send), the backups it
+       keeps, and the backups in the saves folder of this PC; backups are made and restored by the console -->
+  <section id="saves" hidden>
+    <div class="page-head">
+      <h1 class="title-row"><span class="tile tone-console" id="saves-tile" aria-hidden="true"></span><span data-t="saves"></span></h1>
+      <p class="muted" data-t="savesAbout"></p>
+    </div>
+    <div class="banner bad" id="saves-banner" role="alert" hidden><span id="saves-banner-text"></span><button id="saves-connect" class="primary" data-t="savesConnect" hidden></button></div>
+    <div class="saves-job" id="saves-job" hidden>
+      <span id="saves-job-text" aria-live="polite"></span>
+      <div class="bar" id="saves-job-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" data-t-label="saves"><div></div></div>
+      <button id="saves-job-cancel" class="quiet" data-t="cancel"></button>
+    </div>
+    <!-- the editor of a copy for another user on this PC, in place of the lists while it is open (saves.go: savesedit.go) -->
+    <section class="console-card saves-editor" id="saves-editor" aria-labelledby="saves-ed-name" hidden>
+      <div class="col-head"><h2 id="saves-ed-name"></h2><button id="saves-ed-back" class="quiet" data-t="savesEdBack"></button></div>
+      <p class="hint" data-t="savesEdWarn"></p>
+      <div class="saves-ed-tools">
+        <label><span data-t="savesEdFile"></span> <select id="saves-ed-file"></select></label>
+        <label><span data-t="savesEdGo"></span> <input id="saves-ed-goto" class="passcode short" type="text" spellcheck="false" autocomplete="off" placeholder="0x0"></label>
+      </div>
+      <div class="saves-ed-tools">
+        <label><span data-t="savesEdFind"></span> <input id="saves-ed-find" type="text" spellcheck="false" autocomplete="off"></label>
+        <label class="check"><input id="saves-ed-hex" type="checkbox" checked><span data-t="savesEdHex"></span></label>
+        <button id="saves-ed-next" data-t="savesEdNext"></button>
+        <label><span data-t="savesEdReplaceWith"></span> <input id="saves-ed-with" type="text" spellcheck="false" autocomplete="off"></label>
+        <button id="saves-ed-replace" data-t="savesEdReplace"></button>
+      </div>
+      <p class="hint" id="saves-ed-readonly" data-t="savesEdReadOnly" hidden></p>
+      <div class="saves-ed-grid" id="saves-ed-grid" tabindex="0" role="grid" data-t-label="savesEdit"></div>
+      <div class="saves-ed-tools">
+        <button id="saves-ed-prev" class="quiet" data-t="savesEdPrevPage"></button>
+        <button id="saves-ed-pagenext" class="quiet" data-t="savesEdNextPage"></button>
+        <span class="muted" id="saves-ed-where" aria-live="polite"></span>
+      </div>
+      <p class="muted" id="saves-ed-values"></p>
+      <div class="console-buttons">
+        <button id="saves-ed-compare" data-t="savesEdCompare"></button>
+        <button id="saves-ed-nextdiff" data-t="savesEdNextDiff" hidden></button>
+        <span class="muted" id="saves-ed-diffs"></span>
+      </div>
+      <div class="console-buttons">
+        <button id="saves-ed-undo" class="quiet" data-t="savesEdUndo"></button>
+        <button id="saves-ed-cheat" data-t="savesEdCheat"></button>
+        <button id="saves-ed-save" class="primary" data-t="savesEdSave"></button>
+        <span class="muted" id="saves-ed-changed"></span>
+      </div>
+    </section>
+    <div class="console-cols" id="saves-lists">
+      <section class="console-card" aria-labelledby="saves-console-title">
+        <div class="col-head"><h2 id="saves-console-title" data-t="savesOnConsole"></h2><button id="saves-reread" class="quiet" data-t="libraryReread"></button></div>
+        <div class="saves-pick">
+          <label><span data-t="savesUser"></span> <select id="saves-user"></select></label>
+          <label><span data-t="savesKeepOn"></span> <select id="saves-drive"></select></label>
+        </div>
+        <p class="muted console-note" id="saves-none" hidden></p>
+        <ul class="console-games" id="saves-list"></ul>
+        <h3 data-t="savesBackupsConsole"></h3>
+        <p class="muted console-note" id="saves-backups-none" data-t="savesNoBackups" hidden></p>
+        <ul class="console-games" id="saves-backups"></ul>
+      </section>
+      <section class="console-card" aria-labelledby="saves-pc-title">
+        <div class="col-head"><h2 id="saves-pc-title" data-t="savesOnPc"></h2><button id="saves-open" class="quiet" data-t="savesOpenFolder"></button></div>
+        <div class="path"><span id="saves-folder"></span><button id="saves-folder-choose" data-t="choose"></button></div>
+        <p class="muted console-note" id="saves-files-none" data-t="savesNoFiles" hidden></p>
+        <ul class="console-games" id="saves-files"></ul>
+        <div class="console-buttons"><button id="saves-upload-other" data-t="savesUploadOther"></button><button id="saves-cheat-import" class="quiet" data-t="savesCheatImport"></button><button id="saves-cheat-open" class="quiet" data-t="savesCheatOpen"></button></div>
+        <p class="hint" data-t="savesPcHint"></p>
+      </section>
+    </div>
+  </section>
 </main>
 
 <!-- a game of the list; app.js fills it, with text only. In Convert it says what it is (From) and what it becomes
@@ -466,6 +539,43 @@
 <template id="seg-template"><div class="seg"><div></div></div></template>
 <!-- a game of a warning: its name, and what to know of it -->
 <template id="line-template"><li><b></b><span></span></li></template>
+
+<!-- Restore a backup into a save of a user of the console: the console makes its automatic backup first -->
+<dialog id="saves-restore-dialog" class="warn-dialog" aria-labelledby="saves-restore-title" aria-describedby="saves-restore-text">
+  <h2 id="saves-restore-title" data-t="savesRestoreTitle"></h2>
+  <p class="muted" id="saves-restore-text"></p>
+  <div class="saves-pick">
+    <label><span data-t="savesUser"></span> <select id="saves-restore-user"></select></label>
+    <label><span data-t="savesTarget"></span> <select id="saves-restore-dir"></select></label>
+  </div>
+  <p class="hint" id="saves-restore-note"></p>
+  <form method="dialog" class="dialog-actions"><button value="cancel" class="quiet" data-t="cancel" autofocus></button><button value="go" class="primary" data-t="savesRestore"></button></form>
+</dialog>
+
+<!-- The name of a cheat made of the editor's changes -->
+<dialog id="saves-cheat-name-dialog" class="warn-dialog" aria-labelledby="saves-cheat-name-title">
+  <h2 id="saves-cheat-name-title" data-t="savesCheatNameTitle"></h2>
+  <p class="muted" data-t="savesCheatNameText"></p>
+  <input id="saves-cheat-name" type="text" spellcheck="false" autocomplete="off" maxlength="120" data-t-label="savesCheatNameTitle">
+  <form method="dialog" class="dialog-actions"><button value="cancel" class="quiet" data-t="cancel"></button><button value="go" class="primary" data-t="savesEdCheat"></button></form>
+</dialog>
+
+<!-- The cheats of a game, to apply to a copy for another user: a new copy is written -->
+<dialog id="saves-cheats-dialog" class="warn-dialog" aria-labelledby="saves-cheats-title">
+  <h2 id="saves-cheats-title" data-t="savesCheatsTitle"></h2>
+  <p class="muted" data-t="savesCheatsText"></p>
+  <p class="muted" id="saves-cheats-none" data-t="savesCheatsNone" hidden></p>
+  <ul class="saves-cheats" id="saves-cheats-list"></ul>
+  <p><button type="button" id="saves-cheats-apollo" data-t="savesCheatApollo" hidden></button></p>
+  <form method="dialog" class="dialog-actions"><button value="cancel" class="quiet" data-t="cancel"></button><button value="go" class="primary" data-t="savesCheatApply"></button></form>
+</dialog>
+
+<!-- Leave the editor with changes not saved -->
+<dialog id="saves-leave-dialog" class="warn-dialog" aria-labelledby="saves-leave-title">
+  <h2 id="saves-leave-title" data-t="savesEdLeaveTitle"></h2>
+  <p class="muted" data-t="savesEdLeaveText"></p>
+  <form method="dialog" class="dialog-actions"><button value="cancel" class="quiet" data-t="cancel" autofocus></button><button value="go" class="danger" data-t="savesEdLeave"></button></form>
+</dialog>
 
 <!-- the warnings that need a choice, before a queue starts; Escape starts nothing -->
 <dialog id="replace-dialog" class="warn-dialog" aria-labelledby="replace-title" aria-describedby="replace-text">

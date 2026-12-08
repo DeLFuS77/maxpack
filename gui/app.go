@@ -62,7 +62,13 @@ type App struct {
 	// the files of the history (history.go), written one at a time
 	historyMutex sync.Mutex
 
+	// the download or upload of the Saves section at work (saves.go), nil when none is
+	savesStop context.CancelFunc
+
 	// what the tests stand in for; the zero values are the real ones
+	savesTarget func() (address, code string) // the console of the Saves section, instead of Settings'
+	savesFolder func() string                 // the saves folder, instead of Settings' or Documents'
+	savesPiece  int64                         // the size of an upload's pieces, instead of 64 MiB
 	emit    func(event string, data any)
 	extras  extras
 	core    string        // the engine, when not the one Locate finds

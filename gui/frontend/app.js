@@ -418,6 +418,13 @@ function takeTo(row, section) {
 // images (sendable) go under Other files, marked, and nothing else goes anywhere
 async function dropped(paths) {
   showDrop(false);
+  // the Saves section uploads the backups dropped on it, one after another
+  if (state.section === "saves") {
+    const taken = (paths || []).filter(p => /\.mpsave$/.test(p));
+    if (taken.length < (paths || []).length) toast(t("savesDropOnly"));
+    for (const p of taken) await savesUpload(p);
+    return;
+  }
   if (state.section === "console") {
     const taken = (paths || []).filter(sendable);
     if (taken.length < (paths || []).length) toast(t("dropConsoleOnlyP5z"));
@@ -1539,8 +1546,10 @@ function setSection(section) {
   const was = state.section;
   state.section = section;
   if (was === "console" && section !== "console") leaveConsole();
+  if (was === "saves" && section !== "saves") leaveSaves();
   render();
   if (section === "settings") previewNames(state.settings.NameTemplate || defaultTemplate);
+  if (section === "saves" && was !== "saves") return enterSaves();
   return section === "console" && was !== "console" ? enterConsole() : Promise.resolve();
 }
 
@@ -1961,7 +1970,7 @@ function paintPackedChoice() {
 function paintOptions() {
   const section = state.section, s = state.settings;
   document.querySelectorAll("#options [data-for]").forEach(block => { block.hidden = !block.dataset.for.split(" ").includes(section); });
-  $("options").hidden = section === "details" || section === "settings" || section === "history" || section === "console";
+  $("options").hidden = section === "details" || section === "settings" || section === "history" || section === "console" || section === "saves";
   $("delete-originals").checked = state.deleteOriginals;
   $("delete-hint").textContent = state.deleteOriginals ? t(s.DeletePermanently ? "deleteForGood" : "deleteToBin") : "";
   $("rename-template").textContent = s.NameTemplate || defaultTemplate;
@@ -2298,13 +2307,16 @@ function paintSummary() {
 
 function render() {
   const section = state.section, settings = section === "settings", historyOn = section === "history", consoleOn = section === "console";
+  const savesOn = section === "saves";
   paintTexts();
   paintNav();
-  $("work").hidden = settings || historyOn;
+  $("work").hidden = settings || historyOn || savesOn;
   $("settings").hidden = !settings;
   $("history").hidden = !historyOn;
+  $("saves").hidden = !savesOn;
   document.body.classList.toggle("busy", state.busy);
   if (historyOn) paintHistory();
+  else if (savesOn) paintSaves();
   else if (!settings) {
     paintHead();
     // the Console section has its own page in place of the list
@@ -4826,7 +4838,7 @@ function onKey(event) {
     Object.assign(keyMenu, { row, at: Date.now() });
     return;
   }
-  const works = state.section !== "settings" && state.section !== "history";
+  const works = state.section !== "settings" && state.section !== "history" && state.section !== "saves";
   if (action === "addFiles" || action === "addFolder") {
     // the Console section's .p5z are its library folder's and the ones sent to it
     if (!works || state.section === "console" || !go.has()) return;
@@ -5106,6 +5118,7 @@ async function main() {
   // event is listened to first, so none is lost between the two
   go.on("files:add", addSent);
   go.on("job:item", onItem);
+  setupSaves();
   go.on("job:progress", onProgress);
   go.on("job:done", onDone);
   go.on("job:paused", onPaused);
@@ -5169,6 +5182,614 @@ async function offerLeftovers() {
   if (await ask($("leftover-dialog")) !== "delete") return;
   const failed = await go.call("CleanLeftovers").catch(error => [message(error)]);
   toast(failed && failed.length ? t("leftoverFailed")(failed.length) + " " + failed.join("; ") : t("leftoverDone"));
+}
+
+// ---- the Saves section (saves.go) ------------------------------------------------------------------
+// The console's saves of a user, the backups it keeps, and the backups in the saves folder of this PC. The console
+// makes and restores backups (its job comes in its list, asked every 2 s while the section is open); the window
+// downloads and uploads them (saves:progress).
+
+const saves = { view: null, user: "", drive: "internal", timer: 0, asking: false, transfer: null, busy: false };
+
+// a backup's name: <title id>_<save>_<user>_<date>_<x|o>.mpsave (the save may hold "_"); null for another name
+function savesSlotOf(name) {
+  const m = /^([A-Z]{4}\d{5})_(.+)_([0-9a-f]{8})_(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)\d\d_([xo])\.mpsave$/.exec(name || "");
+  return m ? { tid: m[1], dir: m[2], uid: m[3], date: `${m[4]}-${m[5]}-${m[6]} ${m[7]}:${m[8]}`, kind: m[9] } : null;
+}
+
+// what an error of saves.go says, in the language
+function savesErrorText(error, code, detail) {
+  const byError = { no_console: "savesErrNoConsole", unreachable: "consoleUnreachable", bad_code: "savesErrCode", locked: "savesErrLocked",
+    receive_off: "consoleReceiveOff", old_console: "savesErrOld", bad_name: "savesErrName", exists: "savesErrExists", io: "savesErrIo",
+    cancelled: "savesErrCancelled", busy: "savesErrBusy", cheat: "savesCheatFailed" };
+  const byCode = { game_running: "savesErrGame", save_in_use: "savesErrGame", no_slot: "savesErrNoSlot", other_slot: "savesErrOtherSlot",
+    other_console: "savesErrOtherConsole", other_game: "savesErrOtherGame", bad_backup: "savesErrBad", incomplete_backup: "savesErrBad",
+    no_space: "savesErrSpace", too_big: "savesErrTooBig", exists: "savesErrExists", saves_running: "savesErrBusy", upload_running: "savesErrBusy",
+    busy: "savesErrBusy", install_running: "savesErrBusy", verify_running: "savesErrBusy", receive_running: "savesErrBusy", copy_running: "savesErrBusy" };
+  const key = error === "console" ? byCode[code] : byError[error];
+  const text = key ? t(key) : t("savesErrOther");
+  if (error === "cheat" && detail) return text + " " + detail;
+  return detail && (!key || error === "io" || error === "console") ? text + " (" + detail + ")" : text;
+}
+
+function enterSaves() {
+  enterSavesTimer();
+  return loadSaves();
+}
+function enterSavesTimer() {
+  if (saves.timer) clearInterval(saves.timer);
+  saves.timer = setInterval(() => { if (state.section === "saves") loadSaves(); }, 2000);
+}
+function leaveSaves() {
+  if (saves.timer) clearInterval(saves.timer);
+  saves.timer = 0;
+}
+
+async function loadSaves() {
+  if (saves.asking) return;
+  saves.asking = true;
+  const view = await go.call("SavesList").catch(error => ({ error: "unreachable", message: message(error), data: null, files: [] }));
+  saves.asking = false;
+  // a refused code is not sent again by itself (five wrong ones lock this PC out): only Reread, Connect or coming back
+  if (["bad_code", "locked", "receive_off", "no_console", "old_console"].includes(view.error)) leaveSaves();
+  else if (state.section === "saves" && !saves.timer) enterSavesTimer();
+  // painted again only when something changed: a repaint loses the focus of a button
+  const changed = JSON.stringify(view) !== JSON.stringify(saves.view);
+  saves.view = view;
+  if (state.section === "saves" && changed) paintSaves();
+}
+
+function savesData() {
+  return (saves.view && saves.view.data) || { users: [], backups: [], drives: [], job: null, last: null };
+}
+
+function paintSaves() {
+  const view = saves.view || { error: "", files: [] }, data = savesData();
+  const tile = $("saves-tile");
+  if (!tile.firstChild) tile.append(document.querySelector('nav button[data-section="saves"] svg').cloneNode(true));
+  const failed = view.error ? savesErrorText(view.error, view.code, view.message) : "";
+  $("saves-banner").hidden = !failed;
+  $("saves-banner-text").textContent = failed;
+  $("saves-connect").hidden = !["no_console", "bad_code", "locked", "unreachable"].includes(view.error);
+  // the user and the drive backups go to
+  const users = data.users || [];
+  if (!users.some(u => u.uid === saves.user)) saves.user = users.length ? users[0].uid : "";
+  savesFill($("saves-user"), users.map(u => [u.uid, u.uid]), saves.user);
+  const drives = data.drives || [];
+  if (!drives.includes(saves.drive)) saves.drive = drives[0] || "internal";
+  savesFill($("saves-drive"), drives.map(d => [d, savesDriveName(d)]), saves.drive);
+  const job = data.job, blocked = !!job || saves.busy || !!view.error;
+  // the saves of the user, by game
+  const list = (users.find(u => u.uid === saves.user) || {}).saves || [];
+  $("saves-none").hidden = !!view.error || list.length > 0;
+  $("saves-none").textContent = t("savesNone");
+  $("saves-list").replaceChildren(...list.map(s => {
+    const item = savesItem(s.title_id + " · " + (s.main_title || s.dir), [s.dir, s.size != null ? size(s.size) : "", savesDate(s.mtime),
+      s.ps4 ? t("savesPs4") : "", s.broken ? t("savesBroken") : ""].filter(Boolean).join(" · "));
+    if (s.size != null) {
+      item.append(savesButton(t("savesExact"), blocked, () => savesBackup(s, "encrypted"), t("savesExactTip")),
+        savesButton(t("savesOpen"), blocked, () => savesBackup(s, "decrypted"), t("savesOpenTip")));
+    }
+    return item;
+  }));
+  // the backups the console keeps
+  const backups = data.backups || [];
+  $("saves-backups-none").hidden = !!view.error || backups.length > 0;
+  $("saves-backups").replaceChildren(...backups.map(b => {
+    const item = savesItem(b.name, [size(b.size), savesDriveName(b.drive), savesDate(b.mtime)].join(" · "));
+    const slot = savesSlotOf(b.name);
+    item.append(savesButton(t("savesDownload"), saves.busy || !!view.error, () => savesDownload(b)));
+    if (slot) item.append(savesButton(t("savesRestore"), blocked, () => savesRestore(b, slot)));
+    return item;
+  }));
+  // the backups on this PC
+  $("saves-folder").textContent = ltr(view.folder || "");
+  const files = view.files || [];
+  $("saves-files-none").hidden = files.length > 0;
+  $("saves-files").replaceChildren(...files.map(f => {
+    const item = savesItem(f.name, [size(f.size), savesDate(f.mtime)].join(" · "));
+    const slot = savesSlotOf(f.name);
+    if (slot && slot.kind === "o") {
+      item.append(savesButton(t("savesEdit"), saves.busy, () => savesEditOpen(f.path)));
+      item.append(savesButton(t("savesCheats"), saves.busy, () => savesCheatsFor(f, slot)));
+    }
+    item.append(savesButton(t("savesUpload"), saves.busy || !!view.error, () => savesUpload(f.path)));
+    return item;
+  }));
+  $("saves-upload-other").disabled = saves.busy || !!view.error;
+  paintSavesJob();
+}
+
+// the console's job, or this PC's download or upload, with its bar
+function paintSavesJob() {
+  // this PC's download or upload first (Cancel stops it), else the console's job (Cancel asks the console)
+  const tr = saves.transfer, job = tr ? null : savesData().job;
+  const box = $("saves-job");
+  box.hidden = !job && !tr;
+  if (box.hidden) return;
+  const stage = job ? { copy_image: "savesStageCopy", pack: "savesStagePack", restore_check: "savesStageCheck", auto_backup: "savesStageAuto",
+    restore_write: "savesStageWrite", restore_swap: "savesStageSwap" }[job.stage] : "";
+  const text = job ? job.title_id + " / " + job.dir + " · " + t(stage || "savesStageWork")
+    : t(tr.kind === "upload" ? "savesUploading" : "savesDownloading") + " " + tr.name;
+  const done = job ? job.done : tr.done, total = job ? job.total : tr.total;
+  $("saves-job-text").textContent = text + (total > 0 ? " · " + size(done) + " / " + size(total) : "");
+  const percent = total > 0 ? Math.min(100, Math.round(done * 100 / total)) : 0;
+  $("saves-job-bar").firstElementChild.style.transform = "scaleX(" + percent / 100 + ")";
+  $("saves-job-bar").setAttribute("aria-valuenow", String(percent));
+}
+
+function onSavesProgress(p) {
+  // a late event of a transfer that ended is dropped
+  if (!p || !saves.transfer || saves.transfer.name !== p.name) return;
+  saves.transfer = p;
+  if (state.section === "saves") paintSavesJob();
+}
+
+function savesFill(select, items, value) {
+  if (select.dataset.items !== JSON.stringify(items)) {
+    select.dataset.items = JSON.stringify(items);
+    select.replaceChildren(...items.map(([v, text]) => { const o = document.createElement("option"); o.value = v; o.textContent = text; return o; }));
+  }
+  if (select.value !== value) select.value = value;
+}
+function savesDriveName(drive) {
+  if (drive === "internal") return t("savesDriveConsole");
+  if (drive === "auto") return t("savesDriveAuto");
+  return drive;
+}
+function savesDate(secs) {
+  return secs ? new Date(secs * 1000).toLocaleString(languageInfo(state.lang)[2] || undefined, { dateStyle: "short", timeStyle: "short" }) : "";
+}
+function savesItem(name, meta) {
+  const item = document.createElement("li");
+  item.className = "game saves-item";
+  const main = document.createElement("div");
+  main.className = "saves-main";
+  const b = document.createElement("b");
+  b.textContent = name;
+  const small = document.createElement("span");
+  small.className = "muted";
+  small.textContent = meta;
+  main.append(b, small);
+  item.append(main);
+  return item;
+}
+function savesButton(text, disabled, onClick, title) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = text;
+  button.disabled = disabled;
+  if (title) button.title = title;
+  button.addEventListener("click", onClick);
+  return button;
+}
+
+// an action of saves.go: the page waits for it, then says how it went
+async function savesRun(call, done, transfer) {
+  if (saves.busy) { toast(t("savesErrBusy")); return; }
+  saves.busy = true;
+  saves.transfer = transfer || null;
+  paintSaves();
+  const r = await call().catch(error => ({ error: "io", message: message(error) }));
+  saves.busy = false;
+  saves.transfer = null;
+  if (r && r.error) toast(savesErrorText(r.error, r.code, r.message));
+  else if (done) toast(done(r));
+  saves.view = null;
+  await loadSaves();
+}
+
+function savesBackup(s, kind) {
+  return savesRun(() => go.call("SavesBackup", saves.user, s.title_id, s.dir, kind, saves.drive), () => t("savesBackupStarted"));
+}
+function savesDownload(b) {
+  return savesRun(() => go.call("SavesDownload", b.drive, b.name, b.size || 0), r => t("savesDownloaded") + " " + ltr(r.path),
+    { kind: "download", name: b.name, done: 0, total: b.size || 0 });
+}
+function savesUpload(path) {
+  const name = baseName(path);
+  return savesRun(() => go.call("SavesUpload", path), () => t("savesUploaded"), { kind: "upload", name, done: 0, total: 0 });
+}
+async function savesUploadOther() {
+  const path = await go.call("SavesChoose").catch(error => { toast(message(error)); return ""; });
+  if (path) await savesUpload(path);
+}
+
+// Restore: into a save of the game of the user chosen (an exact backup only into its own save); the dialog names
+// the user and the save, and says when the backup is another user's or of another save
+async function savesRestore(b, slot) {
+  const users = savesData().users || [], dialog = $("saves-restore-dialog");
+  const userSelect = $("saves-restore-user"), dirSelect = $("saves-restore-dir");
+  const targets = uid => ((users.find(u => u.uid === uid) || {}).saves || []).filter(s => s.title_id === slot.tid && !s.broken &&
+    s.size != null && !s.dir.startsWith("sce_bu_") && (slot.kind === "o" || (uid === slot.uid && s.dir === slot.dir))).map(s => s.dir);
+  const choices = users.filter(u => targets(u.uid).length).map(u => [u.uid, u.uid]);
+  if (!choices.length) { toast(t("savesNeedSlot")); return; }
+  const firstUser = choices.some(c => c[0] === saves.user) ? saves.user : choices[0][0];
+  savesFill(userSelect, choices, firstUser);
+  const paintTargets = () => {
+    const dirs = targets(userSelect.value);
+    savesFill(dirSelect, dirs.map(d => [d, d]), dirs.includes(slot.dir) ? slot.dir : dirs[0]);
+    $("saves-restore-text").textContent = b.name + ": " + t("savesRestoreAsk") + " " + slot.tid + " " + dirSelect.value + " · " + t("savesUser") + " " + userSelect.value + ".";
+    const notes = [t("savesAutoNote")];
+    if (slot.uid !== userSelect.value || dirSelect.value !== slot.dir) notes.push(t("savesTransferNote"));
+    if (dirSelect.value !== slot.dir) notes.push(t("savesOtherDirNote"));
+    $("saves-restore-note").textContent = notes.join(" ");
+  };
+  userSelect.onchange = paintTargets;
+  dirSelect.onchange = paintTargets;
+  paintTargets();
+  if (await ask(dialog) !== "go") return;
+  const uid = userSelect.value, dir = dirSelect.value;
+  await savesRun(() => go.call("SavesRestore", b.drive, b.name, uid, slot.tid, dir), () => t("savesRestoreStarted"));
+}
+
+// ---- the editor of a copy for another user (savesedit.go) -------------------------------------------------------
+// A page of 256 bytes of a file at a time, as hexadecimal and text. The changes stay here (ed.patches: "file|offset" →
+// byte) until "Save as a new copy", which writes them into a new copy beside the one opened.
+
+const ED_PAGE = 256;
+let ed = null;
+
+const edKey = (file, offset) => file + "|" + offset;
+const edB64ToBytes = text => Uint8Array.from(atob(text || ""), c => c.charCodeAt(0));
+const edBytesToB64 = bytes => btoa(String.fromCharCode(...bytes));
+const edHex2 = n => n.toString(16).toUpperCase().padStart(2, "0");
+
+async function savesEditOpen(path, at) {
+  const view = await go.call("SavesEditOpen", path).catch(error => { toast(message(error)); return null; });
+  if (!view) return;
+  ed = { id: view.id, name: view.name, files: view.files || [], file: "", page: 0, cursor: 0, data: new Uint8Array(0),
+    patches: new Map(), undo: [], diff: [], found: -1, foundLen: 0, nibble: "" };
+  const first = (at && ed.files.find(f => f.path === at.file)) || ed.files.find(f => !f.readOnly) || ed.files[0];
+  savesFill($("saves-ed-file"), ed.files.map(f => [f.path, f.path.replace(/^files\//, "") + " · " + size(f.size)]), first.path);
+  $("saves-ed-name").textContent = ed.name;
+  $("saves-lists").hidden = true;
+  $("saves-editor").hidden = false;
+  await edSelectFile(first.path);
+  if (at) await edShow(at.cursor, at.cursor);
+  $("saves-ed-grid").focus();
+}
+
+async function savesEditLeave() {
+  if (!ed) return;
+  if (ed.patches.size && await ask($("saves-leave-dialog")) !== "go") return;
+  go.call("SavesEditClose", ed.id).catch(() => {});
+  ed = null;
+  $("saves-editor").hidden = true;
+  $("saves-lists").hidden = false;
+  loadSaves();
+}
+
+const edFileInfo = () => ed.files.find(f => f.path === ed.file) || { size: 0, readOnly: true };
+
+async function edSelectFile(path) {
+  ed.file = path;
+  ed.diff = [];
+  ed.found = -1;
+  $("saves-ed-diffs").textContent = "";
+  $("saves-ed-nextdiff").hidden = true;
+  $("saves-ed-readonly").hidden = !edFileInfo().readOnly;
+  await edShow(0, 0);
+}
+
+// show the page that holds `offset`, the cursor there (keep: a hex digit typed meanwhile stays)
+async function edShow(offset, cursor, keep) {
+  const total = edFileInfo().size;
+  offset = Math.max(0, Math.min(offset, Math.max(0, total - 1)));
+  const page = Math.floor(offset / ED_PAGE) * ED_PAGE;
+  if (page !== ed.page || !ed.data.length || ed.dataFile !== ed.file) {
+    const text = await go.call("SavesEditRead", ed.id, ed.file, page, ED_PAGE).catch(error => { toast(message(error)); return ""; });
+    ed.data = edB64ToBytes(text);
+    ed.page = page;
+    ed.dataFile = ed.file;
+  }
+  ed.cursor = Math.max(0, Math.min(cursor, Math.max(0, total - 1)));
+  if (!keep) ed.nibble = "";
+  edPaint();
+}
+
+const edByte = offset => {
+  const key = edKey(ed.file, offset);
+  return ed.patches.has(key) ? ed.patches.get(key) : ed.data[offset - ed.page];
+};
+const edInDiff = offset => ed.diff.some(r => offset >= r.offset && offset < r.offset + r.length);
+
+function edPaint() {
+  const grid = $("saves-ed-grid"), total = edFileInfo().size, rows = [];
+  for (let row = ed.page; row < Math.min(ed.page + ED_PAGE, total); row += 16) {
+    const line = document.createElement("div");
+    line.className = "saves-ed-row";
+    line.setAttribute("role", "row");
+    const at = document.createElement("span");
+    at.className = "saves-ed-at";
+    at.textContent = row.toString(16).toUpperCase().padStart(8, "0");
+    line.append(at);
+    let text = "";
+    for (let off = row; off < Math.min(row + 16, total); off++) {
+      const value = edByte(off), cell = document.createElement("span");
+      cell.className = "saves-ed-byte" + (ed.patches.has(edKey(ed.file, off)) ? " changed" : "") + (edInDiff(off) ? " differs" : "") +
+        (off === ed.cursor ? " cursor" : "") + (ed.found >= 0 && off >= ed.found && off < ed.found + ed.foundLen ? " found" : "");
+      cell.setAttribute("role", "gridcell");
+      cell.textContent = value === undefined ? "  " : off === ed.cursor && ed.nibble ? ed.nibble.toUpperCase() + "_" : edHex2(value);
+      cell.dataset.offset = String(off);
+      line.append(cell);
+      text += value >= 32 && value < 127 ? String.fromCharCode(value) : ".";
+    }
+    const chars = document.createElement("span");
+    chars.className = "saves-ed-text";
+    chars.textContent = text;
+    line.append(chars);
+    rows.push(line);
+  }
+  grid.replaceChildren(...rows);
+  $("saves-ed-where").textContent = t("savesEdOffset") + " 0x" + ed.cursor.toString(16).toUpperCase() + " (" + ed.cursor + ") / " + total;
+  // the numbers under the cursor, little-endian as the PS5 keeps them
+  const get = n => { let v = 0; for (let i = n - 1; i >= 0; i--) { const b = edByte(ed.cursor + i); if (b === undefined) return null; v = v * 256 + b; } return v; };
+  const values = [[1, get(1)], [2, get(2)], [4, get(4)]].filter(([, v]) => v !== null).map(([n, v]) => (n * 8) + " bits: " + v);
+  $("saves-ed-values").textContent = values.join(" · ");
+  $("saves-ed-changed").textContent = ed.patches.size ? ed.patches.size + " " + t("savesEdChanged") : "";
+  $("saves-ed-prev").disabled = ed.page === 0;
+  $("saves-ed-pagenext").disabled = ed.page + ED_PAGE >= total;
+  $("saves-ed-undo").disabled = !ed.undo.length;
+  $("saves-ed-save").disabled = !ed.patches.size || !!ed.saving;
+  $("saves-ed-cheat").disabled = !ed.patches.size || !!ed.saving;
+  for (const id of ["saves-ed-replace"]) $(id).disabled = edFileInfo().readOnly || ed.found < 0;
+}
+
+// write bytes at offset (one undo step)
+function edWrite(offset, bytes) {
+  if (ed.saving) return false;
+  if (edFileInfo().readOnly) { toast(t("savesEdReadOnly")); return false; }
+  if (offset < 0 || offset + bytes.length > edFileInfo().size) { toast(t("savesEdBadOffset")); return false; }
+  const step = [];
+  bytes.forEach((b, i) => {
+    const key = edKey(ed.file, offset + i);
+    step.push([key, ed.patches.has(key) ? ed.patches.get(key) : null]);
+    const original = offset + i >= ed.page && offset + i < ed.page + ed.data.length ? ed.data[offset + i - ed.page] : undefined;
+    if (original === b) ed.patches.delete(key); else ed.patches.set(key, b);
+  });
+  ed.undo.push(step);
+  edPaint();
+  return true;
+}
+
+function edUndo() {
+  const step = ed && !ed.saving && ed.undo.pop();
+  if (!step) return;
+  for (const [key, before] of step.reverse()) { if (before === null) ed.patches.delete(key); else ed.patches.set(key, before); }
+  edPaint();
+}
+
+function edPatchList() {
+  return [...ed.patches].map(([key, value]) => {
+    const cut = key.lastIndexOf("|");
+    return { file: key.slice(0, cut), offset: Number(key.slice(cut + 1)), bytes: edBytesToB64([value]) };
+  });
+}
+
+// the bytes of a text box: hexadecimal ("FF 00 1A") or text
+function edParse(text, isHex) {
+  if (!isHex) return [...new TextEncoder().encode(text)];
+  const clean = text.replace(/\s+/g, "");
+  if (!clean || clean.length % 2 || /[^0-9a-f]/i.test(clean)) return null;
+  return clean.match(/../g).map(h => parseInt(h, 16));
+}
+
+async function edFind() {
+  const pattern = $("saves-ed-find").value, isHex = $("saves-ed-hex").checked;
+  const bytes = edParse(pattern, isHex);
+  if (!bytes || !bytes.length) { toast(t("savesEdBadHex")); return; }
+  const from = ed.found >= 0 ? ed.found + 1 : ed.cursor;
+  const at = await go.call("SavesEditFind", ed.id, ed.file, pattern, isHex, from, edPatchList()).catch(error => { toast(message(error)); return -1; });
+  if (at < 0) { ed.found = -1; toast(t("savesEdNotFound")); edPaint(); return; }
+  ed.found = at;
+  ed.foundLen = bytes.length;
+  await edShow(at, at);
+}
+
+function edReplace() {
+  if (ed.found < 0) return;
+  const bytes = edParse($("saves-ed-with").value, $("saves-ed-hex").checked);
+  if (!bytes || !bytes.length) { toast(t("savesEdBadHex")); return; }
+  edWrite(ed.found, bytes);
+}
+
+async function edCompare() {
+  const other = await go.call("SavesChoose").catch(error => { toast(message(error)); return ""; });
+  if (!other) return;
+  const ranges = await go.call("SavesEditDiff", ed.id, ed.file, other).catch(error => { toast(message(error)); return null; });
+  if (!ranges) return;
+  ed.diff = ranges;
+  const bytes = ranges.reduce((n, r) => n + r.length, 0);
+  $("saves-ed-diffs").textContent = ranges.length ? bytes + " " + t("savesEdDiffs") : t("savesEdNoDiffs");
+  $("saves-ed-nextdiff").hidden = !ranges.length;
+  if (ranges.length) await edShow(ranges[0].offset, ranges[0].offset); else edPaint();
+}
+
+async function edNextDiff() {
+  const next = ed.diff.find(r => r.offset > ed.cursor) || ed.diff[0];
+  if (next) await edShow(next.offset, next.offset);
+}
+
+// Save writes the new copy, then the editor goes on with that copy (its file and position): nothing is typed into
+// the editor while it writes
+async function edSave() {
+  if (!ed || ed.saving || !ed.patches.size) return;
+  ed.saving = true;
+  edPaint();
+  const path = await go.call("SavesEditSave", ed.id, edPatchList()).catch(error => { toast(message(error)); return ""; });
+  ed.saving = false;
+  if (!path) { edPaint(); return; }
+  const was = { file: ed.file, cursor: ed.cursor };
+  go.call("SavesEditClose", ed.id).catch(() => {});
+  ed = null;
+  await savesEditOpen(path, was);
+  toast(t("savesEdSaved") + " " + ltr(baseName(path)));
+}
+
+// the keys of the grid, one after another: a key pressed while a page loads waits for it, so no digit is lost
+const ED_MOVES = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"];
+let edKeyChain = Promise.resolve();
+function edKeys(event) {
+  if (!ed) return;
+  const k = event.key, mod = event.ctrlKey || event.metaKey;
+  const undo = mod && k.toLowerCase() === "z", digit = /^[0-9a-f]$/i.test(k) && !mod && !event.altKey;
+  if (!ED_MOVES.includes(k) && !undo && !digit) return;
+  event.preventDefault();
+  edKeyChain = edKeyChain.then(() => edKeyDo(k, undo, digit)).catch(() => {});
+}
+async function edKeyDo(k, undo, digit) {
+  if (!ed || ed.saving) return;
+  const total = edFileInfo().size;
+  if (undo) { edUndo(); return; }
+  if (!digit) {
+    const moves = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -16, ArrowDown: 16, PageUp: -ED_PAGE, PageDown: ED_PAGE, Home: -ed.cursor, End: total - 1 - ed.cursor };
+    const to = Math.max(0, Math.min(total - 1, ed.cursor + moves[k]));
+    await edShow(to, to);
+    return;
+  }
+  if (edFileInfo().readOnly) { toast(t("savesEdReadOnly")); return; }
+  ed.nibble += k;
+  if (ed.nibble.length < 2) { edPaint(); return; }
+  const at = ed.cursor, value = parseInt(ed.nibble, 16);
+  ed.nibble = "";
+  if (edWrite(at, [value]) && at + 1 < total) await edShow(at + 1, at + 1, true);
+}
+
+// what a cheat error of cheats.go ("cheat:<code>:<detail>") or a reason a cheat is off says, in the language
+const CHEAT_WHY = { python: "savesWhy_python", savewizard: "savesWhy_savewizard", no_file: "savesWhy_no_file", note: "savesWhy_note",
+  no_code: "savesWhy_no_code", search_alone: "savesWhy_search_alone", next_alone: "savesWhy_next_alone", position: "savesWhy_position",
+  value: "savesWhy_value", command: "savesWhy_command", mixed: "savesWhy_mixed" };
+const CHEAT_ERRORS = { name: "savesCE_name", no_changes: "savesCE_no_changes", files: "savesCE_files", no_title: "savesCE_no_title",
+  dup: "savesCE_dup", none: "savesCE_none", off: "savesCE_off", no_target: "savesCE_no_target", read_only: "savesCE_read_only",
+  required: "savesCE_required", not_found: "savesCE_not_found", outside: "savesCE_outside", empty: "savesCE_empty", already: "savesCE_already",
+  apollo_none: "savesCE_apollo_none", apollo_net: "savesCE_apollo_net" };
+function cheatText(text) {
+  const m = /^cheat:([a-z_]+):([\s\S]*)$/.exec(String(text || ""));
+  if (!m || !CHEAT_ERRORS[m[1]]) return String(text || "");
+  return t(CHEAT_ERRORS[m[1]]) + (m[2] ? " (" + m[2] + ")" : "");
+}
+function cheatWhy(c) {
+  // "type X)" closes the parenthesis the Save Wizard text opens
+  if (c.why === "savewizard") return t("savesWhy_savewizard") + " " + (c.detail || "?") + ")";
+  return CHEAT_WHY[c.why] ? t(CHEAT_WHY[c.why]) + (c.detail ? " (" + c.detail + ")" : "") : c.why;
+}
+
+// the changes of the editor kept as a cheat of the game, with a name
+async function edCheat() {
+  if (!ed || !ed.patches.size || ed.saving) return;
+  $("saves-cheat-name").value = "";
+  const dialog = $("saves-cheat-name-dialog");
+  setTimeout(() => $("saves-cheat-name").focus(), 0);
+  if (await ask(dialog) !== "go") return;
+  const name = $("saves-cheat-name").value.trim();
+  if (!name) return;
+  try {
+    await go.call("SavesCheatAdd", ed.id, name, edPatchList());
+    toast(t("savesCheatSaved") + " " + name);
+  } catch (error) { toast(cheatText(message(error))); }
+}
+
+// the cheats of a copy's game, with a box each; those chosen are applied to a new copy
+async function savesCheatsFor(f, slot) {
+  const ps4 = slot.tid.startsWith("CUSA");
+  const list = await go.call("SavesCheats", slot.tid).catch(error => { toast(cheatText(message(error))); return null; });
+  if (!list) return;
+  // a PS4 game can take Apollo's cheats: the dialog opens with its button even when there are none yet
+  if (!list.length && !ps4) { toast(t("savesCheatsNone")); return; }
+  $("saves-cheats-apollo").hidden = !ps4;
+  $("saves-cheats-apollo").onclick = async () => {
+    $("saves-cheats-apollo").disabled = true;
+    const title = await go.call("SavesCheatApollo", slot.tid).catch(error => { toast(cheatText(message(error))); return ""; });
+    $("saves-cheats-apollo").disabled = false;
+    if (!title) return;
+    toast(t("savesCheatApolloDone") + " " + title);
+    savesCheatsPaint(await go.call("SavesCheats", slot.tid).catch(() => []));
+  };
+  savesCheatsPaint(list);
+  if (await ask($("saves-cheats-dialog")) !== "go") return;
+  const chosen = [...document.querySelectorAll("#saves-cheats-list input:checked")].map(box => Number(box.value));
+  if (!chosen.length) return;
+  await savesRun(() => go.call("SavesCheatApply", f.path, chosen).catch(error => ({ error: "cheat", message: cheatText(message(error)) })),
+    path => t("savesCheatApplied") + " " + ltr(baseName(path)));
+}
+
+// the cheats of the dialog, a box each (those that cannot be applied say why)
+function savesCheatsPaint(list) {
+  $("saves-cheats-none").hidden = list.length > 0;
+  $("saves-cheats-list").replaceChildren(...list.map(c => {
+    const item = document.createElement("li"), label = document.createElement("label");
+    label.className = "check";
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.value = String(c.index);
+    box.checked = c.applicable && c.default;
+    box.disabled = !c.applicable;
+    const text = document.createElement("span");
+    text.textContent = c.name + (c.required ? " · " + t("savesCheatRequired") : "") + (c.applicable ? "" : " — " + t("savesCheatOff") + " " + cheatWhy(c));
+    label.append(box, text);
+    item.append(label);
+    return item;
+  }));
+}
+
+function setupSavesEditor() {
+  $("saves-ed-cheat").addEventListener("click", edCheat);
+  $("saves-cheat-name").addEventListener("keydown", event => {
+    if (event.key === "Enter") { event.preventDefault(); $("saves-cheat-name-dialog").close("go"); }
+  });
+  $("saves-cheat-import").addEventListener("click", async () => {
+    const title = await go.call("SavesCheatImport").catch(error => { toast(cheatText(message(error))); return ""; });
+    if (title) toast(t("savesCheatImported") + " " + title);
+  });
+  $("saves-cheat-open").addEventListener("click", () => go.call("SavesOpenCheats").catch(error => toast(message(error))));
+  $("saves-ed-back").addEventListener("click", savesEditLeave);
+  $("saves-ed-file").addEventListener("change", event => edSelectFile(event.target.value));
+  $("saves-ed-goto").addEventListener("keydown", async event => {
+    if (event.key !== "Enter") return;
+    const text = event.target.value.trim();
+    const at = /^0x[0-9a-f]+$/i.test(text) ? parseInt(text.slice(2), 16) : /^[0-9]+$/.test(text) ? parseInt(text, 10) : NaN;
+    if (!Number.isFinite(at) || at < 0 || at >= edFileInfo().size) { toast(t("savesEdBadOffset")); return; }
+    await edShow(at, at);
+    $("saves-ed-grid").focus();
+  });
+  $("saves-ed-find").addEventListener("keydown", event => { if (event.key === "Enter") { ed.found = -1; edFind(); } });
+  $("saves-ed-find").addEventListener("input", () => { ed.found = -1; edPaint(); });
+  $("saves-ed-next").addEventListener("click", edFind);
+  $("saves-ed-replace").addEventListener("click", edReplace);
+  $("saves-ed-prev").addEventListener("click", () => edShow(ed.page - ED_PAGE, ed.page - ED_PAGE));
+  $("saves-ed-pagenext").addEventListener("click", () => edShow(ed.page + ED_PAGE, ed.page + ED_PAGE));
+  $("saves-ed-compare").addEventListener("click", edCompare);
+  $("saves-ed-nextdiff").addEventListener("click", edNextDiff);
+  $("saves-ed-undo").addEventListener("click", edUndo);
+  $("saves-ed-save").addEventListener("click", edSave);
+  $("saves-ed-grid").addEventListener("keydown", edKeys);
+  $("saves-ed-grid").addEventListener("click", event => {
+    const cell = event.target.closest(".saves-ed-byte");
+    if (!cell) return;
+    ed.cursor = Number(cell.dataset.offset);
+    ed.nibble = "";
+    edPaint();
+  });
+}
+
+function setupSaves() {
+  setupSavesEditor();
+  go.on("saves:progress", onSavesProgress);
+  $("saves-user").addEventListener("change", event => { saves.user = event.target.value; paintSaves(); });
+  $("saves-drive").addEventListener("change", event => { saves.drive = event.target.value; });
+  $("saves-reread").addEventListener("click", () => { enterSavesTimer(); loadSaves(); });
+  $("saves-open").addEventListener("click", () => go.call("SavesOpenFolder").catch(error => toast(message(error))));
+  $("saves-folder-choose").addEventListener("click", async () => {
+    const folder = await go.call("SavesChooseFolder").catch(error => { toast(message(error)); return ""; });
+    if (folder) { state.settings.SavesFolder = folder; loadSaves(); }
+  });
+  $("saves-upload-other").addEventListener("click", savesUploadOther);
+  $("saves-connect").addEventListener("click", () => setSection("console"));
+  $("saves-job-cancel").addEventListener("click", () => {
+    if (saves.transfer) go.call("SavesStop").catch(() => {});
+    else go.call("SavesCancel").then(r => { if (r && r.error) toast(savesErrorText(r.error, r.code, r.message)); }, error => toast(message(error)));
+  });
 }
 
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", main);

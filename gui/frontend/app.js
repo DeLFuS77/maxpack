@@ -5431,17 +5431,18 @@ const edB64ToBytes = text => Uint8Array.from(atob(text || ""), c => c.charCodeAt
 const edBytesToB64 = bytes => btoa(String.fromCharCode(...bytes));
 const edHex2 = n => n.toString(16).toUpperCase().padStart(2, "0");
 
-async function savesEditOpen(path) {
+async function savesEditOpen(path, at) {
   const view = await go.call("SavesEditOpen", path).catch(error => { toast(message(error)); return null; });
   if (!view) return;
   ed = { id: view.id, name: view.name, files: view.files || [], file: "", page: 0, cursor: 0, data: new Uint8Array(0),
     patches: new Map(), undo: [], diff: [], found: -1, foundLen: 0, nibble: "" };
-  const first = ed.files.find(f => !f.readOnly) || ed.files[0];
+  const first = (at && ed.files.find(f => f.path === at.file)) || ed.files.find(f => !f.readOnly) || ed.files[0];
   savesFill($("saves-ed-file"), ed.files.map(f => [f.path, f.path.replace(/^files\//, "") + " · " + size(f.size)]), first.path);
   $("saves-ed-name").textContent = ed.name;
   $("saves-lists").hidden = true;
   $("saves-editor").hidden = false;
   await edSelectFile(first.path);
+  if (at) await edShow(at.cursor, at.cursor);
   $("saves-ed-grid").focus();
 }
 
@@ -5467,8 +5468,8 @@ async function edSelectFile(path) {
   await edShow(0, 0);
 }
 
-// show the page that holds `offset`, the cursor there
-async function edShow(offset, cursor) {
+// show the page that holds `offset`, the cursor there (keep: a hex digit typed meanwhile stays)
+async function edShow(offset, cursor, keep) {
   const total = edFileInfo().size;
   offset = Math.max(0, Math.min(offset, Math.max(0, total - 1)));
   const page = Math.floor(offset / ED_PAGE) * ED_PAGE;
@@ -5479,7 +5480,7 @@ async function edShow(offset, cursor) {
     ed.dataFile = ed.file;
   }
   ed.cursor = Math.max(0, Math.min(cursor, Math.max(0, total - 1)));
-  ed.nibble = "";
+  if (!keep) ed.nibble = "";
   edPaint();
 }
 
@@ -5505,7 +5506,7 @@ function edPaint() {
       cell.className = "saves-ed-byte" + (ed.patches.has(edKey(ed.file, off)) ? " changed" : "") + (edInDiff(off) ? " differs" : "") +
         (off === ed.cursor ? " cursor" : "") + (ed.found >= 0 && off >= ed.found && off < ed.found + ed.foundLen ? " found" : "");
       cell.setAttribute("role", "gridcell");
-      cell.textContent = value === undefined ? "  " : edHex2(value);
+      cell.textContent = value === undefined ? "  " : off === ed.cursor && ed.nibble ? ed.nibble.toUpperCase() + "_" : edHex2(value);
       cell.dataset.offset = String(off);
       line.append(cell);
       text += value >= 32 && value < 127 ? String.fromCharCode(value) : ".";
@@ -5526,14 +5527,15 @@ function edPaint() {
   $("saves-ed-prev").disabled = ed.page === 0;
   $("saves-ed-pagenext").disabled = ed.page + ED_PAGE >= total;
   $("saves-ed-undo").disabled = !ed.undo.length;
-  $("saves-ed-save").disabled = !ed.patches.size;
+  $("saves-ed-save").disabled = !ed.patches.size || !!ed.saving;
   for (const id of ["saves-ed-replace"]) $(id).disabled = edFileInfo().readOnly || ed.found < 0;
 }
 
 // write bytes at offset (one undo step)
 function edWrite(offset, bytes) {
-  if (edFileInfo().readOnly) { toast(t("savesEdReadOnly")); return; }
-  if (offset < 0 || offset + bytes.length > edFileInfo().size) { toast(t("savesEdBadOffset")); return; }
+  if (ed.saving) return false;
+  if (edFileInfo().readOnly) { toast(t("savesEdReadOnly")); return false; }
+  if (offset < 0 || offset + bytes.length > edFileInfo().size) { toast(t("savesEdBadOffset")); return false; }
   const step = [];
   bytes.forEach((b, i) => {
     const key = edKey(ed.file, offset + i);
@@ -5543,10 +5545,11 @@ function edWrite(offset, bytes) {
   });
   ed.undo.push(step);
   edPaint();
+  return true;
 }
 
 function edUndo() {
-  const step = ed && ed.undo.pop();
+  const step = ed && !ed.saving && ed.undo.pop();
   if (!step) return;
   for (const [key, before] of step.reverse()) { if (before === null) ed.patches.delete(key); else ed.patches.set(key, before); }
   edPaint();
@@ -5603,36 +5606,49 @@ async function edNextDiff() {
   if (next) await edShow(next.offset, next.offset);
 }
 
+// Save writes the new copy, then the editor goes on with that copy (its file and position): nothing is typed into
+// the editor while it writes
 async function edSave() {
-  const path = await go.call("SavesEditSave", ed.id, edPatchList()).catch(error => { toast(message(error)); return ""; });
-  if (!path) return;
-  ed.patches.clear();
-  ed.undo = [];
-  toast(t("savesEdSaved") + " " + ltr(baseName(path)));
+  if (!ed || ed.saving || !ed.patches.size) return;
+  ed.saving = true;
   edPaint();
+  const path = await go.call("SavesEditSave", ed.id, edPatchList()).catch(error => { toast(message(error)); return ""; });
+  ed.saving = false;
+  if (!path) { edPaint(); return; }
+  const was = { file: ed.file, cursor: ed.cursor };
+  go.call("SavesEditClose", ed.id).catch(() => {});
+  ed = null;
+  await savesEditOpen(path, was);
+  toast(t("savesEdSaved") + " " + ltr(baseName(path)));
 }
 
-async function edKeys(event) {
+// the keys of the grid, one after another: a key pressed while a page loads waits for it, so no digit is lost
+const ED_MOVES = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"];
+let edKeyChain = Promise.resolve();
+function edKeys(event) {
   if (!ed) return;
-  const total = edFileInfo().size, k = event.key;
-  const moves = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -16, ArrowDown: 16, PageUp: -ED_PAGE, PageDown: ED_PAGE, Home: -ed.cursor, End: total - 1 - ed.cursor };
-  if (k in moves) {
-    event.preventDefault();
+  const k = event.key, mod = event.ctrlKey || event.metaKey;
+  const undo = mod && k.toLowerCase() === "z", digit = /^[0-9a-f]$/i.test(k) && !mod && !event.altKey;
+  if (!ED_MOVES.includes(k) && !undo && !digit) return;
+  event.preventDefault();
+  edKeyChain = edKeyChain.then(() => edKeyDo(k, undo, digit)).catch(() => {});
+}
+async function edKeyDo(k, undo, digit) {
+  if (!ed || ed.saving) return;
+  const total = edFileInfo().size;
+  if (undo) { edUndo(); return; }
+  if (!digit) {
+    const moves = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -16, ArrowDown: 16, PageUp: -ED_PAGE, PageDown: ED_PAGE, Home: -ed.cursor, End: total - 1 - ed.cursor };
     const to = Math.max(0, Math.min(total - 1, ed.cursor + moves[k]));
     await edShow(to, to);
     return;
   }
-  if ((event.ctrlKey || event.metaKey) && k.toLowerCase() === "z") { event.preventDefault(); edUndo(); return; }
-  if (/^[0-9a-f]$/i.test(k) && !event.ctrlKey && !event.metaKey && !event.altKey) {
-    event.preventDefault();
-    ed.nibble += k;
-    if (ed.nibble.length === 2) {
-      const at = ed.cursor, value = parseInt(ed.nibble, 16);
-      ed.nibble = "";
-      edWrite(at, [value]);
-      if (at + 1 < total) await edShow(at + 1, at + 1);
-    }
-  }
+  if (edFileInfo().readOnly) { toast(t("savesEdReadOnly")); return; }
+  ed.nibble += k;
+  if (ed.nibble.length < 2) { edPaint(); return; }
+  const at = ed.cursor, value = parseInt(ed.nibble, 16);
+  ed.nibble = "";
+  if (edWrite(at, [value]) && at + 1 < total) await edShow(at + 1, at + 1, true);
 }
 
 function setupSavesEditor() {
@@ -5640,7 +5656,8 @@ function setupSavesEditor() {
   $("saves-ed-file").addEventListener("change", event => edSelectFile(event.target.value));
   $("saves-ed-goto").addEventListener("keydown", async event => {
     if (event.key !== "Enter") return;
-    const text = event.target.value.trim(), at = /^0x/i.test(text) ? parseInt(text.slice(2), 16) : parseInt(text, 10);
+    const text = event.target.value.trim();
+    const at = /^0x[0-9a-f]+$/i.test(text) ? parseInt(text.slice(2), 16) : /^[0-9]+$/.test(text) ? parseInt(text, 10) : NaN;
     if (!Number.isFinite(at) || at < 0 || at >= edFileInfo().size) { toast(t("savesEdBadOffset")); return; }
     await edShow(at, at);
     $("saves-ed-grid").focus();

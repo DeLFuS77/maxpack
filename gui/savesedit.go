@@ -15,6 +15,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -73,6 +74,12 @@ type savesEditEntry struct {
 	readOnly     bool
 }
 
+var (
+	savesTitlePattern = regexp.MustCompile(`^[A-Z]{4}[0-9]{5}$`)
+	savesDirPattern   = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
+	savesUIDPattern   = regexp.MustCompile(`^[0-9a-f]{8}$`)
+)
+
 var savesEdits = struct {
 	sync.Mutex
 	open map[string]*savesEditCopy
@@ -129,26 +136,37 @@ func savesOpenCopy(p string) (*savesEditCopy, error) {
 	if err != nil {
 		return nil, err
 	}
+	// numbers as they are written (an account id does not fit a float64)
 	var manifest map[string]any
-	if err := json.Unmarshal(data, &manifest); err != nil {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+	if err := dec.Decode(&manifest); err != nil {
 		return nil, fmt.Errorf("manifest.json: %v", err)
 	}
-	if format, _ := manifest["format"].(float64); format != 1 {
+	if format, _ := manifest["format"].(json.Number); format.String() != "1" {
 		return nil, errors.New("manifest.json is not of format 1")
 	}
 	if kind, _ := manifest["kind"].(string); kind != "decrypted" {
 		return nil, errors.New("only a copy for another user can be edited (a backup is encrypted)")
+	}
+	// the save it is of, as the console checks it: the new copy is named after them
+	title, _ := manifest["title_id"].(string)
+	dir, _ := manifest["dir_name"].(string)
+	uid, _ := manifest["uid"].(string)
+	if !savesTitlePattern.MatchString(title) || !savesDirPattern.MatchString(dir) || !savesUIDPattern.MatchString(uid) {
+		return nil, errors.New("manifest.json names no save MaxPack takes")
 	}
 	listed, _ := manifest["files"].([]any)
 	c := &savesEditCopy{path: p, name: filepath.Base(p), manifest: manifest, files: map[string]savesEditEntry{}}
 	for _, item := range listed {
 		m, _ := item.(map[string]any)
 		name, _ := m["path"].(string)
-		size, _ := m["size"].(float64)
+		sizeNumber, _ := m["size"].(json.Number)
+		size, serr := sizeNumber.Int64()
 		sum, _ := m["sha256"].(string)
 		f := entries[name]
 		_, twice := c.files[name]
-		if !savesCleanPath(name) || f == nil || int64(f.UncompressedSize64) != int64(size) || twice {
+		if serr != nil || !savesCleanPath(name) || f == nil || int64(f.UncompressedSize64) != size || twice {
 			return nil, fmt.Errorf("%q is missing from the copy or of another size", name)
 		}
 		offset, err := f.DataOffset()
@@ -307,6 +325,9 @@ func (a *App) SavesEditFind(id, file, pattern string, isHex bool, from int64, pa
 	if len(want) == 0 || len(want) > savesEditChunk {
 		return -1, errors.New("nothing to find")
 	}
+	if _, ok := c.files[file]; !ok {
+		return -1, fmt.Errorf("%s is not in the copy", file)
+	}
 	all, err := c.changes(patches, file)
 	if err != nil {
 		return -1, err
@@ -332,6 +353,9 @@ func (a *App) SavesEditDiff(id, file, otherPath string) ([]SavesRange, error) {
 	c, err := a.savesEditGet(id)
 	if err != nil {
 		return nil, err
+	}
+	if _, ok := c.files[file]; !ok {
+		return nil, fmt.Errorf("%s is not in the copy", file)
 	}
 	other, err := savesOpenCopy(otherPath)
 	if err != nil {
@@ -403,7 +427,7 @@ func (a *App) SavesEditSave(id string, patches []SavesPatch) (string, error) {
 			return "", errors.New("no free name for the new copy")
 		}
 	}
-	if !savesValidName(filepath.Base(to)) {
+	if filepath.Dir(to) != folder || !savesValidName(filepath.Base(to)) {
 		return "", errors.New("the copy's manifest gives no name MaxPack takes")
 	}
 	part := to + ".part"

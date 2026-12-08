@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,6 +20,11 @@ import (
 // editFixture writes a copy for another user as MaxPack for the console makes it: files/ with the save's files,
 // sce_sys among them, and manifest.json last. files maps a path in the zip to its bytes.
 func editFixture(t *testing.T, dir, name, kind string, files map[string][]byte, order []string) string {
+	t.Helper()
+	return editFixtureDir(t, dir, name, kind, "sce_sdmemory", files, order)
+}
+
+func editFixtureDir(t *testing.T, dir, name, kind, saveDir string, files map[string][]byte, order []string) string {
 	t.Helper()
 	path := filepath.Join(dir, name)
 	f, err := os.Create(path)
@@ -37,7 +43,7 @@ func editFixture(t *testing.T, dir, name, kind string, files map[string][]byte, 
 		sum := sha256.Sum256(data)
 		listed = append(listed, map[string]any{"path": p, "size": len(data), "mode": 0o775, "uid": 0, "gid": 0, "sha256": hex.EncodeToString(sum[:])})
 	}
-	manifest, _ := json.Marshal(map[string]any{"format": 1, "kind": kind, "title_id": "PPSA08576", "dir_name": "sce_sdmemory", "uid": "11dcf0c6",
+	manifest, _ := json.Marshal(map[string]any{"format": 1, "kind": kind, "title_id": "PPSA08576", "dir_name": saveDir, "uid": "11dcf0c6", "db_row": map[string]any{"account_id": json.Number("-8155930467347312345")},
 		"account_id": "0D52645A981203C7", "console": "c0ffee", "created": "2012-01-16T21:08:15Z", "fw": "13.60", "maxpack": "1.5.0", "files": listed, "skipped": []any{}})
 	h, _ := w.CreateHeader(&zip.FileHeader{Name: "manifest.json", Method: zip.Store})
 	h.Write(manifest)
@@ -205,5 +211,47 @@ func TestSavesEditDiff(t *testing.T) {
 		if ranges[i] != want[i] {
 			t.Fatalf("ranges %v, want %v", ranges, want)
 		}
+	}
+}
+
+func TestSavesEditRefusesBadManifestNames(t *testing.T) {
+	dir := t.TempDir()
+	a := &App{}
+	evil := editFixtureDir(t, dir, "PPSA08576_x_11dcf0c6_20120116-210804_o.mpsave", "decrypted", "x/../../../escaped",
+		map[string][]byte{"files/a": {1}}, []string{"files/a"})
+	if _, err := a.SavesEditOpen(evil); err == nil {
+		t.Fatal("a copy whose save name climbs out of the folder opened")
+	}
+}
+
+func TestSavesEditKeepsBigNumbers(t *testing.T) {
+	a, path, _ := editSample(t)
+	view, _ := a.SavesEditOpen(path)
+	saved, err := a.SavesEditSave(view.ID, []SavesPatch{{File: "files/memory.dat", Offset: 0, Bytes: b64([]byte{1})}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	z, _ := zip.OpenReader(saved)
+	defer z.Close()
+	for _, f := range z.File {
+		if f.Name == "manifest.json" {
+			r, _ := f.Open()
+			data, _ := io.ReadAll(r)
+			r.Close()
+			if !bytes.Contains(data, []byte("-8155930467347312345")) {
+				t.Fatalf("the account id changed: %s", data)
+			}
+		}
+	}
+}
+
+func TestSavesEditUnknownFile(t *testing.T) {
+	a, path, _ := editSample(t)
+	view, _ := a.SavesEditOpen(path)
+	if _, err := a.SavesEditFind(view.ID, "files/none", "GOLD", false, 0, nil); err == nil {
+		t.Error("find in a file not there")
+	}
+	if _, err := a.SavesEditDiff(view.ID, "files/none", path); err == nil {
+		t.Error("diff of a file not there")
 	}
 }

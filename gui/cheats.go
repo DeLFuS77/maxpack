@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
@@ -21,8 +22,11 @@ import (
 
 // Cheats of the Saves section: one Apollo .savepatch file per game (Cheats/<title id>.savepatch in the saves folder),
 // in its text form (https://bucanero.github.io/apollo-lib/savepatch.html). MaxPack writes and applies the "BSD" kind
-// of code that needs no Python: `write at`, `search` and `write next`. A cheat with anything else (Python, Save
-// Wizard codes, other commands) is listed but not applied, never half.
+// of code that needs no Python: `write at`, `search` (with `:N` for the Nth match) and `write next`. A cheat with
+// anything else (Python, Save Wizard codes, other commands) is listed but not applied, never half; a "(Required)"
+// cheat goes with every cheat of its file, and when it cannot be applied none of them is.
+//
+// The errors a page shows are "cheat:<code>:<detail>" (cheatError), so the page says them in its language.
 
 // SavePatch is a .savepatch file read.
 type SavePatch struct {
@@ -35,34 +39,45 @@ type SavePatch struct {
 
 // SaveCheat is one cheat of a file.
 type SaveCheat struct {
-	Name        string
-	Default     bool
-	Info        bool
-	Target      string // the file it applies to, as the file names it (":memory.dat")
-	Unsupported string // why MaxPack does not apply it; "" when it does
-	ops         []cheatOp
+	Name     string
+	Default  bool
+	Info     bool
+	Required bool
+	Target   string // the file it applies to, as the file names it ("memory.dat", "SAVE\\memory.dat", "*.DAT")
+	Why      string // the code of why MaxPack does not apply it ("python", "savewizard", …); "" when it does
+	Detail   string // what Why is about (a command, a value), as the file has it
+	ops      []cheatOp
 }
 
-// a write: at At, or At bytes after where Search is found (Search not nil)
+// a write: at At, or At bytes after the Nth (Nth from 1) place where Search is found (Search not nil)
 type cheatOp struct {
 	search []byte
+	nth    int
 	at     int64
 	value  []byte
 }
 
-// Cheat is a cheat as the page lists it.
+// Cheat is a cheat as the page lists it: by its place in the file (Index), as names may repeat.
 type Cheat struct {
+	Index      int    `json:"index"`
 	Name       string `json:"name"`
 	Default    bool   `json:"default"`
+	Required   bool   `json:"required"`
 	Applicable bool   `json:"applicable"`
-	Why        string `json:"why"` // why it is not applicable
+	Why        string `json:"why"`
+	Detail     string `json:"detail"`
 }
 
 var (
 	cheatSaveWizard = regexp.MustCompile(`^[0-9A-Fa-f]{8} [0-9A-Za-z{}]+$`)
 	cheatWriteAt    = regexp.MustCompile(`(?i)^write\s+(at|next)\s+(\S+?)\s*:\s*(.+)$`)
-	cheatSearch     = regexp.MustCompile(`(?i)^search\s+(.+)$`)
+	cheatSearch     = regexp.MustCompile(`(?i)^search\s+(.+?)(?::(\d+))?$`)
 )
+
+// cheatError is an error the page says by its code.
+func cheatError(code string, detail any) error {
+	return fmt.Errorf("cheat:%s:%v", code, detail)
+}
 
 // cheatNumber reads a position: 0x… hexadecimal, (…) decimal, or plain hexadecimal as Apollo's BSD takes it.
 func cheatNumber(s string) (int64, error) {
@@ -78,35 +93,45 @@ func cheatNumber(s string) (int64, error) {
 }
 
 // cheatValue reads a value: "text" or 0x… hexadecimal bytes.
-func cheatValue(s string) ([]byte, error) {
+func cheatValue(s string) ([]byte, bool) {
 	s = strings.TrimSpace(s)
-	if len(s) >= 2 && strings.HasPrefix(s, `"`) && strings.HasSuffix(s, `"`) {
-		return []byte(s[1 : len(s)-1]), nil
+	if len(s) >= 2 && strings.HasPrefix(s, `"`) && strings.HasSuffix(s, `"`) && len(s) > 2 {
+		return []byte(s[1 : len(s)-1]), true
 	}
 	if strings.HasPrefix(strings.ToLower(s), "0x") {
-		b, err := hex.DecodeString(s[2:])
-		if err == nil && len(b) > 0 {
-			return b, nil
+		if b, err := hex.DecodeString(s[2:]); err == nil && len(b) > 0 {
+			return b, true
 		}
 	}
-	return nil, fmt.Errorf("%q is not a value MaxPack writes", s)
+	return nil, false
 }
 
 // parseSavePatch reads the text of a .savepatch file.
 func parseSavePatch(text string) (SavePatch, error) {
+	text = strings.TrimPrefix(text, "\uFEFF")
 	p := SavePatch{}
 	target := ""
 	var cur *SaveCheat
 	inHeader := true
+	off := func(why, detail string) {
+		if cur.Why == "" {
+			cur.Why, cur.Detail = why, detail
+		}
+	}
 	finish := func() {
 		if cur == nil {
 			return
 		}
-		if cur.Unsupported == "" && cur.Info && len(cur.ops) == 0 {
-			cur.Unsupported = "a note, with nothing to apply"
+		for _, op := range cur.ops {
+			if op.search != nil && op.value == nil {
+				off("search_alone", "")
+			}
 		}
-		if cur.Unsupported == "" && len(cur.ops) == 0 {
-			cur.Unsupported = "it has no code"
+		if cur.Info && len(cur.ops) == 0 {
+			off("note", "")
+		}
+		if len(cur.ops) == 0 {
+			off("no_code", "")
 		}
 		p.Cheats = append(p.Cheats, *cur)
 		cur = nil
@@ -142,6 +167,7 @@ func parseSavePatch(text string) (SavePatch, error) {
 				continue
 			}
 			c := SaveCheat{Target: target}
+			cur = &c
 			for {
 				i := strings.Index(name, ":")
 				if i < 0 {
@@ -154,7 +180,7 @@ func parseSavePatch(text string) (SavePatch, error) {
 				case "INFO":
 					c.Info = true
 				case "PYTHON":
-					c.Unsupported = "it needs Python"
+					off("python", "")
 				case "SW", "BSD", "LE", "BE":
 				default:
 					flag = ""
@@ -165,53 +191,54 @@ func parseSavePatch(text string) (SavePatch, error) {
 				name = name[i+1:]
 			}
 			c.Name = strings.TrimSpace(name)
-			if c.Target == "" && c.Unsupported == "" {
-				c.Unsupported = "it names no file"
+			c.Required = strings.HasSuffix(strings.ToLower(c.Name), "(required)")
+			if c.Target == "" {
+				off("no_file", "")
 			}
-			cur = &c
 		case cur == nil:
 			// a code with no cheat before it
-		case cur.Unsupported != "":
+		case cur.Why != "":
 		default:
 			if m := cheatWriteAt.FindStringSubmatch(line); m != nil {
 				at, err := cheatNumber(m[2])
-				value, verr := cheatValue(m[3])
+				value, ok := cheatValue(m[3])
+				n := len(cur.ops)
 				switch {
 				case err != nil || at < 0:
-					cur.Unsupported = fmt.Sprintf("%q is not a position", m[2])
-				case verr != nil:
-					cur.Unsupported = verr.Error()
+					off("position", m[2])
+				case !ok:
+					off("value", m[3])
 				case strings.EqualFold(m[1], "next"):
-					if n := len(cur.ops); n == 0 || cur.ops[n-1].search == nil || cur.ops[n-1].value != nil {
-						cur.Unsupported = "write next with no search before it"
-					} else {
+					if n == 0 || cur.ops[n-1].search == nil {
+						off("next_alone", "")
+					} else if cur.ops[n-1].value == nil {
 						cur.ops[n-1].at, cur.ops[n-1].value = at, value
+					} else {
+						// another write after the same search
+						cur.ops = append(cur.ops, cheatOp{search: cur.ops[n-1].search, nth: cur.ops[n-1].nth, at: at, value: value})
 					}
 				default:
 					cur.ops = append(cur.ops, cheatOp{at: at, value: value})
 				}
 			} else if m := cheatSearch.FindStringSubmatch(line); m != nil {
-				pattern, err := cheatValue(m[1])
-				if err != nil {
-					cur.Unsupported = err.Error()
+				pattern, ok := cheatValue(m[1])
+				nth := 1
+				if m[2] != "" {
+					nth, _ = strconv.Atoi(m[2])
+				}
+				if !ok || nth < 1 || nth > 1000000 {
+					off("value", m[1])
 				} else {
-					cur.ops = append(cur.ops, cheatOp{search: pattern})
+					cur.ops = append(cur.ops, cheatOp{search: pattern, nth: nth})
 				}
 			} else if cheatSaveWizard.MatchString(line) {
-				cur.Unsupported = "Save Wizard codes"
+				off("savewizard", "")
 			} else {
-				cur.Unsupported = fmt.Sprintf("%q", strings.Fields(line)[0]) + " is a command MaxPack does not apply"
+				off("command", strings.Fields(line)[0])
 			}
 		}
 	}
 	finish()
-	for i := range p.Cheats {
-		for _, op := range p.Cheats[i].ops {
-			if op.search != nil && op.value == nil && p.Cheats[i].Unsupported == "" {
-				p.Cheats[i].Unsupported = "a search with no write after it"
-			}
-		}
-	}
 	return p, nil
 }
 
@@ -223,7 +250,7 @@ func (p SavePatch) String() string {
 // cheatsFile is the .savepatch of a game in the saves folder.
 func (a *App) cheatsFile(titleID string) (string, error) {
 	if !savesTitlePattern.MatchString(titleID) {
-		return "", errors.New("not a title id")
+		return "", cheatError("no_title", titleID)
 	}
 	return filepath.Join(a.SavesFolder(), "Cheats", titleID+".savepatch"), nil
 }
@@ -243,6 +270,23 @@ func (a *App) cheatsRead(titleID string) (SavePatch, error) {
 	return parseSavePatch(string(data))
 }
 
+// cheatsWriteFile writes a game's .savepatch whole, through a .part beside it.
+func cheatsWriteFile(file, text string) error {
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		return err
+	}
+	tmp := file + ".part"
+	if err := os.WriteFile(tmp, []byte(text), 0o644); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, file); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	return nil
+}
+
 // SavesCheats lists the cheats of a game.
 func (a *App) SavesCheats(titleID string) ([]Cheat, error) {
 	p, err := a.cheatsRead(titleID)
@@ -250,8 +294,8 @@ func (a *App) SavesCheats(titleID string) ([]Cheat, error) {
 		return nil, err
 	}
 	out := []Cheat{}
-	for _, c := range p.Cheats {
-		out = append(out, Cheat{Name: c.Name, Default: c.Default, Applicable: c.Unsupported == "", Why: c.Unsupported})
+	for i, c := range p.Cheats {
+		out = append(out, Cheat{Index: i, Name: c.Name, Default: c.Default, Required: c.Required, Applicable: c.Why == "", Why: c.Why, Detail: c.Detail})
 	}
 	return out, nil
 }
@@ -262,22 +306,25 @@ func cheatTargetName(file string) string {
 }
 
 // SavesCheatAdd keeps the changes made in the editor as a cheat of that game, at the end of its .savepatch: one
-// `write at` per run of bytes side by side.
+// `write at` per run of bytes side by side. A cheat is of one file: changes in more than one are refused.
 func (a *App) SavesCheatAdd(editID, name string, patches []SavesPatch) error {
 	c, err := a.savesEditGet(editID)
 	if err != nil {
 		return err
 	}
 	name = strings.TrimSpace(name)
-	if name == "" || strings.ContainsAny(name, "[]\r\n:") || len(name) > 120 {
-		return errors.New("a cheat's name has no [ ] : or line breaks")
+	if name == "" || strings.ContainsAny(name, "[]\r\n:;") || len(name) > 120 {
+		return cheatError("name", name)
 	}
 	all, err := c.changes(patches, "")
 	if err != nil {
 		return err
 	}
 	if len(all) == 0 {
-		return errors.New("there are no changes to keep")
+		return cheatError("no_changes", "")
+	}
+	if len(all) > 1 {
+		return cheatError("files", len(all))
 	}
 	title, _ := c.manifest["title_id"].(string)
 	file, err := a.cheatsFile(title)
@@ -290,31 +337,26 @@ func (a *App) SavesCheatAdd(editID, name string, patches []SavesPatch) error {
 	}
 	for _, existing := range p.Cheats {
 		if strings.EqualFold(existing.Name, name) {
-			return fmt.Errorf("there is a cheat called %s already", existing.Name)
+			return cheatError("dup", existing.Name)
 		}
 	}
 	lines := p.lines
-	if len(p.Cheats) == 0 && len(lines) <= 1 {
-		lines = []string{";" + title, ";" + title, ";by MaxPack", ""}
+	if len(p.Cheats) == 0 && strings.TrimSpace(strings.Join(lines, "")) == "" {
+		game := title
+		if row, ok := c.manifest["db_row"].(map[string]any); ok {
+			if t, _ := row["main_title"].(string); strings.TrimSpace(t) != "" && !strings.ContainsAny(t, "\r\n") {
+				game = strings.TrimSpace(t)
+			}
+		}
+		lines = []string{";" + title, ";" + game, ";by MaxPack"}
 	}
 	for len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) == "" {
 		lines = lines[:len(lines)-1]
 	}
-	files := make([]string, 0, len(all))
-	for f := range all {
-		files = append(files, f)
-	}
-	sort.Strings(files)
-	for i, f := range files {
-		lines = append(lines, "", ":"+cheatTargetName(f))
-		if i == 0 {
-			lines = append(lines, "["+name+"]")
-		} else {
-			lines = append(lines, "["+name+" ("+path.Base(f)+")]")
-		}
-		// the bytes changed, in order, as runs of bytes side by side
+	for f, changes := range all {
+		lines = append(lines, "", ":"+cheatTargetName(f), "["+name+"]")
 		byOffset := map[int64]byte{}
-		for _, ch := range all[f] {
+		for _, ch := range changes {
 			for i, b := range ch.data {
 				byOffset[ch.offset+int64(i)] = b
 			}
@@ -336,37 +378,45 @@ func (a *App) SavesCheatAdd(editID, name string, patches []SavesPatch) error {
 		}
 	}
 	lines = append(lines, "")
-	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-		return err
-	}
-	tmp := file + ".part"
-	if err := os.WriteFile(tmp, []byte(strings.Join(lines, "\r\n")), 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, file)
+	return cheatsWriteFile(file, strings.Join(lines, "\r\n"))
 }
 
-// cheatFiles gives the files of the copy a cheat's target names (its folder part is left out; * and ? match).
+// cheatFiles gives the files of the copy a cheat's target names. ":<folder>\<file>" names the save's folder too (the
+// copy's dir_name), and is of no file when it is another; * and ? match; a bare file name matches it in any folder.
 func cheatFiles(c *savesEditCopy, target string) []string {
 	want := strings.ToLower(strings.ReplaceAll(target, "\\", "/"))
+	if i := strings.Index(want, "/"); i >= 0 {
+		dir, _ := c.manifest["dir_name"].(string)
+		if ok, _ := path.Match(want[:i], strings.ToLower(dir)); ok {
+			return cheatMatch(c, want[i+1:])
+		}
+	}
+	// a bare name, or a path inside the save (a folder that is not the save's matches nothing else)
+	return cheatMatch(c, want)
+}
+
+func cheatMatch(c *savesEditCopy, want string) []string {
 	out := []string{}
 	for _, name := range c.order {
+		if !strings.HasPrefix(name, "files/") {
+			continue
+		}
 		rel := strings.ToLower(strings.TrimPrefix(name, "files/"))
-		if ok, _ := path.Match(want, rel); ok || rel == want {
+		ok, _ := path.Match(want, rel)
+		if !ok && !strings.Contains(want, "/") {
+			ok, _ = path.Match(want, path.Base(rel))
+		}
+		if ok {
 			out = append(out, name)
-		} else if i := strings.Index(want, "/"); i >= 0 {
-			// ":<folder>\<file>": the folder is the save's, not a folder in it
-			if ok, _ := path.Match(want[i+1:], rel); ok {
-				out = append(out, name)
-			}
 		}
 	}
 	return out
 }
 
-// SavesCheatApply writes a copy for another user with the cheats named applied, as a new copy beside it (as the
-// editor's Save does); the copy given stays as it was. Nothing is written when any of them cannot be applied whole.
-func (a *App) SavesCheatApply(copyPath string, names []string) (string, error) {
+// SavesCheatApply writes a copy for another user with the cheats chosen (by their place in the list) applied, as a
+// new copy beside it (as the editor's Save does); the copy given stays as it was. The "(Required)" cheats of the files
+// they touch go first. Nothing is written when any of them cannot be applied whole.
+func (a *App) SavesCheatApply(copyPath string, chosen []int) (string, error) {
 	view, err := a.SavesEditOpen(copyPath)
 	if err != nil {
 		return "", err
@@ -378,46 +428,90 @@ func (a *App) SavesCheatApply(copyPath string, names []string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if len(names) == 0 {
-		return "", errors.New("no cheat chosen")
+	if len(chosen) == 0 {
+		return "", cheatError("none", "")
+	}
+	// the cheats chosen, each with its files; then the required ones of those files, first
+	type job struct {
+		cheat *SaveCheat
+		files []string
+	}
+	var jobs []job
+	touched := map[string]bool{}
+	for _, i := range chosen {
+		if i < 0 || i >= len(p.Cheats) {
+			return "", cheatError("none", i)
+		}
+		ch := &p.Cheats[i]
+		if ch.Why != "" {
+			return "", cheatError("off", ch.Name)
+		}
+		files := cheatFiles(c, ch.Target)
+		if len(files) == 0 {
+			return "", cheatError("no_target", ch.Name+": "+ch.Target)
+		}
+		for _, f := range files {
+			if c.files[f].readOnly {
+				return "", cheatError("read_only", ch.Name)
+			}
+			touched[f] = true
+		}
+		jobs = append(jobs, job{ch, files})
+	}
+	var required []job
+	for i := range p.Cheats {
+		ch := &p.Cheats[i]
+		if !ch.Required {
+			continue
+		}
+		var files []string
+		for _, f := range cheatFiles(c, ch.Target) {
+			if touched[f] {
+				files = append(files, f)
+			}
+		}
+		if len(files) == 0 {
+			continue
+		}
+		if ch.Why != "" {
+			return "", cheatError("required", ch.Name)
+		}
+		already := false
+		for _, j := range jobs {
+			already = already || j.cheat == ch
+		}
+		if !already {
+			required = append(required, job{ch, files})
+		}
 	}
 	var patches []SavesPatch
-	for _, name := range names {
-		var cheat *SaveCheat
-		for i := range p.Cheats {
-			if p.Cheats[i].Name == name {
-				cheat = &p.Cheats[i]
-				break
-			}
-		}
-		if cheat == nil {
-			return "", fmt.Errorf("there is no cheat %s", name)
-		}
-		if cheat.Unsupported != "" {
-			return "", fmt.Errorf("%s cannot be applied: %s", name, cheat.Unsupported)
-		}
-		files := cheatFiles(c, cheat.Target)
-		if len(files) == 0 {
-			return "", fmt.Errorf("%s: the copy has no %s", name, cheat.Target)
-		}
-		for _, file := range files {
-			if c.files[file].readOnly {
-				return "", fmt.Errorf("%s: %s cannot be changed (the console keeps the save's own)", name, file)
-			}
-			for _, op := range cheat.ops {
+	for _, j := range append(required, jobs...) {
+		for _, file := range j.files {
+			size := c.files[file].size
+			for _, op := range j.cheat.ops {
 				at := op.at
 				if op.search != nil {
-					found, err := a.SavesEditFind(view.ID, file, hex.EncodeToString(op.search), true, 0, patches)
-					if err != nil {
-						return "", fmt.Errorf("%s: %v", name, err)
+					found := int64(-1)
+					for n, from := 0, int64(0); n < op.nth; n++ {
+						found, err = a.SavesEditFind(view.ID, file, hex.EncodeToString(op.search), true, from, patches)
+						if err != nil {
+							return "", err
+						}
+						if found < 0 {
+							break
+						}
+						from = found + 1
 					}
 					if found < 0 {
-						return "", fmt.Errorf("%s: what it searches is not in %s", name, path.Base(file))
+						return "", cheatError("not_found", j.cheat.Name)
+					}
+					if op.at > size-found {
+						return "", cheatError("outside", j.cheat.Name)
 					}
 					at = found + op.at
 				}
-				if at < 0 || at+int64(len(op.value)) > c.files[file].size {
-					return "", fmt.Errorf("%s: it writes outside %s", name, path.Base(file))
+				if at < 0 || at > size || int64(len(op.value)) > size-at {
+					return "", cheatError("outside", j.cheat.Name)
 				}
 				patches = append(patches, SavesPatch{File: file, Offset: at, Bytes: base64.StdEncoding.EncodeToString(op.value)})
 			}
@@ -445,33 +539,38 @@ func (a *App) cheatsImport(file string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	data = bytes.TrimPrefix(data, []byte("\xEF\xBB\xBF"))
+	if bytes.IndexByte(data, 0) >= 0 {
+		return "", cheatError("empty", filepath.Base(file))
+	}
 	p, err := parseSavePatch(string(data))
 	if err != nil {
 		return "", err
+	}
+	if len(p.Cheats) == 0 {
+		return "", cheatError("empty", filepath.Base(file))
 	}
 	title := p.Title
 	if stem := strings.ToUpper(strings.TrimSuffix(filepath.Base(file), filepath.Ext(file))); title == "" && savesTitlePattern.MatchString(stem) {
 		title = stem
 	}
 	if title == "" {
-		return "", errors.New("the file does not say its game: its first line must be ;<title id>")
+		return "", cheatError("no_title", filepath.Base(file))
 	}
 	to, err := a.cheatsFile(title)
 	if err != nil {
 		return "", err
 	}
-	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
-		return "", err
-	}
-	text := string(data)
+	text := strings.TrimRight(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n ")
 	if old, err := os.ReadFile(to); err == nil {
-		text = strings.TrimRight(string(old), "\r\n ") + "\r\n\r\n" + text
+		oldText := strings.ReplaceAll(string(old), "\r\n", "\n")
+		if strings.Contains(oldText, text) {
+			return "", cheatError("already", filepath.Base(file))
+		}
+		// a ":" with no file before it: a cheat of the file imported with no target of its own takes none of the last
+		text = strings.TrimRight(oldText, "\n ") + "\n\n:\n" + text
 	}
-	tmp := to + ".part"
-	if err := os.WriteFile(tmp, []byte(text), 0o644); err != nil {
-		return "", err
-	}
-	return title, os.Rename(tmp, to)
+	return title, cheatsWriteFile(to, strings.ReplaceAll(text, "\n", "\r\n")+"\r\n")
 }
 
 // SavesOpenCheats opens the folder of the cheats in the file manager (made first when it is not there).

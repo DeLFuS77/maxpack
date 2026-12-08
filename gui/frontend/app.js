@@ -5208,7 +5208,8 @@ function savesErrorText(error, code, detail) {
     busy: "savesErrBusy", install_running: "savesErrBusy", verify_running: "savesErrBusy", receive_running: "savesErrBusy", copy_running: "savesErrBusy" };
   const key = error === "console" ? byCode[code] : byError[error];
   const text = key ? t(key) : t("savesErrOther");
-  return detail && (!key || error === "io" || error === "console" || error === "cheat") ? text + " (" + detail + ")" : text;
+  if (error === "cheat" && detail) return text + " " + detail;
+  return detail && (!key || error === "io" || error === "console") ? text + " (" + detail + ")" : text;
 }
 
 function enterSaves() {
@@ -5655,6 +5656,22 @@ async function edKeyDo(k, undo, digit) {
   if (edWrite(at, [value]) && at + 1 < total) await edShow(at + 1, at + 1, true);
 }
 
+// what a cheat error of cheats.go ("cheat:<code>:<detail>") or a reason a cheat is off says, in the language
+const CHEAT_WHY = { python: "savesWhy_python", savewizard: "savesWhy_savewizard", no_file: "savesWhy_no_file", note: "savesWhy_note",
+  no_code: "savesWhy_no_code", search_alone: "savesWhy_search_alone", next_alone: "savesWhy_next_alone", position: "savesWhy_position",
+  value: "savesWhy_value", command: "savesWhy_command" };
+const CHEAT_ERRORS = { name: "savesCE_name", no_changes: "savesCE_no_changes", files: "savesCE_files", no_title: "savesCE_no_title",
+  dup: "savesCE_dup", none: "savesCE_none", off: "savesCE_off", no_target: "savesCE_no_target", read_only: "savesCE_read_only",
+  required: "savesCE_required", not_found: "savesCE_not_found", outside: "savesCE_outside", empty: "savesCE_empty", already: "savesCE_already" };
+function cheatText(text) {
+  const m = /^cheat:([a-z_]+):([\s\S]*)$/.exec(String(text || ""));
+  if (!m || !CHEAT_ERRORS[m[1]]) return String(text || "");
+  return t(CHEAT_ERRORS[m[1]]) + (m[2] ? " (" + m[2] + ")" : "");
+}
+function cheatWhy(c) {
+  return CHEAT_WHY[c.why] ? t(CHEAT_WHY[c.why]) + (c.detail ? " (" + c.detail + ")" : "") : c.why;
+}
+
 // the changes of the editor kept as a cheat of the game, with a name
 async function edCheat() {
   if (!ed || !ed.patches.size || ed.saving) return;
@@ -5667,12 +5684,12 @@ async function edCheat() {
   try {
     await go.call("SavesCheatAdd", ed.id, name, edPatchList());
     toast(t("savesCheatSaved") + " " + name);
-  } catch (error) { toast(message(error)); }
+  } catch (error) { toast(cheatText(message(error))); }
 }
 
 // the cheats of a copy's game, with a box each; those chosen are applied to a new copy
 async function savesCheatsFor(f, slot) {
-  const list = await go.call("SavesCheats", slot.tid).catch(error => { toast(message(error)); return null; });
+  const list = await go.call("SavesCheats", slot.tid).catch(error => { toast(cheatText(message(error))); return null; });
   if (!list) return;
   if (!list.length) { toast(t("savesCheatsNone")); return; }
   $("saves-cheats-list").replaceChildren(...list.map(c => {
@@ -5680,19 +5697,19 @@ async function savesCheatsFor(f, slot) {
     label.className = "check";
     const box = document.createElement("input");
     box.type = "checkbox";
-    box.value = c.name;
+    box.value = String(c.index);
     box.checked = c.applicable && c.default;
     box.disabled = !c.applicable;
     const text = document.createElement("span");
-    text.textContent = c.name + (c.applicable ? "" : " — " + t("savesCheatOff") + " " + c.why);
+    text.textContent = c.name + (c.required ? " · " + t("savesCheatRequired") : "") + (c.applicable ? "" : " — " + t("savesCheatOff") + " " + cheatWhy(c));
     label.append(box, text);
     item.append(label);
     return item;
   }));
   if (await ask($("saves-cheats-dialog")) !== "go") return;
-  const names = [...document.querySelectorAll("#saves-cheats-list input:checked")].map(box => box.value);
-  if (!names.length) return;
-  await savesRun(() => go.call("SavesCheatApply", f.path, names).catch(error => ({ error: "cheat", message: message(error) })),
+  const chosen = [...document.querySelectorAll("#saves-cheats-list input:checked")].map(box => Number(box.value));
+  if (!chosen.length) return;
+  await savesRun(() => go.call("SavesCheatApply", f.path, chosen).catch(error => ({ error: "cheat", message: cheatText(message(error)) })),
     path => t("savesCheatApplied") + " " + ltr(baseName(path)));
 }
 
@@ -5702,7 +5719,7 @@ function setupSavesEditor() {
     if (event.key === "Enter") { event.preventDefault(); $("saves-cheat-name-dialog").close("go"); }
   });
   $("saves-cheat-import").addEventListener("click", async () => {
-    const title = await go.call("SavesCheatImport").catch(error => { toast(message(error)); return ""; });
+    const title = await go.call("SavesCheatImport").catch(error => { toast(cheatText(message(error))); return ""; });
     if (title) toast(t("savesCheatImported") + " " + title);
   });
   $("saves-cheat-open").addEventListener("click", () => go.call("SavesOpenCheats").catch(error => toast(message(error))));

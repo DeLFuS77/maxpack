@@ -288,7 +288,7 @@ func (c *savesEditCopy) changes(patches []SavesPatch, only string) (map[string][
 		if err != nil {
 			return nil, err
 		}
-		if p.Offset < 0 || p.Offset+int64(len(data)) > e.size {
+		if p.Offset < 0 || p.Offset > e.size || int64(len(data)) > e.size-p.Offset {
 			return nil, fmt.Errorf("a change at %d goes outside %s", p.Offset, p.File)
 		}
 		if only == "" || p.File == only {

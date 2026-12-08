@@ -3,12 +3,22 @@
 package dt
 
 import (
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"fmt"
 	"os"
+	"time"
 
 	_ "modernc.org/sqlite"
 )
+
+// randHex returns n random bytes as a lowercase hex string (for the source device id and the user uuid).
+func randHex(n int) string {
+	b := make([]byte, n)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
 
 // The retail console asks for a metadata database (opcode 0xB2, fileType 1) before it pulls the files: a small SQLite
 // file that tells it whose save this is and which entries to expect. Account binding for the upload is in this DB
@@ -60,8 +70,11 @@ func savePath(destUserID uint64, titleID string) string {
 }
 
 // BuildMetadata builds the metadata DB for the destination user and the selected saves, and returns the SQLite file
-// bytes. destUserID is the destination console's local user id (the 8-hex value, as an integer).
-func BuildMetadata(destUserID uint64, entries []Entry) ([]byte, error) {
+// bytes. destUserID is the destination console's local user id (the 8-hex value, as an integer) and destAccountID its
+// 8-byte account id as an integer. The column values follow a real PS5 metadata DB (GarlicTransfer's template): a
+// device_info row describing the source device, dir_entry_info with an empty title_id (the title lives in the path),
+// and users_savedata keyed by the title id.
+func BuildMetadata(destUserID, destAccountID uint64, entries []Entry) ([]byte, error) {
 	tmp, err := os.CreateTemp("", "mp-dt-meta-*.db")
 	if err != nil {
 		return nil, err
@@ -74,7 +87,7 @@ func BuildMetadata(destUserID uint64, entries []Entry) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := writeMetadata(db, destUserID, entries); err != nil {
+	if err := writeMetadata(db, destUserID, destAccountID, entries); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -84,30 +97,37 @@ func BuildMetadata(destUserID uint64, entries []Entry) ([]byte, error) {
 	return os.ReadFile(path)
 }
 
-func writeMetadata(db *sql.DB, destUserID uint64, entries []Entry) error {
+func writeMetadata(db *sql.DB, destUserID, destAccountID uint64, entries []Entry) error {
 	for _, stmt := range metadataSchema {
 		if _, err := db.Exec(stmt); err != nil {
 			return fmt.Errorf("dt: schema: %w", err)
 		}
 	}
-	// One destination user. account_id 0 (the console binds by user id + path; approval is checked separately via the
-	// power request). npenv "np", shown as an online transfer target.
+	// The source device the save is "coming from": a PS5, with a fresh device id (values as a real PS5's own row).
 	if _, err := db.Exec(
-		`INSERT INTO user_info_tbl (user_id, user_name, trophy_sync, account_id, login_id, online_id, avatar, npenv, online_user, target_owner, target_user_id, uuid, savedata_auto_upload, savedata_auto_sync) VALUES (?, '', 0, 0, '', '', '', 'np', 1, 1, 0, '', 1, 1)`,
-		int64(destUserID)); err != nil {
+		`INSERT INTO device_info_tbl (bd_drive, platform, device_id, network_type, direct_access, device_model, product_sub_code) VALUES (1, 'PS5', ?, 1, 0, 0, 20)`,
+		randHex(16)); err != nil {
 		return err
 	}
+	// One destination user, bound by its user id and account id.
+	if _, err := db.Exec(
+		`INSERT INTO user_info_tbl (user_id, user_name, trophy_sync, account_id, login_id, online_id, avatar, npenv, online_user, target_owner, target_user_id, uuid, savedata_auto_upload, savedata_auto_sync) VALUES (?, '', 0, ?, '', '', '', 'np', 1, 1, 0, ?, 1, 1)`,
+		int64(destUserID), int64(destAccountID), randHex(8)); err != nil {
+		return err
+	}
+	now := time.Now().Unix()
 	for _, e := range entries {
 		dir := savePath(destUserID, e.TitleID)
 		total := int64(e.total())
+		// The title lives in the path; dir_entry_info.title_id stays empty, as on a real console.
 		if _, err := db.Exec(
-			`INSERT INTO dir_entry_info_tbl (id, path, partition, target_type, target_subtype, title_id, content_id, actual_size, transfer_size, required_size, required_zone_size) VALUES (?, ?, 1, 3, 0, ?, '', ?, ?, ?, ?)`,
-			int64(e.ID), dir+"/", e.TitleID, total, total, total, total); err != nil {
+			`INSERT INTO dir_entry_info_tbl (id, path, partition, target_type, target_subtype, title_id, content_id, actual_size, transfer_size, required_size, required_zone_size) VALUES (?, ?, 1, 3, 0, '', '', ?, ?, ?, 0)`,
+			int64(e.ID), dir+"/", total, total, total); err != nil {
 			return err
 		}
 		if _, err := db.Exec(
-			`INSERT INTO users_savedata_tbl (user_id, title_id, path_to_title_id, size, bu_size, format_type, upload_setting, already_exists, last_modified_time) VALUES (?, ?, ?, ?, 0, 0, 0, 0, 0)`,
-			int64(destUserID), e.TitleID, dir, total); err != nil {
+			`INSERT INTO users_savedata_tbl (user_id, title_id, path_to_title_id, size, bu_size, format_type, upload_setting, already_exists, last_modified_time) VALUES (?, ?, ?, ?, ?, 1, 1, 0, ?)`,
+			int64(destUserID), e.TitleID, e.TitleID, total, total, now); err != nil {
 			return err
 		}
 	}

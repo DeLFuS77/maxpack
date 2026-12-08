@@ -26,12 +26,13 @@ import (
 
 // transferSource serves one open backup's files to the Data Transfer engine.
 type transferSource struct {
-	path       string // the .mpsave on disk
-	titleID    string
-	dir        string
-	destUserID uint64 // the destination console's local user id (8-hex, as an integer)
-	login      string // the destination user's login id, for the 0xB5 registry read
-	files      []transferFile
+	path          string // the .mpsave on disk
+	titleID       string
+	dir           string
+	destUserID    uint64 // the destination console's local user id (8-hex, as an integer)
+	destAccountID uint64 // the destination owner's 8-byte account id
+	login         string // the destination user's login id, for the 0xB5 registry read
+	files         []transferFile
 }
 
 // transferFile is one decrypted file inside the backup: its zip entry name ("files/…"), its console-relative path and
@@ -43,7 +44,7 @@ type transferFile struct {
 }
 
 // openTransferSource reads an open-backup .mpsave and prepares it for transfer to the given destination user.
-func openTransferSource(mpsavePath string, destUserID uint64, login string) (*transferSource, error) {
+func openTransferSource(mpsavePath string, destUserID, destAccountID uint64, login string) (*transferSource, error) {
 	z, err := zip.OpenReader(mpsavePath)
 	if err != nil {
 		return nil, err
@@ -87,7 +88,7 @@ func openTransferSource(mpsavePath string, destUserID uint64, login string) (*tr
 	if manifest.TitleID == "" || manifest.DirName == "" {
 		return nil, errors.New("manifest.json names no save")
 	}
-	src := &transferSource{path: mpsavePath, titleID: manifest.TitleID, dir: manifest.DirName, destUserID: destUserID, login: login}
+	src := &transferSource{path: mpsavePath, titleID: manifest.TitleID, dir: manifest.DirName, destUserID: destUserID, destAccountID: destAccountID, login: login}
 	for _, f := range manifest.Files {
 		if !strings.HasPrefix(f.Path, "files/") || strings.HasSuffix(f.Path, "/") {
 			continue // only the decrypted file tree; skip image/, meta/, directories
@@ -112,7 +113,7 @@ func (s *transferSource) Metadata() ([]byte, error) {
 	for i, f := range s.files {
 		files[i] = dt.File{Path: f.rel, Size: f.size}
 	}
-	return dt.BuildMetadata(s.destUserID, []dt.Entry{{ID: transferEntryID, TitleID: s.titleID, Dir: s.dir, Files: files}})
+	return dt.BuildMetadata(s.destUserID, s.destAccountID, []dt.Entry{{ID: transferEntryID, TitleID: s.titleID, Dir: s.dir, Files: files}})
 }
 
 // Items returns each file as a GFP5 item: its header and a function that opens its bytes from the .mpsave.
@@ -186,6 +187,10 @@ func (a *App) SavesTransferSend(name, destAccountHex, destUserHex string) SavesR
 	if err != nil {
 		return SavesResult{Error: "bad_account", Message: err.Error()}
 	}
+	destAccount, err := strconv.ParseUint(strings.TrimPrefix(strings.TrimSpace(destAccountHex), "0x"), 16, 64)
+	if err != nil {
+		return SavesResult{Error: "bad_account", Message: "the account id is not valid"}
+	}
 	userHex := strings.TrimPrefix(strings.TrimSpace(destUserHex), "0x")
 	destUser, err := strconv.ParseUint(userHex, 16, 32)
 	if err != nil || len(userHex) != 8 {
@@ -195,7 +200,7 @@ func (a *App) SavesTransferSend(name, destAccountHex, destUserHex string) SavesR
 	if addr == "" || code == "" {
 		return SavesResult{Error: "no_console"}
 	}
-	src, err := openTransferSource(filepath.Join(a.SavesFolder(), name), destUser, "")
+	src, err := openTransferSource(filepath.Join(a.SavesFolder(), name), destUser, destAccount, "")
 	if err != nil {
 		return SavesResult{Error: "bad_backup", Message: err.Error()}
 	}

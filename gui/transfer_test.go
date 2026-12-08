@@ -47,7 +47,7 @@ func writeFixtureMpsave(t *testing.T) string {
 
 func TestOpenTransferSource(t *testing.T) {
 	path := writeFixtureMpsave(t)
-	src, err := openTransferSource(path, 0x11dcf0c6, "player1")
+	src, err := openTransferSource(path, 0x11dcf0c6, 0x0D52645A981203C7, "player1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func TestOpenTransferSource(t *testing.T) {
 
 func TestTransferSourceItemsAndMetadata(t *testing.T) {
 	path := writeFixtureMpsave(t)
-	src, err := openTransferSource(path, 0x11dcf0c6, "player1")
+	src, err := openTransferSource(path, 0x11dcf0c6, 0x0D52645A981203C7, "player1")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -19,7 +19,8 @@ func TestBuildMetadata(t *testing.T) {
 		Files:   []File{{Path: "memory.dat", Size: 1048576}, {Path: "sce_sys/param.sfo", Size: 2860}},
 	}}
 	const destUser = 0x11dcf0c6
-	b, err := BuildMetadata(destUser, entries)
+	const destAccount = 0x0D52645A981203C7
+	b, err := BuildMetadata(destUser, destAccount, entries)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,19 +42,28 @@ func TestBuildMetadata(t *testing.T) {
 	}
 	defer db.Close()
 
-	var uid int64
+	var uid, acct int64
 	var npenv string
-	if err := db.QueryRow("SELECT user_id, npenv FROM user_info_tbl").Scan(&uid, &npenv); err != nil {
+	if err := db.QueryRow("SELECT user_id, account_id, npenv FROM user_info_tbl").Scan(&uid, &acct, &npenv); err != nil {
 		t.Fatal(err)
 	}
-	if uid != destUser || npenv != "np" {
-		t.Errorf("user row: user_id %#x npenv %q", uid, npenv)
+	if uid != destUser || acct != destAccount || npenv != "np" {
+		t.Errorf("user row: user_id %#x account_id %#x npenv %q", uid, acct, npenv)
+	}
+
+	// device_info describes the source: one PS5 row.
+	var plat string
+	if err := db.QueryRow("SELECT platform FROM device_info_tbl").Scan(&plat); err != nil {
+		t.Fatalf("device_info: %v", err)
+	}
+	if plat != "PS5" {
+		t.Errorf("device platform %q", plat)
 	}
 
 	var path, title string
 	var tType int
-	var actual int64
-	if err := db.QueryRow("SELECT path, title_id, target_type, actual_size FROM dir_entry_info_tbl WHERE id=1").Scan(&path, &title, &tType, &actual); err != nil {
+	var actual, zone int64
+	if err := db.QueryRow("SELECT path, title_id, target_type, actual_size, required_zone_size FROM dir_entry_info_tbl WHERE id=1").Scan(&path, &title, &tType, &actual, &zone); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(path, "/user/home/11dcf0c6/savedata_prospero/PPSA01325") {
@@ -65,8 +75,16 @@ func TestBuildMetadata(t *testing.T) {
 	if actual != 1048576+2860 {
 		t.Errorf("actual_size %d, want %d", actual, 1048576+2860)
 	}
-	if title != "PPSA01325" {
-		t.Errorf("title_id %q", title)
+	if title != "" || zone != 0 {
+		t.Errorf("dir_entry title_id should be empty and zone 0, got %q %d", title, zone)
+	}
+	// The title lives in users_savedata_tbl.
+	var sdTitle string
+	if err := db.QueryRow("SELECT title_id FROM users_savedata_tbl WHERE user_id=?", int64(destUser)).Scan(&sdTitle); err != nil {
+		t.Fatal(err)
+	}
+	if sdTitle != "PPSA01325" {
+		t.Errorf("users_savedata title_id %q", sdTitle)
 	}
 
 	var sdCount int

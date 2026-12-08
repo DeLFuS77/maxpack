@@ -552,6 +552,20 @@
   <form method="dialog" class="dialog-actions"><button value="cancel" class="quiet" data-t="cancel" autofocus></button><button value="go" class="primary" data-t="savesRestore"></button></form>
 </dialog>
 
+<!-- Transfer an open backup to another console (poses as the source console; SavesTransferSend) -->
+<dialog id="saves-transfer-dialog" class="warn-dialog" aria-labelledby="saves-transfer-title" aria-describedby="saves-transfer-text">
+  <h2 id="saves-transfer-title" data-t="savesTransferTitle"></h2>
+  <p class="muted" id="saves-transfer-text"></p>
+  <div class="saves-pick">
+    <label><span data-t="savesTransferAccount"></span> <input id="saves-transfer-account" class="passcode" type="text" spellcheck="false" autocomplete="off" placeholder="0000000000000000"></label>
+    <label><span data-t="savesTransferUser"></span> <input id="saves-transfer-user" class="passcode short" type="text" spellcheck="false" autocomplete="off" placeholder="00000000"></label>
+  </div>
+  <p class="hint" data-t="savesTransferSteps"></p>
+  <label class="check"><input id="saves-transfer-cloud" type="checkbox"><span data-t="savesTransferCloud"></span></label>
+  <label class="check"><input id="saves-transfer-fw" type="checkbox"><span data-t="savesTransferFw"></span></label>
+  <form method="dialog" class="dialog-actions"><button value="cancel" class="quiet" data-t="cancel" autofocus></button><button value="go" id="saves-transfer-go" class="primary" data-t="savesTransferGo"></button></form>
+</dialog>
+
 <!-- The name of a cheat made of the editor's changes -->
 <dialog id="saves-cheat-name-dialog" class="warn-dialog" aria-labelledby="saves-cheat-name-title">
   <h2 id="saves-cheat-name-title" data-t="savesCheatNameTitle"></h2>

@@ -5201,7 +5201,9 @@ function savesSlotOf(name) {
 function savesErrorText(error, code, detail) {
   const byError = { no_console: "savesErrNoConsole", unreachable: "consoleUnreachable", bad_code: "savesErrCode", locked: "savesErrLocked",
     receive_off: "consoleReceiveOff", old_console: "savesErrOld", bad_name: "savesErrName", exists: "savesErrExists", io: "savesErrIo",
-    cancelled: "savesErrCancelled", busy: "savesErrBusy", cheat: "savesCheatFailed" };
+    cancelled: "savesErrCancelled", stopped: "savesErrCancelled", busy: "savesErrBusy", cheat: "savesCheatFailed",
+    bad_account: "savesErrAccount", bad_user: "savesErrUser", bad_backup: "savesErrBackup", no_network: "savesErrNetwork",
+    transfer: "savesErrTransfer" };
   const byCode = { game_running: "savesErrGame", save_in_use: "savesErrGame", no_slot: "savesErrNoSlot", other_slot: "savesErrOtherSlot",
     other_console: "savesErrOtherConsole", other_game: "savesErrOtherGame", bad_backup: "savesErrBad", incomplete_backup: "savesErrBad",
     no_space: "savesErrSpace", too_big: "savesErrTooBig", exists: "savesErrExists", saves_running: "savesErrBusy", upload_running: "savesErrBusy",
@@ -5292,6 +5294,7 @@ function paintSaves() {
     if (slot && slot.kind === "o") {
       item.append(savesButton(t("savesEdit"), saves.busy, () => savesEditOpen(f.path)));
       item.append(savesButton(t("savesCheats"), saves.busy, () => savesCheatsFor(f, slot)));
+      item.append(savesButton(t("savesTransfer"), saves.busy || !!view.error, () => savesTransfer(f)));
     }
     item.append(savesButton(t("savesUpload"), saves.busy || !!view.error, () => savesUpload(f.path)));
     return item;
@@ -5421,6 +5424,26 @@ async function savesRestore(b, slot) {
   if (await ask(dialog) !== "go") return;
   const uid = userSelect.value, dir = dirSelect.value;
   await savesRun(() => go.call("SavesRestore", b.drive, b.name, uid, slot.tid, dir), () => t("savesRestoreStarted"));
+}
+
+// Transfer an open backup to another console: pose as the source console (SavesTransferSend). The dialog takes the
+// other console's account id and user id, and needs both safety boxes ticked (its saves backed up to the cloud, and
+// it on the latest system). Only an open ("para otro usuario") backup can be sent.
+async function savesTransfer(f) {
+  const slot = savesSlotOf(f.name);
+  if (!slot || slot.kind !== "o") { toast(t("savesTransferOnlyOpen")); return; }
+  const dialog = $("saves-transfer-dialog");
+  const account = $("saves-transfer-account"), user = $("saves-transfer-user");
+  const cloud = $("saves-transfer-cloud"), fw = $("saves-transfer-fw"), go2 = $("saves-transfer-go");
+  account.value = ""; user.value = ""; cloud.checked = false; fw.checked = false;
+  $("saves-transfer-text").textContent = f.name + ": " + t("savesTransferText");
+  const hex = (el, n) => new RegExp("^[0-9a-fA-F]{" + n + "}$").test(el.value.trim().replace(/^0x/i, ""));
+  const refresh = () => { go2.disabled = !(cloud.checked && fw.checked && hex(account, 16) && hex(user, 8)); };
+  account.oninput = refresh; user.oninput = refresh; cloud.onchange = refresh; fw.onchange = refresh;
+  refresh();
+  if (await ask(dialog) !== "go") return;
+  await savesRun(() => go.call("SavesTransferSend", f.name, account.value.trim(), user.value.trim()),
+    () => t("savesTransferSent"), { kind: "transfer", name: f.name });
 }
 
 // ---- the editor of a copy for another user (savesedit.go) -------------------------------------------------------

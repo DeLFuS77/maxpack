@@ -108,6 +108,21 @@ func TestSavesCoverOfTheSameGame(t *testing.T) {
 	}
 }
 
+// TestSavesCoverOffline: a store that cannot be reached says nothing of a title: it is asked again later (and not
+// store after store while there is no network).
+func TestSavesCoverOffline(t *testing.T) {
+	a, f, _ := newCoversApp(t, true)
+	good := a.coversBase
+	a.coversBase = "http://127.0.0.1:1"
+	if got := a.SavesCover("PPSA01285"); got != "" {
+		t.Fatalf("offline gave %q", got)
+	}
+	a.coversBase = good
+	if got := a.SavesCover("PPSA01285"); got == "" || len(f.paths) != 1 {
+		t.Fatalf("online again: %q, asked %v", got, f.paths)
+	}
+}
+
 // TestSavesCoverOff: with the setting off (as it comes) MaxPack does not go to the store, and what is no title id
 // is never asked.
 func TestSavesCoverOff(t *testing.T) {

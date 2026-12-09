@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sync"
 )
 
 // A game's backups as one file: the backups of the console come down into a zip in the saves folder of this PC
@@ -175,6 +176,40 @@ func (a *App) SavesUnzip(path string) SavesResult {
 // savesZipNames is the backups a group's zip holds, by name (as SavesUnzip would take them): at most 64, none for a
 // file that is no zip.
 func savesZipNames(path string) []string {
+	// the list is asked every two seconds: a zip is opened once, until it changes
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil
+	}
+	key := savesZipKey{path, info.Size(), info.ModTime().UnixNano()}
+	savesZipSeen.Lock()
+	kept, ok := savesZipSeen.names[key]
+	savesZipSeen.Unlock()
+	if ok {
+		return kept
+	}
+	names := savesZipRead(path)
+	savesZipSeen.Lock()
+	if savesZipSeen.names == nil || len(savesZipSeen.names) > 512 {
+		savesZipSeen.names = map[savesZipKey][]string{}
+	}
+	savesZipSeen.names[key] = names
+	savesZipSeen.Unlock()
+	return names
+}
+
+type savesZipKey struct {
+	path  string
+	size  int64
+	mtime int64
+}
+
+var savesZipSeen struct {
+	sync.Mutex
+	names map[savesZipKey][]string
+}
+
+func savesZipRead(path string) []string {
 	r, err := zip.OpenReader(path)
 	if err != nil {
 		return nil

@@ -111,7 +111,11 @@ func (a *App) SavesCover(titleID string) string {
 		}
 	}
 	for _, q := range asks {
-		data := coverFetch(base + "/" + q.store + "/999/" + q.id + "_00/image?w=256&h=256")
+		data, reached := coverFetch(base + "/" + q.store + "/999/" + q.id + "_00/image?w=256&h=256")
+		if !reached {
+			// no network, or no store: nothing is known of the title, and the other stores are not tried in vain
+			return ""
+		}
 		url := coverURL(data)
 		if url == "" {
 			continue
@@ -153,19 +157,23 @@ func coversStoresOf(titleID string, others []string) []string {
 	return stores
 }
 
-// coverFetch is what an address gives, nil unless it answers 200 with at most coversMost bytes.
-func coverFetch(url string) []byte {
+// coverFetch is what an address gives, nil unless it answers 200 with at most coversMost bytes; reached is whether
+// it answered at all (false: no network, or the store is down).
+func coverFetch(url string) (data []byte, reached bool) {
 	resp, err := coversClient.Get(url)
 	if err != nil {
-		return nil
+		return nil, false
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil
+		return nil, true
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, coversMost+1))
-	if err != nil || len(data) > coversMost {
-		return nil
+	data, err = io.ReadAll(io.LimitReader(resp.Body, coversMost+1))
+	if err != nil {
+		return nil, false
 	}
-	return data
+	if len(data) > coversMost {
+		return nil, true
+	}
+	return data, true
 }

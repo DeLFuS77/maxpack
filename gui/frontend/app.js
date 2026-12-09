@@ -5204,7 +5204,7 @@ const saves = { view: null, user: "", drive: "internal", timer: 0, asking: false
   // what the table of titles says of the games seen, by title id, and the title ids asked
   titles: {}, titlesAsked: new Set(),
   // the title ids whose cover was asked of MaxPack's covers (SavesCover: the ones kept, and the store's with its setting on)
-  coverAsked: new Set() };
+  coverAsked: new Set(), iconBusy: new Set() };
 
 // a backup's name: <title id>_<save>_<user>_<date>_<x|o>.mpsave (the save may hold "_"); null for another name
 function savesSlotOf(name) {
@@ -5351,6 +5351,8 @@ function savesAllCopies(game, files) {
     open.size += one.f.size || 0;
     last = one;
   }
+  // the copies only here own their files too: a zip taken apart is one copy with them, not another
+  for (const copy of copies) if (!copy.backups.length) for (const one of copy.items) owner.set(one.name, copy);
   for (const zip of files ? files.zips : []) {
     const inside = (zip.names || []).map(name => ({ name, slot: savesSlotOf(name) })).filter(x => x.slot);
     const owners = new Set(inside.map(x => owner.get(x.name)).filter(Boolean));
@@ -5362,7 +5364,9 @@ function savesAllCopies(game, files) {
   }
   for (const copy of copies) {
     copy.console = copy.backups.length > 0;
-    copy.pc = copy.loose.length + copy.zips.length > 0;
+    // on this PC only when every one of its files is (loose, or in a zip): part of it here is not the copy
+    const here = new Set([...copy.loose.map(f => f.name), ...copy.zips.flatMap(zip => zip.names || [])]);
+    copy.pc = copy.items.length ? copy.items.every(one => here.has(one.name)) : copy.zips.length > 0;
     if (!copy.console) copy.items.sort((a, b) => (a.dir < b.dir ? -1 : a.dir > b.dir ? 1 : 0));
   }
   return copies.sort((a, b) => b.secs - a.secs);
@@ -5941,7 +5945,9 @@ async function savesAskIcons(games, uid) {
     // not every save has one (a game's settings often have none): its saves are tried in turn, a few of them
     const tries = game.saves.map(entry => entry.save).filter(s => s && s.size != null).slice(0, 6);
     const key = uid + "|" + game.tid;
-    if (saves.icons[game.tid] || (saves.iconAsked.has(key) && saves.coverAsked.has(game.tid))) continue;
+    if (saves.icons[game.tid] || saves.iconBusy.has(key) || (saves.iconAsked.has(key) && saves.coverAsked.has(game.tid))) continue;
+    // one run at a time for each game: another paint while this one waits must not go on to the store's cover
+    saves.iconBusy.add(key);
     const fresh = !saves.iconAsked.has(key);
     saves.iconAsked.add(key);
     let icon = "";
@@ -5950,6 +5956,7 @@ async function savesAskIcons(games, uid) {
       if (icon) break;
     }
     if (!icon) icon = await savesStoreCover(game.tid);
+    saves.iconBusy.delete(key);
     if (!icon) continue;
     saves.icons[game.tid] = icon;
     if (state.section === "saves" && !consoleCover({ titleId: game.tid }, state.consoleIcons, state.lists.console)) paintSavesSide();
@@ -6057,19 +6064,22 @@ async function savesBackupAll(game, kind) {
   saves.busy = true;
   paintSaves();
   let said = "", done = 0;
+  const names = [];
   for (const s of todo) {
     const before = (savesData().last || {}).seq;
     const r = await go.call("SavesBackup", uid, s.title_id, s.dir, kind, drive).catch(error => ({ error: "io", message: message(error) }));
     if (r && r.error) { said = s.dir + ": " + savesErrorText(r.error, r.code, r.message); break; }
     const last = await savesJobEnd(before);
-    if (!last || last.end !== "done") { said = s.dir + ": " + savesErrorText("console", (last && (last.code || last.end)) || "", (last && last.detail) || ""); break; }
+    if (!last || last.end !== "done") { said = s.dir + ": " + savesJobFailed(last); break; }
+    if (last.name) names.push(last.name);
     done++;
   }
   saves.busy = false;
   toast(said || t("savesBackedUp") + " " + done + "/" + todo.length);
   saves.view = null;
   await loadSaves();
-  return !said && done === todo.length;
+  // the names of the backups made, all of them or none: what a chain goes on with
+  return !said && done === todo.length && names.length === todo.length ? names : null;
 }
 
 // The game of the list as it is now (after a backup the list was asked again).
@@ -6080,32 +6090,38 @@ function savesGameNow(tid) {
 // dialog opens on where they go (the same game of another region, or another user's saves), to be confirmed there.
 async function savesSendTo(tid, into, user) {
   const game = savesGameNow(tid);
-  if (!game || !(await savesBackupAll(game, "decrypted"))) return;
-  const now = savesGameNow(tid), set = now ? savesSets(now).find(x => x.kind === "o") : null;
-  if (set) await savesRestoreAll(now, set.items.map(i => i.backup), into, user);
+  if (!game) return;
+  const names = await savesBackupAll(game, "decrypted");
+  if (!names) return;
+  // the backups just made, by their names in a list asked now: never an older copy that happens to be the newest
+  const view = await savesFresh(), made = view ? savesMade(view.data.backups, names) : null;
+  if (!made) { toast(savesErrorText("unreachable")); return; }
+  await savesRestoreAll({ tid, saves: [] }, made, into, user);
 }
 // Pass the game's saves to another console: an exact copy of all of them is made, it comes down to this PC, and the
 // transfer's dialog opens with it (savesTransfer sends the game's exact backups together).
 async function savesSendToConsole(tid) {
   const game = savesGameNow(tid);
-  if (!game || !(await savesBackupAll(game, "encrypted"))) return;
-  const now = savesGameNow(tid), set = now ? savesSets(now).find(x => x.kind === "x") : null;
-  if (!set) return;
+  if (!game) return;
+  const names = await savesBackupAll(game, "encrypted");
+  if (!names) return;
+  const view = await savesFresh(), made = view ? savesMade(view.data.backups, names) : null;
+  if (!made) { toast(savesErrorText("unreachable")); return; }
   saves.busy = true;
   let said = "";
-  for (const item of set.items) {
-    saves.transfer = { kind: "download", name: item.backup.name, done: 0, total: 0 };
+  for (const backup of made) {
+    saves.transfer = { kind: "download", name: backup.name, done: 0, total: 0 };
     paintSavesJob();
-    const r = await go.call("SavesDownload", item.backup.drive, item.backup.name, item.backup.size).catch(error => ({ error: "io", message: message(error) }));
-    if (r && r.error && r.error !== "exists") { said = savesErrorText(r.error, r.code, r.message); break; }
+    const r = await go.call("SavesDownload", backup.drive, backup.name, backup.size).catch(error => ({ error: "io", message: message(error) }));
+    if (r && r.error && r.error !== "exists") { said = backup.name + ": " + savesErrorText(r.error, r.code, r.message); break; }
   }
   saves.busy = false;
   saves.transfer = null;
-  saves.view = null;
-  await loadSaves();
-  if (said) { toast(said); return; }
-  const file = ((saves.view && saves.view.files) || []).find(f => f.name === set.items[0].backup.name);
-  if (file) await savesTransfer(file);
+  const after = said ? null : await savesFresh();
+  if (said || !after) { toast(said || savesErrorText("unreachable")); saves.view = null; await loadSaves(); return; }
+  const file = (after.files || []).find(f => f.name === made[0].name);
+  if (!file) { toast(t("savesErrIo")); return; }
+  await savesTransfer(file);
 }
 // A copy that is only on this PC up to the console: its zip's backups, or its loose files one after another.
 async function savesUploadCopy(copy) {
@@ -6126,17 +6142,49 @@ async function savesUploadCopy(copy) {
   await loadSaves();
 }
 
-// what the console did last, once its job at work is over (asked every second; null when it cannot be asked)
+// What a console job did, once its list says it is over: no job at work, and what it did last is another thing than
+// before it was asked (its seq); null while it is not (also for a console that started again and did nothing).
+function savesJobOver(data, before) {
+  return data && !data.job && data.last && data.last.seq !== before ? data.last : null;
+}
+// The backups of these names in a list of the console's, in the list's order; null unless every one is there.
+function savesMade(backups, names) {
+  const made = (backups || []).filter(b => names.includes(b.name));
+  return names.length && made.length === names.length ? made : null;
+}
+// What the console did last, once its job at work is over (asked every second). A list that cannot be asked a few
+// times in a row, or a console with no job that never says it did anything (it started again), ends the wait:
+// null, which is the connection's fault and not the job's.
 async function savesJobEnd(before) {
+  let failed = 0, idle = 0;
   for (;;) {
     await new Promise(resolve => setTimeout(resolve, 1000));
     const view = await go.call("SavesList").catch(() => null);
-    if (!view || view.error || !view.data) return null;
+    if (!view || view.error || !view.data) {
+      if (++failed >= 6) return null;
+      continue;
+    }
+    failed = 0;
     saves.view = view;
     if (state.section === "saves") paintSavesJob();
-    const data = view.data;
-    if (!data.job && data.last && data.last.seq !== before) return data.last;
+    const over = savesJobOver(view.data, before);
+    if (over) return over;
+    if (!view.data.job && ++idle >= 20) return null;
+    if (view.data.job) idle = 0;
   }
+}
+// what to say of a job whose end did not come (savesJobEnd gave null) or was not "done"
+function savesJobFailed(last) {
+  return last ? savesErrorText("console", last.code || last.end || "", last.detail || "") : savesErrorText("unreachable");
+}
+// The console's list asked now, whatever the timer is doing, and painted: after a chain of jobs the page must show
+// what they made before the next step reads it. null when it cannot be asked.
+async function savesFresh() {
+  const view = await go.call("SavesList").catch(() => null);
+  if (!view || view.error || !view.data) return null;
+  saves.view = view;
+  if (state.section === "saves") paintSaves();
+  return view;
 }
 // Restore a whole game: the game and the user are asked as for one backup; then each save's backup goes into the save
 // of the same name, one after another, and it stops at the first that fails (what went before stays restored: the
@@ -6152,6 +6200,8 @@ async function savesRestoreAll(game, only, prefer, preferUser) {
   const open = { tid: game.tid, dir: first.dir, uid: first.uid, kind: "o" };
   const games = savesRestoreGames(users, open).filter(([tid]) => users.some(u => planFor(tid, u.uid).length));
   if (!games.length) { toast(t("savesNeedSlot")); return; }
+  // asked for a game or a user that cannot take it (no save of the same name there): said, never opened on another
+  if ((prefer && !games.some(g => g[0] === prefer)) || (preferUser && !planFor(prefer || game.tid, preferUser).length)) { toast(t("savesNeedSlot")); return; }
   const known = savesKnownNames(), names = savesNames(users, known);
   for (const item of games) item[1] = savesGameText(item[0], names.get(item[0]), savesRegion(item[0]));
   const choice = savesRestoreChoice(games, open, savesRelatedGames(games, open, names, users, known, saves.titles), prefer);
@@ -6192,7 +6242,7 @@ async function savesRestoreAll(game, only, prefer, preferUser) {
     const r = await go.call("SavesRestore", step.backup.drive, step.backup.name, uid, tid, step.dir, tid !== step.slot.tid).catch(error => ({ error: "io", message: message(error) }));
     if (r && r.error) { said = step.dir + ": " + savesErrorText(r.error, r.code, r.message); break; }
     const last = await savesJobEnd(before);
-    if (!last || last.end !== "done") { said = step.dir + ": " + savesErrorText("console", (last && (last.code || last.end)) || "", (last && last.detail) || ""); break; }
+    if (!last || last.end !== "done") { said = step.dir + ": " + savesJobFailed(last); break; }
     done++;
   }
   saves.busy = false;

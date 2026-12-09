@@ -258,7 +258,8 @@ console.log(vm.runInContext(` + "`" + `(() => {
     ["o", "2a2b2c2d", false, true, "SAVEFILE00+SAVEFILE0P", 2, 0, Date.UTC(2012, 0, 1, 10, 0, 5) / 1000],
     ["x", "2a2b2c2d", false, true, "SAVEFILE00", 0, 1, Date.UTC(2011, 11, 31, 10, 0, 0) / 1000],
     ["o", "10000001", true, false, "SAVEFILE0P", 0, 0, 1020],
-    ["o", "10000001", true, true, "SAVEFILE00+SAVEFILE0A+SAVEFILE0P", 1, 0, 1009],
+    // one of its three files is here: the copy is not on this PC (it would be thought safe here)
+    ["o", "10000001", true, false, "SAVEFILE00+SAVEFILE0A+SAVEFILE0P", 1, 0, 1009],
     ["o", "10000001", true, true, "SAVEFILE00+SAVEFILE0A", 0, 1, 410],
     ["x", "10000001", true, false, "SAVEFILE00", 0, 0, 390]]);
   same("their names", [copies[3].items.map(i => i.label), copies[0].items.map(i => i.label)], [["Save 1", "Autosave", "Profile"], ["Save 1", "Profile"]]);
@@ -267,6 +268,20 @@ console.log(vm.runInContext(` + "`" + `(() => {
   same("copies only on this PC", savesAllCopies(null, acFiles).map(c => [c.console, c.pc, c.items.length]), [[false, true, 1], [false, true, 2], [false, true, 2], [false, true, 1]]);
   same("copies only on the console", savesAllCopies(setGame, null).map(c => [c.console, c.pc]), [[true, false], [true, false], [true, false], [true, false]]);
   same("no copies", savesAllCopies(null, null), []);
+  // a zip taken apart: its files and the zip are one copy, not two
+  const apart = savesFileGroups([pf("PPSA07642_SAVEFILE00_2a2b2c2d_20120101-100000_o.mpsave"), pf("PPSA07642_SAVEFILE0P_2a2b2c2d_20120101-100005_o.mpsave"),
+    pf("PPSA07642_2a2b2c2d_20261201-101500.zip", ["PPSA07642_SAVEFILE00_2a2b2c2d_20120101-100000_o.mpsave", "PPSA07642_SAVEFILE0P_2a2b2c2d_20120101-100005_o.mpsave"])], new Map()).games[0];
+  same("a zip and its files", savesAllCopies(null, apart).map(c => [c.items.length, c.loose.length, c.zips.length, c.pc]), [[2, 2, 1, true]]);
+
+  // The end of a console job, as its list says it: over when no job is at work and what it did last is another
+  // thing than before; a console that started again (nothing done last, or the same as before) is not over
+  const jobData = (job, seq) => ({ job, last: seq == null ? null : { seq, end: "done" } });
+  same("a job's end", [savesJobOver(jobData(null, 5), 4), savesJobOver(jobData({ stage: "pack" }, 5), 4), savesJobOver(jobData(null, 4), 4),
+    savesJobOver(jobData(null, null), 4), savesJobOver(jobData(null, 1), undefined), savesJobOver(null, 4)].map(x => (x ? x.seq : null)), [5, null, null, null, 1, null]);
+  // the backups a chain made, found again in a fresh list by their names (never by when they were made)
+  const fresh = [b("PPSA07642_SAVEFILE00_10000001_20120118-091240_o.mpsave", 1), b("PPSA07642_SAVEFILE0P_10000001_20120118-091249_o.mpsave", 2), b("x_o.mpsave", 3)];
+  same("the backups just made", [savesMade(fresh, ["PPSA07642_SAVEFILE0P_10000001_20120118-091249_o.mpsave", "PPSA07642_SAVEFILE00_10000001_20120118-091240_o.mpsave"]).map(x => x.mtime),
+    savesMade(fresh, ["gone_o.mpsave", "PPSA07642_SAVEFILE00_10000001_20120118-091240_o.mpsave"]), savesMade(fresh, [])], [[1, 2], null, null]);
 
   // Undo: what the last restore wrote over, the automatic backups made together last; none when there are none
   const undoGame = { tid: "PPSA07642", saves: [

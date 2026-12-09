@@ -710,7 +710,6 @@ label .has-help, button.has-help { cursor: pointer; }
 .saves-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; list-style: none; }
 .saves-row-text { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .saves-row-text b { font-size: 15px; }
-#saves button.primary { background: var(--accent, #7c6cff); color: #fff; border-color: transparent; }
 .console-games li.saves-copyline { padding: 10px 2px; }
 .saves-copyline .saves-main b { font-size: 15px; }
 .saves-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }

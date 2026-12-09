@@ -5691,11 +5691,16 @@ function savesFold(key, head, meta, children, className) {
 // asked once for each game and user; a game with its own cover never shows it.
 async function savesAskIcons(games, uid) {
   for (const game of games) {
-    const first = game.saves.map(entry => entry.save).find(s => s && s.size != null);
+    // not every save has one (a game's settings often have none): its saves are tried in turn, a few of them
+    const tries = game.saves.map(entry => entry.save).filter(s => s && s.size != null).slice(0, 6);
     const key = uid + "|" + game.tid;
-    if (!first || saves.iconAsked.has(key) || saves.icons[game.tid]) continue;
+    if (!tries.length || saves.iconAsked.has(key) || saves.icons[game.tid]) continue;
     saves.iconAsked.add(key);
-    const icon = await go.call("SavesIcon", uid, game.tid, first.dir).catch(() => "");
+    let icon = "";
+    for (const s of tries) {
+      icon = await go.call("SavesIcon", uid, game.tid, s.dir).catch(() => "");
+      if (icon) break;
+    }
     if (!icon) continue;
     saves.icons[game.tid] = icon;
     if (state.section === "saves" && !consoleCover({ titleId: game.tid }, state.consoleIcons, state.lists.console)) paintSavesSide();

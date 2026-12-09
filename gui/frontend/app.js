@@ -74,7 +74,7 @@ const sendable = path => /\.(p5z|exfat|ffpkg|ffpfs|ffpfsc)$/i.test(path || "");
 const defaultTemplate = "{title} [{id}]";
 const defaults = { Lang: "", Theme: "system", Runtime: "", LastDest: "", Mode: "exfat", Level: 19, DeleteOriginals: false, DeletePermanently: false, LowPriority: false, NameTemplate: defaultTemplate, Threads: 0,
   RepairData: false, RepairPercent: 5, Passcode: "", KeepLeftovers: false, KeepPacks: false, ConsoleIP: "", ConsoleCode: "",
-  WatchOn: false, WatchFolder: "", WatchSend: false, QuietEnd: false, UpdateCheck: false, LibraryFolder: "", HistoryKeep: 500 };
+  WatchOn: false, WatchFolder: "", WatchSend: false, QuietEnd: false, UpdateCheck: false, StoreCovers: false, LibraryFolder: "", HistoryKeep: 500 };
 // the shares of repair data the window offers (a PAR2 set next to each .p5z or image MaxPack made)
 const percents = [1, 5, 10];
 // what an .exfat takes beyond the game it holds (made), as jobs.exfatRoom counts it: its free clusters, 0.5 % of it
@@ -2075,6 +2075,7 @@ function paintSettings() {
   $("pref-runtime-clear").hidden = !s.Runtime;
   $("pref-low").checked = !!s.LowPriority;
   $("pref-end-notice").checked = !s.QuietEnd;
+  $("pref-store-covers").checked = !!s.StoreCovers;
   paintKeys();
   // the passcode of PS5 packages: empty is the default; one being typed stays as it is
   if (document.activeElement !== $("pref-passcode")) {
@@ -5001,6 +5002,11 @@ function wire() {
   $("pref-history-keep").addEventListener("change", historyKeepChosen);
   $("pref-low").addEventListener("change", () => keep({ LowPriority: $("pref-low").checked }));
   $("pref-end-notice").addEventListener("change", () => keep({ QuietEnd: !$("pref-end-notice").checked }));
+  // covers from the store: the games asked once already are asked again once it is on
+  $("pref-store-covers").addEventListener("change", async () => {
+    await keep({ StoreCovers: $("pref-store-covers").checked });
+    saves.coverAsked.clear();
+  });
   // new versions: looked for once it is turned on (and kept), and taken with Update
   $("pref-update").addEventListener("change", async () => {
     const on = $("pref-update").checked;
@@ -5195,7 +5201,9 @@ const saves = { view: null, user: "", drive: "internal", timer: 0, asking: false
   // the list of games: what is typed in its search, its filter, the game chosen and the tab of its detail
   query: "", filter: "all", selected: "", tab: "console", shown: null,
   // what the table of titles says of the games seen, by title id, and the title ids asked
-  titles: {}, titlesAsked: new Set() };
+  titles: {}, titlesAsked: new Set(),
+  // the title ids whose cover was asked of MaxPack's covers (SavesCover: the ones kept, and the store's with its setting on)
+  coverAsked: new Set() };
 
 // a backup's name: <title id>_<save>_<user>_<date>_<x|o>.mpsave (the save may hold "_"); null for another name
 function savesSlotOf(name) {
@@ -5546,7 +5554,7 @@ function paintSaves() {
   savesAskTitles([...users.flatMap(u => (u.saves || []).map(s => s.title_id)), ...pc.games.map(game => game.tid)]);
   // their covers: the console gives the icon of any installed game, and a save's own for the others
   if (!view.error) askIcons(groups.games.map(game => ({ titleId: game.tid })));
-  if (!view.error) savesAskIcons(groups.games, saves.user);
+  if (!view.error) savesAskIcons([...groups.games, ...pc.games.filter(game => !groups.games.some(other => other.tid === game.tid))], saves.user);
   $("saves-folder").textContent = ltr(view.folder || "");
   $("saves-upload-other").disabled = saves.busy || !!view.error;
   paintSavesSide();
@@ -5913,6 +5921,15 @@ function savesFold(key, head, meta, children, className) {
   fold.append(summary, ...children);
   return fold;
 }
+// The cover MaxPack keeps of a title, or the store's when Settings lets it ask (SavesCover), asked once for each:
+// the last resort, for a game with no icon on the console and none in its saves. Not asked while the console's own
+// is still to come.
+async function savesStoreCover(tid) {
+  if (saves.coverAsked.has(tid)) return "";
+  saves.coverAsked.add(tid);
+  const own = state.consoleIcons[tid] !== undefined ? state.consoleIcons[tid] : await go.call("ConsoleIcon", tid).catch(() => "");
+  return own ? "" : go.call("SavesCover", tid).catch(() => "");
+}
 // The icon of a game the console no longer has installed: the one the system keeps of one of its saves (SavesIcon),
 // asked once for each game and user; a game with its own cover never shows it.
 async function savesAskIcons(games, uid) {
@@ -5920,13 +5937,15 @@ async function savesAskIcons(games, uid) {
     // not every save has one (a game's settings often have none): its saves are tried in turn, a few of them
     const tries = game.saves.map(entry => entry.save).filter(s => s && s.size != null).slice(0, 6);
     const key = uid + "|" + game.tid;
-    if (!tries.length || saves.iconAsked.has(key) || saves.icons[game.tid]) continue;
+    if (saves.icons[game.tid] || (saves.iconAsked.has(key) && saves.coverAsked.has(game.tid))) continue;
+    const fresh = !saves.iconAsked.has(key);
     saves.iconAsked.add(key);
     let icon = "";
-    for (const s of tries) {
+    for (const s of fresh ? tries : []) {
       icon = await go.call("SavesIcon", uid, game.tid, s.dir).catch(() => "");
       if (icon) break;
     }
+    if (!icon) icon = await savesStoreCover(game.tid);
     if (!icon) continue;
     saves.icons[game.tid] = icon;
     if (state.section === "saves" && !consoleCover({ titleId: game.tid }, state.consoleIcons, state.lists.console)) paintSavesSide();

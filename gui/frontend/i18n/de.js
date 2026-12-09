@@ -749,6 +749,8 @@ texts.de = {
   progressGame: name => "Fortschritt von " + name,
   endNotice: "Ton und Mitteilung am Ende",
   endNoticeHint: "Wenn eine Warteschlange endet und MaxPack nicht im Vordergrund ist: eine Mitteilung des Systems mit dessen Ton. Wo es keine Mitteilungen gibt (portable Version), ein kurzer Ton von MaxPack.",
+  storeCovers: "Cover aus dem PlayStation Store",
+  storeCoversHint: "Für die Spiele unter Spielstände ohne Bild (ein Spiel, das nicht mehr auf der Konsole installiert ist). MaxPack fragt den Store einmal anhand des Spielcodes und behält das Cover auf diesem PC. Der Store erfährt, welche Codes abgefragt werden.",
   updateCheck: "Nach neuen Versionen suchen",
   updateHint: "Standardmäßig aus. Bei jedem Start fragt MaxPack einmal GitHub (DeLFuS77/maxpack) nach der neuesten Veröffentlichung. Eine neuere wird nur angeboten, wenn ihre Dateiliste vom Autor von MaxPack signiert ist; unter Windows wird ihr Installationsprogramm vorher heruntergeladen und mit dieser Liste geprüft.",
   updateUnavailable: "In diesem Build nicht verfügbar: Er hat keinen Schlüssel, um die Signatur einer neuen Version zu prüfen.",

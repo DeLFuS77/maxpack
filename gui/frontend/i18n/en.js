@@ -749,6 +749,8 @@ texts.en = {
   progressGame: name => "Progress of " + name,
   endNotice: "Sound and notice at the end",
   endNoticeHint: "When a queue ends while MaxPack is not in front: a notice of the system, with its sound. Where there are no notices (the portable version), a short sound of MaxPack.",
+  storeCovers: "Covers from the PlayStation Store",
+  storeCoversHint: "For the games of Saves that have no image (a game the console no longer has installed). MaxPack asks the store by the game's code, once, and keeps the cover on this PC. The store learns which codes are asked.",
   updateCheck: "Look for new versions",
   updateHint: "Off by default. Once each time MaxPack starts, it asks GitHub (DeLFuS77/maxpack) for its latest release. A newer one is offered only if its list of files is signed by MaxPack's author; on Windows its installer is downloaded and checked against that list first.",
   updateUnavailable: "Not available in this build: it has no key to check the signature of a new version with.",

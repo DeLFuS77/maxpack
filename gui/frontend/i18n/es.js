@@ -749,6 +749,8 @@ texts.es = {
   progressGame: name => "Progreso de " + name,
   endNotice: "Sonido y aviso al terminar",
   endNoticeHint: "Cuando una cola termina y MaxPack no está delante: un aviso del sistema, con su sonido. Donde no hay avisos (la versión portátil), un sonido corto de MaxPack.",
+  storeCovers: "Carátulas de la tienda de PlayStation",
+  storeCoversHint: "Para los juegos de Partidas que no tienen imagen (un juego que ya no está instalado en la consola). MaxPack la pide a la tienda por el código del juego, una vez, y la guarda en este PC. La tienda sabe qué códigos se consultan.",
   updateCheck: "Buscar versiones nuevas",
   updateHint: "Apagado por defecto. Una vez cada vez que MaxPack arranca, pregunta a GitHub (DeLFuS77/maxpack) por su última versión. Una más nueva solo se ofrece si su lista de archivos está firmada por el autor de MaxPack; en Windows, antes se descarga su instalador y se comprueba contra esa lista.",
   updateUnavailable: "No disponible en esta compilación: no tiene la clave con la que comprobar la firma de una versión nueva.",

@@ -112,6 +112,9 @@ type Settings struct {
 	// UpdateCheck looks for a new version of MaxPack once each time it starts (see update.go); off by
 	// default, and until it is on MaxPack does not go on the internet
 	UpdateCheck bool
+	// StoreCovers takes the covers of the games of the Saves section that have none (a game the console no longer
+	// has installed) from the PlayStation Store, which then learns their title ids; off by default
+	StoreCovers bool
 	// HistoryKeep is how many queues History keeps, the newest: 100, 500, 1000, or 0 for all of them
 	HistoryKeep int
 }
@@ -295,6 +298,7 @@ func Load() (Settings, error) {
 	read("LibraryFolder", &s.LibraryFolder)
 	read("QuietEnd", &s.QuietEnd)
 	read("UpdateCheck", &s.UpdateCheck)
+	read("StoreCovers", &s.StoreCovers)
 	// a file from before History has none, and 0 means all of them: it gets the default
 	s.HistoryKeep = defaultHistoryKeep
 	read("HistoryKeep", &s.HistoryKeep)

@@ -66,17 +66,21 @@ type App struct {
 	savesStop context.CancelFunc
 
 	// what the tests stand in for; the zero values are the real ones
-	savesTarget func() (address, code string) // the console of the Saves section, instead of Settings'
-	savesFolder func() string                 // the saves folder, instead of Settings' or Documents'
-	savesPiece  int64                         // the size of an upload's pieces, instead of 64 MiB
-	emit    func(event string, data any)
-	extras  extras
-	core    string        // the engine, when not the one Locate finds
-	par2    string        // maxpack-par2, when not the one par2.Locate finds ("-" for none)
-	fs      jobs.FS       // the drives, when not the ones of the system
-	lang    func() string // the language of the notices, when not the one of the settings
-	onEvent func(i int, e core.Event)
-	onItem  func(i int, state, detail string)
+	savesTarget  func() (address, code string) // the console of the Saves section, instead of Settings'
+	savesFolder  func() string                 // the saves folder, instead of Settings' or Documents'
+	savesPiece   int64                         // the size of an upload's pieces, instead of 64 MiB
+	coversBase   string                        // the store's address of a title's image, instead of the store's own
+	coversFolder func() string                 // the covers folder, instead of the one in MaxPack's data
+	// the title ids no store had a cover of, not asked again while MaxPack runs (covers.go)
+	coversNone map[string]bool
+	emit       func(event string, data any)
+	extras     extras
+	core       string        // the engine, when not the one Locate finds
+	par2       string        // maxpack-par2, when not the one par2.Locate finds ("-" for none)
+	fs         jobs.FS       // the drives, when not the ones of the system
+	lang       func() string // the language of the notices, when not the one of the settings
+	onEvent    func(i int, e core.Event)
+	onItem     func(i int, state, detail string)
 	// the dialog that chooses a file, when not the one of the system
 	openFile func(ctx context.Context, options wailsruntime.OpenDialogOptions) (string, error)
 	// the dialog that asks where to save a file, when not the one of the system

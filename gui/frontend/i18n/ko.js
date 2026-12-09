@@ -749,6 +749,8 @@ texts.ko = {
   progressGame: name => name + " 진행률",
   endNotice: "끝날 때 소리와 알림",
   endNoticeHint: "MaxPack이 앞에 있지 않을 때 대기열이 끝나면 시스템 알림과 그 소리로 알려 줍니다. 알림이 없는 곳(포터블 버전)에서는 MaxPack의 짧은 소리가 납니다.",
+  storeCovers: "PlayStation Store 표지",
+  storeCoversHint: "저장 데이터 목록에서 이미지가 없는 게임(콘솔에 더 이상 설치되어 있지 않은 게임)을 위한 것입니다. MaxPack이 게임 코드로 스토어에 한 번 요청하고 이 PC에 표지를 보관합니다. 스토어는 어떤 코드를 조회했는지 알게 됩니다.",
   updateCheck: "새 버전 확인",
   updateHint: "기본값은 꺼짐입니다. MaxPack은 시작할 때마다 한 번 GitHub(DeLFuS77/maxpack)에 최신 릴리스를 묻습니다. 더 새로운 버전은 그 파일 목록에 MaxPack 작성자의 서명이 있을 때만 안내합니다. Windows에서는 먼저 설치 프로그램을 내려받아 그 목록과 대조합니다.",
   updateUnavailable: "이 빌드에서는 사용할 수 없습니다. 새 버전의 서명을 확인할 키가 없습니다.",

@@ -749,6 +749,8 @@ texts.ja = {
   progressGame: name => name + " の進み具合",
   endNotice: "終了時の音と通知",
   endNoticeHint: "MaxPack が前面にないときにキューが終わると、システムの通知とその音でお知らせします。通知がない場合（ポータブル版）は MaxPack の短い音が鳴ります。",
+  storeCovers: "PlayStation Storeのカバー画像",
+  storeCoversHint: "セーブデータの一覧で画像のないゲーム(本体にもうインストールされていないゲーム)用です。MaxPackはゲームのコードでストアに一度だけ問い合わせ、画像をこのPCに保存します。ストアにはどのコードを問い合わせたかが伝わります。",
   updateCheck: "新しいバージョンを確認",
   updateHint: "既定ではオフです。MaxPack は起動するたびに一度、GitHub（DeLFuS77/maxpack）に最新のリリースを問い合わせます。新しいバージョンは、そのファイル一覧に MaxPack の作者の署名がある場合だけ案内されます。Windows では、先にインストーラーをダウンロードし、その一覧と照合します。",
   updateUnavailable: "このビルドでは使えません。新しいバージョンの署名を確認するための鍵がありません。",

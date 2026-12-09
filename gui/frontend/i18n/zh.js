@@ -749,6 +749,8 @@ texts.zh = {
   progressGame: name => name + " 的进度",
   endNotice: "结束时的提示音和通知",
   endNoticeHint: "当队列结束而 MaxPack 不在前台时：显示系统通知，并播放系统提示音。没有通知的地方（便携版）会播放一小段 MaxPack 自己的声音。",
+  storeCovers: "来自 PlayStation Store 的封面",
+  storeCoversHint: "用于存档列表中没有图片的游戏（主机上已不再安装的游戏）。MaxPack 按游戏代码向商店请求一次，并把封面保存在这台电脑上。商店会知道查询了哪些代码。",
   updateCheck: "检查新版本",
   updateHint: "默认关闭。MaxPack 每次启动时向 GitHub（DeLFuS77/maxpack）查询一次最新发布。只有当新版本的文件列表带有 MaxPack 作者的签名时才会提示；在 Windows 上，会先下载其安装程序并按该列表核对。",
   updateUnavailable: "此版本不可用：它没有用于校验新版本签名的密钥。",

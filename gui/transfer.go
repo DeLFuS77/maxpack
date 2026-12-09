@@ -47,11 +47,13 @@ type transferFile struct {
 	size  uint64
 }
 
-// exactImage reads an exact backup's manifest: its game, its save directory and the size of its image.
-func exactImage(mpsavePath string) (title, dir string, size uint64, err error) {
+// exactImage reads an exact backup's manifest: its game, its save directory, the size of its image, and the title
+// id the save had on its console when the backup was made under another one (a save converted for another region's
+// game; "" for a game's own save).
+func exactImage(mpsavePath string) (title, dir, from string, size uint64, err error) {
 	z, err := zip.OpenReader(mpsavePath)
 	if err != nil {
-		return "", "", 0, err
+		return "", "", "", 0, err
 	}
 	defer z.Close()
 	var mf *zip.File
@@ -62,53 +64,56 @@ func exactImage(mpsavePath string) (title, dir string, size uint64, err error) {
 		}
 	}
 	if mf == nil {
-		return "", "", 0, errors.New("no manifest.json: not a backup MaxPack made")
+		return "", "", "", 0, errors.New("no manifest.json: not a backup MaxPack made")
 	}
 	rc, err := mf.Open()
 	if err != nil {
-		return "", "", 0, err
+		return "", "", "", 0, err
 	}
 	raw, err := io.ReadAll(io.LimitReader(rc, 1<<20))
 	rc.Close()
 	if err != nil {
-		return "", "", 0, err
+		return "", "", "", 0, err
 	}
 	var manifest struct {
 		Kind    string `json:"kind"`
 		TitleID string `json:"title_id"`
 		DirName string `json:"dir_name"`
-		Files   []struct {
+		// the title the save had before a backup converted it to another region's game
+		ConvertedFrom string `json:"converted_from"`
+		Files         []struct {
 			Path string      `json:"path"`
 			Size json.Number `json:"size"`
 		} `json:"files"`
 	}
 	if err := json.Unmarshal(raw, &manifest); err != nil {
-		return "", "", 0, fmt.Errorf("manifest.json: %w", err)
+		return "", "", "", 0, fmt.Errorf("manifest.json: %w", err)
 	}
 	if manifest.Kind != "encrypted" {
-		return "", "", 0, errors.New("only an exact backup (copia de seguridad) can be transferred")
+		return "", "", "", 0, errors.New("only an exact backup (copia de seguridad) can be transferred")
 	}
 	if manifest.TitleID == "" || manifest.DirName == "" {
-		return "", "", 0, errors.New("manifest.json names no save")
+		return "", "", "", 0, errors.New("manifest.json names no save")
 	}
 	for _, f := range manifest.Files {
 		if f.Path == "image/sdimg_"+manifest.DirName {
 			n, err := f.Size.Int64()
 			if err != nil || n <= 0 {
-				return "", "", 0, fmt.Errorf("manifest file %q has a bad size", f.Path)
+				return "", "", "", 0, fmt.Errorf("manifest file %q has a bad size", f.Path)
 			}
-			return manifest.TitleID, manifest.DirName, uint64(n), nil
+			return manifest.TitleID, manifest.DirName, manifest.ConvertedFrom, uint64(n), nil
 		}
 	}
-	return "", "", 0, errors.New("the backup has no save image to send")
+	return "", "", "", 0, errors.New("the backup has no save image to send")
 }
 
 // openTransferSource prepares an exact backup .mpsave for transfer to the given destination user. A game often keeps
 // several saves that only work together (a profile, an autosave, a manual save), and the console takes a game's save
 // folder as one entry: the other exact backups of the same game and user in the same folder go along, the newest of
-// each save directory.
+// each save directory. A save converted from another game and a save that is the game's own are named alike (the
+// title id is the new one) but never go together: only those converted from the same game, or none of them.
 func openTransferSource(mpsavePath string, destUserID, destAccountID uint64, login string) (*transferSource, error) {
-	title, dir, size, err := exactImage(mpsavePath)
+	title, dir, from, size, err := exactImage(mpsavePath)
 	if err != nil {
 		return nil, err
 	}
@@ -131,8 +136,8 @@ func openTransferSource(mpsavePath string, destUserID, destAccountID uint64, log
 		sort.Sort(sort.Reverse(sort.StringSlice(siblings)))
 		seen := map[string]bool{dir: true}
 		for _, sib := range siblings {
-			t, d, n, err := exactImage(sib)
-			if err != nil || t != title || seen[d] {
+			t, d, f, n, err := exactImage(sib)
+			if err != nil || t != title || f != from || seen[d] {
 				continue
 			}
 			seen[d] = true

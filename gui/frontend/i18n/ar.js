@@ -928,6 +928,7 @@ texts.ar = {
   savesErrNetwork: "تعذّر إيجاد عنوان هذا الكمبيوتر نحو الجهاز.",
   savesErrTransfer: "لم يكتمل النقل.",
   savesGame: "اللعبة",
+  savesChooseGame: "اختر اللعبة",
   savesOtherGameNote: "هذا حفظ للعبة أخرى: فقط للعبة نفسها من منطقة أخرى. أي لعبة مختلفة لن تفتحه.",
   savesConvert: "منطقة أخرى",
   savesConvertTip: "نسخة للعبة نفسها من منطقة أخرى، لإرسالها إلى جهاز آخر.",

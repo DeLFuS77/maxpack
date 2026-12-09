@@ -925,6 +925,7 @@ texts.zh = {
   savesErrNetwork: "找不到此电脑通向主机的地址。",
   savesErrTransfer: "传输未完成。",
   savesGame: "游戏",
+  savesChooseGame: "请选择游戏",
   savesOtherGameNote: "这是另一个游戏的存档：只适用于其他地区的同一款游戏。别的游戏无法打开它。",
   savesConvert: "其他地区",
   savesConvertTip: "给其他地区同一款游戏的备份，用于发送到另一台主机。",

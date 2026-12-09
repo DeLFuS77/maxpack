@@ -925,6 +925,7 @@ texts.fr = {
   savesErrNetwork: "Adresse de ce PC vers la console introuvable.",
   savesErrTransfer: "Le transfert ne s'est pas terminé.",
   savesGame: "Jeu",
+  savesChooseGame: "Choisissez le jeu",
   savesOtherGameNote: "C'est une sauvegarde d'un autre jeu : seulement pour le même jeu d'une autre région. Un autre jeu ne l'ouvrira pas.",
   savesConvert: "Autre région",
   savesConvertTip: "Une copie pour le même jeu d'une autre région, à envoyer vers une autre console.",

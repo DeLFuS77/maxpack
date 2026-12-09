@@ -5273,7 +5273,7 @@ function paintSaves() {
     if (s.size != null) {
       item.append(savesButton(t("savesExact"), blocked, () => savesBackup(s, "encrypted"), t("savesExactTip")),
         savesButton(t("savesOpen"), blocked, () => savesBackup(s, "decrypted"), t("savesOpenTip")));
-      if (!s.ps4 && !s.broken) item.append(savesButton(t("savesConvert"), blocked, () => savesConvert(s), t("savesConvertTip")));
+      if (!s.ps4 && !s.broken && s.title_id.startsWith("PPSA")) item.append(savesButton(t("savesConvert"), blocked, () => savesConvert(s), t("savesConvertTip")));
     }
     return item;
   }));
@@ -5422,6 +5422,16 @@ function savesRestoreGames(users, slot) {
     .map(tid => [tid, names.get(tid) ? tid + " · " + names.get(tid) : tid]);
 }
 
+// what the Restore dialog opens on: the backup's own game when it has a save here; with that one gone, no game at
+// all until the user chooses one of the others (another game is never chosen for them)
+function savesRestoreChoice(games, slot) {
+  const own = games.some(g => g[0] === slot.tid);
+  return { items: own ? games : [["", t("savesChooseGame")], ...games], value: own ? slot.tid : "" };
+}
+function savesRestoreReady(tid, uid, dir) {
+  return !!(tid && uid && dir);
+}
+
 // Restore: into a save of the game of the user chosen (an exact backup only into its own save); the dialog names
 // the user and the save, and says when the backup is another user's, of another save or of another game (a backup for
 // another user may go into the save of the same game of another region)
@@ -5430,15 +5440,19 @@ async function savesRestore(b, slot) {
   const gameSelect = $("saves-restore-game"), userSelect = $("saves-restore-user"), dirSelect = $("saves-restore-dir");
   const games = savesRestoreGames(users, slot);
   if (!games.length) { toast(t("savesNeedSlot")); return; }
-  savesFill(gameSelect, games, games[0][0]);
+  const choice = savesRestoreChoice(games, slot), goButton = $("saves-restore-go");
+  savesFill(gameSelect, choice.items, choice.value);
   // the game is asked only when there is another one to choose
   $("saves-restore-game-box").hidden = games.length < 2 && games[0][0] === slot.tid;
   const paintTargets = () => {
     const dirs = savesRestoreTargets(users, slot, gameSelect.value, userSelect.value);
-    savesFill(dirSelect, dirs.map(d => [d, d]), dirs.includes(dirSelect.value) ? dirSelect.value : dirs.includes(slot.dir) ? slot.dir : dirs[0]);
-    $("saves-restore-text").textContent = b.name + ": " + t("savesRestoreAsk") + " " + gameSelect.value + " " + dirSelect.value + " · " + t("savesUser") + " " + userSelect.value + ".";
+    savesFill(dirSelect, dirs.map(d => [d, d]), dirs.includes(dirSelect.value) ? dirSelect.value : dirs.includes(slot.dir) ? slot.dir : dirs[0] || "");
+    const ready = savesRestoreReady(gameSelect.value, userSelect.value, dirSelect.value);
+    goButton.disabled = !ready;
+    $("saves-restore-text").textContent = b.name + ": " + (ready ? t("savesRestoreAsk") + " " + gameSelect.value + " " + dirSelect.value + " · " +
+      t("savesUser") + " " + userSelect.value + "." : t("savesChooseGame"));
     const notes = [t("savesAutoNote")];
-    if (gameSelect.value !== slot.tid) notes.push(t("savesOtherGameNote"));
+    if (ready && gameSelect.value !== slot.tid) notes.push(t("savesOtherGameNote"));
     if (slot.uid !== userSelect.value || dirSelect.value !== slot.dir) notes.push(t("savesTransferNote"));
     if (dirSelect.value !== slot.dir) notes.push(t("savesOtherDirNote"));
     $("saves-restore-note").textContent = notes.join(" ");
@@ -5446,7 +5460,7 @@ async function savesRestore(b, slot) {
   const paintUsers = () => {
     const choices = users.filter(u => savesRestoreTargets(users, slot, gameSelect.value, u.uid).length).map(u => [u.uid, u.uid]);
     const now = userSelect.value;
-    savesFill(userSelect, choices, choices.some(c => c[0] === now) ? now : choices.some(c => c[0] === saves.user) ? saves.user : choices[0][0]);
+    savesFill(userSelect, choices, choices.some(c => c[0] === now) ? now : choices.some(c => c[0] === saves.user) ? saves.user : choices.length ? choices[0][0] : "");
     paintTargets();
   };
   gameSelect.onchange = paintUsers;
@@ -5457,19 +5471,20 @@ async function savesRestore(b, slot) {
   paintUsers();
   if (await ask(dialog) !== "go") return;
   const tid = gameSelect.value, uid = userSelect.value, dir = dirSelect.value;
+  if (!savesRestoreReady(tid, uid, dir)) return;
   await savesRun(() => go.call("SavesRestore", b.drive, b.name, uid, tid, dir, tid !== slot.tid), () => t("savesRestoreStarted"));
 }
 
-// whether a PS5 save of the game `from` may be converted to the title id typed: another PS5 one (SavesConvert and the
-// console check it again)
+// whether a PS5 save of the game `from` may be converted to the title id typed: another PS5 one, PPSA and five digits
+// (SavesConvert and the console check it again)
 function savesConvertOk(from, typed) {
   const to = String(typed || "").trim().toUpperCase();
-  return /^[A-Z]{4}\d{5}$/.test(to) && to !== from && !to.startsWith("CUSA") && !String(from).startsWith("CUSA");
+  return /^PPSA\d{5}$/.test(to) && to !== from && String(from).startsWith("PPSA");
 }
 // the title ids offered while typing: the other PS5 games with a save on the console
 function savesConvertIds(users, from) {
   const ids = new Set();
-  for (const u of users) for (const s of u.saves || []) if (s.title_id !== from && !s.title_id.startsWith("CUSA")) ids.add(s.title_id);
+  for (const u of users) for (const s of u.saves || []) if (s.title_id !== from && s.title_id.startsWith("PPSA")) ids.add(s.title_id);
   return [...ids].sort();
 }
 
@@ -5477,6 +5492,8 @@ function savesConvertIds(users, from) {
 // id (SavesConvert), for a console that has that game ("To another console" sends it). The save itself stays as it is.
 async function savesConvert(s) {
   const dialog = $("saves-convert-dialog"), id = $("saves-convert-id"), go2 = $("saves-convert-go");
+  // the user and the drive as they are now: the list is asked again under the dialog and may change them
+  const uid = saves.user, drive = saves.drive;
   $("saves-convert-text").textContent = s.title_id + " " + s.dir + ": " + t("savesConvertText");
   $("saves-convert-ids").replaceChildren(...savesConvertIds(savesData().users || [], s.title_id).map(v => { const o = document.createElement("option"); o.value = v; return o; }));
   id.value = "";
@@ -5484,7 +5501,7 @@ async function savesConvert(s) {
   id.oninput = refresh;
   refresh();
   if (await ask(dialog) !== "go") return;
-  await savesRun(() => go.call("SavesConvert", saves.user, s.title_id, s.dir, id.value, saves.drive), () => t("savesBackupStarted"));
+  await savesRun(() => go.call("SavesConvert", uid, s.title_id, s.dir, id.value, drive), () => t("savesBackupStarted"));
 }
 
 // Transfer an open backup to another console: pose as the source console (SavesTransferSend). The dialog takes the

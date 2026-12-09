@@ -925,6 +925,7 @@ texts.ko = {
   savesErrNetwork: "콘솔로 향하는 이 PC의 주소를 찾지 못했습니다.",
   savesErrTransfer: "전송이 끝나지 않았습니다.",
   savesGame: "게임",
+  savesChooseGame: "게임을 선택하세요",
   savesOtherGameNote: "다른 게임의 세이브입니다. 다른 지역의 같은 게임일 때만 쓸 수 있습니다. 다른 게임에서는 열리지 않습니다.",
   savesConvert: "다른 지역",
   savesConvertTip: "다른 지역의 같은 게임용 백업으로, 다른 콘솔로 보내기 위한 것입니다.",

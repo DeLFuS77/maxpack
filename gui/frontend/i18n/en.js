@@ -925,6 +925,7 @@ texts.en = {
   savesErrNetwork: "Could not find this PC's address toward the console.",
   savesErrTransfer: "The transfer did not finish.",
   savesGame: "Game",
+  savesChooseGame: "Choose the game",
   savesOtherGameNote: "It is a save of another game: only for the same game of another region. Any other game will not open it.",
   savesConvert: "Other region",
   savesConvertTip: "A backup for the same game of another region, to send to another console.",

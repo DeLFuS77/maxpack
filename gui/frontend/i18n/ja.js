@@ -925,6 +925,7 @@ texts.ja = {
   savesErrNetwork: "本体へ向かうこのPCのアドレスが見つかりません。",
   savesErrTransfer: "転送が完了しませんでした。",
   savesGame: "ゲーム",
+  savesChooseGame: "ゲームを選んでください",
   savesOtherGameNote: "別のゲームのセーブデータです。別地域の同じゲームの場合だけ使えます。違うゲームでは開けません。",
   savesConvert: "別の地域",
   savesConvertTip: "別地域の同じゲーム用のバックアップ。別の本体へ送るためのものです。",

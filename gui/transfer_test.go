@@ -5,6 +5,7 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"fmt"
 	"encoding/binary"
 	"encoding/hex"
 	"io"
@@ -115,5 +116,70 @@ func TestAccountPrefix(t *testing.T) {
 	}
 	if _, err := accountPrefix("1234"); err == nil {
 		t.Error("short account id should fail")
+	}
+}
+
+// writeExactMpsave writes an exact backup of the save saveDir of title into folder, named as the console names it;
+// convertedFrom is the title the save had before, for a backup converted to another region's game.
+func writeExactMpsave(t *testing.T, folder, title, saveDir, date, convertedFrom string) string {
+	t.Helper()
+	path := filepath.Join(folder, title+"_"+saveDir+"_11dcf0c6_"+date+"_x.mpsave")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	z := zip.NewWriter(f)
+	add := func(name string, data []byte) {
+		w, err := z.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Store})
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.Write(data)
+	}
+	add("image/sdimg_"+saveDir, bytes.Repeat([]byte{0xAA}, 1024))
+	converted := "null"
+	if convertedFrom != "" {
+		converted = `"` + convertedFrom + `"`
+	}
+	add("manifest.json", []byte(fmt.Sprintf(`{"format":1,"kind":"encrypted","title_id":%q,"dir_name":%q,"uid":"11dcf0c6","converted_from":%s,
+		"files":[{"path":"image/sdimg_%s","size":1024,"mode":420}]}`, title, saveDir, converted, saveDir)))
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// The saves of a game go together, but never a save converted from another game with one that is that game's own:
+// they are named alike (the new title id) and only the manifest tells them apart.
+func TestTransferKeepsConvertedSavesApart(t *testing.T) {
+	folder := t.TempDir()
+	conv0 := writeExactMpsave(t, folder, "PPSA03396", "SAVEFILE00", "20261209-101500", "PPSA07642")
+	writeExactMpsave(t, folder, "PPSA03396", "SAVEFILE0P", "20261209-101600", "PPSA07642")
+	own := writeExactMpsave(t, folder, "PPSA03396", "PROFILE", "20261209-101700", "")
+	writeExactMpsave(t, folder, "PPSA03396", "SAVEFILE0A", "20261209-101800", "PPSA11111")
+	// a newer backup of the same save that is the game's own must not take the converted one's place either
+	writeExactMpsave(t, folder, "PPSA03396", "SAVEFILE00", "20261209-111500", "")
+	dirs := func(path string) string {
+		src, err := openTransferSource(path, 0x11dcf0c6, 1, "p")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for i := 0; i < len(src.files); i += 2 {
+			out = append(out, filepath.Base(src.files[i].zip)[:len("PPSA03396_")+len(src.files[i].entry)-len("image/sdimg_")])
+		}
+		return fmt.Sprint(out)
+	}
+	if got := dirs(conv0); got != "[PPSA03396_SAVEFILE00 PPSA03396_SAVEFILE0P]" {
+		t.Errorf("a converted save went with %s", got)
+	}
+	if got := dirs(own); got != "[PPSA03396_PROFILE PPSA03396_SAVEFILE00]" {
+		t.Errorf("the game's own save went with %s", got)
+	}
+	// the converted SAVEFILE00 sent is the converted one, not the newer own backup of that name
+	src, _ := openTransferSource(conv0, 0x11dcf0c6, 1, "p")
+	if src.files[0].zip != conv0 {
+		t.Errorf("sent %s", src.files[0].zip)
 	}
 }

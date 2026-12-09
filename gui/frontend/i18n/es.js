@@ -925,6 +925,7 @@ texts.es = {
   savesErrNetwork: "No se encontró la dirección de este PC hacia la consola.",
   savesErrTransfer: "La transferencia no terminó.",
   savesGame: "Juego",
+  savesChooseGame: "Elige el juego",
   savesOtherGameNote: "Es una partida de otro juego: solo para el mismo juego de otra región. Otro juego distinto no la abrirá.",
   savesConvert: "Otra región",
   savesConvertTip: "Una copia para el mismo juego de otra región, para enviarla a otra consola.",

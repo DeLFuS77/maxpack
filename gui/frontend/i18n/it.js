@@ -925,6 +925,7 @@ texts.it = {
   savesErrNetwork: "Indirizzo di questo PC verso la console non trovato.",
   savesErrTransfer: "Il trasferimento non è stato completato.",
   savesGame: "Gioco",
+  savesChooseGame: "Scegli il gioco",
   savesOtherGameNote: "È un salvataggio di un altro gioco: solo per lo stesso gioco di un'altra regione. Un gioco diverso non lo aprirà.",
   savesConvert: "Altra regione",
   savesConvertTip: "Una copia per lo stesso gioco di un'altra regione, da inviare a un'altra console.",

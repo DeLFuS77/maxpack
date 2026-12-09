@@ -282,6 +282,7 @@ func TestSavesConvertRefusesWhatCannotBe(t *testing.T) {
 	for _, c := range []struct{ from, to, want string }{
 		{"PPSA07642", "PPSA0339", "bad_title"}, {"PPSA07642", "", "bad_title"}, {"PPSA07642", "PPSA03396/..", "bad_title"},
 		{"PPSA07642", "PPSA07642", "same_game"}, {"PPSA07642", "CUSA03396", "other_platform"}, {"CUSA00001", "CUSA00002", "ps4_convert"},
+		{"PPSA07642", "NPXS20001", "other_platform"}, {"PLAS12345", "PPSA07642", "other_platform"},
 	} {
 		if r := a.SavesConvert("10000001", c.from, "SAVEFILE0P", c.to, "internal"); r.Error != c.want {
 			t.Errorf("%s to %q: %+v, want %s", c.from, c.to, r, c.want)

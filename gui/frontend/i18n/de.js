@@ -925,6 +925,7 @@ texts.de = {
   savesErrNetwork: "Die Adresse dieses PCs zur Konsole wurde nicht gefunden.",
   savesErrTransfer: "Die Übertragung wurde nicht abgeschlossen.",
   savesGame: "Spiel",
+  savesChooseGame: "Spiel wählen",
   savesOtherGameNote: "Das ist ein Spielstand eines anderen Spiels: nur für dasselbe Spiel einer anderen Region. Ein anderes Spiel öffnet ihn nicht.",
   savesConvert: "Andere Region",
   savesConvertTip: "Eine Sicherung für dasselbe Spiel einer anderen Region, zum Senden an eine andere Konsole.",

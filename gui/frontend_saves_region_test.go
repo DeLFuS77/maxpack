@@ -52,6 +52,13 @@ console.log(vm.runInContext(` + "`" + `(() => {
   const gone = savesSlotOf("PPSA99999_SAVEFILE00_10000001_20261209-101500_o.mpsave");
   same("games when its own is gone", savesRestoreGames(users, gone).map(g => g[0]), ["PPSA03396", "PPSA07642", "PPSA44444"]);
 
+  // what the dialog opens on: the backup's own game; with that one gone, no game at all until the user chooses one
+  // (another game is never the one already chosen)
+  same("opens on its own game", savesRestoreChoice(savesRestoreGames(users, open), open), { items: savesRestoreGames(users, open), value: "PPSA07642" });
+  const choice = savesRestoreChoice(savesRestoreGames(users, gone), gone);
+  same("opens on no game when its own is gone", [choice.value, choice.items[0][0], choice.items.length], ["", "", 4]);
+  same("nothing to restore into yet", [savesRestoreReady("", "10000001", "SAVEFILE00"), savesRestoreReady("PPSA03396", "", ""), savesRestoreReady("PPSA03396", "10000001", "SAVEFILE00")], [false, false, true]);
+
   // the saves of a game of a user that may take it
   same("targets, same game", savesRestoreTargets(users, open, "PPSA07642", "10000001"), ["SAVEFILE00", "SAVEFILE0P"]);
   same("targets, other game", savesRestoreTargets(users, open, "PPSA03396", "10000001"), ["SAVEFILE00"]);
@@ -63,7 +70,7 @@ console.log(vm.runInContext(` + "`" + `(() => {
   // a title id a PS5 save may be converted to
   for (const [from, to, want] of [["PPSA07642", "PPSA03396", true], ["PPSA07642", " ppsa03396 ", true], ["PPSA07642", "PPSA07642", false],
     ["PPSA07642", "CUSA03396", false], ["PPSA07642", "PPSA0339", false], ["PPSA07642", "", false], ["PPSA07642", "PPSA033967", false],
-    ["CUSA00001", "CUSA00002", false]]) {
+    ["CUSA00001", "CUSA00002", false], ["PPSA07642", "PLAS12345", false], ["PPSA07642", "NPXS20001", false], ["PLAS12345", "PPSA07642", false]]) {
     same("convert " + from + " to " + JSON.stringify(to), savesConvertOk(from, to), want);
   }
   // the ids offered: the other PS5 games seen on the console, each once

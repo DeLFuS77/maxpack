@@ -270,6 +270,9 @@ func (a *App) SavesConvert(uid, titleID, dir, newTitleID, drive string) SavesRes
 		return SavesResult{Error: "other_platform"}
 	case strings.HasPrefix(titleID, "CUSA"):
 		return SavesResult{Error: "ps4_convert"}
+	case !strings.HasPrefix(titleID, "PPSA") || !strings.HasPrefix(newTitleID, "PPSA"):
+		// a PS5 game is PPSA: no other four letters are a game whose save this could become
+		return SavesResult{Error: "other_platform"}
 	}
 	_, r := a.savesAsk("POST", "/api/saves/convert", map[string]string{"uid": uid, "title_id": titleID, "dir": dir, "new_title_id": newTitleID, "drive": drive})
 	if r.Error == "console" && r.Code == "not_found" {

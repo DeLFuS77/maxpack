@@ -6,6 +6,22 @@ All notable changes to MaxPack are listed here. The format follows
 
 ## [Unreleased]
 
+The window has a **Saves** section, for the saves of a PS5 that runs MaxPack for the console: copies of a game's saves, on the console and on this PC, a save put back, passed to the same game of another region, to another user or to another console, an editor and cheats. Tried on a PS5 on firmware 13.60: copies of a game and their restore, a game's saves into the same game of another region (PPSA07642 into PPSA03396, which then loaded them), a game's copies down to the PC as one zip, the games' names, regions and covers, and a save sent to a second PS5 that has no jailbreak. Not tried on a console yet: the one-button chain to another console, a backup converted to another title id sent to that second console, a copy uploaded from the PC, and a save passed to another user.
+
+### Added
+
+- **Saves** (in the sidebar, under Console; it needs MaxPack for the console, paired as Send to console is): a list of the games that have saves on the console or copies on this PC, with a search by name or title id and filters (all, with copies, PS5, PS4), beside the page of the game chosen.
+- **A game's page, in plain words**: what the console has now and one button, **Keep a copy**, that copies the whole game (its save, its autosave and its profile, together); the game's copies in one list wherever they are, each tagged **Console**, **On this PC** or both, with **Restore**, the arrow that takes it to the other place, and the rest behind **⋯** (edit, cheats, unzip, to another console); and **Advanced options**, folded, with the saves one by one, the exact backup and this PC's folder.
+- **Pass your save to…**: the same game of another region (a PS5 game has another title id in each region, and so does a PS4 one), in either direction; another user of the console; and another console, also one with no jailbreak, where MaxPack poses as a PS5 in Data Transfer and the other console finds it on the network (three steps on screen, nothing to type when both consoles use the same PlayStation account).
+- **Undo**: the console keeps what each restore wrote over, and the page offers to put it back.
+- **A game's copies as one zip** on this PC, which goes back up to the console whole or is taken apart into its backups.
+- **The games by their names, regions and covers**: the console says the name and the region of each installed game, and a table of PlayStation titles that comes with MaxPack (71,942 PS5 and PS4 titles, from andshrew/PlayStation-Titles, MIT) names the ones that are no longer installed and tells the same game of another region. A game with no image shows the icon the console keeps of one of its saves, and, with **Covers from the PlayStation Store** on in Settings (off as it comes: until then MaxPack does not go to the store), its cover from the store, asked once and kept on this PC.
+- **An editor and cheats** for a copy made for another user: a hex editor with search, compare and undo, and cheats from the Apollo collection or written by hand.
+
+### Fixed
+
+- `tools/gen_third_party.py` records the licenses of the modules the Saves section brought (SQLite for Go and what it needs). `THIRD_PARTY_NOTICES` must be written again by it before a release (it needs the submodules).
+
 ## [1.6.0] - 2026-12-07
 
 MaxPack for the PC writes a PS5 package (`.pkg`) that the console installs, in Convert as a destination. The engine and the window have passed their tests on the PC. On a PS5 on firmware 13.60 with kstuff-ng 1.04, the package MaxPack made of a 9.5 GB game installed and started; that of a 580.6 GB game installed and played its opening scene: it started once `kernel.appSizeInGib` was removed by hand from the installed copy of its `param.json`; the engine now leaves it out of the package itself, and a package written that way has not been installed yet (the details are in the Added lines and in `docs/pkg-image.md`). The window itself has not yet had a test in the real window.

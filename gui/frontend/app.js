@@ -5239,6 +5239,14 @@ function savesGroups(list, backups, uid, known) {
   const games = new Map(), loose = [];
   for (const s of list) {
     if (!games.has(s.title_id)) games.set(s.title_id, { tid: s.title_id, name: savesGameName(s.title_id, list, known), saves: [], copies: 0 });
+  }
+  // a title the saves of several games say ("Saved data") names none of them: they go by their title id, the title beside it
+  const times = new Map();
+  for (const game of games.values()) if (game.name && !(known && known.get(game.tid))) times.set(game.name, (times.get(game.name) || 0) + 1);
+  for (const game of games.values()) {
+    if (game.name && !(known && known.get(game.tid)) && times.get(game.name) > 1) { game.hint = game.name; game.name = ""; }
+  }
+  for (const s of list) {
     const game = games.get(s.title_id);
     game.saves.push({ save: s, label: savesSaveName(s, game.name), backups: [] });
   }
@@ -5480,9 +5488,13 @@ function savesDriveName(drive) {
 function savesDate(secs) {
   return secs ? new Date(secs * 1000).toLocaleString(languageInfo(state.lang)[2] || undefined, { dateStyle: "short", timeStyle: "short" }) : "";
 }
-// the names of the games the console has, by title id
+// the names of the games the console has and of the ones in this PC's library, by title id (the console's first)
 function savesKnownNames() {
-  return new Map(consoleGames().filter(g => g.titleId && g.name).map(g => [g.titleId, g.name]));
+  const names = new Map();
+  for (const g of [...consoleGames(), ...((state.library && state.library.items) || []).filter(item => !item.error)]) {
+    if (g.titleId && g.name && !names.has(g.titleId)) names.set(g.titleId, g.name);
+  }
+  return names;
 }
 // what kind of backup a name says: an exact one (only its own save takes it) or one for another user
 function savesKindName(slot) {
@@ -5509,7 +5521,7 @@ function savesGameBlock(key, game, lines) {
   block.className = "saves-game";
   inner.className = "console-games";
   inner.append(...lines);
-  const fold = savesFold(key, game.name || game.tid, [game.name ? game.tid : "", t("savesSavesWord") + ": " + game.saves.length,
+  const fold = savesFold(key, game.name || game.tid, [game.name ? game.tid : game.hint || "", t("savesSavesWord") + ": " + game.saves.length,
     game.copies ? t("savesBackupsWord") + ": " + game.copies : ""].filter(Boolean).join(" · "), [inner], "saves-fold");
   const onConsole = consoleGames().find(g => g.titleId === game.tid);
   const cover = onConsole ? consoleCover(onConsole, state.consoleIcons, state.lists.console) : "";

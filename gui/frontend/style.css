@@ -699,6 +699,11 @@ label .has-help, button.has-help { cursor: pointer; }
 .saves-tabs button { border-radius: 999px; padding: 4px 14px; }
 .saves-pc-tools { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
 .saves-pc-tools h3 { margin: 0; }
+.saves-section { padding: 6px 4px 2px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.console-games li.saves-set { padding: 10px 10px; margin: 6px 0; border: 1px solid var(--line); border-radius: 10px; background: rgba(127, 127, 127, .06); }
+.saves-set .saves-main b { font-size: 14px; font-weight: 600; }
+.saves-set-what { flex: 1 1 100%; font-size: 12px; }
+.saves-one { margin-top: 10px; border-top: 1px solid var(--line); }
 .saves-job { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
 .saves-job .bar { flex: 1; min-width: 120px; margin-top: 0; }
 #saves-job-text { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }

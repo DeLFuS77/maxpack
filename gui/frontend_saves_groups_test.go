@@ -205,6 +205,33 @@ console.log(vm.runInContext(` + "`" + `(() => {
   // a save's backups: the user's own apart from the automatic ones
   const split = savesSplitBackups(second.saves[0].backups);
   same("own and automatic backups", [split.own.map(x => x.name.slice(-20)), split.auto.map(x => x.name.slice(-20))], [["0118-091240_o.mpsave"], ["0118-091633_x.mpsave"]]);
+  // A game's backups as the user made them: the backups of its saves made one after another (a profile, a save, an
+  // autosave) are one backup of the game. Same kind, each within a few minutes of the one before, each save once;
+  // the newest first; never an automatic one.
+  const setGame = { tid: "PPSA07642", saves: [
+    { save: { dir: "SAVEFILE00" }, label: "Save 1", backups: [b("PPSA07642_SAVEFILE00_10000001_20120118-104550_x.mpsave", 5000, "auto"),
+      b("PPSA07642_SAVEFILE00_10000001_20120118-091240_o.mpsave", 1000), b("PPSA07642_SAVEFILE00_10000001_20120118-004003_o.mpsave", 400),
+      b("PPSA07642_SAVEFILE00_10000001_20120118-003955_x.mpsave", 390)] },
+    { save: { dir: "SAVEFILE0A" }, label: "Autosave", backups: [b("PPSA07642_SAVEFILE0A_10000001_20120118-091246_o.mpsave", 1006),
+      b("PPSA07642_SAVEFILE0A_10000001_20120118-004010_o.mpsave", 410)] },
+    { save: { dir: "SAVEFILE0P" }, label: "Profile", backups: [b("PPSA07642_SAVEFILE0P_10000001_20120118-091249_o.mpsave", 1009),
+      b("PPSA07642_SAVEFILE0P_10000001_20120118-091300_o.mpsave", 1020)] },
+    { save: { dir: "SAVEFILE01" }, label: "Save 2", backups: [] },
+  ] };
+  const sets = savesSets(setGame);
+  same("the backups of a game", sets.map(x => [x.kind, x.mtime, x.size, x.items.map(i => i.dir + ":" + i.label)]), [
+    // the profile copied again 11 s later is a backup of its own: a set has each save once
+    ["o", 1020, 5, ["SAVEFILE0P:Profile"]],
+    ["o", 1009, 15, ["SAVEFILE00:Save 1", "SAVEFILE0A:Autosave", "SAVEFILE0P:Profile"]],
+    ["o", 410, 10, ["SAVEFILE00:Save 1", "SAVEFILE0A:Autosave"]],
+    // another kind is another backup, however close
+    ["x", 390, 5, ["SAVEFILE00:Save 1"]]]);
+  same("a game with no backups", savesSets({ tid: "PPSA1", saves: [{ save: { dir: "A" }, label: "A", backups: [] }] }), []);
+  // restoring one of them: each of its backups into the save of the same name of the target, those that may go there
+  const setPlan = (set, tid) => savesPlanFor(set.items.map(i => i.backup), gu, tid, "10000001").map(x => x.dir);
+  same("a backup of the game into itself", setPlan(sets[1], "PPSA07642"), ["SAVEFILE00", "SAVEFILE0P"]);
+  same("a backup of the game into another region's", setPlan(sets[1], "PPSA03396"), ["SAVEFILE00"]);
+  same("an exact backup into another game", setPlan(sets[3], "PPSA03396"), []);
   return problems.join("\\n");
 })()` + "`" + `, context));
 `

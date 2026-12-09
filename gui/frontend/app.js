@@ -5280,6 +5280,49 @@ const savesOwnBackup = b => b.drive !== "auto";
 function savesGroupNewest(game) {
   return game.saves.map(entry => entry.backups.find(savesOwnBackup)).filter(Boolean);
 }
+// How far apart two backups of a game's saves may be made and still be one backup of the game (seconds).
+const savesSetGap = 180;
+// A game's backups as the user made them: the backups of its saves made one after another (a profile, a save, an
+// autosave) are one backup of the game: the same kind, each within savesSetGap of the one before, each save once.
+// The newest first; never an automatic one. Each: its kind ("x" exact, "o" for another user), when (mtime of its
+// newest), its size, and its items {backup, slot, dir, label} in the order of the game's saves.
+function savesSets(game) {
+  const all = [];
+  game.saves.forEach((entry, order) => {
+    for (const backup of entry.backups.filter(savesOwnBackup)) {
+      const slot = savesSlotOf(backup.name);
+      if (slot) all.push({ backup, slot, dir: entry.save.dir, label: entry.label, order });
+    }
+  });
+  all.sort((a, b) => (b.backup.mtime || 0) - (a.backup.mtime || 0));
+  const sets = [];
+  let last = null;
+  for (const item of all) {
+    const set = sets[sets.length - 1];
+    if (!set || set.kind !== item.slot.kind || (last.backup.mtime || 0) - (item.backup.mtime || 0) > savesSetGap || set.items.some(i => i.dir === item.dir)) {
+      sets.push({ kind: item.slot.kind, mtime: item.backup.mtime || 0, size: 0, items: [] });
+    }
+    const into = sets[sets.length - 1];
+    into.items.push(item);
+    into.size += item.backup.size || 0;
+    last = item;
+  }
+  for (const set of sets) {
+    set.items.sort((a, b) => a.order - b.order);
+    set.items = set.items.map(({ backup, slot, dir, label }) => ({ backup, slot, dir, label }));
+  }
+  return sets;
+}
+// Restoring these backups into the game tid of the user uid: each into the save of the same name there, those that
+// may go there (savesRestoreTargets: an exact backup only into its own save).
+function savesPlanFor(backups, users, tid, uid) {
+  const plan = [];
+  for (const backup of backups) {
+    const slot = savesSlotOf(backup.name);
+    if (slot && savesRestoreTargets(users, slot, tid, uid).includes(slot.dir)) plan.push({ backup, slot, dir: slot.dir });
+  }
+  return plan;
+}
 // Restoring a whole game into the game tid of the user uid: for each save, its newest backup that may go into the
 // save of the same name there (savesRestoreTargets: an exact backup only into its own save); never an automatic one.
 function savesRestoreAllPlan(game, users, tid, uid) {
@@ -5570,17 +5613,34 @@ function paintSavesDetail() {
   small.textContent = savesSideFacts(item);
   title.append(b, small);
   acts.className = "saves-detail-acts";
-  const newest = game ? savesGroupNewest(game) : [];
-  if (newest.length) {
-    acts.append(savesButton(t("savesAllDownload"), saves.busy || failed, () => savesDownloadAll(game, newest), t("savesAllDownloadTip")),
-      savesButton(t("savesAllRestore"), blocked, () => savesRestoreAll(game), t("savesAllRestoreTip")));
+  if (game && game.saves.some(entry => entry.save.size != null && !entry.save.broken)) {
+    acts.append(savesButton(t("savesBackupAll"), blocked, () => savesBackupAll(game, "encrypted"), t("savesBackupAllTip")),
+      savesButton(t("savesBackupAllOpen"), blocked, () => savesBackupAll(game, "decrypted"), t("savesBackupAllOpenTip")));
   }
   head.replaceChildren(savesCover(tid, "saves-cover big"), title, acts);
   let lines = [];
   if (tid === "*loose") lines = groups.loose.map(x => backupLine(x, true));
   else if (tid === "*other") lines = pc.other.map(f => fileLine(f, true));
   else if (tab === "console") {
-    lines = game.saves.map(entry => {
+    // the game's backups, each as one: what it holds, one Restore and one download for all of it
+    const setLines = savesSets(game).map(set => {
+      const line = savesCopy(set.items.map(i => i.backup.name).join("\n"), set.mtime, [savesKindName({ kind: set.kind }), size(set.size)]);
+      line.classList.add("saves-set");
+      const what = document.createElement("span");
+      what.className = "muted saves-set-what";
+      what.textContent = t("savesSavesWord") + ": " + set.items.length + " · " + set.items.map(i => i.label).join(", ");
+      line.firstChild.append(what);
+      const backups = set.items.map(i => i.backup);
+      line.append(savesButton(t("savesSetDownload"), saves.busy || failed, () => savesDownloadAll(game, backups), t("savesAllDownloadTip")),
+        savesButton(t("savesRestore") + "…", blocked, () => savesRestoreAll(game, backups), t("savesAllRestoreTip")));
+      return line;
+    });
+    const setsHead = document.createElement("li"), setsNone = document.createElement("li");
+    setsHead.className = "saves-section";
+    setsHead.textContent = t("savesSetsTitle");
+    setsNone.className = "muted console-note";
+    setsNone.textContent = t("savesNoSets");
+    const perSave = game.saves.map(entry => {
       const s = entry.save;
       const line = savesItem(entry.label, [s.dir, s.size != null ? size(s.size) : "", savesDate(s.mtime),
         s.ps4 ? t("savesPs4") : "", s.broken ? t("savesBroken") : ""].filter(Boolean).join(" · "));
@@ -5600,6 +5660,22 @@ function paintSavesDetail() {
       }
       return line;
     });
+    // its saves one by one, for a backup or a restore of one alone: folded, under the game's backups
+    const one = document.createElement("li"), inner = document.createElement("ul");
+    inner.className = "console-games";
+    inner.append(...perSave);
+    one.className = "saves-one";
+    one.append(savesFold("c|" + tid + "|one", t("savesOneByOne") + " (" + perSave.length + ")", "", [inner], "saves-fold"));
+    lines = [setsHead, ...(setLines.length ? [...setLines.slice(0, 3)] : [setsNone])];
+    if (setLines.length > 3) {
+      const rest = document.createElement("li"), more = document.createElement("ul");
+      more.className = "console-games";
+      more.append(...setLines.slice(3));
+      rest.className = "saves-one";
+      rest.append(savesFold("c|" + tid + "|sets", t("savesOlder") + ": " + (setLines.length - 3), "", [more], "saves-fold saves-older"));
+      lines.push(rest);
+    }
+    lines.push(one);
   } else {
     lines = [...files.zips.map(zipLine), ...files.saves.map(entry => {
       const line = savesItem(entry.dir, "");
@@ -5823,6 +5899,30 @@ async function savesUnzip(f, upload) {
   await loadSaves();
 }
 
+// A backup of the whole game: one of each of its saves, one after another (kind "encrypted" or "decrypted"), which
+// the list then shows as one backup of the game. It stops at the first that fails.
+async function savesBackupAll(game, kind) {
+  if (saves.busy) { toast(t("savesErrBusy")); return; }
+  const uid = saves.user, drive = saves.drive;
+  const todo = game.saves.map(entry => entry.save).filter(s => s.size != null && !s.broken);
+  if (!todo.length) return;
+  saves.busy = true;
+  paintSaves();
+  let said = "", done = 0;
+  for (const s of todo) {
+    const before = (savesData().last || {}).seq;
+    const r = await go.call("SavesBackup", uid, s.title_id, s.dir, kind, drive).catch(error => ({ error: "io", message: message(error) }));
+    if (r && r.error) { said = s.dir + ": " + savesErrorText(r.error, r.code, r.message); break; }
+    const last = await savesJobEnd(before);
+    if (!last || last.end !== "done") { said = s.dir + ": " + savesErrorText("console", (last && (last.code || last.end)) || "", (last && last.detail) || ""); break; }
+    done++;
+  }
+  saves.busy = false;
+  toast(said || t("savesBackedUp") + " " + done + "/" + todo.length);
+  saves.view = null;
+  await loadSaves();
+}
+
 // what the console did last, once its job at work is over (asked every second; null when it cannot be asked)
 async function savesJobEnd(before) {
   for (;;) {
@@ -5838,14 +5938,16 @@ async function savesJobEnd(before) {
 // Restore a whole game: the game and the user are asked as for one backup; then each save's backup goes into the save
 // of the same name, one after another, and it stops at the first that fails (what went before stays restored: the
 // console kept its automatic backup of each).
-async function savesRestoreAll(game) {
+async function savesRestoreAll(game, only) {
+  // only: the backups of one backup of the game; without it, the newest of each save
+  const planFor = (tid, uid) => (only ? savesPlanFor(only, savesData().users || [], tid, uid) : savesRestoreAllPlan(game, savesData().users || [], tid, uid));
   const users = savesData().users || [], dialog = $("saves-restore-dialog");
   const gameSelect = $("saves-restore-game"), userSelect = $("saves-restore-user"), dirSelect = $("saves-restore-dir"), goButton = $("saves-restore-go");
-  const first = savesGroupNewest(game).map(b => savesSlotOf(b.name)).find(Boolean);
+  const first = (only || savesGroupNewest(game)).map(b => savesSlotOf(b.name)).find(Boolean);
   if (!first) return;
   // the games any of its backups may go into: the related ones first, as for one backup
   const open = { tid: game.tid, dir: first.dir, uid: first.uid, kind: "o" };
-  const games = savesRestoreGames(users, open).filter(([tid]) => users.some(u => savesRestoreAllPlan(game, users, tid, u.uid).length));
+  const games = savesRestoreGames(users, open).filter(([tid]) => users.some(u => planFor(tid, u.uid).length));
   if (!games.length) { toast(t("savesNeedSlot")); return; }
   const known = savesKnownNames(), names = savesNames(users, known);
   for (const item of games) item[1] = savesGameText(item[0], names.get(item[0]), savesRegion(item[0]));
@@ -5855,10 +5957,10 @@ async function savesRestoreAll(game) {
   dirSelect.parentElement.hidden = true;
   let plan = [];
   const paint = () => {
-    const choices = users.filter(u => savesRestoreAllPlan(game, users, gameSelect.value, u.uid).length).map(u => [u.uid, u.uid]);
+    const choices = users.filter(u => planFor(gameSelect.value, u.uid).length).map(u => [u.uid, u.uid]);
     const now = userSelect.value;
     savesFill(userSelect, choices, choices.some(c => c[0] === now) ? now : choices.some(c => c[0] === saves.user) ? saves.user : choices.length ? choices[0][0] : "");
-    plan = gameSelect.value && userSelect.value ? savesRestoreAllPlan(game, users, gameSelect.value, userSelect.value) : [];
+    plan = gameSelect.value && userSelect.value ? planFor(gameSelect.value, userSelect.value) : [];
     goButton.disabled = !plan.length;
     goButton.textContent = savesRestoreLabel(t("savesRestore"), plan.length ? gameSelect.value : "", savesRegion(gameSelect.value));
     $("saves-restore-text").textContent = plan.length ? t("savesAllRestoreAsk") + " " + gameSelect.value + " · " + t("savesUser") + " " + userSelect.value + ": " + plan.map(x => x.dir).join(", ") + "."

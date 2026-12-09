@@ -86,6 +86,9 @@ console.log(vm.runInContext(` + "`" + `(() => {
   same("the console's games", [...savesToldNames(told, new Map([["PPSA07642", "x"], ["PPSA06732", "Third Game"]]))],
     [["PPSA07642", "Second Game (console)"], ["CUSA11260", "First"], ["PPSA06732", "Third Game"]]);
   same("a game's region", [savesRegionOf(told, "PPSA07642"), savesRegionOf(told, "PPSA50000"), savesRegionOf(told, "CUSA11260"), savesRegionOf(null, "PPSA1")], ["EU", "US", "", ""]);
+  // the Restore button says where it writes, so a game left as it was is seen before it is pressed
+  same("the button of Restore", [savesRestoreLabel("Restore", "PPSA03396", "US"), savesRestoreLabel("Restore", "PPSA03396", ""), savesRestoreLabel("Restore", "", "US")],
+    ["Restore → PPSA03396 · US", "Restore → PPSA03396", "Restore"]);
   // a game in a list to choose from: its title id, its name and its region
   same("a game to choose", [savesGameText("PPSA03396", "The Game", "US"), savesGameText("PPSA03396", "", "US"), savesGameText("PPSA03396", "The Game", ""), savesGameText("PPSA03396", "", "")],
     ["PPSA03396 · The Game · US", "PPSA03396 · US", "PPSA03396 · The Game", "PPSA03396"]);

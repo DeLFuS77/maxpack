@@ -5662,6 +5662,10 @@ function savesToldNames(told, more) {
 function savesRegionOf(told, tid) {
   return (told && told[tid] && told[tid].region) || "";
 }
+// what the Restore button of a dialog says: where it writes (the game chosen, with its region), once one is chosen
+function savesRestoreLabel(text, tid, region) {
+  return tid ? text + " → " + [tid, region].filter(Boolean).join(" · ") : text;
+}
 // a game in a list to choose from
 function savesGameText(tid, name, region) {
   return [tid, name, region].filter(Boolean).join(" · ");
@@ -5856,6 +5860,7 @@ async function savesRestoreAll(game) {
     savesFill(userSelect, choices, choices.some(c => c[0] === now) ? now : choices.some(c => c[0] === saves.user) ? saves.user : choices.length ? choices[0][0] : "");
     plan = gameSelect.value && userSelect.value ? savesRestoreAllPlan(game, users, gameSelect.value, userSelect.value) : [];
     goButton.disabled = !plan.length;
+    goButton.textContent = savesRestoreLabel(t("savesRestore"), plan.length ? gameSelect.value : "", savesRegion(gameSelect.value));
     $("saves-restore-text").textContent = plan.length ? t("savesAllRestoreAsk") + " " + gameSelect.value + " · " + t("savesUser") + " " + userSelect.value + ": " + plan.map(x => x.dir).join(", ") + "."
       : t("savesChooseGame");
     const notes = [t("savesAutoNote")];
@@ -5994,6 +5999,7 @@ async function savesRestore(b, slot) {
     savesFill(dirSelect, dirs.map(d => [d, d]), dirs.includes(dirSelect.value) ? dirSelect.value : dirs.includes(slot.dir) ? slot.dir : dirs[0] || "");
     const ready = savesRestoreReady(gameSelect.value, userSelect.value, dirSelect.value);
     goButton.disabled = !ready;
+    goButton.textContent = savesRestoreLabel(t("savesRestore"), ready ? gameSelect.value : "", savesRegion(gameSelect.value));
     $("saves-restore-text").textContent = b.name + ": " + (ready ? t("savesRestoreAsk") + " " + gameSelect.value + " " + dirSelect.value + " · " +
       t("savesUser") + " " + userSelect.value + "." : t("savesChooseGame"));
     const notes = [t("savesAutoNote")];

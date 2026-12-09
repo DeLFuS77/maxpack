@@ -101,6 +101,41 @@ func Lookup(id string) (Title, bool) {
 	return Title{Name: f[3], Region: f[2], Concept: f[1]}, true
 }
 
+var (
+	conceptOnce sync.Once
+	byConcept   map[string][]string
+)
+
+// Siblings are the other title ids of the same game as id (the same concept): its other regions and versions. The
+// ones of the same console first, each group in the table's order; none for a title the table has not, or with no
+// concept.
+func Siblings(id string) []string {
+	t, ok := Lookup(id)
+	if !ok || t.Concept == "" {
+		return nil
+	}
+	conceptOnce.Do(func() {
+		byConcept = map[string][]string{}
+		for _, line := range lines {
+			f := strings.SplitN(line, "	", 3)
+			if len(f) == 3 && f[1] != "" {
+				byConcept[f[1]] = append(byConcept[f[1]], f[0])
+			}
+		}
+	})
+	var same, other []string
+	for _, sib := range byConcept[t.Concept] {
+		switch {
+		case sib == id:
+		case sib[:4] == id[:4]:
+			same = append(same, sib)
+		default:
+			other = append(other, sib)
+		}
+	}
+	return append(same, other...)
+}
+
 // Count is how many titles the table has.
 func Count() int {
 	Lookup("")

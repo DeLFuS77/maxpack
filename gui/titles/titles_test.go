@@ -54,6 +54,14 @@ func TestTable(t *testing.T) {
 	if !ok1 || !ok2 || eu.Name != "Returnal" || eu.Region != "EU" || us.Region != "US" || eu.Concept == "" || eu.Concept != us.Concept {
 		t.Fatalf("Returnal: %+v %v, %+v %v", eu, ok1, us, ok2)
 	}
+	// the other title ids of the same game: the same console's first, never itself
+	sib := Siblings("PPSA01285")
+	if len(sib) < 3 || sib[0] != "PPSA01284" || strings.Contains(strings.Join(sib, " "), "PPSA01285") {
+		t.Fatalf("the siblings of Returnal: %v", sib)
+	}
+	if got := Siblings("PPSA00000"); len(got) != 0 {
+		t.Fatalf("the siblings of no title: %v", got)
+	}
 	if ps4, ok := Lookup("CUSA11260"); !ok || ps4.Name == "" {
 		t.Fatalf("a PS4 title: %+v %v", ps4, ok)
 	}

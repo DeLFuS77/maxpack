@@ -95,17 +95,23 @@ func (a *App) SavesCover(titleID string) string {
 	if base == "" {
 		base = coversStoreBase
 	}
-	stores := []string{}
-	if t, ok := titles.Lookup(titleID); ok && coversStoreOf[t.Region] != "" {
-		stores = append(stores, coversStoreOf[t.Region])
+	// its own cover, in every store; else the cover of another title id of the same game (the store has none for
+	// some), in that one's store and the two largest: a few of them at most
+	type ask struct{ id, store string }
+	asks := []ask{}
+	for _, store := range coversStoresOf(titleID, coversStores) {
+		asks = append(asks, ask{titleID, store})
 	}
-	for _, s := range coversStores {
-		if len(stores) == 0 || s != stores[0] {
-			stores = append(stores, s)
+	for n, sib := range titles.Siblings(titleID) {
+		if n == coversSiblings {
+			break
+		}
+		for _, store := range coversStoresOf(sib, coversStores[:2]) {
+			asks = append(asks, ask{sib, store})
 		}
 	}
-	for _, store := range stores {
-		data := coverFetch(base + "/" + store + "/999/" + titleID + "_00/image?w=256&h=256")
+	for _, q := range asks {
+		data := coverFetch(base + "/" + q.store + "/999/" + q.id + "_00/image?w=256&h=256")
 		url := coverURL(data)
 		if url == "" {
 			continue
@@ -128,6 +134,23 @@ func (a *App) SavesCover(titleID string) string {
 	a.coversNone[titleID] = true
 	a.mutex.Unlock()
 	return ""
+}
+
+// coversSiblings is how many other title ids of the same game are asked for a cover.
+const coversSiblings = 6
+
+// coversStoresOf are the stores to ask for a title id: the one of its region first, then the others of the list.
+func coversStoresOf(titleID string, others []string) []string {
+	stores := []string{}
+	if t, ok := titles.Lookup(titleID); ok && coversStoreOf[t.Region] != "" {
+		stores = append(stores, coversStoreOf[t.Region])
+	}
+	for _, s := range others {
+		if len(stores) == 0 || s != stores[0] {
+			stores = append(stores, s)
+		}
+	}
+	return stores
 }
 
 // coverFetch is what an address gives, nil unless it answers 200 with at most coversMost bytes.

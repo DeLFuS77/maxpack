@@ -32,7 +32,7 @@ func (f *fakeStore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Write(fakeJPEG)
 		return
 	}
-	if strings.HasSuffix(r.URL.Path, "/US/en/999/PPSA01284_00/image") {
+	if strings.HasSuffix(r.URL.Path, "/US/en/999/PPSA01288_00/image") {
 		w.Header().Set("Content-Type", "image/jpeg")
 		w.Write([]byte("<html>not an image</html>"))
 		return
@@ -88,11 +88,23 @@ func TestSavesCoverNone(t *testing.T) {
 	if got := a.SavesCover("PPSA00000"); got != "" || len(f.paths) != asked {
 		t.Fatalf("asked again: %q, %v", got, f.paths)
 	}
-	if got := a.SavesCover("PPSA01284"); got != "" {
+	if got := a.SavesCover("PPSA01288"); got != "" {
 		t.Fatalf("what is no image gave %q", got)
 	}
 	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
 		t.Fatalf("%d files kept", len(entries))
+	}
+}
+
+// TestSavesCoverOfTheSameGame: a title the store has no cover of takes the cover of another title id of the same
+// game (the table's concept), and keeps it as its own.
+func TestSavesCoverOfTheSameGame(t *testing.T) {
+	a, _, dir := newCoversApp(t, true)
+	if got := a.SavesCover("PPSA01286"); got != "data:image/jpeg;base64,/9j/4GNvdmVy" {
+		t.Fatalf("cover %q", got)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "PPSA01286.jpg")); err != nil {
+		t.Fatal(err)
 	}
 }
 

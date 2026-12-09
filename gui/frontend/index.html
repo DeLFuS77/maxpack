@@ -545,11 +545,24 @@
   <h2 id="saves-restore-title" data-t="savesRestoreTitle"></h2>
   <p class="muted" id="saves-restore-text"></p>
   <div class="saves-pick">
+    <label id="saves-restore-game-box"><span data-t="savesGame"></span> <select id="saves-restore-game"></select></label>
     <label><span data-t="savesUser"></span> <select id="saves-restore-user"></select></label>
     <label><span data-t="savesTarget"></span> <select id="saves-restore-dir"></select></label>
   </div>
   <p class="hint" id="saves-restore-note"></p>
   <form method="dialog" class="dialog-actions"><button value="cancel" class="quiet" data-t="cancel" autofocus></button><button value="go" class="primary" data-t="savesRestore"></button></form>
+</dialog>
+
+<!-- A backup of a save for the same game of another region: the console makes it under the other title id (SavesConvert) -->
+<dialog id="saves-convert-dialog" class="warn-dialog" aria-labelledby="saves-convert-title" aria-describedby="saves-convert-text">
+  <h2 id="saves-convert-title" data-t="savesConvertTitle"></h2>
+  <p class="muted" id="saves-convert-text"></p>
+  <div class="saves-pick">
+    <label><span data-t="savesConvertId"></span> <input id="saves-convert-id" class="passcode short" type="text" spellcheck="false" autocomplete="off" maxlength="12" placeholder="PPSA00000" list="saves-convert-ids"></label>
+    <datalist id="saves-convert-ids"></datalist>
+  </div>
+  <p class="hint" data-t="savesConvertHint"></p>
+  <form method="dialog" class="dialog-actions"><button value="cancel" class="quiet" data-t="cancel" autofocus></button><button value="go" id="saves-convert-go" class="primary" data-t="savesConvertGo"></button></form>
 </dialog>
 
 <!-- Transfer an open backup to another console (poses as the source console; SavesTransferSend) -->

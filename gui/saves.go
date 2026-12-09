@@ -242,9 +242,39 @@ func (a *App) SavesCancel() SavesResult {
 }
 
 // SavesRestore puts a backup on the console into the save uid/titleID/dir (the console checks which may go where
-// and makes its automatic backup first).
-func (a *App) SavesRestore(drive, name, uid, titleID, dir string) SavesResult {
-	_, r := a.savesAsk("POST", "/api/saves/restore", map[string]string{"drive": drive, "name": name, "uid": uid, "title_id": titleID, "dir": dir})
+// and makes its automatic backup first). otherGame says the target is a save of another game on purpose (the same
+// game of another region, with another title id): without it the console refuses another game's save.
+func (a *App) SavesRestore(drive, name, uid, titleID, dir string, otherGame bool) SavesResult {
+	body := map[string]any{"drive": drive, "name": name, "uid": uid, "title_id": titleID, "dir": dir}
+	if otherGame {
+		body["other_game"] = true
+	}
+	_, r := a.savesAsk("POST", "/api/saves/restore", body)
+	return r
+}
+
+// savesTitleID is a game's id as the console writes it: four capitals and five digits (PPSA a PS5 game, CUSA a PS4 one).
+var savesTitleID = regexp.MustCompile(`^[A-Z]{4}[0-9]{5}$`)
+
+// SavesConvert asks the console for a backup of a PS5 save made under another title id: the same game of another
+// region, for a console that has that one ("To another console" then sends it). What cannot be is refused here,
+// before the console is asked; a console from before this answers that it has no such route.
+func (a *App) SavesConvert(uid, titleID, dir, newTitleID, drive string) SavesResult {
+	newTitleID = strings.ToUpper(strings.TrimSpace(newTitleID))
+	switch {
+	case !savesTitleID.MatchString(newTitleID) || !savesTitleID.MatchString(titleID):
+		return SavesResult{Error: "bad_title"}
+	case newTitleID == titleID:
+		return SavesResult{Error: "same_game"}
+	case strings.HasPrefix(newTitleID, "CUSA") != strings.HasPrefix(titleID, "CUSA"):
+		return SavesResult{Error: "other_platform"}
+	case strings.HasPrefix(titleID, "CUSA"):
+		return SavesResult{Error: "ps4_convert"}
+	}
+	_, r := a.savesAsk("POST", "/api/saves/convert", map[string]string{"uid": uid, "title_id": titleID, "dir": dir, "new_title_id": newTitleID, "drive": drive})
+	if r.Error == "console" && r.Code == "not_found" {
+		return SavesResult{Error: "old_console"}
+	}
 	return r
 }
 

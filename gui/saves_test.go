@@ -25,6 +25,8 @@ type fakeSavesConsole struct {
 	offsets  []int64
 	finished map[string]any
 	restore  map[string]any
+	convert  map[string]any
+	old      bool // a console from before the region change: no /api/saves/convert
 	off      bool // "Receive from the PC" is off
 }
 
@@ -73,6 +75,9 @@ func (f *fakeSavesConsole) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, `{"ok":true,"have":`+strconv.Itoa(f.upload.Len())+`}`)
 	case r.Method == "POST" && r.URL.Path == "/api/saves/upload/finish":
 		json.Unmarshal(body, &f.finished)
+		io.WriteString(w, `{"ok":true}`)
+	case r.Method == "POST" && r.URL.Path == "/api/saves/convert" && !f.old:
+		json.Unmarshal(body, &f.convert)
 		io.WriteString(w, `{"ok":true}`)
 	case r.Method == "POST" && r.URL.Path == "/api/saves/restore":
 		json.Unmarshal(body, &f.restore)
@@ -231,11 +236,66 @@ func TestSavesUploadNeedsABackupName(t *testing.T) {
 func TestSavesRestoreSendsTheTargetAndGivesTheConsolesCode(t *testing.T) {
 	f := &fakeSavesConsole{}
 	a, _ := newSavesApp(t, f)
-	r := a.SavesRestore("internal", fakeBackupName, "10000002", "PPSA00001", "SAVEDATA01")
+	r := a.SavesRestore("internal", fakeBackupName, "10000002", "PPSA00001", "SAVEDATA01", false)
 	if r.Error != "console" || r.Code != "game_running" {
 		t.Fatalf("restore %+v", r)
 	}
 	if f.restore["uid"] != "10000002" || f.restore["dir"] != "SAVEDATA01" || f.restore["name"] != fakeBackupName {
 		t.Fatalf("sent %v", f.restore)
+	}
+	// a restore into the same game never says "other_game"
+	if _, said := f.restore["other_game"]; said {
+		t.Fatalf("a plain restore sent other_game: %v", f.restore)
+	}
+}
+
+func TestSavesRestoreIntoAnotherGameSaysSo(t *testing.T) {
+	f := &fakeSavesConsole{}
+	a, _ := newSavesApp(t, f)
+	a.SavesRestore("internal", fakeBackupName, "10000001", "PPSA00002", "SAVEDATA00", true)
+	if f.restore["other_game"] != true || f.restore["title_id"] != "PPSA00002" {
+		t.Fatalf("sent %v", f.restore)
+	}
+}
+
+func TestSavesConvertAsksForAnotherTitle(t *testing.T) {
+	f := &fakeSavesConsole{}
+	a, _ := newSavesApp(t, f)
+	// a lower-case id with spaces is the same id
+	if r := a.SavesConvert("10000001", "PPSA07642", "SAVEFILE0P", " ppsa03396 ", "internal"); r.Error != "" {
+		t.Fatalf("convert %+v", r)
+	}
+	want := map[string]any{"uid": "10000001", "title_id": "PPSA07642", "dir": "SAVEFILE0P", "new_title_id": "PPSA03396", "drive": "internal"}
+	if len(f.convert) != len(want) {
+		t.Fatalf("sent %v", f.convert)
+	}
+	for k, v := range want {
+		if f.convert[k] != v {
+			t.Fatalf("sent %v, want %s=%v", f.convert, k, v)
+		}
+	}
+}
+
+func TestSavesConvertRefusesWhatCannotBe(t *testing.T) {
+	f := &fakeSavesConsole{}
+	a, _ := newSavesApp(t, f)
+	for _, c := range []struct{ from, to, want string }{
+		{"PPSA07642", "PPSA0339", "bad_title"}, {"PPSA07642", "", "bad_title"}, {"PPSA07642", "PPSA03396/..", "bad_title"},
+		{"PPSA07642", "PPSA07642", "same_game"}, {"PPSA07642", "CUSA03396", "other_platform"}, {"CUSA00001", "CUSA00002", "ps4_convert"},
+	} {
+		if r := a.SavesConvert("10000001", c.from, "SAVEFILE0P", c.to, "internal"); r.Error != c.want {
+			t.Errorf("%s to %q: %+v, want %s", c.from, c.to, r, c.want)
+		}
+	}
+	if f.convert != nil {
+		t.Fatalf("the console was asked: %v", f.convert)
+	}
+}
+
+func TestSavesConvertOnAnOlderConsole(t *testing.T) {
+	f := &fakeSavesConsole{old: true}
+	a, _ := newSavesApp(t, f)
+	if r := a.SavesConvert("10000001", "PPSA07642", "SAVEFILE0P", "PPSA03396", "internal"); r.Error != "old_console" {
+		t.Fatalf("convert on an older console: %+v", r)
 	}
 }

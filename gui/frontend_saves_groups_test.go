@@ -107,6 +107,27 @@ console.log(vm.runInContext(` + "`" + `(() => {
   same("the dialog's games", [first.items.map(g => g[0]), first.value], [["PPSA07642", "PPSA03396", "PPSA66666", "*"], "PPSA07642"]);
   // nothing left out: no "other games" line
   same("no other games line", savesRestoreChoice(allGames, open, allGames).items.map(g => g[0]), allGames.map(g => g[0]));
+  // a game's backups as one: the newest of each save that has one
+  same("the newest of each save", savesGroupNewest(second).map(x => x.name),
+    ["PPSA07642_SAVEFILE00_10000001_20120118-091633_x.mpsave", "PPSA07642_SAVEFILE0P_10000001_20120118-091249_o.mpsave"]);
+  // restoring a whole game: for each save, its newest backup that may go into the save of the same name of the target.
+  // Into its own saves an exact backup goes; into another game's only one for another user, and only the saves it has.
+  const gu = [{ uid: "10000001", saves: [save("PPSA07642", "SAVEFILE00", "Second Game", "Save 1"), save("PPSA07642", "SAVEFILE0P", "Second Game", "Profile"),
+    save("PPSA03396", "SAVEFILE00", "Second Game US", "Save 1")] }];
+  same("a whole game into itself", savesRestoreAllPlan(second, gu, "PPSA07642", "10000001").map(x => [x.dir, x.backup.name.slice(-20)]),
+    [["SAVEFILE00", "0118-091633_x.mpsave"], ["SAVEFILE0P", "0118-091249_o.mpsave"]]);
+  same("a whole game into another", savesRestoreAllPlan(second, gu, "PPSA03396", "10000001").map(x => [x.dir, x.backup.name.slice(-20)]),
+    [["SAVEFILE00", "0118-091240_o.mpsave"]]);
+  same("a whole game into one with no save", savesRestoreAllPlan(second, gu, "PPSA44444", "10000001"), []);
+
+  // a group's zip: its game, its user and when; and its name, by this PC's clock
+  same("a zip's name", [savesZipSlot("PPSA07642_10000001_20261209-101500.zip").tid, savesZipSlot("PPSA07642_10000001_20261209-101500.zip").uid,
+    savesZipSlot("x.zip"), savesZipSlot("PPSA07642_SAVEFILE00_10000001_20120118-091240_o.mpsave")], ["PPSA07642", "10000001", null, null]);
+  same("the name of a new zip", savesZipFileName("PPSA07642", "10000001", new Date(2026, 11, 9, 7, 5, 3)), "PPSA07642_10000001_20261209-070503.zip");
+  // on this PC a zip goes with its game, before its saves
+  const withZip = savesFileGroups([...files, f("PPSA07642_10000001_20261209-101500.zip"), f("PPSA88888_10000001_20261209-101500.zip")], new Map());
+  same("the zips of this PC", withZip.games.map(g => [g.tid, g.zips.map(z => z.name), g.copies]),
+    [["PPSA07642", ["PPSA07642_10000001_20261209-101500.zip"], 3], ["PPSA88888", ["PPSA88888_10000001_20261209-101500.zip"], 0], ["PPSA99999", [], 1]]);
   return problems.join("\\n");
 })()` + "`" + `, context));
 `

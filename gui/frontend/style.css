@@ -669,6 +669,8 @@ label .has-help, button.has-help { cursor: pointer; }
 .saves-older { flex: 1 1 100%; margin-inline-start: 16px; }
 .saves-older > summary { padding: 4px; font-size: 12px; color: var(--muted); }
 .saves-older > summary b { font-weight: 500; }
+.saves-cover { width: 28px; height: 28px; border-radius: 6px; object-fit: cover; vertical-align: middle; margin-inline-end: 8px; }
+.saves-all .saves-main { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
 .saves-job { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
 .saves-job .bar { flex: 1; min-width: 120px; margin-top: 0; }
 #saves-job-text { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }

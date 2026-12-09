@@ -47,10 +47,11 @@ type SavesFile struct {
 // SavesResult is the end of an action: Error "" when it went, else as SavesView's (and "bad_name", "exists", "io",
 // "cancelled"); Path is the file downloaded (or the one there already, with "exists").
 type SavesResult struct {
-	Error   string `json:"error"`
-	Code    string `json:"code"`
-	Message string `json:"message"`
-	Path    string `json:"path"`
+	Error   string   `json:"error"`
+	Code    string   `json:"code"`
+	Message string   `json:"message"`
+	Path    string   `json:"path"`
+	Names   []string `json:"names"` // SavesUnzip: the backups of the zip, now in the saves folder
 }
 
 // SavesProgress is the "saves:progress" event of a download or an upload.
@@ -203,7 +204,7 @@ func (a *App) SavesList() SavesView {
 	return v
 }
 
-// savesFiles lists the backups in folder, newest first.
+// savesFiles lists the backups in folder, and the zips of a game's backups (saveszip.go), newest first.
 func savesFiles(folder string) []SavesFile {
 	files := []SavesFile{}
 	entries, err := os.ReadDir(folder)
@@ -211,7 +212,7 @@ func savesFiles(folder string) []SavesFile {
 		return files
 	}
 	for _, e := range entries {
-		if e.IsDir() || !savesValidName(e.Name()) {
+		if e.IsDir() || (!savesValidName(e.Name()) && !savesZipName.MatchString(e.Name())) {
 			continue
 		}
 		info, err := e.Info()
@@ -323,7 +324,16 @@ func (a *App) SavesDownload(drive, name string, size int64) SavesResult {
 	if !savesValidName(name) || filepath.Base(name) != name {
 		return SavesResult{Error: "bad_name"}
 	}
-	folder := a.SavesFolder()
+	ctx, done, ok := a.savesBegin()
+	if !ok {
+		return SavesResult{Error: "busy"}
+	}
+	defer done()
+	return a.savesFetch(ctx, a.SavesFolder(), drive, name, size)
+}
+
+// savesFetch is SavesDownload's work, into folder: the console's backup name of drive, to folder/name.
+func (a *App) savesFetch(ctx context.Context, folder, drive, name string, size int64) SavesResult {
 	to := filepath.Join(folder, name)
 	if _, err := os.Lstat(to); err == nil {
 		return SavesResult{Error: "exists", Path: to}
@@ -332,11 +342,6 @@ func (a *App) SavesDownload(drive, name string, size int64) SavesResult {
 	if addr == "" || code == "" {
 		return SavesResult{Error: "no_console"}
 	}
-	ctx, done, ok := a.savesBegin()
-	if !ok {
-		return SavesResult{Error: "busy"}
-	}
-	defer done()
 	if err := os.MkdirAll(folder, 0o755); err != nil {
 		return SavesResult{Error: "io", Message: err.Error()}
 	}

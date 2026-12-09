@@ -5623,18 +5623,26 @@ function paintSavesDetail() {
   else if (tid === "*other") lines = pc.other.map(f => fileLine(f, true));
   else if (tab === "console") {
     // the game's backups, each as one: what it holds, one Restore and one download for all of it
-    const setLines = savesSets(game).map(set => {
+    // from: the game the backup is of; into: the game the Restore dialog opens on (this page's, for another region's)
+    const setLine = (from, set, into) => {
       const line = savesCopy(set.items.map(i => i.backup.name).join("\n"), set.mtime, [savesKindName({ kind: set.kind }), size(set.size)]);
       line.classList.add("saves-set");
       const what = document.createElement("span");
       what.className = "muted saves-set-what";
-      what.textContent = t("savesSavesWord") + ": " + set.items.length + " · " + set.items.map(i => i.label).join(", ");
+      what.textContent = (into ? savesGameText(from.tid, "", savesRegion(from.tid)) + " · " : "") + t("savesSavesWord") + ": " + set.items.length + " · " + set.items.map(i => i.label).join(", ");
       line.firstChild.append(what);
       const backups = set.items.map(i => i.backup);
-      line.append(savesButton(t("savesSetDownload"), saves.busy || failed, () => savesDownloadAll(game, backups), t("savesAllDownloadTip")),
-        savesButton(t("savesRestore") + "…", blocked, () => savesRestoreAll(game, backups), t("savesAllRestoreTip")));
+      if (!into) line.append(savesButton(t("savesSetDownload"), saves.busy || failed, () => savesDownloadAll(from, backups), t("savesAllDownloadTip")));
+      line.append(savesButton(into ? t("savesBringHere") : t("savesRestore") + "…", blocked, () => savesRestoreAll(from, backups, into), t("savesAllRestoreTip")));
       return line;
-    });
+    };
+    const setLines = savesSets(game).map(set => setLine(game, set, ""));
+    // the backups of the same game of another region that this game's saves may take (those for another user)
+    const known = savesKnownNames(), allNames = savesNames(savesData().users || [], known);
+    const users = savesData().users || [];
+    const otherLines = groups.games.filter(other => savesSameGame(tid, other.tid, allNames, known, saves.titles))
+      .flatMap(other => savesSets(other).filter(set => set.kind === "o" && savesPlanFor(set.items.map(i => i.backup), users, tid, saves.user).length)
+        .slice(0, 3).map(set => setLine(other, set, tid)));
     const setsHead = document.createElement("li"), setsNone = document.createElement("li");
     setsHead.className = "saves-section";
     setsHead.textContent = t("savesSetsTitle");
@@ -5666,7 +5674,17 @@ function paintSavesDetail() {
     inner.append(...perSave);
     one.className = "saves-one";
     one.append(savesFold("c|" + tid + "|one", t("savesOneByOne") + " (" + perSave.length + ")", "", [inner], "saves-fold"));
-    lines = [setsHead, ...(setLines.length ? [...setLines.slice(0, 3)] : [setsNone])];
+    // what the game has on the console now, as one: its saves together (the buttons above copy them all at once)
+    const live = game.saves.map(entry => entry.save).filter(x => x.size != null);
+    const latest = Math.max(0, ...live.map(x => x.mtime || 0));
+    const now = savesCopy("", latest, [savesDate(latest), size(live.reduce((sum, x) => sum + (x.size || 0), 0))]);
+    now.classList.add("saves-set", "saves-now");
+    now.firstChild.firstChild.textContent = t("savesNowOnConsole");
+    const nowWhat = document.createElement("span");
+    nowWhat.className = "muted saves-set-what";
+    nowWhat.textContent = t("savesSavesWord") + ": " + game.saves.length + " · " + game.saves.map(entry => entry.label).join(", ");
+    now.firstChild.append(nowWhat);
+    lines = [now, setsHead, ...(setLines.length ? [...setLines.slice(0, 3)] : [setsNone])];
     if (setLines.length > 3) {
       const rest = document.createElement("li"), more = document.createElement("ul");
       more.className = "console-games";
@@ -5674,6 +5692,12 @@ function paintSavesDetail() {
       rest.className = "saves-one";
       rest.append(savesFold("c|" + tid + "|sets", t("savesOlder") + ": " + (setLines.length - 3), "", [more], "saves-fold saves-older"));
       lines.push(rest);
+    }
+    if (otherLines.length) {
+      const otherHead = document.createElement("li");
+      otherHead.className = "saves-section";
+      otherHead.textContent = t("savesOtherRegion");
+      lines.push(otherHead, ...otherLines);
     }
     lines.push(one);
   } else {
@@ -5938,7 +5962,7 @@ async function savesJobEnd(before) {
 // Restore a whole game: the game and the user are asked as for one backup; then each save's backup goes into the save
 // of the same name, one after another, and it stops at the first that fails (what went before stays restored: the
 // console kept its automatic backup of each).
-async function savesRestoreAll(game, only) {
+async function savesRestoreAll(game, only, prefer) {
   // only: the backups of one backup of the game; without it, the newest of each save
   const planFor = (tid, uid) => (only ? savesPlanFor(only, savesData().users || [], tid, uid) : savesRestoreAllPlan(game, savesData().users || [], tid, uid));
   const users = savesData().users || [], dialog = $("saves-restore-dialog");
@@ -5951,7 +5975,7 @@ async function savesRestoreAll(game, only) {
   if (!games.length) { toast(t("savesNeedSlot")); return; }
   const known = savesKnownNames(), names = savesNames(users, known);
   for (const item of games) item[1] = savesGameText(item[0], names.get(item[0]), savesRegion(item[0]));
-  const choice = savesRestoreChoice(games, open, savesRelatedGames(games, open, names, users, known, saves.titles));
+  const choice = savesRestoreChoice(games, open, savesRelatedGames(games, open, names, users, known, saves.titles), prefer);
   savesFill(gameSelect, choice.items, choice.value);
   $("saves-restore-game-box").hidden = false;
   dirSelect.parentElement.hidden = true;
@@ -6031,11 +6055,21 @@ function savesRestoreGames(users, slot) {
 // what the Restore dialog opens on: the backup's own game when it has a save here; with that one gone, no game at
 // all until the user chooses one of the others (another game is never chosen for them). shown: the games offered at
 // first (the related ones); when it leaves some out, a last line ("*") asks for all of them.
-function savesRestoreChoice(games, slot, shown) {
+// prefer: the game whose page asked for it (a backup of the same game of another region, shown there): the dialog
+// opens on that one when it may take the backup.
+function savesRestoreChoice(games, slot, shown, prefer) {
   const list = shown || games, own = list.some(g => g[0] === slot.tid);
   const items = own ? [...list] : [["", t("savesChooseGame")], ...list];
   if (list.length < games.length) items.push(["*", t("savesOtherGames")]);
-  return { items, value: own ? slot.tid : "" };
+  return { items, value: prefer && list.some(g => g[0] === prefer) ? prefer : own ? slot.tid : "" };
+}
+// Whether two title ids are the same game of two regions, surely enough to show one's backups on the other's page:
+// the table's concept where both have one; else two names the console or the table gives (known) that look alike.
+function savesSameGame(a, b, names, known, titles) {
+  if (a === b) return false;
+  const concept = tid => (titles && titles[tid] && titles[tid].concept) || "";
+  if (concept(a) && concept(b)) return concept(a) === concept(b);
+  return !!(known && known.get(a) && known.get(b)) && savesRelatedNames(names.get(a) || "", names.get(b) || "");
 }
 // a name without what regions write differently: its letters and digits, small
 function savesNameKey(name) {

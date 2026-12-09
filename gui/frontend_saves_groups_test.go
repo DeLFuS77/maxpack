@@ -232,6 +232,17 @@ console.log(vm.runInContext(` + "`" + `(() => {
   same("a backup of the game into itself", setPlan(sets[1], "PPSA07642"), ["SAVEFILE00", "SAVEFILE0P"]);
   same("a backup of the game into another region's", setPlan(sets[1], "PPSA03396"), ["SAVEFILE00"]);
   same("an exact backup into another game", setPlan(sets[3], "PPSA03396"), []);
+  // The same game of another region, to show its backups on a game's own page: the table's concept settles it where
+  // both have one; else two names the console or the table gives that look alike. Never a name read from the saves.
+  const sgNames = new Map([["PPSA1", "The Game Part I"], ["PPSA2", "The Game Parte I"], ["PPSA3", "The Game Part I"], ["PPSA4", "Saved data"], ["PPSA5", "Saved data"]]);
+  const sgKnown = new Map([["PPSA1", "The Game Part I"], ["PPSA2", "The Game Parte I"]]);
+  const sgTitles = { PPSA1: { concept: "7" }, PPSA3: { concept: "9" }, PPSA6: { concept: "7" } };
+  same("the same game", [savesSameGame("PPSA1", "PPSA6", sgNames, sgKnown, sgTitles), savesSameGame("PPSA1", "PPSA3", sgNames, sgKnown, sgTitles),
+    savesSameGame("PPSA1", "PPSA2", sgNames, sgKnown, sgTitles), savesSameGame("PPSA4", "PPSA5", sgNames, sgKnown, sgTitles),
+    savesSameGame("PPSA1", "PPSA1", sgNames, sgKnown, sgTitles)], [true, false, true, false, false]);
+  // the Restore of a whole game opens on the game it was asked from, when that one may take it
+  same("opens on the game asked", [savesRestoreChoice(allGames, open, allGames, "PPSA03396").value, savesRestoreChoice(allGames, open, allGames, "PPSA99999").value,
+    savesRestoreChoice(allGames, open, allGames).value], ["PPSA03396", "PPSA07642", "PPSA07642"]);
   return problems.join("\\n");
 })()` + "`" + `, context));
 `

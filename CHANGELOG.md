@@ -6,7 +6,9 @@ All notable changes to MaxPack are listed here. The format follows
 
 ## [Unreleased]
 
-The window has a **Saves** section, for the saves of a PS5 that runs MaxPack for the console: copies of a game's saves, on the console and on this PC, a save put back, passed to the same game of another region, to another user or to another console, an editor and cheats. Tried on a PS5 on firmware 13.60: copies of a game and their restore, a game's saves into the same game of another region (PPSA07642 into PPSA03396, which then loaded them), a game's copies down to the PC as one zip, the games' names, regions and covers, and a save sent to a second PS5 that has no jailbreak. Not tried on a console yet: the one-button chain to another console, a backup converted to another title id sent to that second console, a copy uploaded from the PC, and a save passed to another user.
+## [1.7.0-beta.1] - 2026-12-09
+
+A pre-release: parts of it have not been tried on a console yet (they are named at the end of this paragraph), so it is a beta. It needs MaxPack for the console 1.6.0-beta.1. The window has a **Saves** section, for the saves of a PS5 that runs MaxPack for the console: copies of a game's saves, on the console and on this PC, a save put back, passed to the same game of another region, to another user or to another console, an editor and cheats. Tried on a PS5 on firmware 13.60: copies of a game and their restore, a game's saves into the same game of another region (PPSA07642 into PPSA03396, which then loaded them), a game's copies down to the PC as one zip, the games' names, regions and covers, and a save sent to a second PS5 that has no jailbreak. Not tried on a console yet: the one-button chain to another console, a backup converted to another title id sent to that second console, a copy uploaded from the PC, and a save passed to another user.
 
 ### Added
 
@@ -20,7 +22,7 @@ The window has a **Saves** section, for the saves of a PS5 that runs MaxPack for
 
 ### Fixed
 
-- `tools/gen_third_party.py` records the licenses of the modules the Saves section brought (SQLite for Go and what it needs). `THIRD_PARTY_NOTICES` must be written again by it before a release (it needs the submodules).
+- `THIRD_PARTY_NOTICES` lists what the Saves section brought: the modules of SQLite for Go, the table of PlayStation titles and the collection of cheats it can fetch from; `tools/gen_third_party.py` writes all of them.
 
 ## [1.6.0] - 2026-12-07
 
@@ -1024,7 +1026,8 @@ risk. The authors are not responsible for data loss, lost saves, damage to the c
 bans or any other problem. MaxPack is not affiliated with or endorsed by Sony Interactive
 Entertainment. Full text: [Legal and disclaimer](README.md#legal-and-disclaimer).
 
-[Unreleased]: https://github.com/DeLFuS77/maxpack/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/DeLFuS77/maxpack/compare/v1.7.0-beta.1...HEAD
+[1.7.0-beta.1]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.7.0-beta.1
 [1.6.0]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.6.0
 [1.5.0]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.5.0
 [1.5.0-beta.2]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.5.0-beta.2

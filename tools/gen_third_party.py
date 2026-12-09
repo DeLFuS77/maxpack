@@ -33,6 +33,7 @@ PS5UPLOAD_COMMIT = "0341b87d3eabcebd5275cd20ba232e9dbefdc119"
 LICENSES = {
     "git.sr.ht/~jackmordaunt/go-toast/v2": "Unlicense OR MIT",
     "github.com/bep/debounce": "MIT",
+    "github.com/dustin/go-humanize": "MIT",
     "github.com/gabriel-vasile/mimetype": "MIT",
     "github.com/go-ole/go-ole": "MIT",
     "github.com/godbus/dbus/v5": "BSD-2-Clause",
@@ -47,8 +48,10 @@ LICENSES = {
     "github.com/leaanthony/u": "MIT",
     "github.com/mattn/go-colorable": "MIT",
     "github.com/mattn/go-isatty": "MIT",
+    "github.com/ncruces/go-strftime": "MIT",
     "github.com/pkg/browser": "BSD-2-Clause",
     "github.com/pkg/errors": "BSD-2-Clause",
+    "github.com/remyoudompheng/bigfft": "BSD-3-Clause",
     "github.com/rivo/uniseg": "MIT",
     "github.com/samber/lo": "MIT",
     "github.com/tkrajina/go-reflector": "Apache-2.0",
@@ -60,6 +63,10 @@ LICENSES = {
     "golang.org/x/net": "BSD-3-Clause",
     "golang.org/x/sys": "BSD-3-Clause",
     "golang.org/x/text": "BSD-3-Clause",
+    "modernc.org/libc": "BSD-3-Clause",
+    "modernc.org/mathutil": "BSD-3-Clause",
+    "modernc.org/memory": "BSD-3-Clause",
+    "modernc.org/sqlite": "BSD-3-Clause",
 }
 LICENSE_FILES = ("LICENSE", "LICENSE.md", "LICENSE.txt", "LICENCE", "COPYING", "License", "license")
 

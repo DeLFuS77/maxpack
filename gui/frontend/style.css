@@ -669,8 +669,36 @@ label .has-help, button.has-help { cursor: pointer; }
 .saves-older { flex: 1 1 100%; margin-inline-start: 16px; }
 .saves-older > summary { padding: 4px; font-size: 12px; color: var(--muted); }
 .saves-older > summary b { font-weight: 500; }
-.saves-cover { width: 28px; height: 28px; border-radius: 6px; object-fit: cover; vertical-align: middle; margin-inline-end: 8px; }
+.saves-cover { width: 28px; height: 28px; border-radius: 6px; object-fit: cover; vertical-align: middle; }
 .saves-all .saves-main { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+/* the Saves section: the list of games beside the detail of the one chosen */
+.saves-layout { display: grid; grid-template-columns: minmax(260px, 360px) minmax(0, 1fr); gap: 12px; align-items: start; margin-top: 4px; }
+@media (max-width: 900px) { .saves-layout { grid-template-columns: minmax(0, 1fr); } }
+.saves-side { position: sticky; top: 8px; display: flex; flex-direction: column; max-height: calc(100vh - 32px); }
+@media (max-width: 900px) { .saves-side { position: static; max-height: 60vh; } }
+.saves-search { width: 100%; margin: 0 0 8px; }
+.saves-filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.saves-filters button { padding: 3px 10px; font-size: 12px; border-radius: 999px; }
+.saves-filters button.on, .saves-tabs button.on { background: var(--accent, #7c6cff); color: #fff; border-color: transparent; }
+.saves-games { list-style: none; margin: 0; padding: 0; overflow-y: auto; min-height: 0; flex: 1 1 auto; }
+.saves-side-head { padding: 10px 6px 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.saves-side-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 8px; border: 1px solid transparent; border-radius: 8px; background: none; text-align: start; cursor: pointer; }
+.saves-side-item:hover { background: rgba(127, 127, 127, .1); }
+.saves-side-item.selected { background: rgba(124, 108, 255, .16); border-color: var(--accent, #7c6cff); }
+.saves-side-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.saves-side-text b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.saves-side-text .muted { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.saves-cover { flex: none; margin: 0; }
+.saves-cover.none { display: inline-block; width: 28px; height: 28px; border-radius: 6px; background: rgba(127, 127, 127, .18); }
+.saves-cover.big, .saves-cover.big.none { width: 64px; height: 64px; border-radius: 10px; }
+.saves-detail-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 14px; margin-bottom: 12px; }
+.saves-detail-title { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.saves-detail-title b { font-size: 18px; overflow-wrap: anywhere; }
+.saves-detail-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.saves-tabs { display: flex; gap: 6px; margin: 0 0 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.saves-tabs button { border-radius: 999px; padding: 4px 14px; }
+.saves-pc-tools { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.saves-pc-tools h3 { margin: 0; }
 .saves-job { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
 .saves-job .bar { flex: 1; min-width: 120px; margin-top: 0; }
 #saves-job-text { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }

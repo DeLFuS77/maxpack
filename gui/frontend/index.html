@@ -458,26 +458,37 @@
         <span class="muted" id="saves-ed-changed"></span>
       </div>
     </section>
-    <div class="console-cols" id="saves-lists">
-      <section class="console-card" aria-labelledby="saves-console-title">
-        <div class="col-head"><h2 id="saves-console-title" data-t="savesOnConsole"></h2><button id="saves-reread" class="quiet" data-t="libraryReread"></button></div>
+    <div class="saves-layout" id="saves-lists">
+      <section class="console-card saves-side" aria-labelledby="saves-console-title">
+        <div class="col-head"><h2 id="saves-console-title" data-t="savesGames"></h2><button id="saves-reread" class="quiet" data-t="libraryReread"></button></div>
         <div class="saves-pick">
           <label><span data-t="savesUser"></span> <select id="saves-user"></select></label>
           <label><span data-t="savesKeepOn"></span> <select id="saves-drive"></select></label>
         </div>
+        <input type="search" id="saves-search" class="list-find saves-search" spellcheck="false" autocomplete="off" data-t-placeholder="savesSearch" data-t-label="savesSearch">
+        <div class="saves-filters" id="saves-filters">
+          <button type="button" class="quiet" data-filter="all" data-t="savesFilterAll"></button>
+          <button type="button" class="quiet" data-filter="copies" data-t="savesFilterCopies"></button>
+          <button type="button" class="quiet" data-filter="ps5">PS5</button>
+          <button type="button" class="quiet" data-filter="ps4">PS4</button>
+        </div>
         <p class="muted console-note" id="saves-none" hidden></p>
-        <ul class="console-games" id="saves-list"></ul>
-        <h3 id="saves-loose-title" data-t="savesLoose" hidden></h3>
-        <p class="muted console-note" id="saves-backups-none" data-t="savesNoBackups" hidden></p>
-        <ul class="console-games" id="saves-backups"></ul>
+        <ul class="saves-games" id="saves-games"></ul>
       </section>
-      <section class="console-card" aria-labelledby="saves-pc-title">
-        <div class="col-head"><h2 id="saves-pc-title" data-t="savesOnPc"></h2><button id="saves-open" class="quiet" data-t="savesOpenFolder"></button></div>
-        <div class="path"><span id="saves-folder"></span><button id="saves-folder-choose" data-t="choose"></button></div>
-        <p class="muted console-note" id="saves-files-none" data-t="savesNoFiles" hidden></p>
-        <ul class="console-games" id="saves-files"></ul>
-        <div class="console-buttons"><button id="saves-upload-other" data-t="savesUploadOther"></button><button id="saves-cheat-import" class="quiet" data-t="savesCheatImport"></button><button id="saves-cheat-open" class="quiet" data-t="savesCheatOpen"></button></div>
-        <p class="hint" data-t="savesPcHint"></p>
+      <section class="console-card saves-detail" aria-live="polite">
+        <p class="muted console-note" id="saves-detail-empty" hidden></p>
+        <div class="saves-detail-head" id="saves-detail-head" hidden></div>
+        <div class="saves-tabs" id="saves-tabs" hidden>
+          <button type="button" data-tab="console"></button>
+          <button type="button" data-tab="pc"></button>
+        </div>
+        <ul class="console-games" id="saves-list"></ul>
+        <div id="saves-pc-tools" class="saves-pc-tools">
+          <div class="col-head"><h3 data-t="savesFolderTitle"></h3><button id="saves-open" class="quiet" data-t="savesOpenFolder"></button></div>
+          <div class="path"><span id="saves-folder"></span><button id="saves-folder-choose" data-t="choose"></button></div>
+          <div class="console-buttons"><button id="saves-upload-other" data-t="savesUploadOther"></button><button id="saves-cheat-import" class="quiet" data-t="savesCheatImport"></button><button id="saves-cheat-open" class="quiet" data-t="savesCheatOpen"></button></div>
+          <p class="hint" data-t="savesPcHint"></p>
+        </div>
       </section>
     </div>
   </section>

@@ -3587,7 +3587,7 @@ async function askIcons(games) {
     const icon = await go.call("ConsoleIcon", id).catch(() => "");
     state.consoleIcons[id] = icon || "";
     if (icon && state.section === "console") paintConsoleGames();
-    if (icon && state.section === "saves") paintSaves();
+    if (icon && state.section === "saves") paintSavesSide();
   }
 }
 
@@ -5191,7 +5191,9 @@ async function offerLeftovers() {
 // makes and restores backups (its job comes in its list, asked every 2 s while the section is open); the window
 // downloads and uploads them (saves:progress).
 
-const saves = { view: null, user: "", drive: "internal", timer: 0, asking: false, transfer: null, busy: false, open: new Set(), icons: {}, iconAsked: new Set() };
+const saves = { view: null, user: "", drive: "internal", timer: 0, asking: false, transfer: null, busy: false, open: new Set(), icons: {}, iconAsked: new Set(),
+  // the list of games: what is typed in its search, its filter, the game chosen and the tab of its detail
+  query: "", filter: "all", selected: "", tab: "console", shown: null };
 
 // a backup's name: <title id>_<save>_<user>_<date>_<x|o>.mpsave (the save may hold "_"); null for another name
 function savesSlotOf(name) {
@@ -5230,7 +5232,7 @@ function savesGameName(tid, list, known) {
 }
 // the name of a save in its game's block: what tells it from the others (its title when that is not the game's)
 function savesSaveName(s, gameName) {
-  return (s.main_title && s.main_title !== gameName ? s.main_title : s.sub_title) || s.dir;
+  return (s.main_title && s.main_title !== gameName && !savesRelatedNames(s.main_title, gameName) ? s.main_title : s.sub_title) || s.dir;
 }
 const savesByName = (a, b) => (!a.name) - (!b.name) || a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) || (a.tid < b.tid ? -1 : a.tid > b.tid ? 1 : 0);
 // The saves of the user uid by game, each with its own backups under it (those of this user and that save, the
@@ -5335,6 +5337,48 @@ function savesErrorText(error, code, detail) {
   return detail && (!key || error === "io" || error === "console") ? text + " (" + detail + ")" : text;
 }
 
+// a save's backups: the ones the user made apart from the automatic ones (what a restore wrote over)
+function savesSplitBackups(backups) {
+  return { own: backups.filter(savesOwnBackup), auto: backups.filter(b => !savesOwnBackup(b)) };
+}
+// The list of games beside the detail: a line for each game with saves on the console (groups) or backups on this
+// PC (pc): its name, region, how many saves, backups on the console and files on this PC, and whether the console
+// has it installed (told: what its list says of its games). The installed ones first, then the others, each by
+// name; last what belongs to no game: the console's backups of no save ("*loose") and this PC's other files ("*other").
+function savesSideList(groups, pc, told) {
+  const items = new Map();
+  const item = (tid, name, hint) => {
+    if (!items.has(tid)) {
+      items.set(tid, { tid, name: name || "", hint: hint || "", region: savesRegionOf(told, tid), saves: 0, copies: 0, files: 0, installed: !!(told && told[tid]) });
+    }
+    return items.get(tid);
+  };
+  for (const game of groups.games) Object.assign(item(game.tid, game.name, game.hint), { saves: game.saves.length, copies: game.copies });
+  for (const game of pc.games) item(game.tid, game.name, "").files = game.copies + game.zips.length;
+  const list = [...items.values()].sort((a, b) => (b.installed - a.installed) || savesByName(a, b));
+  if (groups.loose.length) list.push({ tid: "*loose", name: "", hint: "", region: "", saves: 0, copies: groups.loose.length, files: 0, installed: false });
+  if (pc.other.length) list.push({ tid: "*other", name: "", hint: "", region: "", saves: 0, copies: 0, files: pc.other.length, installed: false });
+  return list;
+}
+// The games of the list that the search and the filter leave: the search looks in the name (and the title beside a
+// title id) and in the title id, whatever the capitals and the accents; kind is "all", "copies" (with a backup
+// somewhere), "ps5" or "ps4". What belongs to no game is no game: it stays only with no search, in "all" and "copies".
+function savesSideShown(items, query, kind) {
+  const typed = String(query || "").trim(), key = savesNameKey(typed);
+  return items.filter(item => {
+    const extra = item.tid.startsWith("*");
+    if (extra) return !typed && (kind === "all" || kind === "copies");
+    if (kind === "copies" && !(item.copies + item.files)) return false;
+    if (kind === "ps4" && !item.tid.startsWith("CUSA")) return false;
+    if (kind === "ps5" && item.tid.startsWith("CUSA")) return false;
+    return !typed || (!!key && (savesNameKey(item.name + " " + item.hint).includes(key) || savesNameKey(item.tid).includes(key)));
+  });
+}
+// the game shown: the one chosen while it is in the list, else the first
+function savesPick(items, chosen) {
+  return items.some(item => item.tid === chosen) ? chosen : items.length ? items[0].tid : "";
+}
+
 function enterSaves() {
   // the games' names come from the console's list of games
   if (!consoleKnown(state.console)) pollConsole();
@@ -5384,73 +5428,180 @@ function paintSaves() {
   if (!drives.includes(saves.drive)) saves.drive = drives[0] || "internal";
   savesFill($("saves-drive"), drives.map(d => [d, savesDriveName(d)]), saves.drive);
   const job = data.job, blocked = !!job || saves.busy || !!view.error;
-  // the saves of the user, by game
+  // the saves of the user by game, each with its backups; this PC's backups by game; and the list of games beside
   const list = (users.find(u => u.uid === saves.user) || {}).saves || [];
-  $("saves-none").hidden = !!view.error || list.length > 0;
-  $("saves-none").textContent = t("savesNone");
-  // a block for each game, by its name: each save with its own backups under it
   const known = savesKnownNames();
   const groups = savesGroups(list, data.backups || [], saves.user, known);
-  // their covers: the console gives the icon of any installed game
+  const names = new Map(known);
+  for (const game of groups.games) if (game.name && !names.has(game.tid)) names.set(game.tid, game.name);
+  const pc = savesFileGroups(view.files || [], names);
+  saves.shown = { groups, pc, items: savesSideList(groups, pc, data.games), blocked, failed: !!view.error };
+  // their covers: the console gives the icon of any installed game, and a save's own for the others
   if (!view.error) askIcons(groups.games.map(game => ({ titleId: game.tid })));
   if (!view.error) savesAskIcons(groups.games, saves.user);
+  $("saves-folder").textContent = ltr(view.folder || "");
+  $("saves-upload-other").disabled = saves.busy || !!view.error;
+  paintSavesSide();
+  paintSavesJob();
+}
+
+// The list of games, as the search and the filter leave it, and the detail of the one chosen.
+function paintSavesSide() {
+  const shown = saves.shown;
+  if (!shown) return;
+  const items = savesSideShown(shown.items, saves.query, saves.filter);
+  saves.selected = savesPick(items, saves.selected);
+  for (const button of $("saves-filters").querySelectorAll("button")) button.classList.toggle("on", button.dataset.filter === saves.filter);
+  $("saves-none").hidden = shown.failed || items.length > 0;
+  $("saves-none").textContent = t(shown.items.length ? "savesNoMatch" : "savesNone");
+  const lines = [];
+  let apart = false;
+  for (const item of items) {
+    // the games the console no longer has installed go under a line of their own, once it tells which are
+    if (!apart && !item.installed && !item.tid.startsWith("*") && items.some(other => other.installed)) {
+      apart = true;
+      const head = document.createElement("li");
+      head.className = "saves-side-head";
+      head.textContent = t("savesNotInstalled");
+      lines.push(head);
+    }
+    lines.push(savesSideLine(item));
+  }
+  $("saves-games").replaceChildren(...lines);
+  paintSavesDetail();
+}
+function savesSideName(item) {
+  return item.tid === "*loose" ? t("savesLoose") : item.tid === "*other" ? t("savesOtherFiles") : item.name || item.tid;
+}
+// what a game's line says under its name: its title id (or the title of its saves), its region and how much it has
+function savesSideFacts(item) {
+  const extra = item.tid.startsWith("*");
+  return [extra ? "" : item.name ? item.tid : item.hint, item.region, item.saves ? t("savesSavesWord") + ": " + item.saves : "",
+    item.copies + item.files ? t("savesBackupsWord") + ": " + (item.copies + item.files) : ""].filter(Boolean).join(" · ");
+}
+function savesCover(tid, className) {
+  const cover = tid.startsWith("*") ? "" : consoleCover({ titleId: tid }, state.consoleIcons, state.lists.console) || saves.icons[tid] || "";
+  const box = document.createElement(cover ? "img" : "span");
+  box.className = className + (cover ? "" : " none");
+  if (cover) { box.alt = ""; box.src = cover; }
+  return box;
+}
+function savesSideLine(item) {
+  const line = document.createElement("li"), button = document.createElement("button"), text = document.createElement("span");
+  const b = document.createElement("b"), small = document.createElement("span");
+  button.type = "button";
+  button.className = "saves-side-item" + (item.tid === saves.selected ? " selected" : "");
+  if (item.tid === saves.selected) button.setAttribute("aria-current", "true");
+  b.textContent = savesSideName(item);
+  small.className = "muted";
+  small.textContent = savesSideFacts(item);
+  text.className = "saves-side-text";
+  text.append(b, small);
+  button.append(savesCover(item.tid, "saves-cover"), text);
+  button.addEventListener("click", () => { saves.selected = item.tid; paintSavesSide(); });
+  line.append(button);
+  return line;
+}
+
+// The detail of the game chosen: its name and what it has, its backups at once, and its saves on the console or its
+// backups on this PC (two tabs). What belongs to no game has its own: the console's backups of no save, this PC's
+// other files.
+function paintSavesDetail() {
+  const shown = saves.shown;
+  if (!shown) return;
+  const { groups, pc, blocked, failed } = shown, tid = saves.selected;
+  const item = shown.items.find(i => i.tid === tid), game = groups.games.find(g => g.tid === tid), files = pc.games.find(g => g.tid === tid);
+  const head = $("saves-detail-head"), tabs = $("saves-tabs");
+  $("saves-detail-empty").hidden = !!item;
+  $("saves-detail-empty").textContent = t(shown.items.length ? "savesNoMatch" : "savesNone");
+  head.hidden = !item;
   const backupLine = (b, named) => {
     const slot = savesSlotOf(b.name);
     // when: the console's own time of the file, which is the order they are in
-    const item = named || !slot ? savesItem(b.name, [size(b.size), savesDriveName(b.drive), savesDate(b.mtime)].join(" · "))
+    const line = named || !slot ? savesItem(b.name, [size(b.size), savesDriveName(b.drive), savesDate(b.mtime)].join(" · "))
       : savesCopy(b.name, b.mtime, [b.drive === "auto" ? t("savesDriveAuto") : savesKindName(slot), size(b.size), b.drive === "internal" || b.drive === "auto" ? "" : savesDriveName(b.drive)]);
-    item.append(savesButton(t("savesDownload"), saves.busy || !!view.error, () => savesDownload(b)));
-    if (slot) item.append(savesButton(t("savesRestore"), blocked, () => savesRestore(b, slot)));
-    return item;
+    line.append(savesButton(t("savesDownload"), saves.busy || failed, () => savesDownload(b)));
+    if (slot) line.append(savesButton(t("savesRestore"), blocked, () => savesRestore(b, slot)));
+    return line;
   };
-  $("saves-list").replaceChildren(...groups.games.map(game => savesGameBlock("c|" + game.tid, game, [savesGroupLine(game, blocked, !!view.error), ...game.saves.map(entry => {
-    const s = entry.save;
-    const item = savesItem(entry.label, [s.dir, s.size != null ? size(s.size) : "", savesDate(s.mtime),
-      s.ps4 ? t("savesPs4") : "", s.broken ? t("savesBroken") : ""].filter(Boolean).join(" · "));
-    if (s.size != null) {
-      item.append(savesButton(t("savesExact"), blocked, () => savesBackup(s, "encrypted"), t("savesExactTip")),
-        savesButton(t("savesOpen"), blocked, () => savesBackup(s, "decrypted"), t("savesOpenTip")));
-      if (!s.ps4 && !s.broken && s.title_id.startsWith("PPSA")) item.append(savesButton(t("savesConvert"), blocked, () => savesConvert(s), t("savesConvertTip")));
-    }
-    item.append(...savesCopies("c|" + game.tid + "|" + s.dir, entry.backups.map(b => backupLine(b, false))));
-    return item;
-  })].filter(Boolean))));
-  // the backups the console keeps that are no save's of this user
-  const backups = data.backups || [];
-  $("saves-backups-none").hidden = !!view.error || backups.length > 0;
-  $("saves-loose-title").hidden = !groups.loose.length;
-  $("saves-backups").replaceChildren(...groups.loose.map(b => backupLine(b, true)));
-  // the backups on this PC, by game and save
-  $("saves-folder").textContent = ltr(view.folder || "");
-  const files = view.files || [];
-  $("saves-files-none").hidden = files.length > 0;
   const fileLine = (f, named) => {
     const slot = savesSlotOf(f.name);
-    const item = named || !slot ? savesItem(f.name, [size(f.size), savesDate(f.mtime)].join(" · ")) : savesCopy(f.name, slot.secs, [savesKindName(slot), size(f.size)]);
-    if (slot && slot.kind === "o") {
-      item.append(savesButton(t("savesEdit"), saves.busy, () => savesEditOpen(f.path)));
-      item.append(savesButton(t("savesCheats"), saves.busy, () => savesCheatsFor(f, slot)));
-    }
-    if (slot && slot.kind === "x") item.append(savesButton(t("savesTransfer"), saves.busy || !!view.error, () => savesTransfer(f)));
-    item.append(savesButton(t("savesUpload"), saves.busy || !!view.error, () => savesUpload(f.path)));
-    return item;
+    const line = named || !slot ? savesItem(f.name, [size(f.size), savesDate(f.mtime)].join(" · ")) : savesCopy(f.name, slot.secs, [savesKindName(slot), size(f.size)]);
+    const more = [];
+    if (slot && slot.kind === "o") more.push(savesButton(t("savesEdit"), saves.busy, () => savesEditOpen(f.path)), savesButton(t("savesCheats"), saves.busy, () => savesCheatsFor(f, slot)));
+    if (slot && slot.kind === "x") more.push(savesButton(t("savesTransfer"), saves.busy || failed, () => savesTransfer(f)));
+    line.append(savesButton(t("savesUpload"), saves.busy || failed, () => savesUpload(f.path)), ...more);
+    return line;
   };
-  const names = new Map(known);
-  for (const game of groups.games) if (game.name && !names.has(game.tid)) names.set(game.tid, game.name);
-  const pc = savesFileGroups(files, names);
   const zipLine = f => {
-    const item = savesCopy(f.name, savesZipSlot(f.name).secs, [t("savesZipLine"), size(f.size)]);
-    item.append(savesButton(t("savesUnzip"), saves.busy, () => savesUnzip(f, false), t("savesUnzipTip")),
-      savesButton(t("savesUpload"), saves.busy || !!view.error, () => savesUnzip(f, true), t("savesZipUploadTip")));
-    return item;
+    const line = savesCopy(f.name, savesZipSlot(f.name).secs, [t("savesZipLine"), size(f.size)]);
+    line.append(savesButton(t("savesUpload"), saves.busy || failed, () => savesUnzip(f, true), t("savesZipUploadTip")),
+      savesButton(t("savesUnzip"), saves.busy, () => savesUnzip(f, false), t("savesUnzipTip")));
+    return line;
   };
-  $("saves-files").replaceChildren(...pc.games.map(game => savesGameBlock("p|" + game.tid, game, [...game.zips.map(zipLine), ...game.saves.map(entry => {
-    const item = savesItem(entry.dir, "");
-    item.append(...savesCopies("p|" + game.tid + "|" + entry.dir, entry.files.map(f => fileLine(f, false))));
-    return item;
-  })])), ...pc.other.map(f => fileLine(f, true)));
-  $("saves-upload-other").disabled = saves.busy || !!view.error;
-  paintSavesJob();
+  // which of the two the detail shows: a game with nothing on the console shows this PC's, and the other way
+  const extra = tid.startsWith("*");
+  const tab = tid === "*other" || (!extra && !game) ? "pc" : tid === "*loose" || !files ? "console" : saves.tab;
+  tabs.hidden = !item || extra;
+  for (const button of tabs.querySelectorAll("button")) {
+    const mine = button.dataset.tab === "console" ? game : files;
+    button.classList.toggle("on", button.dataset.tab === tab);
+    button.disabled = !mine;
+    button.textContent = t(button.dataset.tab === "console" ? "savesOnConsole" : "savesOnPc") +
+      (item && !extra ? " (" + (button.dataset.tab === "console" ? item.saves : item.files) + ")" : "");
+  }
+  $("saves-pc-tools").hidden = !!item && tab !== "pc";
+  if (!item) {
+    head.replaceChildren();
+    $("saves-list").replaceChildren();
+    return;
+  }
+  // the head: the cover, the name, what it is, and the game's backups at once
+  const title = document.createElement("div"), b = document.createElement("b"), small = document.createElement("span"), acts = document.createElement("div");
+  title.className = "saves-detail-title";
+  b.textContent = savesSideName(item);
+  small.className = "muted";
+  small.textContent = savesSideFacts(item);
+  title.append(b, small);
+  acts.className = "saves-detail-acts";
+  const newest = game ? savesGroupNewest(game) : [];
+  if (newest.length) {
+    acts.append(savesButton(t("savesAllDownload"), saves.busy || failed, () => savesDownloadAll(game, newest), t("savesAllDownloadTip")),
+      savesButton(t("savesAllRestore"), blocked, () => savesRestoreAll(game), t("savesAllRestoreTip")));
+  }
+  head.replaceChildren(savesCover(tid, "saves-cover big"), title, acts);
+  let lines = [];
+  if (tid === "*loose") lines = groups.loose.map(x => backupLine(x, true));
+  else if (tid === "*other") lines = pc.other.map(f => fileLine(f, true));
+  else if (tab === "console") {
+    lines = game.saves.map(entry => {
+      const s = entry.save;
+      const line = savesItem(entry.label, [s.dir, s.size != null ? size(s.size) : "", savesDate(s.mtime),
+        s.ps4 ? t("savesPs4") : "", s.broken ? t("savesBroken") : ""].filter(Boolean).join(" · "));
+      if (s.size != null) {
+        line.append(savesButton(t("savesExact"), blocked, () => savesBackup(s, "encrypted"), t("savesExactTip")),
+          savesButton(t("savesOpen"), blocked, () => savesBackup(s, "decrypted"), t("savesOpenTip")));
+        if (!s.ps4 && !s.broken && s.title_id.startsWith("PPSA")) line.append(savesButton(t("savesConvert"), blocked, () => savesConvert(s), t("savesConvertTip")));
+      }
+      // the user's own backups in sight; the automatic ones (what each restore wrote over) folded
+      const split = savesSplitBackups(entry.backups), key = "c|" + tid + "|" + s.dir;
+      line.append(...savesCopies(key, split.own.map(x => backupLine(x, false))));
+      if (split.auto.length) {
+        const all = document.createElement("ul");
+        all.className = "console-games saves-copies";
+        all.append(...split.auto.map(x => backupLine(x, false)));
+        line.append(savesFold(key + "|auto", t("savesAutoCopies") + ": " + split.auto.length, "", [all], "saves-fold saves-older"));
+      }
+      return line;
+    });
+  } else {
+    lines = [...files.zips.map(zipLine), ...files.saves.map(entry => {
+      const line = savesItem(entry.dir, "");
+      line.append(...savesCopies("p|" + tid + "|" + entry.dir, entry.files.map(f => fileLine(f, false))));
+      return line;
+    })];
+  }
+  $("saves-list").replaceChildren(...lines);
 }
 
 // the console's job, or this PC's download or upload, with its bar
@@ -5536,26 +5687,6 @@ function savesFold(key, head, meta, children, className) {
   fold.append(summary, ...children);
   return fold;
 }
-// a game's block: its cover when the console has the game, its name, its title id and how many saves and backups
-// it has; its lines inside
-function savesGameBlock(key, game, lines) {
-  const block = document.createElement("li"), inner = document.createElement("ul");
-  block.className = "saves-game";
-  inner.className = "console-games";
-  inner.append(...lines);
-  const fold = savesFold(key, game.name || game.tid, [game.name ? game.tid : game.hint || "", savesRegionOf(savesData().games, game.tid), t("savesSavesWord") + ": " + game.saves.length,
-    game.copies ? t("savesBackupsWord") + ": " + game.copies : ""].filter(Boolean).join(" · "), [inner], "saves-fold");
-  const cover = consoleCover({ titleId: game.tid }, state.consoleIcons, state.lists.console) || saves.icons[game.tid] || "";
-  if (cover) {
-    const img = document.createElement("img");
-    img.className = "saves-cover";
-    img.alt = "";
-    img.src = cover;
-    fold.firstChild.prepend(img);
-  }
-  block.append(fold);
-  return block;
-}
 // The icon of a game the console no longer has installed: the one the system keeps of one of its saves (SavesIcon),
 // asked once for each game and user; a game with its own cover never shows it.
 async function savesAskIcons(games, uid) {
@@ -5567,18 +5698,8 @@ async function savesAskIcons(games, uid) {
     const icon = await go.call("SavesIcon", uid, game.tid, first.dir).catch(() => "");
     if (!icon) continue;
     saves.icons[game.tid] = icon;
-    if (state.section === "saves" && !consoleCover({ titleId: game.tid }, state.consoleIcons, state.lists.console)) paintSaves();
+    if (state.section === "saves" && !consoleCover({ titleId: game.tid }, state.consoleIcons, state.lists.console)) paintSavesSide();
   }
-}
-// a game's own line, the first of its block: all its backups at once (the newest of each save)
-function savesGroupLine(game, blocked, failed) {
-  const newest = savesGroupNewest(game);
-  if (!newest.length) return null;
-  const item = savesItem(t("savesAllLine"), t("savesBackupsWord") + ": " + newest.length);
-  item.classList.add("saves-all");
-  item.append(savesButton(t("savesAllDownload"), saves.busy || failed, () => savesDownloadAll(game, newest), t("savesAllDownloadTip")),
-    savesButton(t("savesAllRestore"), blocked, () => savesRestoreAll(game), t("savesAllRestoreTip")));
-  return item;
 }
 // the backups of a save: the two newest in sight, the older ones folded
 function savesCopies(key, lines) {
@@ -6273,6 +6394,9 @@ function setupSaves() {
   setupSavesEditor();
   go.on("saves:progress", onSavesProgress);
   $("saves-user").addEventListener("change", event => { saves.user = event.target.value; paintSaves(); });
+  $("saves-search").addEventListener("input", event => { saves.query = event.target.value; paintSavesSide(); });
+  for (const button of $("saves-filters").querySelectorAll("button")) button.addEventListener("click", () => { saves.filter = button.dataset.filter; paintSavesSide(); });
+  for (const button of $("saves-tabs").querySelectorAll("button")) button.addEventListener("click", () => { saves.tab = button.dataset.tab; paintSavesDetail(); });
   $("saves-drive").addEventListener("change", event => { saves.drive = event.target.value; });
   $("saves-reread").addEventListener("click", () => { enterSavesTimer(); loadSaves(); });
   $("saves-open").addEventListener("click", () => go.call("SavesOpenFolder").catch(error => toast(message(error))));

@@ -50,6 +50,9 @@ console.log(vm.runInContext(` + "`" + `(() => {
   same("a save by its subtitle", savesSaveName(list[0], "Second Game"), "Save 1");
   same("a save by its title", savesSaveName(list[2], "FIRST GAME"), "Order 374 - 64:28");
   same("a save with nothing else", savesSaveName(save("PPSA1", "DIR", "", ""), ""), "DIR");
+  // a title that is the game's name written a little differently (a space, the region's spelling) is the game's still
+  same("a save whose title is the game's", [savesSaveName(save("PPSA1", "DIR", "The Game™ Part I ", "Save 1"), "The Game™ Parte I"),
+    savesSaveName(save("PPSA1", "DIR", "the game", "Save 2"), "The Game")], ["Save 1", "Save 2"]);
 
   // a backup's time, read from its name as the console's clock (UTC) says it
   same("the time of a backup", savesSlotOf("PPSA07642_SAVEFILE00_10000001_20120118-091240_o.mpsave").secs, Date.UTC(2012, 0, 18, 9, 12, 40) / 1000);
@@ -164,6 +167,33 @@ console.log(vm.runInContext(` + "`" + `(() => {
   const withZip = savesFileGroups([...files, f("PPSA07642_10000001_20261209-101500.zip"), f("PPSA88888_10000001_20261209-101500.zip")], new Map());
   same("the zips of this PC", withZip.games.map(g => [g.tid, g.zips.map(z => z.name), g.copies]),
     [["PPSA07642", ["PPSA07642_10000001_20261209-101500.zip"], 3], ["PPSA88888", ["PPSA88888_10000001_20261209-101500.zip"], 0], ["PPSA99999", [], 1]]);
+  // The list of games beside the detail: one line for each game with saves on the console or backups on this PC,
+  // the installed ones (those the console tells of) first, by name; then the others; then what belongs to no game.
+  const sideTold = { PPSA07642: { name: "Second Game", region: "EU" }, PPSA06732: { name: "Third Game", region: "US" } };
+  const sidePc = savesFileGroups([f("PPSA07642_SAVEFILE00_10000001_20120118-091240_o.mpsave"), f("PPSA07642_10000001_20261209-101500.zip"),
+    f("PPSA99999_GONE_10000001_20120118-060000_x.mpsave"), f("other.bin")], new Map());
+  const side = savesSideList(groups, sidePc, sideTold);
+  same("the games beside", side.map(g => [g.tid, g.name, g.region, g.saves, g.copies, g.files, g.installed]), [
+    ["PPSA07642", "Second Game", "EU", 2, 3, 2, true], ["PPSA06732", "Third Game", "US", 1, 0, 0, true],
+    ["CUSA11260", "FIRST GAME", "", 2, 0, 0, false], ["PPSA50000", "", "", 2, 0, 0, false], ["PPSA99999", "", "", 0, 0, 1, false],
+    ["*loose", "", "", 0, 4, 0, false], ["*other", "", "", 0, 0, 1, false]]);
+  // the search: by name or by title id, whatever the capitals and the accents; what belongs to no game only with no search
+  const tids = (q, kind) => savesSideShown(side, q, kind).map(g => g.tid);
+  same("no search", tids("", "all"), side.map(g => g.tid));
+  same("search by name", tids("  second ", "all"), ["PPSA07642"]);
+  same("search by name, accents", tids("sécond gáme", "all"), ["PPSA07642"]);
+  same("search by title id", tids("ppsa0", "all"), ["PPSA07642", "PPSA06732"]);
+  same("search by digits", tids("11260", "all"), ["CUSA11260"]);
+  same("search with no match", tids("zzz", "all"), []);
+  same("games with backups", tids("", "copies"), ["PPSA07642", "PPSA99999", "*loose", "*other"]);
+  same("PS5 games", tids("", "ps5"), ["PPSA07642", "PPSA06732", "PPSA50000", "PPSA99999"]);
+  same("PS4 games", tids("", "ps4"), ["CUSA11260"]);
+  same("PS4 games by name", tids("first", "ps4"), ["CUSA11260"]);
+  // the game shown: the one chosen while it is in the list, else the first
+  same("the game chosen", [savesPick(side, "PPSA06732"), savesPick(side, "PPSA00000"), savesPick([], "PPSA06732")], ["PPSA06732", "PPSA07642", ""]);
+  // a save's backups: the user's own apart from the automatic ones
+  const split = savesSplitBackups(second.saves[0].backups);
+  same("own and automatic backups", [split.own.map(x => x.name.slice(-20)), split.auto.map(x => x.name.slice(-20))], [["0118-091240_o.mpsave"], ["0118-091633_x.mpsave"]]);
   return problems.join("\\n");
 })()` + "`" + `, context));
 `

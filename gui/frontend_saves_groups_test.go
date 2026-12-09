@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package main
+
+import (
+	"os/exec"
+	"strings"
+	"testing"
+)
+
+// savesGroupsChecks runs in node over the folder of the page (as savesRegionChecks): it loads the page's script with
+// no window and asks its Saves section how the saves and the backups are grouped: a block for each game, by its name,
+// each save with its own backups under it, and the backups of no save apart. One line for each wrong answer.
+const savesGroupsChecks = `
+"use strict";
+const fs = require("fs"), path = require("path"), vm = require("vm");
+const dir = process.argv[1];
+const element = () => ({ replaceChildren() {}, append() {}, classList: { toggle() {}, add() {}, remove() {} }, style: {},
+  dataset: {}, content: { firstElementChild: { cloneNode: () => element() } }, querySelector: () => element() });
+const context = { navigator: {}, console, Promise };
+context.window = context;
+context.document = { readyState: "loading", addEventListener() {}, getElementById: () => element(), querySelectorAll: () => [], querySelector: () => element() };
+vm.createContext(context);
+let source = "";
+for (const name of ["i18n/base.js", "i18n/en.js", "app.js"]) source += fs.readFileSync(path.join(dir, name), "utf8") + "\n;\n";
+vm.runInContext(source, context);
+console.log(vm.runInContext(` + "`" + `(() => {
+  const problems = [];
+  const same = (what, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) problems.push(what + ": " + JSON.stringify(got) + ", want " + JSON.stringify(want)); };
+  const save = (title_id, dir, main_title, sub_title, more) => Object.assign({ title_id, dir, size: 100, main_title, sub_title }, more);
+  const list = [
+    save("PPSA07642", "SAVEFILE00", "Second Game", "Save 1"), save("PPSA07642", "SAVEFILE0P", "Second Game", "Profile"),
+    save("CUSA11260", "AUTOSAVE0", "Order 374 - 64:28", "FIRST GAME - Autosave"), save("CUSA11260", "MANUAL1", "Order 108 - 69:15", "FIRST GAME - Manual save"),
+    save("PPSA06732", "SAVEDATA00", "Saved data", ""),
+    save("PPSA50000", "A", "One thing", "x"), save("PPSA50000", "B", "Another", "y"),
+  ];
+  const known = new Map([["PPSA06732", "Third Game"]]);
+
+  // the name of a game: the console's own when it knows the game; else what its saves agree on
+  same("name the console knows", savesGameName("PPSA06732", list, known), "Third Game");
+  same("name all the saves say", savesGameName("PPSA07642", list, known), "Second Game");
+  same("name the saves begin with", savesGameName("CUSA11260", list, known), "FIRST GAME");
+  same("no name the saves agree on", savesGameName("PPSA50000", list, known), "");
+  // subtitles that go on alike past the game's name, and a save with none: the name ends at the separator
+  const long = [save("CUSA2", "A", "Order 1", "BIG GAME - Save auto"), save("CUSA2", "B", "Order 2", "BIG GAME - Save manual"), save("CUSA2", "C", "", "")];
+  same("name up to the separator", savesGameName("CUSA2", long, known), "BIG GAME");
+  // saves that all say the same subtitle name no game by it
+  same("no name from one subtitle", savesGameName("PPSA3", [save("PPSA3", "A", "One", "Autosave"), save("PPSA3", "B", "Two", "Autosave")], known), "");
+  // the name of a save: what tells it from the others of its game
+  same("a save by its subtitle", savesSaveName(list[0], "Second Game"), "Save 1");
+  same("a save by its title", savesSaveName(list[2], "FIRST GAME"), "Order 374 - 64:28");
+  same("a save with nothing else", savesSaveName(save("PPSA1", "DIR", "", ""), ""), "DIR");
+
+  // a backup's time, read from its name as the console's clock (UTC) says it
+  same("the time of a backup", savesSlotOf("PPSA07642_SAVEFILE00_10000001_20120118-091240_o.mpsave").secs, Date.UTC(2012, 0, 18, 9, 12, 40) / 1000);
+
+  const b = (name, mtime, drive) => ({ name, mtime, drive: drive || "internal", size: 5 });
+  const backups = [
+    b("PPSA07642_SAVEFILE00_10000001_20120118-091240_o.mpsave", 300),
+    b("PPSA07642_SAVEFILE00_10000001_20120118-091633_x.mpsave", 400, "auto"),
+    b("PPSA07642_SAVEFILE0P_10000001_20120118-091249_o.mpsave", 200),
+    b("PPSA07642_SAVEFILE00_10000002_20120118-080000_o.mpsave", 100),
+    b("PPSA07642_SAVEFILE09_10000001_20120118-070000_o.mpsave", 90),
+    b("PPSA99999_GONE_10000001_20120118-060000_x.mpsave", 80),
+    b("notes.txt", 70),
+  ];
+  const groups = savesGroups(list, backups, "10000001", known);
+  // a block for each game, by name (those with none last, by title id)
+  same("the games", groups.games.map(g => [g.tid, g.name, g.saves.length, g.copies]),
+    [["CUSA11260", "FIRST GAME", 2, 0], ["PPSA07642", "Second Game", 2, 3], ["PPSA06732", "Third Game", 1, 0], ["PPSA50000", "", 2, 0]]);
+  const second = groups.games[1];
+  same("the saves of a game", second.saves.map(s => [s.save.dir, s.label]), [["SAVEFILE00", "Save 1"], ["SAVEFILE0P", "Profile"]]);
+  // each save has its own backups of this user, the newest first
+  same("the backups of a save", second.saves[0].backups.map(x => x.name),
+    ["PPSA07642_SAVEFILE00_10000001_20120118-091633_x.mpsave", "PPSA07642_SAVEFILE00_10000001_20120118-091240_o.mpsave"]);
+  same("the backups of another save", second.saves[1].backups.map(x => x.name), ["PPSA07642_SAVEFILE0P_10000001_20120118-091249_o.mpsave"]);
+  // the rest apart: another user's, a save that is gone, a game that is gone, a name that is no backup's
+  same("the backups of no save", groups.loose.map(x => x.name), ["PPSA07642_SAVEFILE00_10000002_20120118-080000_o.mpsave",
+    "PPSA07642_SAVEFILE09_10000001_20120118-070000_o.mpsave", "PPSA99999_GONE_10000001_20120118-060000_x.mpsave", "notes.txt"]);
+  same("no saves and no backups", savesGroups([], [], "10000001", known), { games: [], loose: [] });
+
+  // the backups of this PC: by game and save, the newest first; a file that is no backup apart
+  const f = name => ({ name, path: "/s/" + name, size: 5, mtime: 1 });
+  const files = [f("PPSA07642_SAVEFILE00_10000001_20120118-091240_o.mpsave"), f("PPSA07642_SAVEFILE00_10000002_20120119-091240_x.mpsave"),
+    f("PPSA07642_SAVEFILE0P_10000001_20120118-091249_o.mpsave"), f("PPSA99999_GONE_10000001_20120118-060000_x.mpsave"), f("other.bin")];
+  const pc = savesFileGroups(files, new Map([["PPSA07642", "Second Game"]]));
+  same("the games of this PC", pc.games.map(g => [g.tid, g.name, g.copies]), [["PPSA07642", "Second Game", 3], ["PPSA99999", "", 1]]);
+  same("their saves", pc.games[0].saves.map(s => [s.dir, s.files.map(x => x.name.slice(30, 45))]),
+    [["SAVEFILE00", ["20120119-091240", "20120118-091240"]], ["SAVEFILE0P", ["20120118-091249"]]]);
+  same("the other files", pc.other.map(x => x.name), ["other.bin"]);
+  // the same game of another region: a name that differs a little at its end ("Part I", "Parte I"); never a sequel
+  // (a name that only goes on) nor another game
+  for (const [x, y, want] of [["The Game™ Part I", "The Game™ Parte I", true], ["The Game", "THE GAME", true], ["Trails through Daybreak", "Trails through Daybreak II", false],
+    ["Hades", "Hades II", false], ["The Game Part I", "Other Thing", false], ["", "The Game", false], ["Saved data", "Save Data", false]]) {
+    same("related " + x + " / " + y, savesRelatedNames(x, y), want);
+  }
+  // the games the Restore dialog offers at first: the backup's own and the ones that look like it; the rest only when asked
+  const ru = [{ uid: "10000001", saves: [save("PPSA07642", "SAVEFILE00", "The Game Parte I", "Save 1"), save("PPSA03396", "SAVEFILE00", "The Game Part I", "Save 1"),
+    save("PPSA44444", "SAVEFILE00", "Other Thing", "x"), save("PPSA55555", "DATA", "", ""), save("PPSA66666", "SAVEFILE00", "", "")] }];
+  const rnames = savesNames(ru, new Map());
+  const open = savesSlotOf("PPSA07642_SAVEFILE00_10000001_20261209-101500_o.mpsave");
+  const allGames = savesRestoreGames(ru, open);
+  same("all the games", allGames.map(g => g[0]), ["PPSA07642", "PPSA03396", "PPSA44444", "PPSA55555", "PPSA66666"]);
+  // PPSA66666 has no name but a save of the same name: it may be the same game
+  same("the related games", savesRelatedGames(allGames, open, rnames, ru).map(g => g[0]), ["PPSA07642", "PPSA03396", "PPSA66666"]);
+  const first = savesRestoreChoice(allGames, open, savesRelatedGames(allGames, open, rnames, ru));
+  same("the dialog's games", [first.items.map(g => g[0]), first.value], [["PPSA07642", "PPSA03396", "PPSA66666", "*"], "PPSA07642"]);
+  // nothing left out: no "other games" line
+  same("no other games line", savesRestoreChoice(allGames, open, allGames).items.map(g => g[0]), allGames.map(g => g[0]));
+  return problems.join("\\n");
+})()` + "`" + `, context));
+`
+
+// TestPageSavesGroups: the Saves section shows a block for each game, by its name, each save with its own backups
+// under it, and the backups of no save apart; this PC's backups go by game and save too.
+func TestPageSavesGroups(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("no node: the page's script cannot be run")
+	}
+	out, err := exec.Command(node, "-e", savesGroupsChecks, "frontend").CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	for _, problem := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		if problem != "" {
+			t.Error(problem)
+		}
+	}
+}

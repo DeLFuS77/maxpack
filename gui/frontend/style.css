@@ -654,6 +654,21 @@ label .has-help, button.has-help { cursor: pointer; }
 .saves-item { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
 .saves-main { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .saves-main b { overflow-wrap: anywhere; }
+/* a game's block, its saves inside, and each save's backups under it */
+.saves-game { border-bottom: 1px solid var(--line); }
+.saves-game:last-child { border-bottom: none; }
+.saves-fold > summary { cursor: pointer; padding: 10px 4px; border-radius: 6px; }
+.saves-fold > summary:hover { background: rgba(127, 127, 127, .08); }
+.saves-fold > summary b { overflow-wrap: anywhere; margin-inline-end: 8px; }
+.saves-fold > summary .muted { font-size: 12px; }
+.saves-fold > .console-games { margin-inline-start: 16px; }
+.saves-copies { flex: 1 1 100%; margin-inline-start: 16px; }
+.console-games.saves-copies li.game { padding: 5px 4px; border-bottom: none; }
+.saves-copy .saves-main b { font-weight: 500; font-size: 13px; }
+.saves-copy .saves-main { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.saves-older { flex: 1 1 100%; margin-inline-start: 16px; }
+.saves-older > summary { padding: 4px; font-size: 12px; color: var(--muted); }
+.saves-older > summary b { font-weight: 500; }
 .saves-job { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
 .saves-job .bar { flex: 1; min-width: 120px; margin-top: 0; }
 #saves-job-text { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }

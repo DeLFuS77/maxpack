@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"sync"
+	"time"
 )
 
 // SaveItem is one file to stream: its 1304-byte GFP5 header, and a function that opens its bytes.
@@ -184,12 +185,15 @@ func (s *Server) serveCommand(conn net.Conn) error {
 			}
 			respBody = consoleInfo(body, s.dataAddr)
 			if h.Cmd == 0x91 {
+				// The console asks for the SOURCE console's power button to be pressed (it shows "press the power
+				// button on MaxPack"). The source is this PC, with no button, so it acknowledges automatically: send
+				// the "ready" result (33), wait a moment as a real press would take, then fall through to send the
+				// console info (result 0) that lets the console stop waiting and open the data channel.
 				if err := sess.sendResponse(h, 33, nil, 0); err != nil {
 					return err
 				}
-				// The real console waits for a power-button press here; the source auto-continues.
-				s.emit("power", "the other console may ask for a power-button press")
-				continue
+				s.emit("power", "confirming the transfer for the other console")
+				time.Sleep(time.Second)
 			}
 		case 0x92:
 			respBody = body

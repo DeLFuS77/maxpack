@@ -5476,9 +5476,11 @@ function savesSideList(groups, pc, told, more) {
   };
   for (const game of groups.games) Object.assign(item(game.tid, game.name, game.hint), { saves: game.saves.length, copies: game.copies });
   for (const game of pc.games) item(game.tid, game.name, "").files = game.copies + game.zips.length;
+  // all: how many copies the game has as its page counts them (savesAllCopies), which is what its line says
+  for (const one of items.values()) one.all = savesAllCopies(groups.games.find(g => g.tid === one.tid), pc.games.find(g => g.tid === one.tid)).length;
   const list = [...items.values()].sort((a, b) => (b.installed - a.installed) || savesByName(a, b));
-  if (groups.loose.length) list.push({ tid: "*loose", name: "", hint: "", region: "", saves: 0, copies: groups.loose.length, files: 0, installed: false });
-  if (pc.other.length) list.push({ tid: "*other", name: "", hint: "", region: "", saves: 0, copies: 0, files: pc.other.length, installed: false });
+  if (groups.loose.length) list.push({ tid: "*loose", name: "", hint: "", region: "", saves: 0, copies: groups.loose.length, files: 0, all: groups.loose.length, installed: false });
+  if (pc.other.length) list.push({ tid: "*other", name: "", hint: "", region: "", saves: 0, copies: 0, files: pc.other.length, all: pc.other.length, installed: false });
   return list;
 }
 // The games of the list that the search and the filter leave: the search looks in the name (and the title beside a
@@ -5603,7 +5605,7 @@ function savesSideName(item) {
 function savesSideFacts(item) {
   const extra = item.tid.startsWith("*");
   return [extra ? "" : item.name ? item.tid : item.hint, item.region, item.saves ? t("savesSavesWord") + ": " + item.saves : "",
-    item.copies + item.files ? t("savesBackupsWord") + ": " + (item.copies + item.files) : ""].filter(Boolean).join(" · ");
+    item.all ? t("savesBackupsWord") + ": " + item.all : ""].filter(Boolean).join(" · ");
 }
 function savesCover(tid, className) {
   const cover = tid.startsWith("*") ? "" : consoleCover({ titleId: tid }, state.consoleIcons, state.lists.console) || saves.icons[tid] || "";

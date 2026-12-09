@@ -188,6 +188,8 @@ console.log(vm.runInContext(` + "`" + `(() => {
   const sideMore = savesSideList(groups, sidePc, sideTold, { PPSA50000: { name: "x", region: "JP" }, PPSA07642: { region: "US" } });
   same("regions from the table", sideMore.filter(g => g.tid === "PPSA50000" || g.tid === "PPSA07642").map(g => [g.tid, g.region, g.installed]),
     [["PPSA07642", "EU", true], ["PPSA50000", "JP", false]]);
+  // how many copies a game has, as its page counts them (a copy of several files is one, the automatic ones are none)
+  same("the copies counted", side.map(g => g.all), [2, 0, 0, 0, 1, 4, 1]);
   // the search: by name or by title id, whatever the capitals and the accents; what belongs to no game only with no search
   const tids = (q, kind) => savesSideShown(side, q, kind).map(g => g.tid);
   same("no search", tids("", "all"), side.map(g => g.tid));

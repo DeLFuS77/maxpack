@@ -5260,16 +5260,18 @@ function savesZipFileName(tid, uid, now) {
   const two = n => String(n).padStart(2, "0");
   return tid + "_" + uid + "_" + now.getFullYear() + two(now.getMonth() + 1) + two(now.getDate()) + "-" + two(now.getHours()) + two(now.getMinutes()) + two(now.getSeconds()) + ".zip";
 }
-// a game's backups as one: the newest of each of its saves that has one
+// a backup the user made: not the automatic one, which is what a restore wrote over (taking it would undo the restore)
+const savesOwnBackup = b => b.drive !== "auto";
+// a game's backups as one: the newest the user made of each of its saves that has one
 function savesGroupNewest(game) {
-  return game.saves.filter(entry => entry.backups.length).map(entry => entry.backups[0]);
+  return game.saves.map(entry => entry.backups.find(savesOwnBackup)).filter(Boolean);
 }
 // Restoring a whole game into the game tid of the user uid: for each save, its newest backup that may go into the
-// save of the same name there (savesRestoreTargets: an exact backup only into its own save).
+// save of the same name there (savesRestoreTargets: an exact backup only into its own save); never an automatic one.
 function savesRestoreAllPlan(game, users, tid, uid) {
   const plan = [];
   for (const entry of game.saves) {
-    for (const backup of entry.backups) {
+    for (const backup of entry.backups.filter(savesOwnBackup)) {
       const slot = savesSlotOf(backup.name);
       if (!slot || !savesRestoreTargets(users, slot, tid, uid).includes(slot.dir)) continue;
       plan.push({ backup, slot, dir: slot.dir });
@@ -5458,8 +5460,8 @@ function paintSavesJob() {
 
 function onSavesProgress(p) {
   // a late event of a transfer that ended is dropped
-  if (!p || !saves.transfer || saves.transfer.name !== p.name) return;
-  saves.transfer = p;
+  if (!p || !saves.transfer || (saves.transfer.name !== p.name && !saves.transfer.group)) return;
+  saves.transfer = saves.transfer.group ? Object.assign({}, p, { group: true }) : p;
   if (state.section === "saves") paintSavesJob();
 }
 
@@ -5596,7 +5598,7 @@ function savesDownload(b) {
 function savesDownloadAll(game, newest) {
   const name = savesZipFileName(game.tid, saves.user, new Date());
   return savesRun(() => go.call("SavesDownloadZip", name, newest.map(b => ({ drive: b.drive, name: b.name, size: b.size }))),
-    () => t("savesZipDone"), { kind: "download", name, done: 0, total: 0 });
+    () => t("savesZipDone"), { kind: "download", name, done: 0, total: 0, group: true });
 }
 // a zip of this PC back into its backups, in the saves folder; with upload, each one then goes up to the console
 async function savesUnzip(f, upload) {
@@ -5647,7 +5649,8 @@ async function savesRestoreAll(game) {
   const open = { tid: game.tid, dir: first.dir, uid: first.uid, kind: "o" };
   const games = savesRestoreGames(users, open).filter(([tid]) => users.some(u => savesRestoreAllPlan(game, users, tid, u.uid).length));
   if (!games.length) { toast(t("savesNeedSlot")); return; }
-  const choice = savesRestoreChoice(games, open, savesRelatedGames(games, open, savesNames(users, savesKnownNames()), users));
+  const known = savesKnownNames();
+  const choice = savesRestoreChoice(games, open, savesRelatedGames(games, open, savesNames(users, known), users, known));
   savesFill(gameSelect, choice.items, choice.value);
   $("saves-restore-game-box").hidden = false;
   dirSelect.parentElement.hidden = true;
@@ -5754,12 +5757,14 @@ function savesNames(users, known) {
   for (const s of all) if (!names.has(s.title_id)) names.set(s.title_id, savesGameName(s.title_id, all, known));
   return names;
 }
-// of the games a backup may go into, the ones that may be its own game: itself, the ones whose name looks like its
-// own, and with no name to compare, the ones with a save of the same name
-function savesRelatedGames(games, slot, names, users) {
+// of the games a backup may go into, the ones that may be its own game: itself, and the ones whose name looks like
+// its own. A name the console gives both games (known) is enough; one read from the saves may be a title many games
+// share ("Saved data"), so it also takes a save of the same name; and so does having no name to compare.
+function savesRelatedGames(games, slot, names, users, known) {
   const mine = names.get(slot.tid) || "";
   const sameSave = tid => users.some(u => (u.saves || []).some(s => s.title_id === tid && s.dir === slot.dir));
-  return games.filter(([tid]) => tid === slot.tid || (mine && names.get(tid) ? savesRelatedNames(mine, names.get(tid)) : sameSave(tid)));
+  const sure = tid => !!known && !!known.get(slot.tid) && !!known.get(tid);
+  return games.filter(([tid]) => tid === slot.tid || (mine && names.get(tid) ? savesRelatedNames(mine, names.get(tid)) && (sure(tid) || sameSave(tid)) : sameSave(tid)));
 }
 function savesRestoreReady(tid, uid, dir) {
   return !!(tid && uid && dir);
@@ -5775,7 +5780,7 @@ async function savesRestore(b, slot) {
   if (!games.length) { toast(t("savesNeedSlot")); return; }
   // only the games that may be the backup's own are offered at first; "other games" brings them all
   dirSelect.parentElement.hidden = false;
-  const related = savesRelatedGames(games, slot, savesNames(users, savesKnownNames()), users);
+  const known = savesKnownNames(), related = savesRelatedGames(games, slot, savesNames(users, known), users, known);
   const choice = savesRestoreChoice(games, slot, related), goButton = $("saves-restore-go");
   savesFill(gameSelect, choice.items, choice.value);
   // the game is asked only when there is another one to choose

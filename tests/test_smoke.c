@@ -41,7 +41,7 @@ MP_TEST(zlib_roundtrip) {
     free(src); free(dst); free(back);
 }
 
-MP_TEST(version_string) { MP_CHECK_STR(mp_version_string(), "1.6.0"); }
+MP_TEST(version_string) { MP_CHECK_STR(mp_version_string(), "1.7.0"); }
 
 int main(void) {
     MP_RUN(zstd_roundtrip);

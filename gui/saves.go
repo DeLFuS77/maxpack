@@ -44,6 +44,8 @@ type SavesFile struct {
 	Path  string `json:"path"`
 	Size  int64  `json:"size"`
 	Mtime int64  `json:"mtime"`
+	// Names: for a zip of a game's backups, the backups it holds (so the list can tell which copy it is)
+	Names []string `json:"names,omitempty"`
 }
 
 // SavesResult is the end of an action: Error "" when it went, else as SavesView's (and "bad_name", "exists", "io",
@@ -253,7 +255,11 @@ func savesFiles(folder string) []SavesFile {
 		if err != nil {
 			continue
 		}
-		files = append(files, SavesFile{Name: e.Name(), Path: filepath.Join(folder, e.Name()), Size: info.Size(), Mtime: info.ModTime().Unix()})
+		file := SavesFile{Name: e.Name(), Path: filepath.Join(folder, e.Name()), Size: info.Size(), Mtime: info.ModTime().Unix()}
+		if savesZipName.MatchString(file.Name) {
+			file.Names = savesZipNames(file.Path)
+		}
+		files = append(files, file)
 	}
 	for i := 1; i < len(files); i++ {
 		for j := i; j > 0 && files[j].Mtime > files[j-1].Mtime; j-- {

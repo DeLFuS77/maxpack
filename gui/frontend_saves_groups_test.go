@@ -243,6 +243,39 @@ console.log(vm.runInContext(` + "`" + `(() => {
   // the Restore of a whole game opens on the game it was asked from, when that one may take it
   same("opens on the game asked", [savesRestoreChoice(allGames, open, allGames, "PPSA03396").value, savesRestoreChoice(allGames, open, allGames, "PPSA99999").value,
     savesRestoreChoice(allGames, open, allGames).value], ["PPSA03396", "PPSA07642", "PPSA07642"]);
+  // A game's copies, wherever they are, as one list: a backup of the game on the console and the same files on this
+  // PC (loose, or inside a zip) are one copy, on both; files only on this PC are copies of their own. The newest first.
+  const pf = (name, names) => ({ name, path: "/s/" + name, size: 7, mtime: 1, names });
+  const acFiles = savesFileGroups([
+    pf("PPSA07642_SAVEFILE00_10000001_20120118-091240_o.mpsave"),                       // of the console's copy of 09:12
+    pf("PPSA07642_10000001_20261209-101500.zip", ["PPSA07642_SAVEFILE00_10000001_20120118-004003_o.mpsave", "PPSA07642_SAVEFILE0A_10000001_20120118-004010_o.mpsave"]),
+    pf("PPSA07642_SAVEFILE00_2a2b2c2d_20120101-100000_o.mpsave"), pf("PPSA07642_SAVEFILE0P_2a2b2c2d_20120101-100005_o.mpsave"),   // a friend's, only here
+    pf("PPSA07642_2a2b2c2d_20261201-101500.zip", ["PPSA07642_SAVEFILE00_2a2b2c2d_20111231-100000_x.mpsave"]),                     // a zip only here
+  ], new Map()).games[0];
+  const copies = savesAllCopies(setGame, acFiles);
+  // when: the console's own time of a copy it has (its clock, as its saves' times), the time in the names for one only here
+  same("the copies of a game", copies.map(c => [c.kind, c.uid, c.console, c.pc, c.items.map(i => i.dir).join("+"), c.loose.length, c.zips.length, c.secs]), [
+    ["o", "2a2b2c2d", false, true, "SAVEFILE00+SAVEFILE0P", 2, 0, Date.UTC(2012, 0, 1, 10, 0, 5) / 1000],
+    ["x", "2a2b2c2d", false, true, "SAVEFILE00", 0, 1, Date.UTC(2011, 11, 31, 10, 0, 0) / 1000],
+    ["o", "10000001", true, false, "SAVEFILE0P", 0, 0, 1020],
+    ["o", "10000001", true, true, "SAVEFILE00+SAVEFILE0A+SAVEFILE0P", 1, 0, 1009],
+    ["o", "10000001", true, true, "SAVEFILE00+SAVEFILE0A", 0, 1, 410],
+    ["x", "10000001", true, false, "SAVEFILE00", 0, 0, 390]]);
+  same("their names", [copies[3].items.map(i => i.label), copies[0].items.map(i => i.label)], [["Save 1", "Autosave", "Profile"], ["Save 1", "Profile"]]);
+  same("what the console has of a copy", [copies[3].backups.length, copies[0].backups.length], [3, 0]);
+  // a game only on this PC, and one only on the console
+  same("copies only on this PC", savesAllCopies(null, acFiles).map(c => [c.console, c.pc, c.items.length]), [[false, true, 1], [false, true, 2], [false, true, 2], [false, true, 1]]);
+  same("copies only on the console", savesAllCopies(setGame, null).map(c => [c.console, c.pc]), [[true, false], [true, false], [true, false], [true, false]]);
+  same("no copies", savesAllCopies(null, null), []);
+
+  // Undo: what the last restore wrote over, the automatic backups made together last; none when there are none
+  const undoGame = { tid: "PPSA07642", saves: [
+    { save: { dir: "SAVEFILE00" }, label: "Save 1", backups: [b("PPSA07642_SAVEFILE00_10000001_20120118-110411_x.mpsave", 5000, "auto"),
+      b("PPSA07642_SAVEFILE00_10000001_20120118-104550_x.mpsave", 4000, "auto"), b("PPSA07642_SAVEFILE00_10000001_20120118-091240_o.mpsave", 1000)] },
+    { save: { dir: "SAVEFILE0P" }, label: "Profile", backups: [b("PPSA07642_SAVEFILE0P_10000001_20120118-110413_x.mpsave", 5002, "auto")] }] };
+  const undo = savesUndo(undoGame);
+  same("what Undo puts back", [undo.mtime, undo.backups.map(x => x.name.slice(-20))], [5002, ["0118-110411_x.mpsave", "0118-110413_x.mpsave"]]);
+  same("nothing to undo", savesUndo(setGame.saves.length ? { tid: "P", saves: [{ save: { dir: "A" }, label: "A", backups: [b("PPSA00001_A_10000001_20120118-091240_o.mpsave", 9)] }] } : null), null);
   return problems.join("\\n");
 })()` + "`" + `, context));
 `

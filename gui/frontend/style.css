@@ -704,6 +704,31 @@ label .has-help, button.has-help { cursor: pointer; }
 .saves-set .saves-main b { font-size: 14px; font-weight: 600; }
 .saves-set-what { flex: 1 1 100%; font-size: 12px; }
 .saves-one { margin-top: 10px; border-top: 1px solid var(--line); }
+/* the page of a game: cards for what it has, its copies and where it can go */
+.console-games li.saves-card { list-style: none; margin: 0 0 12px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: rgba(127, 127, 127, .05); }
+.saves-card-title { margin: 0 0 10px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.saves-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; list-style: none; }
+.saves-row-text { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.saves-row-text b { font-size: 15px; }
+#saves button.primary { background: var(--accent, #7c6cff); color: #fff; border-color: transparent; }
+.console-games li.saves-copyline { padding: 10px 2px; }
+.saves-copyline .saves-main b { font-size: 15px; }
+.saves-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.saves-tag { padding: 1px 9px; border-radius: 999px; font-size: 11px; white-space: nowrap; }
+.saves-tag.console { background: rgba(56, 138, 221, .2); color: #85b7eb; }
+.saves-tag.pc { background: rgba(127, 119, 221, .22); color: #afa9ec; }
+.saves-tag.plain { background: rgba(127, 127, 127, .18); color: var(--muted); }
+.saves-undo { list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; padding: 10px 14px; border-radius: 10px; background: rgba(239, 159, 39, .14); }
+.saves-undo span { flex: 1 1 200px; font-size: 13px; }
+.saves-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+#saves button.saves-way { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; height: auto; padding: 10px 14px; text-align: start; white-space: normal; }
+.saves-way b { font-size: 14px; }
+.saves-way .muted { font-size: 12px; }
+.saves-more { position: relative; }
+.saves-more > summary { list-style: none; cursor: pointer; padding: 4px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 16px; line-height: 1; }
+.saves-more > summary::-webkit-details-marker { display: none; }
+.saves-more-box { position: absolute; inset-inline-end: 0; top: calc(100% + 4px); z-index: 5; display: flex; flex-direction: column; gap: 6px; min-width: 220px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.saves-more-box button { text-align: start; white-space: normal; }
 .saves-job { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
 .saves-job .bar { flex: 1; min-width: 120px; margin-top: 0; }
 #saves-job-text { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }

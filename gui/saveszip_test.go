@@ -50,7 +50,7 @@ func TestSavesDownloadZip(t *testing.T) {
 		t.Fatalf("%d files in the folder (a loose backup or a .part left?)", len(entries))
 	}
 	// the zip is listed with the backups of this PC
-	if files := savesFiles(dir); len(files) != 1 || files[0].Name != fakeZipName {
+	if files := savesFiles(dir); len(files) != 1 || files[0].Name != fakeZipName || len(files[0].Names) != 1 || files[0].Names[0] != fakeBackupName {
 		t.Fatalf("listed %+v", files)
 	}
 	os.WriteFile(r.Path, []byte("mine"), 0o644)

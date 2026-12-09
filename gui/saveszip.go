@@ -172,6 +172,29 @@ func (a *App) SavesUnzip(path string) SavesResult {
 	return SavesResult{Names: names}
 }
 
+// savesZipNames is the backups a group's zip holds, by name (as SavesUnzip would take them): at most 64, none for a
+// file that is no zip.
+func savesZipNames(path string) []string {
+	r, err := zip.OpenReader(path)
+	if err != nil {
+		return nil
+	}
+	defer r.Close()
+	var names []string
+	seen := map[string]bool{}
+	for _, f := range r.File {
+		name := f.Name
+		if f.FileInfo().IsDir() || !savesValidName(name) || filepath.Base(name) != name || seen[name] {
+			continue
+		}
+		seen[name] = true
+		if names = append(names, name); len(names) == 64 {
+			break
+		}
+	}
+	return names
+}
+
 // savesUnzipOne writes one file of a zip to its place, which must be free: to "<name>.part" first.
 func savesUnzipOne(f *zip.File, to string) error {
 	in, err := f.Open()

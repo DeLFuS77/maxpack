@@ -78,6 +78,14 @@ console.log(vm.runInContext(` + "`" + `(() => {
   same("the backups of no save", groups.loose.map(x => x.name), ["PPSA07642_SAVEFILE00_10000002_20120118-080000_o.mpsave",
     "PPSA07642_SAVEFILE09_10000001_20120118-070000_o.mpsave", "PPSA99999_GONE_10000001_20120118-060000_x.mpsave", "notes.txt"]);
   same("no saves and no backups", savesGroups([], [], "10000001", known), { games: [], loose: [] });
+  // what the console says of its installed games (their name and region) comes before every other name
+  const told = { PPSA07642: { name: "Second Game (console)", region: "EU" }, PPSA50000: { region: "US" }, CUSA11260: { name: "First" } };
+  same("the console's games", [...savesToldNames(told, new Map([["PPSA07642", "x"], ["PPSA06732", "Third Game"]]))],
+    [["PPSA07642", "Second Game (console)"], ["CUSA11260", "First"], ["PPSA06732", "Third Game"]]);
+  same("a game's region", [savesRegionOf(told, "PPSA07642"), savesRegionOf(told, "PPSA50000"), savesRegionOf(told, "CUSA11260"), savesRegionOf(null, "PPSA1")], ["EU", "US", "", ""]);
+  // a game in a list to choose from: its title id, its name and its region
+  same("a game to choose", [savesGameText("PPSA03396", "The Game", "US"), savesGameText("PPSA03396", "", "US"), savesGameText("PPSA03396", "The Game", ""), savesGameText("PPSA03396", "", "")],
+    ["PPSA03396 · The Game · US", "PPSA03396 · US", "PPSA03396 · The Game", "PPSA03396"]);
   // a title that the saves of several games say ("Saved data") is no game's name: those go by their title id, with
   // the title beside it; one the console knows keeps its name
   const twins = savesGroups([save("PPSA2", "A", "Saved data", ""), save("PPSA1", "B", "Saved data", ""), save("PPSA06732", "C", "Saved data", ""),

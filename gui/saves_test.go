@@ -60,6 +60,15 @@ func (f *fakeSavesConsole) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		w.Header().Set("Content-Length", strconv.Itoa(len(fakeBackupData)))
 		w.Write(fakeBackupData)
+	case r.Method == "GET" && r.URL.Path == "/api/saves/icon":
+		q := r.URL.Query()
+		if q.Get("uid") != "10000001" || q.Get("title_id") != "PPSA00001" || q.Get("dir") != "SAVEDATA00" {
+			w.WriteHeader(404)
+			io.WriteString(w, `{"ok":false,"code":"not_found","detail":"no icon for this save"}`)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		w.Write(fakeIcon)
 	case r.Method == "PUT" && r.URL.Path == "/api/saves/upload":
 		off, _ := strconv.ParseInt(r.URL.Query().Get("offset"), 10, 64)
 		if off != int64(f.upload.Len()) && off != 0 {
@@ -85,6 +94,31 @@ func (f *fakeSavesConsole) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		w.WriteHeader(404)
 		io.WriteString(w, `{"ok":false,"code":"not_found","detail":"no such route"}`)
+	}
+}
+
+var fakeIcon = []byte("\x89PNG\r\n\x1a\nicon")
+
+// TestSavesIcon: a save's own icon comes as a PNG data URL; none, or what is no PNG, as "".
+func TestSavesIcon(t *testing.T) {
+	a, _ := newSavesApp(t, &fakeSavesConsole{})
+	if got, want := a.SavesIcon("10000001", "PPSA00001", "SAVEDATA00"), "data:image/png;base64,iVBORw0KGgppY29u"; got != want {
+		t.Fatalf("icon %q, want %q", got, want)
+	}
+	if got := a.SavesIcon("10000001", "PPSA00001", "OTHER"); got != "" {
+		t.Fatalf("no icon gave %q", got)
+	}
+	// what cannot be a user, a game or a save is not asked
+	for _, bad := range [][3]string{{"1000000", "PPSA00001", "SAVEDATA00"}, {"10000001", "PPSA0001", "SAVEDATA00"}, {"10000001", "PPSA00001", "../x"}, {"10000001", "PPSA00001", ""}} {
+		if got := a.SavesIcon(bad[0], bad[1], bad[2]); got != "" {
+			t.Fatalf("%v gave %q", bad, got)
+		}
+	}
+	// the list (which is no PNG) never comes back as an icon
+	old := &fakeSavesConsole{old: true}
+	b, _ := newSavesApp(t, old)
+	if got := b.SavesIcon("10000001", "PPSA00001", "NONE"); got != "" {
+		t.Fatalf("an older console gave %q", got)
 	}
 }
 

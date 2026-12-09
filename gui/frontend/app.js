@@ -5191,7 +5191,7 @@ async function offerLeftovers() {
 // makes and restores backups (its job comes in its list, asked every 2 s while the section is open); the window
 // downloads and uploads them (saves:progress).
 
-const saves = { view: null, user: "", drive: "internal", timer: 0, asking: false, transfer: null, busy: false, open: new Set() };
+const saves = { view: null, user: "", drive: "internal", timer: 0, asking: false, transfer: null, busy: false, open: new Set(), icons: {}, iconAsked: new Set() };
 
 // a backup's name: <title id>_<save>_<user>_<date>_<x|o>.mpsave (the save may hold "_"); null for another name
 function savesSlotOf(name) {
@@ -5393,6 +5393,7 @@ function paintSaves() {
   const groups = savesGroups(list, data.backups || [], saves.user, known);
   // their covers: the console gives the icon of any installed game
   if (!view.error) askIcons(groups.games.map(game => ({ titleId: game.tid })));
+  if (!view.error) savesAskIcons(groups.games, saves.user);
   const backupLine = (b, named) => {
     const slot = savesSlotOf(b.name);
     // when: the console's own time of the file, which is the order they are in
@@ -5544,7 +5545,7 @@ function savesGameBlock(key, game, lines) {
   inner.append(...lines);
   const fold = savesFold(key, game.name || game.tid, [game.name ? game.tid : game.hint || "", savesRegionOf(savesData().games, game.tid), t("savesSavesWord") + ": " + game.saves.length,
     game.copies ? t("savesBackupsWord") + ": " + game.copies : ""].filter(Boolean).join(" · "), [inner], "saves-fold");
-  const cover = consoleCover({ titleId: game.tid }, state.consoleIcons, state.lists.console);
+  const cover = consoleCover({ titleId: game.tid }, state.consoleIcons, state.lists.console) || saves.icons[game.tid] || "";
   if (cover) {
     const img = document.createElement("img");
     img.className = "saves-cover";
@@ -5554,6 +5555,20 @@ function savesGameBlock(key, game, lines) {
   }
   block.append(fold);
   return block;
+}
+// The icon of a game the console no longer has installed: the one the system keeps of one of its saves (SavesIcon),
+// asked once for each game and user; a game with its own cover never shows it.
+async function savesAskIcons(games, uid) {
+  for (const game of games) {
+    const first = game.saves.map(entry => entry.save).find(s => s && s.size != null);
+    const key = uid + "|" + game.tid;
+    if (!first || saves.iconAsked.has(key) || saves.icons[game.tid]) continue;
+    saves.iconAsked.add(key);
+    const icon = await go.call("SavesIcon", uid, game.tid, first.dir).catch(() => "");
+    if (!icon) continue;
+    saves.icons[game.tid] = icon;
+    if (state.section === "saves" && !consoleCover({ titleId: game.tid }, state.consoleIcons, state.lists.console)) paintSaves();
+  }
 }
 // a game's own line, the first of its block: all its backups at once (the newest of each save)
 function savesGroupLine(game, blocked, failed) {

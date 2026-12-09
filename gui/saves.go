@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -202,6 +203,26 @@ func (a *App) SavesList() SavesView {
 	}
 	v.Error, v.Code, v.Message, v.Data = r.Error, r.Code, r.Message, data
 	return v
+}
+
+var (
+	savesUserID  = regexp.MustCompile(`^[0-9a-f]{8}$`)
+	savesDirName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
+)
+
+// SavesIcon is the icon the console keeps of a save, as a PNG data URL: what the lists show for a game that is no
+// longer installed (an installed one has its own, ConsoleIcon). "" when there is none, when the console is one from
+// before this, or when what came is no PNG.
+func (a *App) SavesIcon(uid, titleID, dir string) string {
+	if !savesUserID.MatchString(uid) || !savesTitleID.MatchString(titleID) || !savesDirName.MatchString(dir) {
+		return ""
+	}
+	q := url.Values{"uid": {uid}, "title_id": {titleID}, "dir": {dir}}
+	data, r := a.savesAsk("GET", "/api/saves/icon?"+q.Encode(), nil)
+	if r.Error != "" || !bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n")) {
+		return ""
+	}
+	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(data)
 }
 
 // savesFiles lists the backups in folder, and the zips of a game's backups (saveszip.go), newest first.

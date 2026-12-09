@@ -5193,7 +5193,9 @@ async function offerLeftovers() {
 
 const saves = { view: null, user: "", drive: "internal", timer: 0, asking: false, transfer: null, busy: false, open: new Set(), icons: {}, iconAsked: new Set(),
   // the list of games: what is typed in its search, its filter, the game chosen and the tab of its detail
-  query: "", filter: "all", selected: "", tab: "console", shown: null };
+  query: "", filter: "all", selected: "", tab: "console", shown: null,
+  // what the table of titles says of the games seen, by title id, and the title ids asked
+  titles: {}, titlesAsked: new Set() };
 
 // a backup's name: <title id>_<save>_<user>_<date>_<x|o>.mpsave (the save may hold "_"); null for another name
 function savesSlotOf(name) {
@@ -5345,11 +5347,13 @@ function savesSplitBackups(backups) {
 // PC (pc): its name, region, how many saves, backups on the console and files on this PC, and whether the console
 // has it installed (told: what its list says of its games). The installed ones first, then the others, each by
 // name; last what belongs to no game: the console's backups of no save ("*loose") and this PC's other files ("*other").
-function savesSideList(groups, pc, told) {
+function savesSideList(groups, pc, told, more) {
   const items = new Map();
   const item = (tid, name, hint) => {
     if (!items.has(tid)) {
-      items.set(tid, { tid, name: name || "", hint: hint || "", region: savesRegionOf(told, tid), saves: 0, copies: 0, files: 0, installed: !!(told && told[tid]) });
+      // the region: the console's word for an installed game, else the table of titles' (more)
+      items.set(tid, { tid, name: name || "", hint: hint || "", region: savesRegionOf(told, tid) || savesRegionOf(more, tid), saves: 0, copies: 0, files: 0,
+        installed: !!(told && told[tid]) });
     }
     return items.get(tid);
   };
@@ -5435,7 +5439,9 @@ function paintSaves() {
   const names = new Map(known);
   for (const game of groups.games) if (game.name && !names.has(game.tid)) names.set(game.tid, game.name);
   const pc = savesFileGroups(view.files || [], names);
-  saves.shown = { groups, pc, items: savesSideList(groups, pc, data.games), blocked, failed: !!view.error };
+  saves.shown = { groups, pc, items: savesSideList(groups, pc, data.games, saves.titles), blocked, failed: !!view.error };
+  // what the table of titles says of every game seen (those of the other users too: a backup may go into theirs)
+  savesAskTitles([...users.flatMap(u => (u.saves || []).map(s => s.title_id)), ...pc.games.map(game => game.tid)]);
   // their covers: the console gives the icon of any installed game, and a save's own for the others
   if (!view.error) askIcons(groups.games.map(game => ({ titleId: game.tid })));
   if (!view.error) savesAskIcons(groups.games, saves.user);
@@ -5660,10 +5666,25 @@ function savesRegionOf(told, tid) {
 function savesGameText(tid, name, region) {
   return [tid, name, region].filter(Boolean).join(" · ");
 }
-// the names of the games, by title id: the console's installed games, the games MaxPack has on it, and the ones in
-// this PC's library
+// What the table of titles that comes with MaxPack says of these title ids (SavesTitles), asked once for each: the
+// name, the region and the concept of the games the console does not tell of.
+async function savesAskTitles(tids) {
+  const fresh = [...new Set(tids)].filter(tid => !saves.titlesAsked.has(tid));
+  if (!fresh.length) return;
+  for (const tid of fresh) saves.titlesAsked.add(tid);
+  const found = await go.call("SavesTitles", fresh).catch(() => null);
+  if (!found || !Object.keys(found).length) return;
+  Object.assign(saves.titles, found);
+  if (state.section === "saves") paintSaves();
+}
+// a game's region: the console's word for an installed game, else the table of titles'
+function savesRegion(tid) {
+  return savesRegionOf(savesData().games, tid) || savesRegionOf(saves.titles, tid);
+}
+// the names of the games, by title id: the console's installed games, then the table of titles, the games MaxPack
+// has on the console, and the ones in this PC's library
 function savesKnownNames() {
-  const more = [];
+  const more = Object.entries(saves.titles).map(([tid, title]) => [tid, title.name]);
   for (const g of [...consoleGames(), ...((state.library && state.library.items) || []).filter(item => !item.error)]) {
     if (g.titleId && g.name) more.push([g.titleId, g.name]);
   }
@@ -5823,8 +5844,8 @@ async function savesRestoreAll(game) {
   const games = savesRestoreGames(users, open).filter(([tid]) => users.some(u => savesRestoreAllPlan(game, users, tid, u.uid).length));
   if (!games.length) { toast(t("savesNeedSlot")); return; }
   const known = savesKnownNames(), names = savesNames(users, known);
-  for (const item of games) item[1] = savesGameText(item[0], names.get(item[0]), savesRegionOf(savesData().games, item[0]));
-  const choice = savesRestoreChoice(games, open, savesRelatedGames(games, open, names, users, known));
+  for (const item of games) item[1] = savesGameText(item[0], names.get(item[0]), savesRegion(item[0]));
+  const choice = savesRestoreChoice(games, open, savesRelatedGames(games, open, names, users, known, saves.titles));
   savesFill(gameSelect, choice.items, choice.value);
   $("saves-restore-game-box").hidden = false;
   dirSelect.parentElement.hidden = true;
@@ -5934,11 +5955,18 @@ function savesNames(users, known) {
 // of the games a backup may go into, the ones that may be its own game: itself, and the ones whose name looks like
 // its own. A name the console gives both games (known) is enough; one read from the saves may be a title many games
 // share ("Saved data"), so it also takes a save of the same name; and so does having no name to compare.
-function savesRelatedGames(games, slot, names, users, known) {
+// The table of titles (titles: by title id, {concept}) settles it where it knows both games: Sony gives a game one
+// concept for all its regions.
+function savesRelatedGames(games, slot, names, users, known, titles) {
   const mine = names.get(slot.tid) || "";
   const sameSave = tid => users.some(u => (u.saves || []).some(s => s.title_id === tid && s.dir === slot.dir));
   const sure = tid => !!known && !!known.get(slot.tid) && !!known.get(tid);
-  return games.filter(([tid]) => tid === slot.tid || (mine && names.get(tid) ? savesRelatedNames(mine, names.get(tid)) && (sure(tid) || sameSave(tid)) : sameSave(tid)));
+  const concept = tid => (titles && titles[tid] && titles[tid].concept) || "";
+  return games.filter(([tid]) => {
+    if (tid === slot.tid) return true;
+    if (concept(slot.tid) && concept(tid)) return concept(slot.tid) === concept(tid);
+    return mine && names.get(tid) ? savesRelatedNames(mine, names.get(tid)) && (sure(tid) || sameSave(tid)) : sameSave(tid);
+  });
 }
 function savesRestoreReady(tid, uid, dir) {
   return !!(tid && uid && dir);
@@ -5955,8 +5983,8 @@ async function savesRestore(b, slot) {
   // only the games that may be the backup's own are offered at first; "other games" brings them all
   dirSelect.parentElement.hidden = false;
   const known = savesKnownNames(), names = savesNames(users, known);
-  for (const game of games) game[1] = savesGameText(game[0], names.get(game[0]), savesRegionOf(savesData().games, game[0]));
-  const related = savesRelatedGames(games, slot, names, users, known);
+  for (const game of games) game[1] = savesGameText(game[0], names.get(game[0]), savesRegion(game[0]));
+  const related = savesRelatedGames(games, slot, names, users, known, saves.titles);
   const choice = savesRestoreChoice(games, slot, related), goButton = $("saves-restore-go");
   savesFill(gameSelect, choice.items, choice.value);
   // the game is asked only when there is another one to choose

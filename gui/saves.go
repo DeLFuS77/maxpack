@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/DeLFuS77/maxpack/gui/internal/system"
+	"github.com/DeLFuS77/maxpack/gui/titles"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
@@ -223,6 +224,18 @@ func (a *App) SavesIcon(uid, titleID, dir string) string {
 		return ""
 	}
 	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(data)
+}
+
+// SavesTitles is what the table of PlayStation titles that comes with MaxPack (gui/titles) says of these title ids:
+// the name, the region and the concept of each one it has. It names the games the console no longer has installed.
+func (a *App) SavesTitles(ids []string) map[string]titles.Title {
+	out := map[string]titles.Title{}
+	for _, id := range ids {
+		if t, ok := titles.Lookup(id); ok {
+			out[id] = t
+		}
+	}
+	return out
 }
 
 // savesFiles lists the backups in folder, and the zips of a game's backups (saveszip.go), newest first.

@@ -3,7 +3,8 @@
 """Generates THIRD_PARTY_NOTICES: zstd, zlib and lz4 (from the submodules), the code of ProsperoPkgTool the
 engine adapts (its license, which the header of src/core/mp_playgo.c also keeps), what it ports from
 ps5upload (the package writer and its Kraken encoder, the exFAT up-case table), the UFS2 sizing and
-checks it ports from FreeBSD, the ampr-emu-ng inside the window (gui/bundled/ampr-emu-ng), the Go
+checks it ports from FreeBSD, the ampr-emu-ng inside the window (gui/bundled/ampr-emu-ng), the table of
+PlayStation titles inside it (gui/titles/playstation-titles), the Go
 modules in gui/go.mod and par2cmdline-turbo (the submodule built as maxpack-par2).
 
   python tools/gen_third_party.py            # rewrites THIRD_PARTY_NOTICES
@@ -275,6 +276,17 @@ def build():
     w("the window.")
     w("")
     w(read(os.path.join(goroot, "LICENSE")))
+    w("")
+    titles_dir = os.path.join(GUI, "titles", "playstation-titles")
+    titles_commit = [ln.split(":", 1)[1].strip() for ln in read(os.path.join(titles_dir, "SOURCE")).splitlines() if ln.startswith("commit:")]
+    if len(titles_commit) != 1:
+        raise SystemExit("gui/titles/playstation-titles/SOURCE does not give its commit once")
+    w("PlayStation-Titles - https://github.com/andshrew/PlayStation-Titles (gui/titles/playstation-titles)")
+    w("  License: MIT. The table of PlayStation title ids inside the window (the name, the region and the concept")
+    w("  of each PS5 and PS4 title) is made from its PS5_Titles.tsv and PS4_Titles.tsv by gui/titles/gen.")
+    w("  Commit: " + titles_commit[0])
+    w("")
+    w(read(os.path.join(titles_dir, "LICENSE")))
     w("")
     w("go-winres 0.3.3 - https://github.com/tc-hib/go-winres. Only used when building, for the icon and the")
     w("version of MaxPack.exe; its code is not in the program.")

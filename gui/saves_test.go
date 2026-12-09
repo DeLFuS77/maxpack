@@ -122,6 +122,20 @@ func TestSavesIcon(t *testing.T) {
 	}
 }
 
+// TestSavesTitles: the games of title ids, from the table that comes with MaxPack: only the ones it has, and never
+// more than what was asked.
+func TestSavesTitles(t *testing.T) {
+	a := &App{}
+	got := a.SavesTitles([]string{"PPSA01285", "PPSA01284", "PPSA00000", "nope", "PPSA01285"})
+	if len(got) != 2 || got["PPSA01285"].Name != "Returnal" || got["PPSA01285"].Region != "EU" || got["PPSA01284"].Region != "US" ||
+		got["PPSA01285"].Concept == "" || got["PPSA01285"].Concept != got["PPSA01284"].Concept {
+		t.Fatalf("titles %+v", got)
+	}
+	if got := a.SavesTitles(nil); len(got) != 0 {
+		t.Fatalf("no ids gave %+v", got)
+	}
+}
+
 func newSavesApp(t *testing.T, f *fakeSavesConsole) (*App, string) {
 	t.Helper()
 	srv := httptest.NewServer(f)

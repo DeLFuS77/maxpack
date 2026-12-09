@@ -1,0 +1,8 @@
+# Where gui/titles/playstation-titles/titles.tsv comes from (for THIRD_PARTY_NOTICES).
+repository: https://github.com/andshrew/PlayStation-Titles
+license: MIT (LICENSE, as in the repository)
+commit: 6c07c4845706 (main, 2026-12-09)
+files: PS5_Titles.tsv and PS4_Titles.tsv, as published at that commit
+made: go run ./titles/gen <folder with the two files> titles/playstation-titles/titles.tsv
+      (one line for each title: title id, concept, region, name; sorted by title id)
+titles: 71942

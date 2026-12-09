@@ -134,6 +134,10 @@ console.log(vm.runInContext(` + "`" + `(() => {
   same("generic names", savesRelatedGames(genGames, open, savesNames(gen, new Map()), gen).map(g => g[0]), ["PPSA07642", "PPSA22222"]);
   const sure = new Map([["PPSA07642", "The Game Parte I"], ["PPSA33333", "The Game Part I"], ["PPSA11111", "Other"]]);
   same("the console's names", savesRelatedGames(genGames, open, savesNames(gen, sure), gen, sure).map(g => g[0]), ["PPSA07642", "PPSA33333"]);
+  // the concept of the table of titles settles it where both games have one: the same concept is the same game
+  // whatever their names, and another concept is another game even with a save of the same name
+  const concepts = { PPSA07642: { concept: "7" }, PPSA44444: { concept: "7" }, PPSA03396: { concept: "8" }, PPSA55555: { name: "x" } };
+  same("related by concept", savesRelatedGames(allGames, open, rnames, ru, null, concepts).map(g => g[0]), ["PPSA07642", "PPSA44444", "PPSA66666"]);
   const first = savesRestoreChoice(allGames, open, savesRelatedGames(allGames, open, rnames, ru));
   same("the dialog's games", [first.items.map(g => g[0]), first.value], [["PPSA07642", "PPSA03396", "PPSA66666", "*"], "PPSA07642"]);
   // nothing left out: no "other games" line
@@ -177,6 +181,10 @@ console.log(vm.runInContext(` + "`" + `(() => {
     ["PPSA07642", "Second Game", "EU", 2, 3, 2, true], ["PPSA06732", "Third Game", "US", 1, 0, 0, true],
     ["CUSA11260", "FIRST GAME", "", 2, 0, 0, false], ["PPSA50000", "", "", 2, 0, 0, false], ["PPSA99999", "", "", 0, 0, 1, false],
     ["*loose", "", "", 0, 4, 0, false], ["*other", "", "", 0, 0, 1, false]]);
+  // a game the console does not tell of takes its region from the table of titles; it is still not installed
+  const sideMore = savesSideList(groups, sidePc, sideTold, { PPSA50000: { name: "x", region: "JP" }, PPSA07642: { region: "US" } });
+  same("regions from the table", sideMore.filter(g => g.tid === "PPSA50000" || g.tid === "PPSA07642").map(g => [g.tid, g.region, g.installed]),
+    [["PPSA07642", "EU", true], ["PPSA50000", "JP", false]]);
   // the search: by name or by title id, whatever the capitals and the accents; what belongs to no game only with no search
   const tids = (q, kind) => savesSideShown(side, q, kind).map(g => g.tid);
   same("no search", tids("", "all"), side.map(g => g.tid));

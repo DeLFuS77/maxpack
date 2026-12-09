@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,6 +20,7 @@ import (
 	"time"
 
 	"github.com/DeLFuS77/maxpack/gui/internal/system"
+	"github.com/DeLFuS77/maxpack/gui/titles"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
@@ -42,15 +44,18 @@ type SavesFile struct {
 	Path  string `json:"path"`
 	Size  int64  `json:"size"`
 	Mtime int64  `json:"mtime"`
+	// Names: for a zip of a game's backups, the backups it holds (so the list can tell which copy it is)
+	Names []string `json:"names,omitempty"`
 }
 
 // SavesResult is the end of an action: Error "" when it went, else as SavesView's (and "bad_name", "exists", "io",
 // "cancelled"); Path is the file downloaded (or the one there already, with "exists").
 type SavesResult struct {
-	Error   string `json:"error"`
-	Code    string `json:"code"`
-	Message string `json:"message"`
-	Path    string `json:"path"`
+	Error   string   `json:"error"`
+	Code    string   `json:"code"`
+	Message string   `json:"message"`
+	Path    string   `json:"path"`
+	Names   []string `json:"names"` // SavesUnzip: the backups of the zip, now in the saves folder
 }
 
 // SavesProgress is the "saves:progress" event of a download or an upload.
@@ -203,7 +208,39 @@ func (a *App) SavesList() SavesView {
 	return v
 }
 
-// savesFiles lists the backups in folder, newest first.
+var (
+	savesUserID  = regexp.MustCompile(`^[0-9a-f]{8}$`)
+	savesDirName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
+)
+
+// SavesIcon is the icon the console keeps of a save, as a PNG data URL: what the lists show for a game that is no
+// longer installed (an installed one has its own, ConsoleIcon). "" when there is none, when the console is one from
+// before this, or when what came is no PNG.
+func (a *App) SavesIcon(uid, titleID, dir string) string {
+	if !savesUserID.MatchString(uid) || !savesTitleID.MatchString(titleID) || !savesDirName.MatchString(dir) {
+		return ""
+	}
+	q := url.Values{"uid": {uid}, "title_id": {titleID}, "dir": {dir}}
+	data, r := a.savesAsk("GET", "/api/saves/icon?"+q.Encode(), nil)
+	if r.Error != "" || !bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n")) {
+		return ""
+	}
+	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(data)
+}
+
+// SavesTitles is what the table of PlayStation titles that comes with MaxPack (gui/titles) says of these title ids:
+// the name, the region and the concept of each one it has. It names the games the console no longer has installed.
+func (a *App) SavesTitles(ids []string) map[string]titles.Title {
+	out := map[string]titles.Title{}
+	for _, id := range ids {
+		if t, ok := titles.Lookup(id); ok {
+			out[id] = t
+		}
+	}
+	return out
+}
+
+// savesFiles lists the backups in folder, and the zips of a game's backups (saveszip.go), newest first.
 func savesFiles(folder string) []SavesFile {
 	files := []SavesFile{}
 	entries, err := os.ReadDir(folder)
@@ -211,14 +248,18 @@ func savesFiles(folder string) []SavesFile {
 		return files
 	}
 	for _, e := range entries {
-		if e.IsDir() || !savesValidName(e.Name()) {
+		if e.IsDir() || (!savesValidName(e.Name()) && !savesZipName.MatchString(e.Name())) {
 			continue
 		}
 		info, err := e.Info()
 		if err != nil {
 			continue
 		}
-		files = append(files, SavesFile{Name: e.Name(), Path: filepath.Join(folder, e.Name()), Size: info.Size(), Mtime: info.ModTime().Unix()})
+		file := SavesFile{Name: e.Name(), Path: filepath.Join(folder, e.Name()), Size: info.Size(), Mtime: info.ModTime().Unix()}
+		if savesZipName.MatchString(file.Name) {
+			file.Names = savesZipNames(file.Path)
+		}
+		files = append(files, file)
 	}
 	for i := 1; i < len(files); i++ {
 		for j := i; j > 0 && files[j].Mtime > files[j-1].Mtime; j-- {
@@ -242,9 +283,42 @@ func (a *App) SavesCancel() SavesResult {
 }
 
 // SavesRestore puts a backup on the console into the save uid/titleID/dir (the console checks which may go where
-// and makes its automatic backup first).
-func (a *App) SavesRestore(drive, name, uid, titleID, dir string) SavesResult {
-	_, r := a.savesAsk("POST", "/api/saves/restore", map[string]string{"drive": drive, "name": name, "uid": uid, "title_id": titleID, "dir": dir})
+// and makes its automatic backup first). otherGame says the target is a save of another game on purpose (the same
+// game of another region, with another title id): without it the console refuses another game's save.
+func (a *App) SavesRestore(drive, name, uid, titleID, dir string, otherGame bool) SavesResult {
+	body := map[string]any{"drive": drive, "name": name, "uid": uid, "title_id": titleID, "dir": dir}
+	if otherGame {
+		body["other_game"] = true
+	}
+	_, r := a.savesAsk("POST", "/api/saves/restore", body)
+	return r
+}
+
+// savesTitleID is a game's id as the console writes it: four capitals and five digits (PPSA a PS5 game, CUSA a PS4 one).
+var savesTitleID = regexp.MustCompile(`^[A-Z]{4}[0-9]{5}$`)
+
+// SavesConvert asks the console for a backup of a PS5 save made under another title id: the same game of another
+// region, for a console that has that one ("To another console" then sends it). What cannot be is refused here,
+// before the console is asked; a console from before this answers that it has no such route.
+func (a *App) SavesConvert(uid, titleID, dir, newTitleID, drive string) SavesResult {
+	newTitleID = strings.ToUpper(strings.TrimSpace(newTitleID))
+	switch {
+	case !savesTitleID.MatchString(newTitleID) || !savesTitleID.MatchString(titleID):
+		return SavesResult{Error: "bad_title"}
+	case newTitleID == titleID:
+		return SavesResult{Error: "same_game"}
+	case strings.HasPrefix(newTitleID, "CUSA") != strings.HasPrefix(titleID, "CUSA"):
+		return SavesResult{Error: "other_platform"}
+	case strings.HasPrefix(titleID, "CUSA"):
+		return SavesResult{Error: "ps4_convert"}
+	case !strings.HasPrefix(titleID, "PPSA") || !strings.HasPrefix(newTitleID, "PPSA"):
+		// a PS5 game is PPSA: no other four letters are a game whose save this could become
+		return SavesResult{Error: "other_platform"}
+	}
+	_, r := a.savesAsk("POST", "/api/saves/convert", map[string]string{"uid": uid, "title_id": titleID, "dir": dir, "new_title_id": newTitleID, "drive": drive})
+	if r.Error == "console" && r.Code == "not_found" {
+		return SavesResult{Error: "old_console"}
+	}
 	return r
 }
 
@@ -290,7 +364,16 @@ func (a *App) SavesDownload(drive, name string, size int64) SavesResult {
 	if !savesValidName(name) || filepath.Base(name) != name {
 		return SavesResult{Error: "bad_name"}
 	}
-	folder := a.SavesFolder()
+	ctx, done, ok := a.savesBegin()
+	if !ok {
+		return SavesResult{Error: "busy"}
+	}
+	defer done()
+	return a.savesFetch(ctx, a.SavesFolder(), drive, name, size)
+}
+
+// savesFetch is SavesDownload's work, into folder: the console's backup name of drive, to folder/name.
+func (a *App) savesFetch(ctx context.Context, folder, drive, name string, size int64) SavesResult {
 	to := filepath.Join(folder, name)
 	if _, err := os.Lstat(to); err == nil {
 		return SavesResult{Error: "exists", Path: to}
@@ -299,11 +382,6 @@ func (a *App) SavesDownload(drive, name string, size int64) SavesResult {
 	if addr == "" || code == "" {
 		return SavesResult{Error: "no_console"}
 	}
-	ctx, done, ok := a.savesBegin()
-	if !ok {
-		return SavesResult{Error: "busy"}
-	}
-	defer done()
 	if err := os.MkdirAll(folder, 0o755); err != nil {
 		return SavesResult{Error: "io", Message: err.Error()}
 	}

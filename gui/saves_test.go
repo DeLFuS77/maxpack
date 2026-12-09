@@ -25,6 +25,8 @@ type fakeSavesConsole struct {
 	offsets  []int64
 	finished map[string]any
 	restore  map[string]any
+	convert  map[string]any
+	old      bool // a console from before the region change: no /api/saves/convert
 	off      bool // "Receive from the PC" is off
 }
 
@@ -58,6 +60,15 @@ func (f *fakeSavesConsole) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		w.Header().Set("Content-Length", strconv.Itoa(len(fakeBackupData)))
 		w.Write(fakeBackupData)
+	case r.Method == "GET" && r.URL.Path == "/api/saves/icon":
+		q := r.URL.Query()
+		if q.Get("uid") != "10000001" || q.Get("title_id") != "PPSA00001" || q.Get("dir") != "SAVEDATA00" {
+			w.WriteHeader(404)
+			io.WriteString(w, `{"ok":false,"code":"not_found","detail":"no icon for this save"}`)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		w.Write(fakeIcon)
 	case r.Method == "PUT" && r.URL.Path == "/api/saves/upload":
 		off, _ := strconv.ParseInt(r.URL.Query().Get("offset"), 10, 64)
 		if off != int64(f.upload.Len()) && off != 0 {
@@ -74,12 +85,54 @@ func (f *fakeSavesConsole) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == "POST" && r.URL.Path == "/api/saves/upload/finish":
 		json.Unmarshal(body, &f.finished)
 		io.WriteString(w, `{"ok":true}`)
+	case r.Method == "POST" && r.URL.Path == "/api/saves/convert" && !f.old:
+		json.Unmarshal(body, &f.convert)
+		io.WriteString(w, `{"ok":true}`)
 	case r.Method == "POST" && r.URL.Path == "/api/saves/restore":
 		json.Unmarshal(body, &f.restore)
 		io.WriteString(w, `{"ok":false,"code":"game_running","detail":"close the game first (PPSA00001)"}`)
 	default:
 		w.WriteHeader(404)
 		io.WriteString(w, `{"ok":false,"code":"not_found","detail":"no such route"}`)
+	}
+}
+
+var fakeIcon = []byte("\x89PNG\r\n\x1a\nicon")
+
+// TestSavesIcon: a save's own icon comes as a PNG data URL; none, or what is no PNG, as "".
+func TestSavesIcon(t *testing.T) {
+	a, _ := newSavesApp(t, &fakeSavesConsole{})
+	if got, want := a.SavesIcon("10000001", "PPSA00001", "SAVEDATA00"), "data:image/png;base64,iVBORw0KGgppY29u"; got != want {
+		t.Fatalf("icon %q, want %q", got, want)
+	}
+	if got := a.SavesIcon("10000001", "PPSA00001", "OTHER"); got != "" {
+		t.Fatalf("no icon gave %q", got)
+	}
+	// what cannot be a user, a game or a save is not asked
+	for _, bad := range [][3]string{{"1000000", "PPSA00001", "SAVEDATA00"}, {"10000001", "PPSA0001", "SAVEDATA00"}, {"10000001", "PPSA00001", "../x"}, {"10000001", "PPSA00001", ""}} {
+		if got := a.SavesIcon(bad[0], bad[1], bad[2]); got != "" {
+			t.Fatalf("%v gave %q", bad, got)
+		}
+	}
+	// the list (which is no PNG) never comes back as an icon
+	old := &fakeSavesConsole{old: true}
+	b, _ := newSavesApp(t, old)
+	if got := b.SavesIcon("10000001", "PPSA00001", "NONE"); got != "" {
+		t.Fatalf("an older console gave %q", got)
+	}
+}
+
+// TestSavesTitles: the games of title ids, from the table that comes with MaxPack: only the ones it has, and never
+// more than what was asked.
+func TestSavesTitles(t *testing.T) {
+	a := &App{}
+	got := a.SavesTitles([]string{"PPSA01285", "PPSA01284", "PPSA00000", "nope", "PPSA01285"})
+	if len(got) != 2 || got["PPSA01285"].Name != "Returnal" || got["PPSA01285"].Region != "EU" || got["PPSA01284"].Region != "US" ||
+		got["PPSA01285"].Concept == "" || got["PPSA01285"].Concept != got["PPSA01284"].Concept {
+		t.Fatalf("titles %+v", got)
+	}
+	if got := a.SavesTitles(nil); len(got) != 0 {
+		t.Fatalf("no ids gave %+v", got)
 	}
 }
 
@@ -231,11 +284,67 @@ func TestSavesUploadNeedsABackupName(t *testing.T) {
 func TestSavesRestoreSendsTheTargetAndGivesTheConsolesCode(t *testing.T) {
 	f := &fakeSavesConsole{}
 	a, _ := newSavesApp(t, f)
-	r := a.SavesRestore("internal", fakeBackupName, "10000002", "PPSA00001", "SAVEDATA01")
+	r := a.SavesRestore("internal", fakeBackupName, "10000002", "PPSA00001", "SAVEDATA01", false)
 	if r.Error != "console" || r.Code != "game_running" {
 		t.Fatalf("restore %+v", r)
 	}
 	if f.restore["uid"] != "10000002" || f.restore["dir"] != "SAVEDATA01" || f.restore["name"] != fakeBackupName {
 		t.Fatalf("sent %v", f.restore)
+	}
+	// a restore into the same game never says "other_game"
+	if _, said := f.restore["other_game"]; said {
+		t.Fatalf("a plain restore sent other_game: %v", f.restore)
+	}
+}
+
+func TestSavesRestoreIntoAnotherGameSaysSo(t *testing.T) {
+	f := &fakeSavesConsole{}
+	a, _ := newSavesApp(t, f)
+	a.SavesRestore("internal", fakeBackupName, "10000001", "PPSA00002", "SAVEDATA00", true)
+	if f.restore["other_game"] != true || f.restore["title_id"] != "PPSA00002" {
+		t.Fatalf("sent %v", f.restore)
+	}
+}
+
+func TestSavesConvertAsksForAnotherTitle(t *testing.T) {
+	f := &fakeSavesConsole{}
+	a, _ := newSavesApp(t, f)
+	// a lower-case id with spaces is the same id
+	if r := a.SavesConvert("10000001", "PPSA07642", "SAVEFILE0P", " ppsa03396 ", "internal"); r.Error != "" {
+		t.Fatalf("convert %+v", r)
+	}
+	want := map[string]any{"uid": "10000001", "title_id": "PPSA07642", "dir": "SAVEFILE0P", "new_title_id": "PPSA03396", "drive": "internal"}
+	if len(f.convert) != len(want) {
+		t.Fatalf("sent %v", f.convert)
+	}
+	for k, v := range want {
+		if f.convert[k] != v {
+			t.Fatalf("sent %v, want %s=%v", f.convert, k, v)
+		}
+	}
+}
+
+func TestSavesConvertRefusesWhatCannotBe(t *testing.T) {
+	f := &fakeSavesConsole{}
+	a, _ := newSavesApp(t, f)
+	for _, c := range []struct{ from, to, want string }{
+		{"PPSA07642", "PPSA0339", "bad_title"}, {"PPSA07642", "", "bad_title"}, {"PPSA07642", "PPSA03396/..", "bad_title"},
+		{"PPSA07642", "PPSA07642", "same_game"}, {"PPSA07642", "CUSA03396", "other_platform"}, {"CUSA00001", "CUSA00002", "ps4_convert"},
+		{"PPSA07642", "NPXS20001", "other_platform"}, {"PLAS12345", "PPSA07642", "other_platform"},
+	} {
+		if r := a.SavesConvert("10000001", c.from, "SAVEFILE0P", c.to, "internal"); r.Error != c.want {
+			t.Errorf("%s to %q: %+v, want %s", c.from, c.to, r, c.want)
+		}
+	}
+	if f.convert != nil {
+		t.Fatalf("the console was asked: %v", f.convert)
+	}
+}
+
+func TestSavesConvertOnAnOlderConsole(t *testing.T) {
+	f := &fakeSavesConsole{old: true}
+	a, _ := newSavesApp(t, f)
+	if r := a.SavesConvert("10000001", "PPSA07642", "SAVEFILE0P", "PPSA03396", "internal"); r.Error != "old_console" {
+		t.Fatalf("convert on an older console: %+v", r)
 	}
 }

@@ -372,6 +372,11 @@
       <section class="pref-group">
         <h2 data-t="prefInternet"></h2>
         <p class="hint plain always" data-t="internetText"></p>
+        <!-- covers from the store for the games of Saves with none: off until turned on -->
+        <div class="pref-item">
+          <div class="pref-text"><b id="store-covers-name" data-t="storeCovers"></b><small data-t="storeCoversHint"></small></div>
+          <input id="pref-store-covers" class="switch" type="checkbox" role="switch" aria-labelledby="store-covers-name">
+        </div>
         <!-- new versions: off until turned on, and only in a build with the key that checks them -->
         <div class="pref-item">
           <div class="pref-text"><b id="update-name" data-t="updateCheck"></b><small data-t="updateHint"></small><small class="pref-status" id="update-status" aria-live="polite"></small></div>
@@ -458,26 +463,39 @@
         <span class="muted" id="saves-ed-changed"></span>
       </div>
     </section>
-    <div class="console-cols" id="saves-lists">
-      <section class="console-card" aria-labelledby="saves-console-title">
-        <div class="col-head"><h2 id="saves-console-title" data-t="savesOnConsole"></h2><button id="saves-reread" class="quiet" data-t="libraryReread"></button></div>
+    <div class="saves-layout" id="saves-lists">
+      <section class="console-card saves-side" aria-labelledby="saves-console-title">
+        <div class="col-head"><h2 id="saves-console-title" data-t="savesGames"></h2><button id="saves-reread" class="quiet" data-t="libraryReread"></button></div>
         <div class="saves-pick">
           <label><span data-t="savesUser"></span> <select id="saves-user"></select></label>
           <label><span data-t="savesKeepOn"></span> <select id="saves-drive"></select></label>
         </div>
+        <input type="search" id="saves-search" class="list-find saves-search" spellcheck="false" autocomplete="off" data-t-placeholder="savesSearch" data-t-label="savesSearch">
+        <div class="saves-filters" id="saves-filters">
+          <button type="button" class="quiet" data-filter="all" data-t="savesFilterAll"></button>
+          <button type="button" class="quiet" data-filter="copies" data-t="savesFilterCopies"></button>
+          <button type="button" class="quiet" data-filter="ps5">PS5</button>
+          <button type="button" class="quiet" data-filter="ps4">PS4</button>
+        </div>
         <p class="muted console-note" id="saves-none" hidden></p>
-        <ul class="console-games" id="saves-list"></ul>
-        <h3 data-t="savesBackupsConsole"></h3>
-        <p class="muted console-note" id="saves-backups-none" data-t="savesNoBackups" hidden></p>
-        <ul class="console-games" id="saves-backups"></ul>
+        <ul class="saves-games" id="saves-games"></ul>
+        <p class="hint saves-covers-hint" id="saves-covers-hint" hidden><span data-t="savesCoversMissing"></span> <button type="button" class="quiet" id="saves-covers-on" data-t="savesCoversOn" data-t-title="storeCoversHint"></button></p>
       </section>
-      <section class="console-card" aria-labelledby="saves-pc-title">
-        <div class="col-head"><h2 id="saves-pc-title" data-t="savesOnPc"></h2><button id="saves-open" class="quiet" data-t="savesOpenFolder"></button></div>
-        <div class="path"><span id="saves-folder"></span><button id="saves-folder-choose" data-t="choose"></button></div>
-        <p class="muted console-note" id="saves-files-none" data-t="savesNoFiles" hidden></p>
-        <ul class="console-games" id="saves-files"></ul>
-        <div class="console-buttons"><button id="saves-upload-other" data-t="savesUploadOther"></button><button id="saves-cheat-import" class="quiet" data-t="savesCheatImport"></button><button id="saves-cheat-open" class="quiet" data-t="savesCheatOpen"></button></div>
-        <p class="hint" data-t="savesPcHint"></p>
+      <section class="console-card saves-detail" aria-live="polite">
+        <p class="muted console-note" id="saves-detail-empty" hidden></p>
+        <div class="saves-detail-head" id="saves-detail-head" hidden></div>
+        <div class="saves-tabs" id="saves-tabs" hidden>
+          <button type="button" data-tab="console"></button>
+          <button type="button" data-tab="pc"></button>
+        </div>
+        <ul class="console-games" id="saves-list"></ul>
+        <div id="saves-pc-home"></div>
+        <div id="saves-pc-tools" class="saves-pc-tools">
+          <div class="col-head"><h3 data-t="savesFolderTitle"></h3><button id="saves-open" class="quiet" data-t="savesOpenFolder"></button></div>
+          <div class="path"><span id="saves-folder"></span><button id="saves-folder-choose" data-t="choose"></button></div>
+          <div class="console-buttons"><button id="saves-upload-other" data-t="savesUploadOther"></button><button id="saves-cheat-import" class="quiet" data-t="savesCheatImport"></button><button id="saves-cheat-open" class="quiet" data-t="savesCheatOpen"></button></div>
+          <p class="hint" data-t="savesPcHint"></p>
+        </div>
       </section>
     </div>
   </section>
@@ -545,11 +563,46 @@
   <h2 id="saves-restore-title" data-t="savesRestoreTitle"></h2>
   <p class="muted" id="saves-restore-text"></p>
   <div class="saves-pick">
+    <label id="saves-restore-game-box"><span data-t="savesGame"></span> <select id="saves-restore-game"></select></label>
     <label><span data-t="savesUser"></span> <select id="saves-restore-user"></select></label>
     <label><span data-t="savesTarget"></span> <select id="saves-restore-dir"></select></label>
   </div>
   <p class="hint" id="saves-restore-note"></p>
-  <form method="dialog" class="dialog-actions"><button value="cancel" class="quiet" data-t="cancel" autofocus></button><button value="go" class="primary" data-t="savesRestore"></button></form>
+  <form method="dialog" class="dialog-actions"><button value="cancel" class="quiet" data-t="cancel" autofocus></button><button value="go" id="saves-restore-go" class="primary" data-t="savesRestore"></button></form>
+</dialog>
+
+<!-- A backup of a save for the same game of another region: the console makes it under the other title id (SavesConvert) -->
+<dialog id="saves-convert-dialog" class="warn-dialog" aria-labelledby="saves-convert-title" aria-describedby="saves-convert-text">
+  <h2 id="saves-convert-title" data-t="savesConvertTitle"></h2>
+  <p class="muted" id="saves-convert-text"></p>
+  <div class="saves-pick">
+    <label><span data-t="savesConvertId"></span> <input id="saves-convert-id" class="passcode short" type="text" spellcheck="false" autocomplete="off" maxlength="12" placeholder="PPSA00000" list="saves-convert-ids"></label>
+    <datalist id="saves-convert-ids"></datalist>
+  </div>
+  <p class="hint" data-t="savesConvertHint"></p>
+  <form method="dialog" class="dialog-actions"><button value="cancel" class="quiet" data-t="cancel" autofocus></button><button value="go" id="saves-convert-go" class="primary" data-t="savesConvertGo"></button></form>
+</dialog>
+
+<!-- Transfer an open backup to another console (poses as the source console; SavesTransferSend) -->
+<dialog id="saves-transfer-dialog" class="warn-dialog saves-transfer" aria-labelledby="saves-transfer-title" aria-describedby="saves-transfer-text">
+  <h2 id="saves-transfer-title" data-t="savesTransferTitle"></h2>
+  <p class="muted" id="saves-transfer-text"></p>
+  <ol class="saves-steps">
+    <li class="done"><span class="saves-step-n"><svg class="saves-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><b data-t="savesTransferStep1"></b><small data-t="savesTransferStep1Sub"></small></li>
+    <li class="now"><span class="saves-step-n">2</span><b data-t="savesTransferStep2"></b><small data-t="savesTransferStep2Sub"></small></li>
+    <li><span class="saves-step-n">3</span><b data-t="savesTransferStep3"></b><small data-t="savesTransferStep3Sub"></small></li>
+  </ol>
+  <p class="saves-waiting"><svg class="saves-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10a10 10 0 0 1 14 0M8 13.5a6 6 0 0 1 8 0M12 17h.01"/></svg><span data-t="savesTransferWaiting"></span></p>
+  <label class="check"><input id="saves-transfer-cloud" type="checkbox"><span data-t="savesTransferCloud"></span></label>
+  <label class="check"><input id="saves-transfer-fw" type="checkbox"><span data-t="savesTransferFw"></span></label>
+  <details class="saves-fold saves-older" id="saves-transfer-other">
+    <summary data-t="savesTransferOtherAccount"></summary>
+    <div class="saves-pick">
+      <label><span data-t="savesTransferAccount"></span> <input id="saves-transfer-account" class="passcode" type="text" spellcheck="false" autocomplete="off" placeholder="0000000000000000"></label>
+      <label><span data-t="savesTransferUser"></span> <input id="saves-transfer-user" class="passcode short" type="text" spellcheck="false" autocomplete="off" placeholder="00000000"></label>
+    </div>
+  </details>
+  <form method="dialog" class="dialog-actions"><button value="cancel" class="quiet" data-t="cancel" autofocus></button><button value="go" id="saves-transfer-go" class="primary" data-t="savesTransferGo"></button></form>
 </dialog>
 
 <!-- The name of a cheat made of the editor's changes -->

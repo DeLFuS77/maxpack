@@ -74,7 +74,7 @@ const sendable = path => /\.(p5z|exfat|ffpkg|ffpfs|ffpfsc)$/i.test(path || "");
 const defaultTemplate = "{title} [{id}]";
 const defaults = { Lang: "", Theme: "system", Runtime: "", LastDest: "", Mode: "exfat", Level: 19, DeleteOriginals: false, DeletePermanently: false, LowPriority: false, NameTemplate: defaultTemplate, Threads: 0,
   RepairData: false, RepairPercent: 5, Passcode: "", KeepLeftovers: false, KeepPacks: false, ConsoleIP: "", ConsoleCode: "",
-  WatchOn: false, WatchFolder: "", WatchSend: false, QuietEnd: false, UpdateCheck: false, LibraryFolder: "", HistoryKeep: 500 };
+  WatchOn: false, WatchFolder: "", WatchSend: false, QuietEnd: false, UpdateCheck: false, StoreCovers: false, LibraryFolder: "", HistoryKeep: 500 };
 // the shares of repair data the window offers (a PAR2 set next to each .p5z or image MaxPack made)
 const percents = [1, 5, 10];
 // what an .exfat takes beyond the game it holds (made), as jobs.exfatRoom counts it: its free clusters, 0.5 % of it
@@ -2075,6 +2075,7 @@ function paintSettings() {
   $("pref-runtime-clear").hidden = !s.Runtime;
   $("pref-low").checked = !!s.LowPriority;
   $("pref-end-notice").checked = !s.QuietEnd;
+  $("pref-store-covers").checked = !!s.StoreCovers;
   paintKeys();
   // the passcode of PS5 packages: empty is the default; one being typed stays as it is
   if (document.activeElement !== $("pref-passcode")) {
@@ -3573,6 +3574,7 @@ async function pollConsole() {
   // drives it could not give are asked again once it answers again, unless it refused the code
   if (view.state !== "connected" && state.drives && !state.drives.asking && !state.drives.drives.length && !codeRefused(state.drives.error)) state.drives = null;
   if (changed && state.section === "console") render();
+  if (changed && state.section === "saves") paintSaves();
   askIcons(view.games || []);
   sendWaiting();
   return ensureDrives();
@@ -3586,6 +3588,7 @@ async function askIcons(games) {
     const icon = await go.call("ConsoleIcon", id).catch(() => "");
     state.consoleIcons[id] = icon || "";
     if (icon && state.section === "console") paintConsoleGames();
+    if (icon && state.section === "saves") paintSavesSide();
   }
 }
 
@@ -4999,6 +5002,12 @@ function wire() {
   $("pref-history-keep").addEventListener("change", historyKeepChosen);
   $("pref-low").addEventListener("change", () => keep({ LowPriority: $("pref-low").checked }));
   $("pref-end-notice").addEventListener("change", () => keep({ QuietEnd: !$("pref-end-notice").checked }));
+  // covers from the store: the games asked once already are asked again once it is on
+  $("pref-store-covers").addEventListener("change", async () => {
+    await keep({ StoreCovers: $("pref-store-covers").checked });
+    saves.coverAsked.clear();
+    if (saves.view) paintSaves();
+  });
   // new versions: looked for once it is turned on (and kept), and taken with Update
   $("pref-update").addEventListener("change", async () => {
     const on = $("pref-update").checked;
@@ -5189,30 +5198,313 @@ async function offerLeftovers() {
 // makes and restores backups (its job comes in its list, asked every 2 s while the section is open); the window
 // downloads and uploads them (saves:progress).
 
-const saves = { view: null, user: "", drive: "internal", timer: 0, asking: false, transfer: null, busy: false };
+const saves = { view: null, user: "", drive: "internal", timer: 0, asking: false, transfer: null, busy: false, open: new Set(), icons: {}, iconAsked: new Set(),
+  // the list of games: what is typed in its search, its filter, the game chosen and the tab of its detail
+  query: "", filter: "all", selected: "", tab: "console", shown: null,
+  // what the table of titles says of the games seen, by title id, and the title ids asked
+  titles: {}, titlesAsked: new Set(),
+  // the title ids whose cover was asked of MaxPack's covers (SavesCover: the ones kept, and the store's with its setting on)
+  coverAsked: new Set(), iconBusy: new Set(),
+  // the game whose page was painted last (its page comes in only when another one is chosen)
+  painted: "" };
 
 // a backup's name: <title id>_<save>_<user>_<date>_<x|o>.mpsave (the save may hold "_"); null for another name
 function savesSlotOf(name) {
   const m = /^([A-Z]{4}\d{5})_(.+)_([0-9a-f]{8})_(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)\d\d_([xo])\.mpsave$/.exec(name || "");
-  return m ? { tid: m[1], dir: m[2], uid: m[3], date: `${m[4]}-${m[5]}-${m[6]} ${m[7]}:${m[8]}`, kind: m[9] } : null;
+  // secs: the time in the name, which is the console's clock (UTC), so it is told as the saves' own times are
+  return m ? { tid: m[1], dir: m[2], uid: m[3], date: `${m[4]}-${m[5]}-${m[6]} ${m[7]}:${m[8]}`, kind: m[9],
+    secs: Date.UTC(+m[4], +m[5] - 1, +m[6], +m[7], +m[8], +name.slice(-11, -9)) / 1000 } : null;
+}
+
+// what different texts begin with alike, up to its last separator if it has one ("GAME - Save auto", "GAME - Save
+// manual": "GAME"); "" for fewer than two different texts (one subtitle that all the saves say names no game)
+function savesCommonStart(texts) {
+  const kinds = [...new Set(texts.filter(Boolean))];
+  if (kinds.length < 2) return "";
+  let n = kinds[0].length;
+  for (const text of kinds) {
+    let i = 0;
+    while (i < n && i < text.length && text[i] === kinds[0][i]) i++;
+    n = i;
+  }
+  const start = kinds[0].slice(0, n), cut = Math.max(start.lastIndexOf(" - "), start.lastIndexOf(": "), start.lastIndexOf(" | "), start.lastIndexOf(" – "));
+  return (cut > 0 ? start.slice(0, cut) : start).replace(/[\s\-–—:·|/(\[]+$/, "");
+}
+// the name of the game tid: the console's own when it knows the game (known, by title id); else the title all its
+// saves say, or what their subtitles or titles begin with alike; "" when they agree on nothing
+function savesGameName(tid, list, known) {
+  if (known && known.get(tid)) return known.get(tid);
+  const mine = list.filter(s => s.title_id === tid);
+  const mains = mine.map(s => s.main_title || ""), subs = mine.map(s => s.sub_title || "");
+  if (mains.length && mains[0] && mains.every(m => m === mains[0])) return mains[0];
+  for (const texts of [subs, mains]) {
+    const start = savesCommonStart(texts);
+    if (start.length >= 4) return start;
+  }
+  return "";
+}
+// the name of a save in its game's block: what tells it from the others (its title when that is not the game's)
+function savesSaveName(s, gameName) {
+  return (s.main_title && s.main_title !== gameName && !savesRelatedNames(s.main_title, gameName) ? s.main_title : s.sub_title) || s.dir;
+}
+const savesByName = (a, b) => (!a.name) - (!b.name) || a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) || (a.tid < b.tid ? -1 : a.tid > b.tid ? 1 : 0);
+// The saves of the user uid by game, each with its own backups under it (those of this user and that save, the
+// newest first), and the backups of no save here apart (another user's, a save or a game that is gone, another file).
+function savesGroups(list, backups, uid, known) {
+  const games = new Map(), loose = [];
+  for (const s of list) {
+    if (!games.has(s.title_id)) games.set(s.title_id, { tid: s.title_id, name: savesGameName(s.title_id, list, known), saves: [], copies: 0 });
+  }
+  // a title the saves of several games say ("Saved data") names none of them: they go by their title id, the title beside it
+  const times = new Map();
+  for (const game of games.values()) if (game.name && !(known && known.get(game.tid))) times.set(game.name, (times.get(game.name) || 0) + 1);
+  // and so does the title of a game's only save ("Preferences", "Profile"): nothing says it is the game's
+  const savesOf = tid => list.filter(s => s.title_id === tid).length;
+  for (const game of games.values()) {
+    if (game.name && !(known && known.get(game.tid)) && (times.get(game.name) > 1 || savesOf(game.tid) < 2)) { game.hint = game.name; game.name = ""; }
+  }
+  for (const s of list) {
+    const game = games.get(s.title_id);
+    game.saves.push({ save: s, label: savesSaveName(s, game.name), backups: [] });
+  }
+  for (const b of [...backups].sort((x, y) => (y.mtime || 0) - (x.mtime || 0))) {
+    const slot = savesSlotOf(b.name), game = slot && slot.uid === uid ? games.get(slot.tid) : null;
+    const entry = game ? game.saves.find(e => e.save.dir === slot.dir) : null;
+    if (!entry) { loose.push(b); continue; }
+    entry.backups.push(b);
+    game.copies++;
+  }
+  return { games: [...games.values()].sort(savesByName), loose };
+}
+// a group's zip (saveszip.go): <title id>_<user>_<date>-<time>.zip, by the clock of the PC that made it; null for another name
+function savesZipSlot(name) {
+  const m = /^([A-Z]{4}\d{5})_([0-9a-f]{8})_(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)\.zip$/.exec(name || "");
+  return m ? { tid: m[1], uid: m[2], secs: new Date(+m[3], +m[4] - 1, +m[5], +m[6], +m[7], +m[8]).getTime() / 1000 } : null;
+}
+function savesZipFileName(tid, uid, now) {
+  const two = n => String(n).padStart(2, "0");
+  return tid + "_" + uid + "_" + now.getFullYear() + two(now.getMonth() + 1) + two(now.getDate()) + "-" + two(now.getHours()) + two(now.getMinutes()) + two(now.getSeconds()) + ".zip";
+}
+// a backup the user made: not the automatic one, which is what a restore wrote over (taking it would undo the restore)
+const savesOwnBackup = b => b.drive !== "auto";
+// a game's backups as one: the newest the user made of each of its saves that has one
+function savesGroupNewest(game) {
+  return game.saves.map(entry => entry.backups.find(savesOwnBackup)).filter(Boolean);
+}
+// How far apart two backups of a game's saves may be made and still be one backup of the game (seconds).
+const savesSetGap = 180;
+// A game's backups as the user made them: the backups of its saves made one after another (a profile, a save, an
+// autosave) are one backup of the game: the same kind, each within savesSetGap of the one before, each save once.
+// The newest first; never an automatic one. Each: its kind ("x" exact, "o" for another user), when (mtime of its
+// newest), its size, and its items {backup, slot, dir, label} in the order of the game's saves.
+function savesSets(game) {
+  const all = [];
+  game.saves.forEach((entry, order) => {
+    for (const backup of entry.backups.filter(savesOwnBackup)) {
+      const slot = savesSlotOf(backup.name);
+      if (slot) all.push({ backup, slot, dir: entry.save.dir, label: entry.label, order });
+    }
+  });
+  all.sort((a, b) => (b.backup.mtime || 0) - (a.backup.mtime || 0));
+  const sets = [];
+  let last = null;
+  for (const item of all) {
+    const set = sets[sets.length - 1];
+    if (!set || set.kind !== item.slot.kind || (last.backup.mtime || 0) - (item.backup.mtime || 0) > savesSetGap || set.items.some(i => i.dir === item.dir)) {
+      sets.push({ kind: item.slot.kind, mtime: item.backup.mtime || 0, size: 0, items: [] });
+    }
+    const into = sets[sets.length - 1];
+    into.items.push(item);
+    into.size += item.backup.size || 0;
+    last = item;
+  }
+  for (const set of sets) {
+    set.items.sort((a, b) => a.order - b.order);
+    set.items = set.items.map(({ backup, slot, dir, label }) => ({ backup, slot, dir, label }));
+  }
+  return sets;
+}
+// A game's copies, wherever they are, as one list: each backup of the game on the console (savesSets), with the same
+// files of this PC (loose, or inside a zip that names them); and the files only on this PC as copies of their own
+// (loose ones made together are one, a zip is one). game: of savesGroups, files: of savesFileGroups; either may be
+// missing. Each: kind, uid, secs (when it was made: the console's own time of a copy it has, as its saves' times;
+// the time in its files' names for one only on this PC), size, items {name, dir, label}, console
+// and pc (where it is), backups (the console's), loose and zips (this PC's). The newest first.
+function savesAllCopies(game, files) {
+  const labels = new Map((game ? game.saves : []).map(entry => [entry.save.dir, entry.label]));
+  const copies = (game ? savesSets(game) : []).map(set => ({ kind: set.kind, uid: set.items[0].slot.uid, secs: set.mtime, size: set.size,
+    items: set.items.map(i => ({ name: i.backup.name, dir: i.dir, label: i.label })), backups: set.items.map(i => i.backup), loose: [], zips: [] }));
+  const owner = new Map();
+  for (const copy of copies) for (const item of copy.items) owner.set(item.name, copy);
+  const left = [], item = (name, slot) => ({ name, dir: slot.dir, label: labels.get(slot.dir) || slot.dir });
+  for (const entry of files ? files.saves : []) {
+    for (const f of entry.files) {
+      if (owner.has(f.name)) owner.get(f.name).loose.push(f); else left.push({ f, slot: savesSlotOf(f.name) });
+    }
+  }
+  left.sort((a, b) => b.slot.secs - a.slot.secs);
+  let last = null, open = null;
+  for (const one of left) {
+    if (!open || open.kind !== one.slot.kind || open.uid !== one.slot.uid || last.slot.secs - one.slot.secs > savesSetGap || open.items.some(i => i.dir === one.slot.dir)) {
+      copies.push(open = { kind: one.slot.kind, uid: one.slot.uid, secs: one.slot.secs, size: 0, items: [], backups: [], loose: [], zips: [] });
+    }
+    open.items.push(item(one.f.name, one.slot));
+    open.loose.push(one.f);
+    open.size += one.f.size || 0;
+    last = one;
+  }
+  // the copies only here own their files too: a zip taken apart is one copy with them, not another
+  for (const copy of copies) if (!copy.backups.length) for (const one of copy.items) owner.set(one.name, copy);
+  for (const zip of files ? files.zips : []) {
+    const inside = (zip.names || []).map(name => ({ name, slot: savesSlotOf(name) })).filter(x => x.slot);
+    const owners = new Set(inside.map(x => owner.get(x.name)).filter(Boolean));
+    if (owners.size) { for (const copy of owners) copy.zips.push(zip); continue; }
+    const made = savesZipSlot(zip.name);
+    copies.push({ kind: inside.length ? inside[0].slot.kind : "o", uid: inside.length ? inside[0].slot.uid : made.uid,
+      secs: inside.length ? Math.max(...inside.map(x => x.slot.secs)) : made.secs, size: zip.size || 0,
+      items: inside.map(x => item(x.name, x.slot)), backups: [], loose: [], zips: [zip] });
+  }
+  for (const copy of copies) {
+    copy.console = copy.backups.length > 0;
+    // on this PC only when every one of its files is (loose, or in a zip): part of it here is not the copy
+    const here = new Set([...copy.loose.map(f => f.name), ...copy.zips.flatMap(zip => zip.names || [])]);
+    copy.pc = copy.items.length ? copy.items.every(one => here.has(one.name)) : copy.zips.length > 0;
+    if (!copy.console) copy.items.sort((a, b) => (a.dir < b.dir ? -1 : a.dir > b.dir ? 1 : 0));
+  }
+  return copies.sort((a, b) => b.secs - a.secs);
+}
+// What Undo puts back: what the last restore wrote over, which the console kept as automatic backups: the ones made
+// together last (each save once). {mtime, backups}, the backups in the order of the game's saves; null for none.
+function savesUndo(game) {
+  const autos = [];
+  game.saves.forEach((entry, order) => { for (const backup of entry.backups) if (!savesOwnBackup(backup)) autos.push({ backup, dir: entry.save.dir, order }); });
+  if (!autos.length) return null;
+  autos.sort((a, b) => (b.backup.mtime || 0) - (a.backup.mtime || 0));
+  const set = [autos[0]];
+  for (const one of autos.slice(1)) {
+    if ((set[set.length - 1].backup.mtime || 0) - (one.backup.mtime || 0) > savesSetGap || set.some(x => x.dir === one.dir)) break;
+    set.push(one);
+  }
+  return { mtime: autos[0].backup.mtime || 0, backups: set.sort((a, b) => a.order - b.order).map(x => x.backup) };
+}
+// Restoring these backups into the game tid of the user uid: each into the save of the same name there, those that
+// may go there (savesRestoreTargets: an exact backup only into its own save).
+function savesPlanFor(backups, users, tid, uid) {
+  const plan = [];
+  for (const backup of backups) {
+    const slot = savesSlotOf(backup.name);
+    if (slot && savesRestoreTargets(users, slot, tid, uid).includes(slot.dir)) plan.push({ backup, slot, dir: slot.dir });
+  }
+  return plan;
+}
+// Restoring a whole game into the game tid of the user uid: for each save, its newest backup that may go into the
+// save of the same name there (savesRestoreTargets: an exact backup only into its own save); never an automatic one.
+function savesRestoreAllPlan(game, users, tid, uid) {
+  const plan = [];
+  for (const entry of game.saves) {
+    for (const backup of entry.backups.filter(savesOwnBackup)) {
+      const slot = savesSlotOf(backup.name);
+      if (!slot || !savesRestoreTargets(users, slot, tid, uid).includes(slot.dir)) continue;
+      plan.push({ backup, slot, dir: slot.dir });
+      break;
+    }
+  }
+  return plan;
+}
+// This PC's backups by game and save (names: the games' names by title id), the newest first, each game's zips with
+// it; other files apart.
+function savesFileGroups(files, names) {
+  const games = new Map(), other = [];
+  const gameOf = tid => {
+    if (!games.has(tid)) games.set(tid, { tid, name: (names && names.get(tid)) || "", saves: [], zips: [], copies: 0 });
+    return games.get(tid);
+  };
+  for (const f of files) {
+    const slot = savesSlotOf(f.name), zip = slot ? null : savesZipSlot(f.name);
+    if (zip) { gameOf(zip.tid).zips.push(f); continue; }
+    if (!slot) { other.push(f); continue; }
+    const game = gameOf(slot.tid);
+    let entry = game.saves.find(e => e.dir === slot.dir);
+    if (!entry) game.saves.push(entry = { dir: slot.dir, files: [] });
+    entry.files.push(f);
+    game.copies++;
+  }
+  for (const game of games.values()) {
+    game.saves.sort((a, b) => (a.dir < b.dir ? -1 : a.dir > b.dir ? 1 : 0));
+    for (const entry of game.saves) entry.files.sort((a, b) => savesSlotOf(b.name).secs - savesSlotOf(a.name).secs);
+    game.zips.sort((a, b) => savesZipSlot(b.name).secs - savesZipSlot(a.name).secs);
+  }
+  return { games: [...games.values()].sort(savesByName), other };
 }
 
 // what an error of saves.go says, in the language
 function savesErrorText(error, code, detail) {
   const byError = { no_console: "savesErrNoConsole", unreachable: "consoleUnreachable", bad_code: "savesErrCode", locked: "savesErrLocked",
     receive_off: "consoleReceiveOff", old_console: "savesErrOld", bad_name: "savesErrName", exists: "savesErrExists", io: "savesErrIo",
-    cancelled: "savesErrCancelled", busy: "savesErrBusy", cheat: "savesCheatFailed" };
+    cancelled: "savesErrCancelled", stopped: "savesErrCancelled", busy: "savesErrBusy", cheat: "savesCheatFailed",
+    bad_account: "savesErrAccount", bad_user: "savesErrUser", bad_backup: "savesErrBackup", no_network: "savesErrNetwork",
+    transfer: "savesErrTransfer", bad_title: "savesErrTitle", same_game: "savesErrSameGame", other_platform: "savesErrPlatform",
+    ps4_convert: "savesErrPs4Convert" };
   const byCode = { game_running: "savesErrGame", save_in_use: "savesErrGame", no_slot: "savesErrNoSlot", other_slot: "savesErrOtherSlot",
     other_console: "savesErrOtherConsole", other_game: "savesErrOtherGame", bad_backup: "savesErrBad", incomplete_backup: "savesErrBad",
     no_space: "savesErrSpace", too_big: "savesErrTooBig", exists: "savesErrExists", saves_running: "savesErrBusy", upload_running: "savesErrBusy",
-    busy: "savesErrBusy", install_running: "savesErrBusy", verify_running: "savesErrBusy", receive_running: "savesErrBusy", copy_running: "savesErrBusy" };
+    busy: "savesErrBusy", install_running: "savesErrBusy", verify_running: "savesErrBusy", receive_running: "savesErrBusy", copy_running: "savesErrBusy",
+    converted: "savesErrConverted", same_game: "savesErrSameGame", other_platform: "savesErrPlatform", ps4: "savesErrPs4Convert" };
   const key = error === "console" ? byCode[code] : byError[error];
   const text = key ? t(key) : t("savesErrOther");
   if (error === "cheat" && detail) return text + " " + detail;
   return detail && (!key || error === "io" || error === "console") ? text + " (" + detail + ")" : text;
 }
 
+// a save's backups: the ones the user made apart from the automatic ones (what a restore wrote over)
+function savesSplitBackups(backups) {
+  return { own: backups.filter(savesOwnBackup), auto: backups.filter(b => !savesOwnBackup(b)) };
+}
+// The list of games beside the detail: a line for each game with saves on the console (groups) or backups on this
+// PC (pc): its name, region, how many saves, backups on the console and files on this PC, and whether the console
+// has it installed (told: what its list says of its games). The installed ones first, then the others, each by
+// name; last what belongs to no game: the console's backups of no save ("*loose") and this PC's other files ("*other").
+function savesSideList(groups, pc, told, more) {
+  const items = new Map();
+  const item = (tid, name, hint) => {
+    if (!items.has(tid)) {
+      // the region: the console's word for an installed game, else the table of titles' (more)
+      items.set(tid, { tid, name: name || "", hint: hint || "", region: savesRegionOf(told, tid) || savesRegionOf(more, tid), saves: 0, copies: 0, files: 0,
+        installed: !!(told && told[tid]) });
+    }
+    return items.get(tid);
+  };
+  for (const game of groups.games) Object.assign(item(game.tid, game.name, game.hint), { saves: game.saves.length, copies: game.copies });
+  for (const game of pc.games) item(game.tid, game.name, "").files = game.copies + game.zips.length;
+  // all: how many copies the game has as its page counts them (savesAllCopies), which is what its line says
+  for (const one of items.values()) one.all = savesAllCopies(groups.games.find(g => g.tid === one.tid), pc.games.find(g => g.tid === one.tid)).length;
+  const list = [...items.values()].sort((a, b) => (b.installed - a.installed) || savesByName(a, b));
+  if (groups.loose.length) list.push({ tid: "*loose", name: "", hint: "", region: "", saves: 0, copies: groups.loose.length, files: 0, all: groups.loose.length, installed: false });
+  if (pc.other.length) list.push({ tid: "*other", name: "", hint: "", region: "", saves: 0, copies: 0, files: pc.other.length, all: pc.other.length, installed: false });
+  return list;
+}
+// The games of the list that the search and the filter leave: the search looks in the name (and the title beside a
+// title id) and in the title id, whatever the capitals and the accents; kind is "all", "copies" (with a backup
+// somewhere), "ps5" or "ps4". What belongs to no game is no game: it stays only with no search, in "all" and "copies".
+function savesSideShown(items, query, kind) {
+  const typed = String(query || "").trim(), key = savesNameKey(typed);
+  return items.filter(item => {
+    const extra = item.tid.startsWith("*");
+    if (extra) return !typed && (kind === "all" || kind === "copies");
+    if (kind === "copies" && !(item.copies + item.files)) return false;
+    if (kind === "ps4" && !item.tid.startsWith("CUSA")) return false;
+    if (kind === "ps5" && item.tid.startsWith("CUSA")) return false;
+    return !typed || (!!key && (savesNameKey(item.name + " " + item.hint).includes(key) || savesNameKey(item.tid).includes(key)));
+  });
+}
+// the game shown: the one chosen while it is in the list, else the first
+function savesPick(items, chosen) {
+  return items.some(item => item.tid === chosen) ? chosen : items.length ? items[0].tid : "";
+}
+
 function enterSaves() {
+  // the games' names come from the console's list of games
+  if (!consoleKnown(state.console)) pollConsole();
   enterSavesTimer();
   return loadSaves();
 }
@@ -5240,7 +5532,7 @@ async function loadSaves() {
 }
 
 function savesData() {
-  return (saves.view && saves.view.data) || { users: [], backups: [], drives: [], job: null, last: null };
+  return (saves.view && saves.view.data) || { users: [], backups: [], drives: [], job: null, last: null, games: {} };
 }
 
 function paintSaves() {
@@ -5259,45 +5551,312 @@ function paintSaves() {
   if (!drives.includes(saves.drive)) saves.drive = drives[0] || "internal";
   savesFill($("saves-drive"), drives.map(d => [d, savesDriveName(d)]), saves.drive);
   const job = data.job, blocked = !!job || saves.busy || !!view.error;
-  // the saves of the user, by game
+  // the saves of the user by game, each with its backups; this PC's backups by game; and the list of games beside
   const list = (users.find(u => u.uid === saves.user) || {}).saves || [];
-  $("saves-none").hidden = !!view.error || list.length > 0;
-  $("saves-none").textContent = t("savesNone");
-  $("saves-list").replaceChildren(...list.map(s => {
-    const item = savesItem(s.title_id + " · " + (s.main_title || s.dir), [s.dir, s.size != null ? size(s.size) : "", savesDate(s.mtime),
-      s.ps4 ? t("savesPs4") : "", s.broken ? t("savesBroken") : ""].filter(Boolean).join(" · "));
-    if (s.size != null) {
-      item.append(savesButton(t("savesExact"), blocked, () => savesBackup(s, "encrypted"), t("savesExactTip")),
-        savesButton(t("savesOpen"), blocked, () => savesBackup(s, "decrypted"), t("savesOpenTip")));
-    }
-    return item;
-  }));
-  // the backups the console keeps
-  const backups = data.backups || [];
-  $("saves-backups-none").hidden = !!view.error || backups.length > 0;
-  $("saves-backups").replaceChildren(...backups.map(b => {
-    const item = savesItem(b.name, [size(b.size), savesDriveName(b.drive), savesDate(b.mtime)].join(" · "));
-    const slot = savesSlotOf(b.name);
-    item.append(savesButton(t("savesDownload"), saves.busy || !!view.error, () => savesDownload(b)));
-    if (slot) item.append(savesButton(t("savesRestore"), blocked, () => savesRestore(b, slot)));
-    return item;
-  }));
-  // the backups on this PC
+  const known = savesKnownNames();
+  const groups = savesGroups(list, data.backups || [], saves.user, known);
+  const names = new Map(known);
+  for (const game of groups.games) if (game.name && !names.has(game.tid)) names.set(game.tid, game.name);
+  const pc = savesFileGroups(view.files || [], names);
+  saves.shown = { groups, pc, items: savesSideList(groups, pc, data.games, saves.titles), blocked, failed: !!view.error };
+  // what the table of titles says of every game seen (those of the other users too: a backup may go into theirs)
+  savesAskTitles([...users.flatMap(u => (u.saves || []).map(s => s.title_id)), ...pc.games.map(game => game.tid)]);
+  // their covers: the console gives the icon of any installed game, and a save's own for the others
+  if (!view.error) askIcons(groups.games.map(game => ({ titleId: game.tid })));
+  if (!view.error) savesAskIcons([...groups.games, ...pc.games.filter(game => !groups.games.some(other => other.tid === game.tid))], saves.user);
   $("saves-folder").textContent = ltr(view.folder || "");
-  const files = view.files || [];
-  $("saves-files-none").hidden = files.length > 0;
-  $("saves-files").replaceChildren(...files.map(f => {
-    const item = savesItem(f.name, [size(f.size), savesDate(f.mtime)].join(" · "));
-    const slot = savesSlotOf(f.name);
-    if (slot && slot.kind === "o") {
-      item.append(savesButton(t("savesEdit"), saves.busy, () => savesEditOpen(f.path)));
-      item.append(savesButton(t("savesCheats"), saves.busy, () => savesCheatsFor(f, slot)));
-    }
-    item.append(savesButton(t("savesUpload"), saves.busy || !!view.error, () => savesUpload(f.path)));
-    return item;
-  }));
   $("saves-upload-other").disabled = saves.busy || !!view.error;
+  paintSavesSide();
   paintSavesJob();
+}
+
+// The list of games, as the search and the filter leave it, and the detail of the one chosen.
+function paintSavesSide() {
+  const shown = saves.shown;
+  if (!shown) return;
+  const items = savesSideShown(shown.items, saves.query, saves.filter);
+  saves.selected = savesPick(items, saves.selected);
+  for (const button of $("saves-filters").querySelectorAll("button")) button.classList.toggle("on", button.dataset.filter === saves.filter);
+  $("saves-none").hidden = shown.failed || items.length > 0;
+  $("saves-none").textContent = t(shown.items.length ? "savesNoMatch" : "savesNone");
+  const lines = [];
+  let apart = false;
+  for (const item of items) {
+    // the games the console no longer has installed go under a line of their own, once it tells which are
+    if (!apart && !item.installed && !item.tid.startsWith("*") && items.some(other => other.installed)) {
+      apart = true;
+      const head = document.createElement("li");
+      head.className = "saves-side-head";
+      head.textContent = t("savesNotInstalled");
+      lines.push(head);
+    }
+    lines.push(savesSideLine(item));
+  }
+  $("saves-games").replaceChildren(...lines);
+  // games with no image while the store's covers are off: the way to turn them on, here
+  const bare = shown.items.some(item => !item.tid.startsWith("*") && !consoleCover({ titleId: item.tid }, state.consoleIcons, state.lists.console) && !saves.icons[item.tid]);
+  $("saves-covers-hint").hidden = !!state.settings.StoreCovers || !bare || shown.failed;
+  paintSavesDetail();
+}
+function savesSideName(item) {
+  return item.tid === "*loose" ? t("savesLoose") : item.tid === "*other" ? t("savesOtherFiles") : item.name || item.tid;
+}
+// what a game's line says under its name: its title id (or the title of its saves), its region and how much it has
+function savesSideFacts(item) {
+  const extra = item.tid.startsWith("*");
+  return [extra ? "" : item.name ? item.tid : item.hint, item.region, item.saves ? t("savesSavesWord") + ": " + item.saves : "",
+    item.all ? t("savesBackupsWord") + ": " + item.all : ""].filter(Boolean).join(" · ");
+}
+function savesCover(tid, className) {
+  const cover = tid.startsWith("*") ? "" : consoleCover({ titleId: tid }, state.consoleIcons, state.lists.console) || saves.icons[tid] || "";
+  const box = document.createElement(cover ? "img" : "span");
+  box.className = className + (cover ? "" : " none");
+  if (cover) { box.alt = ""; box.src = cover; }
+  return box;
+}
+function savesSideLine(item) {
+  const line = document.createElement("li"), button = document.createElement("button"), text = document.createElement("span");
+  const b = document.createElement("b"), small = document.createElement("span");
+  button.type = "button";
+  button.className = "saves-side-item" + (item.tid === saves.selected ? " selected" : "");
+  if (item.tid === saves.selected) button.setAttribute("aria-current", "true");
+  b.textContent = savesSideName(item);
+  small.className = "muted";
+  small.textContent = savesSideFacts(item);
+  text.className = "saves-side-text";
+  text.append(b, small);
+  button.append(savesCover(item.tid, "saves-cover"), text);
+  button.addEventListener("click", () => { saves.selected = item.tid; paintSavesSide(); });
+  line.append(button);
+  return line;
+}
+
+// The detail of the game chosen, in the words of someone who only wants their save: what the game has now (and one
+// button to keep a copy of it), its copies in one list wherever they are (the console, this PC, or both), where the
+// save can be passed to (the same game of another region, another user, another console), an Undo of the last
+// restore, and under "Advanced" the files one by one. What belongs to no game has its own page: the console's
+// backups of no save, this PC's other files.
+function paintSavesDetail() {
+  const shown = saves.shown;
+  if (!shown) return;
+  const { groups, pc, blocked, failed } = shown, tid = saves.selected;
+  const item = shown.items.find(i => i.tid === tid), game = groups.games.find(g => g.tid === tid), files = pc.games.find(g => g.tid === tid);
+  const head = $("saves-detail-head"), tools = saves.pcTools || (saves.pcTools = $("saves-pc-tools"));
+  $("saves-detail-empty").hidden = !!item;
+  $("saves-detail-empty").textContent = t(shown.items.length ? "savesNoMatch" : "savesNone");
+  head.hidden = !item;
+  $("saves-tabs").hidden = true;
+  tools.hidden = false;
+  const backupLine = (b, named) => {
+    const slot = savesSlotOf(b.name);
+    const line = named || !slot ? savesItem(b.name, [size(b.size), savesDriveName(b.drive), savesDate(b.mtime)].join(" · "))
+      : savesCopy(b.name, b.mtime, [b.drive === "auto" ? t("savesDriveAuto") : savesKindName(slot), size(b.size), b.drive === "internal" || b.drive === "auto" ? "" : savesDriveName(b.drive)]);
+    line.append(savesButton(t("savesDownload"), saves.busy || failed, () => savesDownload(b)));
+    if (slot) line.append(savesButton(t("savesRestore"), blocked, () => savesRestore(b, slot)));
+    return line;
+  };
+  const fileLine = (f, named) => {
+    const slot = savesSlotOf(f.name);
+    const line = named || !slot ? savesItem(f.name, [size(f.size), savesDate(f.mtime)].join(" · ")) : savesCopy(f.name, slot.secs, [savesKindName(slot), size(f.size)]);
+    const more = [];
+    if (slot && slot.kind === "o") more.push(savesButton(t("savesEdit"), saves.busy, () => savesEditOpen(f.path)), savesButton(t("savesCheats"), saves.busy, () => savesCheatsFor(f, slot)));
+    if (slot && slot.kind === "x") more.push(savesButton(t("savesTransfer"), saves.busy || failed, () => savesTransfer(f)));
+    line.append(savesButton(t("savesUpload"), saves.busy || failed, () => savesUpload(f.path)), ...more);
+    return line;
+  };
+  const zipLine = f => {
+    const line = savesCopy(f.name, savesZipSlot(f.name).secs, [t("savesZipLine"), size(f.size)]);
+    line.append(savesButton(t("savesUpload"), saves.busy || failed, () => savesUnzip(f, true), t("savesZipUploadTip")),
+      savesButton(t("savesUnzip"), saves.busy, () => savesUnzip(f, false), t("savesUnzipTip")));
+    return line;
+  };
+  if (!item) {
+    head.replaceChildren();
+    $("saves-pc-home").append(tools);
+    $("saves-list").replaceChildren();
+    return;
+  }
+  const title = document.createElement("div"), b = document.createElement("b"), small = document.createElement("span");
+  title.className = "saves-detail-title";
+  b.textContent = savesSideName(item);
+  small.className = "muted";
+  small.textContent = savesSideFacts(item);
+  title.append(b, small);
+  head.replaceChildren(savesCover(tid, "saves-cover big"), title);
+  if (tid.startsWith("*")) {
+    $("saves-pc-home").append(tools);
+    $("saves-list").replaceChildren(...(tid === "*loose" ? groups.loose.map(x => backupLine(x, true)) : pc.other.map(f => fileLine(f, true))));
+    return;
+  }
+  const el = (tag, className, text) => { const node = document.createElement(tag); if (className) node.className = className; if (text) node.textContent = text; return node; };
+  const card = (name, ...children) => { const li = el("li", "saves-card"); li.append(el("p", "saves-card-title", name), ...children); return li; };
+  const tag = (kind, text) => el("span", "saves-tag " + kind, text);
+  const lines = [];
+
+  // 1. the two places, side by side: what the console has now (and one button that keeps a copy of all of it) and
+  // what this PC has, with the arrows between them (they move while something goes from one to the other)
+  const live = game ? game.saves.map(entry => entry.save).filter(x => x.size != null && !x.broken) : [];
+  const copies = savesAllCopies(game, files);
+  const place = (kind, icon, name, facts, button) => {
+    const box = el("div", "saves-place " + kind);
+    box.append(savesIcon(icon, "big"), el("b", "", name), el("span", "muted", facts));
+    if (button) box.append(button);
+    return box;
+  };
+  const many = n => t("savesBackupsWord") + ": " + n;
+  let consoleBox;
+  if (live.length) {
+    const latest = Math.max(0, ...live.map(x => x.mtime || 0));
+    const keep = savesButton(t("savesKeepCopy"), blocked, () => savesBackupAll(game, "decrypted"), t("savesKeepCopyTip"), "save");
+    keep.classList.add("primary");
+    consoleBox = place("console", "console", t("savesOnConsole"), [savesDate(latest), many(copies.filter(c => c.console).length)].filter(Boolean).join(" · "), keep);
+    consoleBox.title = game.saves.map(entry => entry.label + " (" + entry.save.dir + ")").join("\n");
+  } else {
+    consoleBox = place("console none", "console", t("savesOnConsole"), t("savesNowNone"), null);
+  }
+  const pcBox = place("pc", "pc", t("savesOnPc"), many(copies.filter(c => c.pc).length),
+    savesButton(t("savesOpenFolder"), false, () => go.call("SavesOpenFolder").catch(error => toast(message(error))), "", "folder"));
+  const moving = saves.transfer ? saves.transfer.kind : "";
+  const arrows = el("div", "saves-arrows" + (moving === "download" ? " to-pc" : moving === "upload" ? " to-console" : ""));
+  arrows.append(savesIcon("right"), savesIcon("left"));
+  const scheme = el("li", "saves-scheme");
+  scheme.append(consoleBox, arrows, pcBox);
+  lines.push(scheme);
+
+  // an Undo of the last restore: what it wrote over, which the console kept
+  const undo = game ? savesUndo(game) : null;
+  if (undo) {
+    const li = el("li", "saves-undo");
+    li.append(savesIcon("undo"), el("span", "", t("savesUndoText") + " " + savesDate(undo.mtime) + "."),
+      savesButton(t("savesUndo"), blocked, () => savesRestoreAll(game, undo.backups), t("savesUndoTip"), "undo"));
+    lines.push(li);
+  }
+
+  // 2. its copies, in one list: where each one is, and what can be done with it
+  const copyLine = copy => {
+    const line = savesItem(savesDate(copy.secs), "");
+    line.classList.add("saves-copyline");
+    line.prepend(savesIcon("clock", "soft"));
+    line.title = copy.items.map(i => i.label + ": " + i.name).join("\n");
+    const tags = line.querySelector(".saves-main").lastChild;
+    tags.className = "saves-tags";
+    const placed = (kind, icon, text) => { const one = tag(kind, text); one.prepend(savesIcon(icon)); return one; };
+    if (copy.console) tags.append(placed("console", "console", t("savesDriveConsole")));
+    if (copy.pc) tags.append(placed("pc", "pc", t("savesOnPc")));
+    if (copy.uid !== saves.user) tags.append(tag("plain", t("savesTagOther")));
+    if (copy.kind === "x") tags.append(tag("plain", t("savesTagExact")));
+    tags.append(el("span", "muted", size(copy.size)));
+    if (copy.console) line.append(savesButton(t("savesRestore"), blocked, () => savesRestoreAll(game, copy.backups), t("savesAllRestoreTip"), "restore"));
+    if (copy.console && !copy.pc) {
+      const down = savesButton(t("savesDownload"), saves.busy || failed, () => savesDownloadAll(game, copy.backups), t("savesAllDownloadTip"), "right");
+      down.classList.add("to-pc");
+      line.append(down);
+    }
+    if (copy.pc && !copy.console) {
+      const up = savesButton(t("savesUpload"), saves.busy || failed, () => savesUploadCopy(copy), t("savesZipUploadTip"), "left");
+      up.classList.add("to-console");
+      line.append(up);
+    }
+    // the rest, behind "more": edit and cheats for each file here, send to another console, take a zip apart
+    const more = [];
+    for (const f of copy.loose) {
+      const slot = savesSlotOf(f.name), label = (copy.items.find(i => i.name === f.name) || {}).label || slot.dir;
+      if (slot.kind === "o") more.push(savesButton(t("savesEdit") + " · " + label, saves.busy, () => savesEditOpen(f.path)), savesButton(t("savesCheats") + " · " + label, saves.busy, () => savesCheatsFor(f, slot)));
+    }
+    const exact = copy.loose.find(f => savesSlotOf(f.name).kind === "x");
+    if (exact) more.push(savesButton(t("savesTransfer"), saves.busy || failed, () => savesTransfer(exact)));
+    if (copy.zips.length && !copy.loose.length) more.push(savesButton(t("savesUnzip"), saves.busy, () => savesUnzip(copy.zips[0], false), t("savesUnzipTip")));
+    if (copy.console && copy.pc) more.push(savesButton(t("savesSetDownload"), saves.busy || failed, () => savesDownloadAll(game, copy.backups), t("savesAllDownloadTip")));
+    if (more.length) {
+      const menu = el("details", "saves-more"), summary = el("summary", "", ""), box = el("div", "saves-more-box");
+      summary.append(savesIcon("more"));
+      summary.title = t("savesMore");
+      summary.setAttribute("aria-label", t("savesMore"));
+      box.append(...more);
+      menu.append(summary, box);
+      line.append(menu);
+    }
+    return line;
+  };
+  const copyLines = copies.map(copyLine), list = el("ul", "console-games");
+  list.append(...copyLines.slice(0, 4));
+  const copyCard = card(t("savesSetsTitle"), copyLines.length ? list : el("p", "muted console-note", t("savesNoSets")));
+  if (copyLines.length > 4) {
+    const rest = el("ul", "console-games");
+    rest.append(...copyLines.slice(4));
+    copyCard.append(savesFold("u|" + tid + "|older", t("savesOlder") + ": " + (copyLines.length - 4), "", [rest], "saves-fold saves-older"));
+  }
+  lines.push(copyCard);
+
+  // 3. where the save can be passed to: the same game of another region, another user, another console
+  if (live.length) {
+    const known = savesKnownNames(), users = savesData().users || [], names = savesNames(users, known);
+    const way = (icon, name, about, run, off) => {
+      const button = savesButton("", blocked || !!off, run);
+      button.className = "saves-way " + icon;
+      button.append(savesIcon(icon === "region" ? "world" : icon, "big"), el("b", "", name), el("span", "muted", about));
+      return button;
+    };
+    const ways = [];
+    const others = groups.games.filter(other => savesSameGame(tid, other.tid, names, known, saves.titles));
+    for (const other of others) {
+      const where = savesRegion(other.tid) || other.tid;
+      ways.push(way("region", t("savesMoveRegion") + " " + where, savesGameText(other.tid, other.name, ""), () => savesSendTo(tid, other.tid)),
+        way("bring", t("savesBringRegion") + " " + where, savesGameText(other.tid, other.name, ""), () => savesSendTo(other.tid, tid)));
+    }
+    if (!others.length) ways.push(way("region", t("savesMoveNoRegion"), t("savesMoveNoRegionSub"), () => {}, true));
+    for (const user of users.filter(u => u.uid !== saves.user && (u.saves || []).some(x => x.title_id === tid && x.size != null && !x.broken))) {
+      ways.push(way("user", t("savesMoveUser") + " " + user.uid, t("savesMoveUserSub"), () => savesSendTo(tid, tid, user.uid)));
+    }
+    if (!tid.startsWith("CUSA")) ways.push(way("transfer", t("savesTransfer"), t("savesMoveConsoleSub"), () => savesSendToConsole(tid)));
+    const grid = el("div", "saves-ways");
+    grid.append(...ways);
+    lines.push(card(t("savesMoveTitle"), grid));
+  }
+
+  // Advanced: the files one by one (the console's saves with every kind of backup, this PC's files), and this PC's folder
+  const inner = el("ul", "console-games");
+  if (game) {
+    if (live.length) {
+      const all = el("li", "saves-row");
+      all.append(savesButton(t("savesBackupAll"), blocked, () => savesBackupAll(game, "encrypted"), t("savesBackupAllTip")));
+      inner.append(all);
+    }
+    inner.append(el("li", "saves-section", t("savesOneByOne")), ...game.saves.map(entry => {
+      const s = entry.save;
+      const line = savesItem(entry.label, [s.dir, s.size != null ? size(s.size) : "", savesDate(s.mtime),
+        s.ps4 ? t("savesPs4") : "", s.broken ? t("savesBroken") : ""].filter(Boolean).join(" · "));
+      if (s.size != null) {
+        line.append(savesButton(t("savesExact"), blocked, () => savesBackup(s, "encrypted"), t("savesExactTip")),
+          savesButton(t("savesOpen"), blocked, () => savesBackup(s, "decrypted"), t("savesOpenTip")));
+        if (!s.ps4 && !s.broken && s.title_id.startsWith("PPSA")) line.append(savesButton(t("savesConvert"), blocked, () => savesConvert(s), t("savesConvertTip")));
+      }
+      const split = savesSplitBackups(entry.backups), key = "c|" + tid + "|" + s.dir;
+      line.append(...savesCopies(key, split.own.map(x => backupLine(x, false))));
+      if (split.auto.length) {
+        const autos = el("ul", "console-games saves-copies");
+        autos.append(...split.auto.map(x => backupLine(x, false)));
+        line.append(savesFold(key + "|auto", t("savesAutoCopies") + ": " + split.auto.length, "", [autos], "saves-fold saves-older"));
+      }
+      return line;
+    }));
+  }
+  if (files) {
+    inner.append(el("li", "saves-section", t("savesOnPc")), ...files.zips.map(zipLine), ...files.saves.map(entry => {
+      const line = savesItem(entry.dir, "");
+      line.append(...savesCopies("p|" + tid + "|" + entry.dir, entry.files.map(f => fileLine(f, false))));
+      return line;
+    }));
+  }
+  const toolsHome = el("li", "");
+  toolsHome.append(tools);
+  inner.append(toolsHome);
+  const advanced = el("li", "saves-one");
+  advanced.append(savesFold("adv|" + tid, t("savesAdvanced"), "", [inner], "saves-fold"));
+  lines.push(advanced);
+  $("saves-list").replaceChildren(...lines);
+  $("saves-list").classList.toggle("saves-enter", saves.painted !== tid);
+  saves.painted = tid;
 }
 
 // the console's job, or this PC's download or upload, with its bar
@@ -5319,9 +5878,14 @@ function paintSavesJob() {
 }
 
 function onSavesProgress(p) {
+  const arrows = document.querySelector(".saves-arrows");
+  if (arrows && p && saves.transfer) {
+    arrows.classList.toggle("to-pc", p.kind === "download");
+    arrows.classList.toggle("to-console", p.kind === "upload");
+  }
   // a late event of a transfer that ended is dropped
-  if (!p || !saves.transfer || saves.transfer.name !== p.name) return;
-  saves.transfer = p;
+  if (!p || !saves.transfer || (saves.transfer.name !== p.name && !saves.transfer.group)) return;
+  saves.transfer = saves.transfer.group ? Object.assign({}, p, { group: true }) : p;
   if (state.section === "saves") paintSavesJob();
 }
 
@@ -5340,6 +5904,116 @@ function savesDriveName(drive) {
 function savesDate(secs) {
   return secs ? new Date(secs * 1000).toLocaleString(languageInfo(state.lang)[2] || undefined, { dateStyle: "short", timeStyle: "short" }) : "";
 }
+// the names by title id: first what the console's list of saves says of its installed games (told: by title id,
+// {name, region}), then the others (more)
+function savesToldNames(told, more) {
+  const names = new Map();
+  for (const [tid, game] of Object.entries(told || {})) if (game && game.name) names.set(tid, game.name);
+  for (const [tid, name] of more || []) if (name && !names.has(tid)) names.set(tid, name);
+  return names;
+}
+// where the game was published, as the console says it ("EU", "US", "JP", "Asia", "KR"); "" when it does not
+function savesRegionOf(told, tid) {
+  return (told && told[tid] && told[tid].region) || "";
+}
+// what the Restore button of a dialog says: where it writes (the game chosen, with its region), once one is chosen
+function savesRestoreLabel(text, tid, region) {
+  return tid ? text + " → " + [tid, region].filter(Boolean).join(" · ") : text;
+}
+// a game in a list to choose from
+function savesGameText(tid, name, region) {
+  return [tid, name, region].filter(Boolean).join(" · ");
+}
+// What the table of titles that comes with MaxPack says of these title ids (SavesTitles), asked once for each: the
+// name, the region and the concept of the games the console does not tell of.
+async function savesAskTitles(tids) {
+  const fresh = [...new Set(tids)].filter(tid => !saves.titlesAsked.has(tid));
+  if (!fresh.length) return;
+  for (const tid of fresh) saves.titlesAsked.add(tid);
+  const found = await go.call("SavesTitles", fresh).catch(() => null);
+  if (!found || !Object.keys(found).length) return;
+  Object.assign(saves.titles, found);
+  if (state.section === "saves") paintSaves();
+}
+// a game's region: the console's word for an installed game, else the table of titles'
+function savesRegion(tid) {
+  return savesRegionOf(savesData().games, tid) || savesRegionOf(saves.titles, tid);
+}
+// the names of the games, by title id: the console's installed games, then the table of titles, the games MaxPack
+// has on the console, and the ones in this PC's library
+function savesKnownNames() {
+  const more = Object.entries(saves.titles).map(([tid, title]) => [tid, title.name]);
+  for (const g of [...consoleGames(), ...((state.library && state.library.items) || []).filter(item => !item.error)]) {
+    if (g.titleId && g.name) more.push([g.titleId, g.name]);
+  }
+  return savesToldNames(savesData().games, more);
+}
+// what kind of backup a name says: an exact one (only its own save takes it) or one for another user
+function savesKindName(slot) {
+  return t(slot.kind === "x" ? "savesKindExact" : "savesKindOpen");
+}
+// a block that opens and closes, and stays as the user left it from one paint to the next (saves.open, by key)
+function savesFold(key, head, meta, children, className) {
+  const fold = document.createElement("details");
+  fold.className = className;
+  fold.open = saves.open.has(key);
+  fold.addEventListener("toggle", () => { if (fold.open) saves.open.add(key); else saves.open.delete(key); });
+  const summary = document.createElement("summary"), b = document.createElement("b"), small = document.createElement("span");
+  b.textContent = head;
+  small.className = "muted";
+  small.textContent = meta;
+  summary.append(b, small);
+  fold.append(summary, ...children);
+  return fold;
+}
+// The cover MaxPack keeps of a title, or the store's when Settings lets it ask (SavesCover), asked once for each:
+// the last resort, for a game with no icon on the console and none in its saves. Not asked while the console's own
+// is still to come.
+async function savesStoreCover(tid) {
+  if (saves.coverAsked.has(tid)) return "";
+  saves.coverAsked.add(tid);
+  const own = state.consoleIcons[tid] !== undefined ? state.consoleIcons[tid] : await go.call("ConsoleIcon", tid).catch(() => "");
+  return own ? "" : go.call("SavesCover", tid).catch(() => "");
+}
+// The icon of a game the console no longer has installed: the one the system keeps of one of its saves (SavesIcon),
+// asked once for each game and user; a game with its own cover never shows it.
+async function savesAskIcons(games, uid) {
+  for (const game of games) {
+    // not every save has one (a game's settings often have none): its saves are tried in turn, a few of them
+    const tries = game.saves.map(entry => entry.save).filter(s => s && s.size != null).slice(0, 6);
+    const key = uid + "|" + game.tid;
+    if (saves.icons[game.tid] || saves.iconBusy.has(key) || (saves.iconAsked.has(key) && saves.coverAsked.has(game.tid))) continue;
+    // one run at a time for each game: another paint while this one waits must not go on to the store's cover
+    saves.iconBusy.add(key);
+    const fresh = !saves.iconAsked.has(key);
+    saves.iconAsked.add(key);
+    let icon = "";
+    for (const s of fresh ? tries : []) {
+      icon = await go.call("SavesIcon", uid, game.tid, s.dir).catch(() => "");
+      if (icon) break;
+    }
+    if (!icon) icon = await savesStoreCover(game.tid);
+    saves.iconBusy.delete(key);
+    if (!icon) continue;
+    saves.icons[game.tid] = icon;
+    if (state.section === "saves" && !consoleCover({ titleId: game.tid }, state.consoleIcons, state.lists.console)) paintSavesSide();
+  }
+}
+// the backups of a save: the two newest in sight, the older ones folded
+function savesCopies(key, lines) {
+  if (!lines.length) return [];
+  const list = nodes => { const ul = document.createElement("ul"); ul.className = "console-games saves-copies"; ul.append(...nodes); return ul; };
+  const shown = [list(lines.slice(0, 2))];
+  if (lines.length > 2) shown.push(savesFold(key + "|older", t("savesOlder") + ": " + (lines.length - 2), "", [list(lines.slice(2))], "saves-fold saves-older"));
+  return shown;
+}
+// a backup's line under its save: when it was made and what it is; its file's name is the line's tip
+function savesCopy(name, secs, facts) {
+  const item = savesItem(savesDate(secs), facts.filter(Boolean).join(" · "));
+  item.classList.add("saves-copy");
+  item.title = name;
+  return item;
+}
 function savesItem(name, meta) {
   const item = document.createElement("li");
   item.className = "game saves-item";
@@ -5354,10 +6028,41 @@ function savesItem(name, meta) {
   item.append(main);
   return item;
 }
-function savesButton(text, disabled, onClick, title) {
+// The pictures of the Saves section, drawn as the menu's are (strokes on a 24 by 24 grid): what a thing is and what
+// a button does is seen before it is read.
+const savesIcons = {
+  console: "M6 9h12a4 4 0 0 1 4 4v1a3 3 0 0 1-5.4 1.8L15.5 15h-7l-1.1.8A3 3 0 0 1 2 14v-1a4 4 0 0 1 4-4zM7 12v2M6 13h2M16 12.5h.01M18 13.5h.01",
+  pc: "M4 5h16v10H4zM9 19h6M12 15v4",
+  save: "M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6",
+  restore: "M4 12a8 8 0 1 0 2.6-5.9M4 5v4h4M12 8v4l3 2",
+  clock: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4l3 2",
+  right: "M5 12h14M13 6l6 6-6 6",
+  left: "M19 12H5M11 6l-6 6 6 6",
+  world: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM4 12h16M12 4c2.5 2.6 2.5 13.4 0 16M12 4c-2.5 2.6-2.5 13.4 0 16",
+  bring: "M12 4a8 8 0 1 0 8 8M20 4l-7 7M13 6v5h5",
+  user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5 20a7 7 0 0 1 14 0",
+  transfer: "M4 8h13M13 4l4 4-4 4M20 16H7M11 12l-4 4 4 4",
+  folder: "M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z",
+  undo: "M9 7L5 11l4 4M5 11h9a5 5 0 0 1 0 10h-3",
+  more: "M6 12h.01M12 12h.01M18 12h.01",
+  check: "M5 12.5l4.5 4.5L19 7.5",
+  wifi: "M5 10a10 10 0 0 1 14 0M8 13.5a6 6 0 0 1 8 0M12 17h.01",
+};
+function savesIcon(name, className) {
+  // drawn as the menu's pictures are: in their namespace (the page names no address of its own)
+  const ns = document.querySelector("nav svg").namespaceURI, svg = document.createElementNS(ns, "svg"), path = document.createElementNS(ns, "path");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("class", "saves-ic" + (className ? " " + className : ""));
+  path.setAttribute("d", savesIcons[name] || "");
+  svg.append(path);
+  return svg;
+}
+function savesButton(text, disabled, onClick, title, icon) {
   const button = document.createElement("button");
   button.type = "button";
   button.textContent = text;
+  if (icon) button.prepend(savesIcon(icon));
   button.disabled = disabled;
   if (title) button.title = title;
   button.addEventListener("click", onClick);
@@ -5386,6 +6091,234 @@ function savesDownload(b) {
   return savesRun(() => go.call("SavesDownload", b.drive, b.name, b.size || 0), r => t("savesDownloaded") + " " + ltr(r.path),
     { kind: "download", name: b.name, done: 0, total: b.size || 0 });
 }
+// a game's backups (the newest of each save) down to this PC as one zip
+function savesDownloadAll(game, newest) {
+  const name = savesZipFileName(game.tid, saves.user, new Date());
+  return savesRun(() => go.call("SavesDownloadZip", name, newest.map(b => ({ drive: b.drive, name: b.name, size: b.size }))),
+    () => t("savesZipDone"), { kind: "download", name, done: 0, total: 0, group: true });
+}
+// a zip of this PC back into its backups, in the saves folder; with upload, each one then goes up to the console
+async function savesUnzip(f, upload) {
+  if (saves.busy) { toast(t("savesErrBusy")); return; }
+  saves.busy = true;
+  paintSaves();
+  const fail = r => (r && r.error ? savesErrorText(r.error, r.code, r.message) : "");
+  let r = await go.call("SavesUnzip", f.path).catch(error => ({ error: "io", message: message(error) }));
+  let said = fail(r);
+  if (!said && upload) {
+    const folder = f.path.slice(0, f.path.length - f.name.length);
+    for (const name of r.names || []) {
+      saves.transfer = { kind: "upload", name, done: 0, total: 0 };
+      paintSavesJob();
+      const up = await go.call("SavesUpload", folder + name).catch(error => ({ error: "io", message: message(error) }));
+      // one the console has already is no failure of the group
+      if (up && up.error && !(up.error === "console" && up.code === "exists") && up.error !== "exists") { said = name + ": " + fail(up); break; }
+    }
+  }
+  saves.busy = false;
+  saves.transfer = null;
+  toast(said || t(upload ? "savesUploaded" : "savesUnzipDone"));
+  saves.view = null;
+  await loadSaves();
+}
+
+// A backup of the whole game: one of each of its saves, one after another (kind "encrypted" or "decrypted"), which
+// the list then shows as one backup of the game. It stops at the first that fails.
+async function savesBackupAll(game, kind) {
+  if (saves.busy) { toast(t("savesErrBusy")); return; }
+  const uid = saves.user, drive = saves.drive;
+  const todo = game.saves.map(entry => entry.save).filter(s => s.size != null && !s.broken);
+  if (!todo.length) return;
+  saves.busy = true;
+  paintSaves();
+  let said = "", done = 0;
+  const names = [];
+  for (const s of todo) {
+    const before = (savesData().last || {}).seq;
+    const r = await go.call("SavesBackup", uid, s.title_id, s.dir, kind, drive).catch(error => ({ error: "io", message: message(error) }));
+    if (r && r.error) { said = s.dir + ": " + savesErrorText(r.error, r.code, r.message); break; }
+    const last = await savesJobEnd(before);
+    if (!last || last.end !== "done") { said = s.dir + ": " + savesJobFailed(last); break; }
+    if (last.name) names.push(last.name);
+    done++;
+  }
+  saves.busy = false;
+  toast(said || t("savesBackedUp") + " " + done + "/" + todo.length);
+  saves.view = null;
+  await loadSaves();
+  // the names of the backups made, all of them or none: what a chain goes on with
+  return !said && done === todo.length && names.length === todo.length ? names : null;
+}
+
+// The game of the list as it is now (after a backup the list was asked again).
+function savesGameNow(tid) {
+  return saves.shown ? saves.shown.groups.games.find(g => g.tid === tid) : null;
+}
+// Pass the game's saves somewhere else in one go: a copy of all of them for another user is made, then the Restore
+// dialog opens on where they go (the same game of another region, or another user's saves), to be confirmed there.
+async function savesSendTo(tid, into, user) {
+  const game = savesGameNow(tid);
+  if (!game) return;
+  const names = await savesBackupAll(game, "decrypted");
+  if (!names) return;
+  // the backups just made, by their names in a list asked now: never an older copy that happens to be the newest
+  const view = await savesFresh(), made = view ? savesMade(view.data.backups, names) : null;
+  if (!made) { toast(savesErrorText("unreachable")); return; }
+  await savesRestoreAll({ tid, saves: [] }, made, into, user);
+}
+// Pass the game's saves to another console: an exact copy of all of them is made, it comes down to this PC, and the
+// transfer's dialog opens with it (savesTransfer sends the game's exact backups together).
+async function savesSendToConsole(tid) {
+  const game = savesGameNow(tid);
+  if (!game) return;
+  const names = await savesBackupAll(game, "encrypted");
+  if (!names) return;
+  const view = await savesFresh(), made = view ? savesMade(view.data.backups, names) : null;
+  if (!made) { toast(savesErrorText("unreachable")); return; }
+  saves.busy = true;
+  let said = "";
+  for (const backup of made) {
+    saves.transfer = { kind: "download", name: backup.name, done: 0, total: 0 };
+    paintSavesJob();
+    const r = await go.call("SavesDownload", backup.drive, backup.name, backup.size).catch(error => ({ error: "io", message: message(error) }));
+    if (r && r.error && r.error !== "exists") { said = backup.name + ": " + savesErrorText(r.error, r.code, r.message); break; }
+  }
+  saves.busy = false;
+  saves.transfer = null;
+  const after = said ? null : await savesFresh();
+  if (said || !after) { toast(said || savesErrorText("unreachable")); saves.view = null; await loadSaves(); return; }
+  const file = (after.files || []).find(f => f.name === made[0].name);
+  if (!file) { toast(t("savesErrIo")); return; }
+  await savesTransfer(file);
+}
+// A copy that is only on this PC up to the console: its zip's backups, or its loose files one after another.
+async function savesUploadCopy(copy) {
+  if (copy.zips.length) return savesUnzip(copy.zips[0], true);
+  if (saves.busy) { toast(t("savesErrBusy")); return; }
+  saves.busy = true;
+  let said = "";
+  for (const f of copy.loose) {
+    saves.transfer = { kind: "upload", name: f.name, done: 0, total: 0 };
+    paintSavesJob();
+    const up = await go.call("SavesUpload", f.path).catch(error => ({ error: "io", message: message(error) }));
+    if (up && up.error && !(up.error === "console" && up.code === "exists") && up.error !== "exists") { said = f.name + ": " + savesErrorText(up.error, up.code, up.message); break; }
+  }
+  saves.busy = false;
+  saves.transfer = null;
+  toast(said || t("savesUploaded"));
+  saves.view = null;
+  await loadSaves();
+}
+
+// What a console job did, once its list says it is over: no job at work, and what it did last is another thing than
+// before it was asked (its seq); null while it is not (also for a console that started again and did nothing).
+function savesJobOver(data, before) {
+  return data && !data.job && data.last && data.last.seq !== before ? data.last : null;
+}
+// The backups of these names in a list of the console's, in the list's order; null unless every one is there.
+function savesMade(backups, names) {
+  const made = (backups || []).filter(b => names.includes(b.name));
+  return names.length && made.length === names.length ? made : null;
+}
+// What the console did last, once its job at work is over (asked every second). A list that cannot be asked a few
+// times in a row, or a console with no job that never says it did anything (it started again), ends the wait:
+// null, which is the connection's fault and not the job's.
+async function savesJobEnd(before) {
+  let failed = 0, idle = 0;
+  for (;;) {
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    const view = await go.call("SavesList").catch(() => null);
+    if (!view || view.error || !view.data) {
+      if (++failed >= 6) return null;
+      continue;
+    }
+    failed = 0;
+    saves.view = view;
+    if (state.section === "saves") paintSavesJob();
+    const over = savesJobOver(view.data, before);
+    if (over) return over;
+    if (!view.data.job && ++idle >= 20) return null;
+    if (view.data.job) idle = 0;
+  }
+}
+// what to say of a job whose end did not come (savesJobEnd gave null) or was not "done"
+function savesJobFailed(last) {
+  return last ? savesErrorText("console", last.code || last.end || "", last.detail || "") : savesErrorText("unreachable");
+}
+// The console's list asked now, whatever the timer is doing, and painted: after a chain of jobs the page must show
+// what they made before the next step reads it. null when it cannot be asked.
+async function savesFresh() {
+  const view = await go.call("SavesList").catch(() => null);
+  if (!view || view.error || !view.data) return null;
+  saves.view = view;
+  if (state.section === "saves") paintSaves();
+  return view;
+}
+// Restore a whole game: the game and the user are asked as for one backup; then each save's backup goes into the save
+// of the same name, one after another, and it stops at the first that fails (what went before stays restored: the
+// console kept its automatic backup of each).
+async function savesRestoreAll(game, only, prefer, preferUser) {
+  // only: the backups of one backup of the game; without it, the newest of each save
+  const planFor = (tid, uid) => (only ? savesPlanFor(only, savesData().users || [], tid, uid) : savesRestoreAllPlan(game, savesData().users || [], tid, uid));
+  const users = savesData().users || [], dialog = $("saves-restore-dialog");
+  const gameSelect = $("saves-restore-game"), userSelect = $("saves-restore-user"), dirSelect = $("saves-restore-dir"), goButton = $("saves-restore-go");
+  const first = (only || savesGroupNewest(game)).map(b => savesSlotOf(b.name)).find(Boolean);
+  if (!first) return;
+  // the games any of its backups may go into: the related ones first, as for one backup
+  const open = { tid: game.tid, dir: first.dir, uid: first.uid, kind: "o" };
+  const games = savesRestoreGames(users, open).filter(([tid]) => users.some(u => planFor(tid, u.uid).length));
+  if (!games.length) { toast(t("savesNeedSlot")); return; }
+  // asked for a game or a user that cannot take it (no save of the same name there): said, never opened on another
+  if ((prefer && !games.some(g => g[0] === prefer)) || (preferUser && !planFor(prefer || game.tid, preferUser).length)) { toast(t("savesNeedSlot")); return; }
+  const known = savesKnownNames(), names = savesNames(users, known);
+  for (const item of games) item[1] = savesGameText(item[0], names.get(item[0]), savesRegion(item[0]));
+  const choice = savesRestoreChoice(games, open, savesRelatedGames(games, open, names, users, known, saves.titles), prefer);
+  savesFill(gameSelect, choice.items, choice.value);
+  $("saves-restore-game-box").hidden = false;
+  dirSelect.parentElement.hidden = true;
+  let plan = [];
+  const paint = () => {
+    const choices = users.filter(u => planFor(gameSelect.value, u.uid).length).map(u => [u.uid, u.uid]);
+    const now = userSelect.value || preferUser || "";
+    savesFill(userSelect, choices, choices.some(c => c[0] === now) ? now : choices.some(c => c[0] === saves.user) ? saves.user : choices.length ? choices[0][0] : "");
+    plan = gameSelect.value && userSelect.value ? planFor(gameSelect.value, userSelect.value) : [];
+    goButton.disabled = !plan.length;
+    goButton.textContent = savesRestoreLabel(t("savesRestore"), plan.length ? gameSelect.value : "", savesRegion(gameSelect.value));
+    $("saves-restore-text").textContent = plan.length ? t("savesAllRestoreAsk") + " " + gameSelect.value + " · " + t("savesUser") + " " + userSelect.value + ": " + plan.map(x => x.dir).join(", ") + "."
+      : t("savesChooseGame");
+    const notes = [t("savesAutoNote")];
+    if (plan.length && gameSelect.value !== game.tid) notes.push(t("savesOtherGameNote"));
+    $("saves-restore-note").textContent = notes.join(" ");
+  };
+  gameSelect.onchange = () => {
+    if (gameSelect.value === "*") savesFill(gameSelect, savesRestoreChoice(games, { tid: "" }).items, "");
+    paint();
+  };
+  userSelect.onchange = paint;
+  userSelect.value = "";
+  paint();
+  const answer = await ask(dialog);
+  dirSelect.parentElement.hidden = false;
+  if (answer !== "go" || !plan.length) return;
+  if (saves.busy) { toast(t("savesErrBusy")); return; }
+  const tid = gameSelect.value, uid = userSelect.value;
+  saves.busy = true;
+  paintSaves();
+  let said = "", done = 0;
+  for (const step of plan) {
+    const before = (savesData().last || {}).seq;
+    const r = await go.call("SavesRestore", step.backup.drive, step.backup.name, uid, tid, step.dir, tid !== step.slot.tid).catch(error => ({ error: "io", message: message(error) }));
+    if (r && r.error) { said = step.dir + ": " + savesErrorText(r.error, r.code, r.message); break; }
+    const last = await savesJobEnd(before);
+    if (!last || last.end !== "done") { said = step.dir + ": " + savesJobFailed(last); break; }
+    done++;
+  }
+  saves.busy = false;
+  toast(said || t("savesAllRestored") + " " + done + "/" + plan.length);
+  saves.view = null;
+  await loadSaves();
+}
+
 function savesUpload(path) {
   const name = baseName(path);
   return savesRun(() => go.call("SavesUpload", path), () => t("savesUploaded"), { kind: "upload", name, done: 0, total: 0 });
@@ -5395,32 +6328,191 @@ async function savesUploadOther() {
   if (path) await savesUpload(path);
 }
 
+// the saves of the game tid of the user uid that the backup of slot may be restored into: one with its image, not
+// broken, never the system's spare; an exact backup only its own save
+function savesRestoreTargets(users, slot, tid, uid) {
+  return ((users.find(u => u.uid === uid) || {}).saves || []).filter(s => s.title_id === tid && !s.broken && s.size != null &&
+    !s.dir.startsWith("sce_bu_") && (slot.kind === "o" || (tid === slot.tid && uid === slot.uid && s.dir === slot.dir))).map(s => s.dir);
+}
+// the games a backup may be restored into, as [title id, text]: its own first, and for a backup for another user also
+// the other games of its console (PS5 or PS4) with a save that can take it: the same game of another region has
+// another title id, and only the user can tell which one that is
+function savesRestoreGames(users, slot) {
+  const ps4 = tid => tid.startsWith("CUSA"), names = new Map();
+  for (const u of users) {
+    for (const s of u.saves || []) {
+      if (ps4(s.title_id) !== ps4(slot.tid) || (slot.kind !== "o" && s.title_id !== slot.tid)) continue;
+      if (!names.has(s.title_id) && savesRestoreTargets(users, slot, s.title_id, u.uid).length) names.set(s.title_id, s.main_title || "");
+    }
+  }
+  return [...names.keys()].sort((a, b) => (b === slot.tid) - (a === slot.tid) || (a < b ? -1 : a > b ? 1 : 0))
+    .map(tid => [tid, names.get(tid) ? tid + " · " + names.get(tid) : tid]);
+}
+
+// what the Restore dialog opens on: the backup's own game when it has a save here; with that one gone, no game at
+// all until the user chooses one of the others (another game is never chosen for them). shown: the games offered at
+// first (the related ones); when it leaves some out, a last line ("*") asks for all of them.
+// prefer: the game whose page asked for it (a backup of the same game of another region, shown there): the dialog
+// opens on that one when it may take the backup.
+function savesRestoreChoice(games, slot, shown, prefer) {
+  const list = shown || games, own = list.some(g => g[0] === slot.tid);
+  const items = own ? [...list] : [["", t("savesChooseGame")], ...list];
+  if (list.length < games.length) items.push(["*", t("savesOtherGames")]);
+  return { items, value: prefer && list.some(g => g[0] === prefer) ? prefer : own ? slot.tid : "" };
+}
+// Whether two title ids are the same game of two regions, surely enough to show one's backups on the other's page:
+// the table's concept where both have one; else two names the console or the table gives (known) that look alike.
+function savesSameGame(a, b, names, known, titles) {
+  if (a === b) return false;
+  const concept = tid => (titles && titles[tid] && titles[tid].concept) || "";
+  if (concept(a) && concept(b)) return concept(a) === concept(b);
+  return !!(known && known.get(a) && known.get(b)) && savesRelatedNames(names.get(a) || "", names.get(b) || "");
+}
+// a name without what regions write differently: its letters and digits, small
+function savesNameKey(name) {
+  return String(name || "").normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+}
+// whether two names may be the same game's in two regions: the same letters, or names that begin alike for most of
+// their length and both end differently in a few letters ("Part I", "Parte I"). A name that only goes on is a sequel
+// or another edition ("Hades", "Hades II"), and no name at all says nothing.
+function savesRelatedNames(a, b) {
+  const x = savesNameKey(a), y = savesNameKey(b);
+  if (!x || !y) return false;
+  if (x === y) return true;
+  let n = 0;
+  while (n < x.length && n < y.length && x[n] === y[n]) n++;
+  const rest = [x.length - n, y.length - n];
+  return n >= 6 && n >= 0.6 * Math.min(x.length, y.length) && rest[0] > 0 && rest[1] > 0 && rest[0] <= 6 && rest[1] <= 6;
+}
+// the games' names by title id, from the saves of every user (known: the console's own names)
+function savesNames(users, known) {
+  const all = users.flatMap(u => u.saves || []), names = new Map();
+  for (const s of all) if (!names.has(s.title_id)) names.set(s.title_id, savesGameName(s.title_id, all, known));
+  return names;
+}
+// of the games a backup may go into, the ones that may be its own game: itself, and the ones whose name looks like
+// its own. A name the console gives both games (known) is enough; one read from the saves may be a title many games
+// share ("Saved data"), so it also takes a save of the same name; and so does having no name to compare.
+// The table of titles (titles: by title id, {concept}) settles it where it knows both games: Sony gives a game one
+// concept for all its regions.
+function savesRelatedGames(games, slot, names, users, known, titles) {
+  const mine = names.get(slot.tid) || "";
+  const sameSave = tid => users.some(u => (u.saves || []).some(s => s.title_id === tid && s.dir === slot.dir));
+  const sure = tid => !!known && !!known.get(slot.tid) && !!known.get(tid);
+  const concept = tid => (titles && titles[tid] && titles[tid].concept) || "";
+  return games.filter(([tid]) => {
+    if (tid === slot.tid) return true;
+    if (concept(slot.tid) && concept(tid)) return concept(slot.tid) === concept(tid);
+    return mine && names.get(tid) ? savesRelatedNames(mine, names.get(tid)) && (sure(tid) || sameSave(tid)) : sameSave(tid);
+  });
+}
+function savesRestoreReady(tid, uid, dir) {
+  return !!(tid && uid && dir);
+}
+
 // Restore: into a save of the game of the user chosen (an exact backup only into its own save); the dialog names
-// the user and the save, and says when the backup is another user's or of another save
+// the user and the save, and says when the backup is another user's, of another save or of another game (a backup for
+// another user may go into the save of the same game of another region)
 async function savesRestore(b, slot) {
   const users = savesData().users || [], dialog = $("saves-restore-dialog");
-  const userSelect = $("saves-restore-user"), dirSelect = $("saves-restore-dir");
-  const targets = uid => ((users.find(u => u.uid === uid) || {}).saves || []).filter(s => s.title_id === slot.tid && !s.broken &&
-    s.size != null && !s.dir.startsWith("sce_bu_") && (slot.kind === "o" || (uid === slot.uid && s.dir === slot.dir))).map(s => s.dir);
-  const choices = users.filter(u => targets(u.uid).length).map(u => [u.uid, u.uid]);
-  if (!choices.length) { toast(t("savesNeedSlot")); return; }
-  const firstUser = choices.some(c => c[0] === saves.user) ? saves.user : choices[0][0];
-  savesFill(userSelect, choices, firstUser);
+  const gameSelect = $("saves-restore-game"), userSelect = $("saves-restore-user"), dirSelect = $("saves-restore-dir");
+  const games = savesRestoreGames(users, slot);
+  if (!games.length) { toast(t("savesNeedSlot")); return; }
+  // only the games that may be the backup's own are offered at first; "other games" brings them all
+  dirSelect.parentElement.hidden = false;
+  const known = savesKnownNames(), names = savesNames(users, known);
+  for (const game of games) game[1] = savesGameText(game[0], names.get(game[0]), savesRegion(game[0]));
+  const related = savesRelatedGames(games, slot, names, users, known, saves.titles);
+  const choice = savesRestoreChoice(games, slot, related), goButton = $("saves-restore-go");
+  savesFill(gameSelect, choice.items, choice.value);
+  // the game is asked only when there is another one to choose
+  $("saves-restore-game-box").hidden = games.length < 2 && games[0][0] === slot.tid;
   const paintTargets = () => {
-    const dirs = targets(userSelect.value);
-    savesFill(dirSelect, dirs.map(d => [d, d]), dirs.includes(slot.dir) ? slot.dir : dirs[0]);
-    $("saves-restore-text").textContent = b.name + ": " + t("savesRestoreAsk") + " " + slot.tid + " " + dirSelect.value + " · " + t("savesUser") + " " + userSelect.value + ".";
+    const dirs = savesRestoreTargets(users, slot, gameSelect.value, userSelect.value);
+    savesFill(dirSelect, dirs.map(d => [d, d]), dirs.includes(dirSelect.value) ? dirSelect.value : dirs.includes(slot.dir) ? slot.dir : dirs[0] || "");
+    const ready = savesRestoreReady(gameSelect.value, userSelect.value, dirSelect.value);
+    goButton.disabled = !ready;
+    goButton.textContent = savesRestoreLabel(t("savesRestore"), ready ? gameSelect.value : "", savesRegion(gameSelect.value));
+    $("saves-restore-text").textContent = b.name + ": " + (ready ? t("savesRestoreAsk") + " " + gameSelect.value + " " + dirSelect.value + " · " +
+      t("savesUser") + " " + userSelect.value + "." : t("savesChooseGame"));
     const notes = [t("savesAutoNote")];
+    if (ready && gameSelect.value !== slot.tid) notes.push(t("savesOtherGameNote"));
     if (slot.uid !== userSelect.value || dirSelect.value !== slot.dir) notes.push(t("savesTransferNote"));
     if (dirSelect.value !== slot.dir) notes.push(t("savesOtherDirNote"));
     $("saves-restore-note").textContent = notes.join(" ");
   };
+  const paintUsers = () => {
+    const choices = users.filter(u => savesRestoreTargets(users, slot, gameSelect.value, u.uid).length).map(u => [u.uid, u.uid]);
+    const now = userSelect.value;
+    savesFill(userSelect, choices, choices.some(c => c[0] === now) ? now : choices.some(c => c[0] === saves.user) ? saves.user : choices.length ? choices[0][0] : "");
+    paintTargets();
+  };
+  gameSelect.onchange = () => {
+    if (gameSelect.value === "*") savesFill(gameSelect, savesRestoreChoice(games, { tid: "" }).items, "");
+    paintUsers();
+  };
   userSelect.onchange = paintTargets;
   dirSelect.onchange = paintTargets;
-  paintTargets();
+  userSelect.value = "";
+  dirSelect.value = "";
+  paintUsers();
   if (await ask(dialog) !== "go") return;
-  const uid = userSelect.value, dir = dirSelect.value;
-  await savesRun(() => go.call("SavesRestore", b.drive, b.name, uid, slot.tid, dir), () => t("savesRestoreStarted"));
+  const tid = gameSelect.value, uid = userSelect.value, dir = dirSelect.value;
+  if (!savesRestoreReady(tid, uid, dir)) return;
+  await savesRun(() => go.call("SavesRestore", b.drive, b.name, uid, tid, dir, tid !== slot.tid), () => t("savesRestoreStarted"));
+}
+
+// whether a PS5 save of the game `from` may be converted to the title id typed: another PS5 one, PPSA and five digits
+// (SavesConvert and the console check it again)
+function savesConvertOk(from, typed) {
+  const to = String(typed || "").trim().toUpperCase();
+  return /^PPSA\d{5}$/.test(to) && to !== from && String(from).startsWith("PPSA");
+}
+// the title ids offered while typing: the other PS5 games with a save on the console
+function savesConvertIds(users, from) {
+  const ids = new Set();
+  for (const u of users) for (const s of u.saves || []) if (s.title_id !== from && s.title_id.startsWith("PPSA")) ids.add(s.title_id);
+  return [...ids].sort();
+}
+
+// A backup for the same game of another region: the console makes an exact backup whose image says the other title
+// id (SavesConvert), for a console that has that game ("To another console" sends it). The save itself stays as it is.
+async function savesConvert(s) {
+  const dialog = $("saves-convert-dialog"), id = $("saves-convert-id"), go2 = $("saves-convert-go");
+  // the user and the drive as they are now: the list is asked again under the dialog and may change them
+  const uid = saves.user, drive = saves.drive;
+  $("saves-convert-text").textContent = s.title_id + " " + s.dir + ": " + t("savesConvertText");
+  $("saves-convert-ids").replaceChildren(...savesConvertIds(savesData().users || [], s.title_id).map(v => { const o = document.createElement("option"); o.value = v; return o; }));
+  id.value = "";
+  const refresh = () => { go2.disabled = !savesConvertOk(s.title_id, id.value); };
+  id.oninput = refresh;
+  refresh();
+  if (await ask(dialog) !== "go") return;
+  await savesRun(() => go.call("SavesConvert", uid, s.title_id, s.dir, id.value, drive), () => t("savesBackupStarted"));
+}
+
+// Transfer an open backup to another console: pose as the source console (SavesTransferSend). The dialog takes the
+// other console's account id and user id, and needs both safety boxes ticked (its saves backed up to the cloud, and
+// it on the latest system). Only an exact backup ("copia de seguridad") can be sent: the console takes the sealed image.
+async function savesTransfer(f) {
+  const slot = savesSlotOf(f.name);
+  if (!slot || slot.kind !== "x") { toast(t("savesTransferOnlyOpen")); return; }
+  const dialog = $("saves-transfer-dialog");
+  const account = $("saves-transfer-account"), user = $("saves-transfer-user");
+  const cloud = $("saves-transfer-cloud"), fw = $("saves-transfer-fw"), go2 = $("saves-transfer-go");
+  const info = await go.call("SavesTransferInfo", f.name).catch(() => ({}));
+  account.value = (info && info.account) || ""; user.value = (info && info.user) || slot.uid || ""; cloud.checked = false; fw.checked = false;
+  $("saves-transfer-text").textContent = t("savesTransferText");
+  $("saves-transfer-text").title = f.name;
+  const hex = (el, n) => new RegExp("^[0-9a-fA-F]{" + n + "}$").test(el.value.trim().replace(/^0x/i, ""));
+  const refresh = () => { go2.disabled = !(cloud.checked && fw.checked && hex(account, 16) && hex(user, 8)); };
+  account.oninput = refresh; user.oninput = refresh; cloud.onchange = refresh; fw.onchange = refresh;
+  // the account and the user come from the backup (the same account on both consoles): shown only when they are missing
+  $("saves-transfer-other").open = !(hex(account, 16) && hex(user, 8));
+  refresh();
+  if (await ask(dialog) !== "go") return;
+  await savesRun(() => go.call("SavesTransferSend", f.name, account.value.trim(), user.value.trim()),
+    () => t("savesTransferSent"), { kind: "transfer", name: f.name });
 }
 
 // ---- the editor of a copy for another user (savesedit.go) -------------------------------------------------------
@@ -5777,6 +6869,15 @@ function setupSaves() {
   setupSavesEditor();
   go.on("saves:progress", onSavesProgress);
   $("saves-user").addEventListener("change", event => { saves.user = event.target.value; paintSaves(); });
+  $("saves-search").addEventListener("input", event => { saves.query = event.target.value; paintSavesSide(); });
+  $("saves-covers-on").addEventListener("click", async () => {
+    await keep({ StoreCovers: true });
+    $("pref-store-covers").checked = true;
+    saves.coverAsked.clear();
+    paintSaves();
+  });
+  for (const button of $("saves-filters").querySelectorAll("button")) button.addEventListener("click", () => { saves.filter = button.dataset.filter; paintSavesSide(); });
+  for (const button of $("saves-tabs").querySelectorAll("button")) button.addEventListener("click", () => { saves.tab = button.dataset.tab; paintSavesDetail(); });
   $("saves-drive").addEventListener("change", event => { saves.drive = event.target.value; });
   $("saves-reread").addEventListener("click", () => { enterSavesTimer(); loadSaves(); });
   $("saves-open").addEventListener("click", () => go.call("SavesOpenFolder").catch(error => toast(message(error))));

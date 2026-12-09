@@ -5204,7 +5204,9 @@ const saves = { view: null, user: "", drive: "internal", timer: 0, asking: false
   // what the table of titles says of the games seen, by title id, and the title ids asked
   titles: {}, titlesAsked: new Set(),
   // the title ids whose cover was asked of MaxPack's covers (SavesCover: the ones kept, and the store's with its setting on)
-  coverAsked: new Set(), iconBusy: new Set() };
+  coverAsked: new Set(), iconBusy: new Set(),
+  // the game whose page was painted last (its page comes in only when another one is chosen)
+  painted: "" };
 
 // a backup's name: <title id>_<save>_<user>_<date>_<x|o>.mpsave (the save may hold "_"); null for another name
 function savesSlotOf(name) {
@@ -5689,27 +5691,42 @@ function paintSavesDetail() {
   const tag = (kind, text) => el("span", "saves-tag " + kind, text);
   const lines = [];
 
-  // 1. what the game has now, and one button that keeps a copy of all of it
+  // 1. the two places, side by side: what the console has now (and one button that keeps a copy of all of it) and
+  // what this PC has, with the arrows between them (they move while something goes from one to the other)
   const live = game ? game.saves.map(entry => entry.save).filter(x => x.size != null && !x.broken) : [];
-  const nowRow = el("div", "saves-row"), nowText = el("div", "saves-row-text");
+  const copies = savesAllCopies(game, files);
+  const place = (kind, icon, name, facts, button) => {
+    const box = el("div", "saves-place " + kind);
+    box.append(savesIcon(icon, "big"), el("b", "", name), el("span", "muted", facts));
+    if (button) box.append(button);
+    return box;
+  };
+  const many = n => t("savesBackupsWord") + ": " + n;
+  let consoleBox;
   if (live.length) {
     const latest = Math.max(0, ...live.map(x => x.mtime || 0));
-    nowText.append(el("b", "", t("savesNowOnConsole")), el("span", "muted", [savesDate(latest), size(live.reduce((sum, x) => sum + (x.size || 0), 0))].filter(Boolean).join(" · ")));
-    nowText.title = game.saves.map(entry => entry.label + " (" + entry.save.dir + ")").join("\n");
-    const keep = savesButton(t("savesKeepCopy"), blocked, () => savesBackupAll(game, "decrypted"), t("savesKeepCopyTip"));
+    const keep = savesButton(t("savesKeepCopy"), blocked, () => savesBackupAll(game, "decrypted"), t("savesKeepCopyTip"), "save");
     keep.classList.add("primary");
-    nowRow.append(nowText, keep);
+    consoleBox = place("console", "console", t("savesOnConsole"), [savesDate(latest), many(copies.filter(c => c.console).length)].filter(Boolean).join(" · "), keep);
+    consoleBox.title = game.saves.map(entry => entry.label + " (" + entry.save.dir + ")").join("\n");
   } else {
-    nowText.append(el("span", "muted", t("savesNowNone")));
-    nowRow.append(nowText);
+    consoleBox = place("console none", "console", t("savesOnConsole"), t("savesNowNone"), null);
   }
-  lines.push(card(t("savesNowTitle"), nowRow));
+  const pcBox = place("pc", "pc", t("savesOnPc"), many(copies.filter(c => c.pc).length),
+    savesButton(t("savesOpenFolder"), false, () => go.call("SavesOpenFolder").catch(error => toast(message(error))), "", "folder"));
+  const moving = saves.transfer ? saves.transfer.kind : "";
+  const arrows = el("div", "saves-arrows" + (moving === "download" ? " to-pc" : moving === "upload" ? " to-console" : ""));
+  arrows.append(savesIcon("right"), savesIcon("left"));
+  const scheme = el("li", "saves-scheme");
+  scheme.append(consoleBox, arrows, pcBox);
+  lines.push(scheme);
 
   // an Undo of the last restore: what it wrote over, which the console kept
   const undo = game ? savesUndo(game) : null;
   if (undo) {
     const li = el("li", "saves-undo");
-    li.append(el("span", "", t("savesUndoText") + " " + savesDate(undo.mtime) + "."), savesButton(t("savesUndo"), blocked, () => savesRestoreAll(game, undo.backups), t("savesUndoTip")));
+    li.append(savesIcon("undo"), el("span", "", t("savesUndoText") + " " + savesDate(undo.mtime) + "."),
+      savesButton(t("savesUndo"), blocked, () => savesRestoreAll(game, undo.backups), t("savesUndoTip"), "undo"));
     lines.push(li);
   }
 
@@ -5717,17 +5734,27 @@ function paintSavesDetail() {
   const copyLine = copy => {
     const line = savesItem(savesDate(copy.secs), "");
     line.classList.add("saves-copyline");
+    line.prepend(savesIcon("clock", "soft"));
     line.title = copy.items.map(i => i.label + ": " + i.name).join("\n");
-    const tags = line.firstChild.lastChild;
+    const tags = line.querySelector(".saves-main").lastChild;
     tags.className = "saves-tags";
-    if (copy.console) tags.append(tag("console", t("savesDriveConsole")));
-    if (copy.pc) tags.append(tag("pc", t("savesOnPc")));
+    const placed = (kind, icon, text) => { const one = tag(kind, text); one.prepend(savesIcon(icon)); return one; };
+    if (copy.console) tags.append(placed("console", "console", t("savesDriveConsole")));
+    if (copy.pc) tags.append(placed("pc", "pc", t("savesOnPc")));
     if (copy.uid !== saves.user) tags.append(tag("plain", t("savesTagOther")));
     if (copy.kind === "x") tags.append(tag("plain", t("savesTagExact")));
     tags.append(el("span", "muted", size(copy.size)));
-    if (copy.console) line.append(savesButton(t("savesRestore"), blocked, () => savesRestoreAll(game, copy.backups), t("savesAllRestoreTip")));
-    if (copy.console && !copy.pc) line.append(savesButton("→ " + t("savesDownload"), saves.busy || failed, () => savesDownloadAll(game, copy.backups), t("savesAllDownloadTip")));
-    if (copy.pc && !copy.console) line.append(savesButton("← " + t("savesUpload"), saves.busy || failed, () => savesUploadCopy(copy), t("savesZipUploadTip")));
+    if (copy.console) line.append(savesButton(t("savesRestore"), blocked, () => savesRestoreAll(game, copy.backups), t("savesAllRestoreTip"), "restore"));
+    if (copy.console && !copy.pc) {
+      const down = savesButton(t("savesDownload"), saves.busy || failed, () => savesDownloadAll(game, copy.backups), t("savesAllDownloadTip"), "right");
+      down.classList.add("to-pc");
+      line.append(down);
+    }
+    if (copy.pc && !copy.console) {
+      const up = savesButton(t("savesUpload"), saves.busy || failed, () => savesUploadCopy(copy), t("savesZipUploadTip"), "left");
+      up.classList.add("to-console");
+      line.append(up);
+    }
     // the rest, behind "more": edit and cheats for each file here, send to another console, take a zip apart
     const more = [];
     for (const f of copy.loose) {
@@ -5739,7 +5766,8 @@ function paintSavesDetail() {
     if (copy.zips.length && !copy.loose.length) more.push(savesButton(t("savesUnzip"), saves.busy, () => savesUnzip(copy.zips[0], false), t("savesUnzipTip")));
     if (copy.console && copy.pc) more.push(savesButton(t("savesSetDownload"), saves.busy || failed, () => savesDownloadAll(game, copy.backups), t("savesAllDownloadTip")));
     if (more.length) {
-      const menu = el("details", "saves-more"), summary = el("summary", "", "⋯"), box = el("div", "saves-more-box");
+      const menu = el("details", "saves-more"), summary = el("summary", "", ""), box = el("div", "saves-more-box");
+      summary.append(savesIcon("more"));
       summary.title = t("savesMore");
       summary.setAttribute("aria-label", t("savesMore"));
       box.append(...more);
@@ -5748,7 +5776,7 @@ function paintSavesDetail() {
     }
     return line;
   };
-  const copyLines = savesAllCopies(game, files).map(copyLine), list = el("ul", "console-games");
+  const copyLines = copies.map(copyLine), list = el("ul", "console-games");
   list.append(...copyLines.slice(0, 4));
   const copyCard = card(t("savesSetsTitle"), copyLines.length ? list : el("p", "muted console-note", t("savesNoSets")));
   if (copyLines.length > 4) {
@@ -5763,22 +5791,22 @@ function paintSavesDetail() {
     const known = savesKnownNames(), users = savesData().users || [], names = savesNames(users, known);
     const way = (icon, name, about, run, off) => {
       const button = savesButton("", blocked || !!off, run);
-      button.className = "saves-way";
-      button.append(el("b", "", name), el("span", "muted", about));
+      button.className = "saves-way " + icon;
+      button.append(savesIcon(icon === "region" ? "world" : icon, "big"), el("b", "", name), el("span", "muted", about));
       return button;
     };
     const ways = [];
     const others = groups.games.filter(other => savesSameGame(tid, other.tid, names, known, saves.titles));
     for (const other of others) {
       const where = savesRegion(other.tid) || other.tid;
-      ways.push(way("", t("savesMoveRegion") + " " + where, savesGameText(other.tid, other.name, ""), () => savesSendTo(tid, other.tid)),
-        way("", t("savesBringRegion") + " " + where, savesGameText(other.tid, other.name, ""), () => savesSendTo(other.tid, tid)));
+      ways.push(way("region", t("savesMoveRegion") + " " + where, savesGameText(other.tid, other.name, ""), () => savesSendTo(tid, other.tid)),
+        way("bring", t("savesBringRegion") + " " + where, savesGameText(other.tid, other.name, ""), () => savesSendTo(other.tid, tid)));
     }
-    if (!others.length) ways.push(way("", t("savesMoveNoRegion"), t("savesMoveNoRegionSub"), () => {}, true));
+    if (!others.length) ways.push(way("region", t("savesMoveNoRegion"), t("savesMoveNoRegionSub"), () => {}, true));
     for (const user of users.filter(u => u.uid !== saves.user && (u.saves || []).some(x => x.title_id === tid && x.size != null && !x.broken))) {
-      ways.push(way("", t("savesMoveUser") + " " + user.uid, t("savesMoveUserSub"), () => savesSendTo(tid, tid, user.uid)));
+      ways.push(way("user", t("savesMoveUser") + " " + user.uid, t("savesMoveUserSub"), () => savesSendTo(tid, tid, user.uid)));
     }
-    if (!tid.startsWith("CUSA")) ways.push(way("", t("savesTransfer"), t("savesMoveConsoleSub"), () => savesSendToConsole(tid)));
+    if (!tid.startsWith("CUSA")) ways.push(way("transfer", t("savesTransfer"), t("savesMoveConsoleSub"), () => savesSendToConsole(tid)));
     const grid = el("div", "saves-ways");
     grid.append(...ways);
     lines.push(card(t("savesMoveTitle"), grid));
@@ -5825,6 +5853,8 @@ function paintSavesDetail() {
   advanced.append(savesFold("adv|" + tid, t("savesAdvanced"), "", [inner], "saves-fold"));
   lines.push(advanced);
   $("saves-list").replaceChildren(...lines);
+  $("saves-list").classList.toggle("saves-enter", saves.painted !== tid);
+  saves.painted = tid;
 }
 
 // the console's job, or this PC's download or upload, with its bar
@@ -5846,6 +5876,11 @@ function paintSavesJob() {
 }
 
 function onSavesProgress(p) {
+  const arrows = document.querySelector(".saves-arrows");
+  if (arrows && p && saves.transfer) {
+    arrows.classList.toggle("to-pc", p.kind === "download");
+    arrows.classList.toggle("to-console", p.kind === "upload");
+  }
   // a late event of a transfer that ended is dropped
   if (!p || !saves.transfer || (saves.transfer.name !== p.name && !saves.transfer.group)) return;
   saves.transfer = saves.transfer.group ? Object.assign({}, p, { group: true }) : p;
@@ -5991,10 +6026,41 @@ function savesItem(name, meta) {
   item.append(main);
   return item;
 }
-function savesButton(text, disabled, onClick, title) {
+// The pictures of the Saves section, drawn as the menu's are (strokes on a 24 by 24 grid): what a thing is and what
+// a button does is seen before it is read.
+const savesIcons = {
+  console: "M6 9h12a4 4 0 0 1 4 4v1a3 3 0 0 1-5.4 1.8L15.5 15h-7l-1.1.8A3 3 0 0 1 2 14v-1a4 4 0 0 1 4-4zM7 12v2M6 13h2M16 12.5h.01M18 13.5h.01",
+  pc: "M4 5h16v10H4zM9 19h6M12 15v4",
+  save: "M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6",
+  restore: "M4 12a8 8 0 1 0 2.6-5.9M4 5v4h4M12 8v4l3 2",
+  clock: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4l3 2",
+  right: "M5 12h14M13 6l6 6-6 6",
+  left: "M19 12H5M11 6l-6 6 6 6",
+  world: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM4 12h16M12 4c2.5 2.6 2.5 13.4 0 16M12 4c-2.5 2.6-2.5 13.4 0 16",
+  bring: "M12 4a8 8 0 1 0 8 8M20 4l-7 7M13 6v5h5",
+  user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5 20a7 7 0 0 1 14 0",
+  transfer: "M4 8h13M13 4l4 4-4 4M20 16H7M11 12l-4 4 4 4",
+  folder: "M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z",
+  undo: "M9 7L5 11l4 4M5 11h9a5 5 0 0 1 0 10h-3",
+  more: "M6 12h.01M12 12h.01M18 12h.01",
+  check: "M5 12.5l4.5 4.5L19 7.5",
+  wifi: "M5 10a10 10 0 0 1 14 0M8 13.5a6 6 0 0 1 8 0M12 17h.01",
+};
+function savesIcon(name, className) {
+  // drawn as the menu's pictures are: in their namespace (the page names no address of its own)
+  const ns = document.querySelector("nav svg").namespaceURI, svg = document.createElementNS(ns, "svg"), path = document.createElementNS(ns, "path");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("class", "saves-ic" + (className ? " " + className : ""));
+  path.setAttribute("d", savesIcons[name] || "");
+  svg.append(path);
+  return svg;
+}
+function savesButton(text, disabled, onClick, title, icon) {
   const button = document.createElement("button");
   button.type = "button";
   button.textContent = text;
+  if (icon) button.prepend(savesIcon(icon));
   button.disabled = disabled;
   if (title) button.title = title;
   button.addEventListener("click", onClick);
@@ -6434,10 +6500,13 @@ async function savesTransfer(f) {
   const cloud = $("saves-transfer-cloud"), fw = $("saves-transfer-fw"), go2 = $("saves-transfer-go");
   const info = await go.call("SavesTransferInfo", f.name).catch(() => ({}));
   account.value = (info && info.account) || ""; user.value = (info && info.user) || slot.uid || ""; cloud.checked = false; fw.checked = false;
-  $("saves-transfer-text").textContent = f.name + ": " + t("savesTransferText");
+  $("saves-transfer-text").textContent = t("savesTransferText");
+  $("saves-transfer-text").title = f.name;
   const hex = (el, n) => new RegExp("^[0-9a-fA-F]{" + n + "}$").test(el.value.trim().replace(/^0x/i, ""));
   const refresh = () => { go2.disabled = !(cloud.checked && fw.checked && hex(account, 16) && hex(user, 8)); };
   account.oninput = refresh; user.oninput = refresh; cloud.onchange = refresh; fw.onchange = refresh;
+  // the account and the user come from the backup (the same account on both consoles): shown only when they are missing
+  $("saves-transfer-other").open = !(hex(account, 16) && hex(user, 8));
   refresh();
   if (await ask(dialog) !== "go") return;
   await savesRun(() => go.call("SavesTransferSend", f.name, account.value.trim(), user.value.trim()),

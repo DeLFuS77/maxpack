@@ -584,16 +584,24 @@
 </dialog>
 
 <!-- Transfer an open backup to another console (poses as the source console; SavesTransferSend) -->
-<dialog id="saves-transfer-dialog" class="warn-dialog" aria-labelledby="saves-transfer-title" aria-describedby="saves-transfer-text">
+<dialog id="saves-transfer-dialog" class="warn-dialog saves-transfer" aria-labelledby="saves-transfer-title" aria-describedby="saves-transfer-text">
   <h2 id="saves-transfer-title" data-t="savesTransferTitle"></h2>
   <p class="muted" id="saves-transfer-text"></p>
-  <div class="saves-pick">
-    <label><span data-t="savesTransferAccount"></span> <input id="saves-transfer-account" class="passcode" type="text" spellcheck="false" autocomplete="off" placeholder="0000000000000000"></label>
-    <label><span data-t="savesTransferUser"></span> <input id="saves-transfer-user" class="passcode short" type="text" spellcheck="false" autocomplete="off" placeholder="00000000"></label>
-  </div>
-  <p class="hint" data-t="savesTransferSteps"></p>
+  <ol class="saves-steps">
+    <li class="done"><span class="saves-step-n"><svg class="saves-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><b data-t="savesTransferStep1"></b><small data-t="savesTransferStep1Sub"></small></li>
+    <li class="now"><span class="saves-step-n">2</span><b data-t="savesTransferStep2"></b><small data-t="savesTransferStep2Sub"></small></li>
+    <li><span class="saves-step-n">3</span><b data-t="savesTransferStep3"></b><small data-t="savesTransferStep3Sub"></small></li>
+  </ol>
+  <p class="saves-waiting"><svg class="saves-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10a10 10 0 0 1 14 0M8 13.5a6 6 0 0 1 8 0M12 17h.01"/></svg><span data-t="savesTransferWaiting"></span></p>
   <label class="check"><input id="saves-transfer-cloud" type="checkbox"><span data-t="savesTransferCloud"></span></label>
   <label class="check"><input id="saves-transfer-fw" type="checkbox"><span data-t="savesTransferFw"></span></label>
+  <details class="saves-fold saves-older" id="saves-transfer-other">
+    <summary data-t="savesTransferOtherAccount"></summary>
+    <div class="saves-pick">
+      <label><span data-t="savesTransferAccount"></span> <input id="saves-transfer-account" class="passcode" type="text" spellcheck="false" autocomplete="off" placeholder="0000000000000000"></label>
+      <label><span data-t="savesTransferUser"></span> <input id="saves-transfer-user" class="passcode short" type="text" spellcheck="false" autocomplete="off" placeholder="00000000"></label>
+    </div>
+  </details>
   <form method="dialog" class="dialog-actions"><button value="cancel" class="quiet" data-t="cancel" autofocus></button><button value="go" id="saves-transfer-go" class="primary" data-t="savesTransferGo"></button></form>
 </dialog>
 

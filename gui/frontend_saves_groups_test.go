@@ -91,8 +91,13 @@ console.log(vm.runInContext(` + "`" + `(() => {
   const twins = savesGroups([save("PPSA2", "A", "Saved data", ""), save("PPSA1", "B", "Saved data", ""), save("PPSA06732", "C", "Saved data", ""),
     save("PPSA3", "D", "Real Game", "")], [], "10000001", known);
   same("a title of several games", twins.games.map(g => [g.tid, g.name, g.hint || ""]),
-    [["PPSA3", "Real Game", ""], ["PPSA06732", "Third Game", ""], ["PPSA1", "", "Saved data"], ["PPSA2", "", "Saved data"]]);
-  same("their saves keep the title", twins.games[2].saves.map(s => s.label), ["Saved data"]);
+    [["PPSA06732", "Third Game", ""], ["PPSA1", "", "Saved data"], ["PPSA2", "", "Saved data"], ["PPSA3", "", "Real Game"]]);
+  same("their saves keep the title", twins.games[1].saves.map(s => s.label), ["Saved data"]);
+  // the title of a game's only save ("Preferences", "Profile") may be the save's alone: the game goes by its title
+  // id with it beside, unless the console knows the game; two saves that agree do name it
+  const lone = savesGroups([save("PPSA1", "A", "Preferences", ""), save("PPSA2", "B", "A Game", "one"), save("PPSA2", "C", "A Game", "two"),
+    save("PPSA06732", "D", "Profile", "")], [], "10000001", known);
+  same("the title of an only save", lone.games.map(g => [g.tid, g.name, g.hint || ""]), [["PPSA2", "A Game", ""], ["PPSA06732", "Third Game", ""], ["PPSA1", "", "Preferences"]]);
 
   // the backups of this PC: by game and save, the newest first; a file that is no backup apart
   const f = name => ({ name, path: "/s/" + name, size: 5, mtime: 1 });

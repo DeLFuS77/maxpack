@@ -5243,8 +5243,10 @@ function savesGroups(list, backups, uid, known) {
   // a title the saves of several games say ("Saved data") names none of them: they go by their title id, the title beside it
   const times = new Map();
   for (const game of games.values()) if (game.name && !(known && known.get(game.tid))) times.set(game.name, (times.get(game.name) || 0) + 1);
+  // and so does the title of a game's only save ("Preferences", "Profile"): nothing says it is the game's
+  const savesOf = tid => list.filter(s => s.title_id === tid).length;
   for (const game of games.values()) {
-    if (game.name && !(known && known.get(game.tid)) && times.get(game.name) > 1) { game.hint = game.name; game.name = ""; }
+    if (game.name && !(known && known.get(game.tid)) && (times.get(game.name) > 1 || savesOf(game.tid) < 2)) { game.hint = game.name; game.name = ""; }
   }
   for (const s of list) {
     const game = games.get(s.title_id);

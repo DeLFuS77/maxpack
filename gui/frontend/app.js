@@ -5294,8 +5294,8 @@ function paintSaves() {
     if (slot && slot.kind === "o") {
       item.append(savesButton(t("savesEdit"), saves.busy, () => savesEditOpen(f.path)));
       item.append(savesButton(t("savesCheats"), saves.busy, () => savesCheatsFor(f, slot)));
-      item.append(savesButton(t("savesTransfer"), saves.busy || !!view.error, () => savesTransfer(f)));
     }
+    if (slot && slot.kind === "x") item.append(savesButton(t("savesTransfer"), saves.busy || !!view.error, () => savesTransfer(f)));
     item.append(savesButton(t("savesUpload"), saves.busy || !!view.error, () => savesUpload(f.path)));
     return item;
   }));
@@ -5428,14 +5428,15 @@ async function savesRestore(b, slot) {
 
 // Transfer an open backup to another console: pose as the source console (SavesTransferSend). The dialog takes the
 // other console's account id and user id, and needs both safety boxes ticked (its saves backed up to the cloud, and
-// it on the latest system). Only an open ("para otro usuario") backup can be sent.
+// it on the latest system). Only an exact backup ("copia de seguridad") can be sent: the console takes the sealed image.
 async function savesTransfer(f) {
   const slot = savesSlotOf(f.name);
-  if (!slot || slot.kind !== "o") { toast(t("savesTransferOnlyOpen")); return; }
+  if (!slot || slot.kind !== "x") { toast(t("savesTransferOnlyOpen")); return; }
   const dialog = $("saves-transfer-dialog");
   const account = $("saves-transfer-account"), user = $("saves-transfer-user");
   const cloud = $("saves-transfer-cloud"), fw = $("saves-transfer-fw"), go2 = $("saves-transfer-go");
-  account.value = ""; user.value = ""; cloud.checked = false; fw.checked = false;
+  const info = await go.call("SavesTransferInfo", f.name).catch(() => ({}));
+  account.value = (info && info.account) || ""; user.value = (info && info.user) || slot.uid || ""; cloud.checked = false; fw.checked = false;
   $("saves-transfer-text").textContent = f.name + ": " + t("savesTransferText");
   const hex = (el, n) => new RegExp("^[0-9a-fA-F]{" + n + "}$").test(el.value.trim().replace(/^0x/i, ""));
   const refresh = () => { go2.disabled = !(cloud.checked && fw.checked && hex(account, 16) && hex(user, 8)); };

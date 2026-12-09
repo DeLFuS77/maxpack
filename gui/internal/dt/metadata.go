@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -37,6 +38,17 @@ type Entry struct {
 	TitleID string
 	Dir     string
 	Files   []File
+}
+
+// backup is the size of the console's spare copies among the files (sdimg_sce_bu_*).
+func (e Entry) backup() uint64 {
+	var n uint64
+	for _, f := range e.Files {
+		if strings.Contains(f.Path, "/sdimg_sce_bu_") || strings.HasPrefix(f.Path, "sdimg_sce_bu_") {
+			n += f.Size
+		}
+	}
+	return n
 }
 
 func (e Entry) total() uint64 {
@@ -103,6 +115,11 @@ func writeMetadata(db *sql.DB, destUserID, destAccountID uint64, entries []Entry
 			return fmt.Errorf("dt: schema: %w", err)
 		}
 	}
+	for _, stmt := range metadataViews {
+		if _, err := db.Exec(stmt); err != nil {
+			return fmt.Errorf("dt: view: %w", err)
+		}
+	}
 	// The source device the save is "coming from": a PS5, with a fresh device id (values as a real PS5's own row).
 	if _, err := db.Exec(
 		`INSERT INTO device_info_tbl (bd_drive, platform, device_id, network_type, direct_access, device_model, product_sub_code) VALUES (1, 'PS5', ?, 1, 0, 0, 20)`,
@@ -111,7 +128,7 @@ func writeMetadata(db *sql.DB, destUserID, destAccountID uint64, entries []Entry
 	}
 	// One destination user, bound by its user id and account id.
 	if _, err := db.Exec(
-		`INSERT INTO user_info_tbl (user_id, user_name, trophy_sync, account_id, login_id, online_id, avatar, npenv, online_user, target_owner, target_user_id, uuid, savedata_auto_upload, savedata_auto_sync) VALUES (?, '', 0, ?, '', '', '', 'np', 1, 1, 0, ?, 1, 1)`,
+		`INSERT INTO user_info_tbl (user_id, user_name, trophy_sync, account_id, login_id, online_id, avatar, npenv, online_user, target_owner, target_user_id, uuid, savedata_auto_upload, savedata_auto_sync) VALUES (?, 'user', 0, ?, 'user', 'user', '', 'np', 1, 1, 0, ?, 1, 1)`,
 		int64(destUserID), int64(destAccountID), randHex(8)); err != nil {
 		return err
 	}
@@ -127,7 +144,7 @@ func writeMetadata(db *sql.DB, destUserID, destAccountID uint64, entries []Entry
 		}
 		if _, err := db.Exec(
 			`INSERT INTO users_savedata_tbl (user_id, title_id, path_to_title_id, size, bu_size, format_type, upload_setting, already_exists, last_modified_time) VALUES (?, ?, ?, ?, ?, 1, 1, 0, ?)`,
-			int64(destUserID), e.TitleID, e.TitleID, total, total, now); err != nil {
+			int64(destUserID), e.TitleID, e.TitleID, total, int64(e.backup()), now); err != nil {
 			return err
 		}
 	}

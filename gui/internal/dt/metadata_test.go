@@ -51,6 +51,14 @@ func TestBuildMetadata(t *testing.T) {
 		t.Errorf("user row: user_id %#x account_id %#x npenv %q", uid, acct, npenv)
 	}
 
+	// The console's views are there and answer.
+	var views int
+	if err := db.QueryRow("SELECT count(*) FROM sqlite_master WHERE type='view'").Scan(&views); err != nil || views != 5 {
+		t.Errorf("views %d (%v), want 5", views, err)
+	}
+	if _, err := db.Exec("SELECT * FROM app_info_vtbl"); err != nil {
+		t.Errorf("app_info_vtbl: %v", err)
+	}
 	// device_info describes the source: one PS5 row.
 	var plat string
 	if err := db.QueryRow("SELECT platform FROM device_info_tbl").Scan(&plat); err != nil {

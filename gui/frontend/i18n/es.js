@@ -918,7 +918,7 @@ texts.es = {
   savesTransferFw: "La otra consola tiene el sistema al día",
   savesTransferGo: "Enviar",
   savesTransferSent: "Partida enviada a la otra consola.",
-  savesTransferOnlyOpen: "Solo se puede pasar una copia para otro usuario.",
+  savesTransferOnlyOpen: "Solo se puede pasar una copia de seguridad.",
   savesErrAccount: "La cuenta debe tener 16 dígitos hex.",
   savesErrUser: "El usuario debe tener 8 dígitos hex.",
   savesErrBackup: "Esa copia no se puede enviar.",

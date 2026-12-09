@@ -12,9 +12,12 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/DeLFuS77/maxpack/gui/internal/dt"
 )
@@ -35,22 +38,22 @@ type transferSource struct {
 	files         []transferFile
 }
 
-// transferFile is one decrypted file inside the backup: its zip entry name ("files/…"), its console-relative path and
-// its size.
+// transferFile is one file to send: its zip entry name in the backup ("image/sdimg_…"), its full console path on the
+// destination and its size.
 type transferFile struct {
+	zip   string // the .mpsave that holds it
 	entry string
 	rel   string
 	size  uint64
 }
 
-// openTransferSource reads an open-backup .mpsave and prepares it for transfer to the given destination user.
-func openTransferSource(mpsavePath string, destUserID, destAccountID uint64, login string) (*transferSource, error) {
+// exactImage reads an exact backup's manifest: its game, its save directory and the size of its image.
+func exactImage(mpsavePath string) (title, dir string, size uint64, err error) {
 	z, err := zip.OpenReader(mpsavePath)
 	if err != nil {
-		return nil, err
+		return "", "", 0, err
 	}
 	defer z.Close()
-
 	var mf *zip.File
 	for _, f := range z.File {
 		if f.Name == "manifest.json" {
@@ -59,16 +62,16 @@ func openTransferSource(mpsavePath string, destUserID, destAccountID uint64, log
 		}
 	}
 	if mf == nil {
-		return nil, errors.New("no manifest.json: not a backup MaxPack made")
+		return "", "", 0, errors.New("no manifest.json: not a backup MaxPack made")
 	}
 	rc, err := mf.Open()
 	if err != nil {
-		return nil, err
+		return "", "", 0, err
 	}
 	raw, err := io.ReadAll(io.LimitReader(rc, 1<<20))
 	rc.Close()
 	if err != nil {
-		return nil, err
+		return "", "", 0, err
 	}
 	var manifest struct {
 		Kind    string `json:"kind"`
@@ -80,27 +83,61 @@ func openTransferSource(mpsavePath string, destUserID, destAccountID uint64, log
 		} `json:"files"`
 	}
 	if err := json.Unmarshal(raw, &manifest); err != nil {
-		return nil, fmt.Errorf("manifest.json: %w", err)
+		return "", "", 0, fmt.Errorf("manifest.json: %w", err)
 	}
-	if manifest.Kind != "decrypted" {
-		return nil, errors.New("only an open backup (copia para otro usuario) can be transferred")
+	if manifest.Kind != "encrypted" {
+		return "", "", 0, errors.New("only an exact backup (copia de seguridad) can be transferred")
 	}
 	if manifest.TitleID == "" || manifest.DirName == "" {
-		return nil, errors.New("manifest.json names no save")
+		return "", "", 0, errors.New("manifest.json names no save")
 	}
-	src := &transferSource{path: mpsavePath, titleID: manifest.TitleID, dir: manifest.DirName, destUserID: destUserID, destAccountID: destAccountID, login: login}
 	for _, f := range manifest.Files {
-		if !strings.HasPrefix(f.Path, "files/") || strings.HasSuffix(f.Path, "/") {
-			continue // only the decrypted file tree; skip image/, meta/, directories
+		if f.Path == "image/sdimg_"+manifest.DirName {
+			n, err := f.Size.Int64()
+			if err != nil || n <= 0 {
+				return "", "", 0, fmt.Errorf("manifest file %q has a bad size", f.Path)
+			}
+			return manifest.TitleID, manifest.DirName, uint64(n), nil
 		}
-		size, err := f.Size.Int64()
-		if err != nil || size < 0 {
-			return nil, fmt.Errorf("manifest file %q has a bad size", f.Path)
-		}
-		src.files = append(src.files, transferFile{entry: f.Path, rel: strings.TrimPrefix(f.Path, "files/"), size: uint64(size)})
 	}
-	if len(src.files) == 0 {
-		return nil, errors.New("the backup has no decrypted files to send")
+	return "", "", 0, errors.New("the backup has no save image to send")
+}
+
+// openTransferSource prepares an exact backup .mpsave for transfer to the given destination user. A game often keeps
+// several saves that only work together (a profile, an autosave, a manual save), and the console takes a game's save
+// folder as one entry: the other exact backups of the same game and user in the same folder go along, the newest of
+// each save directory.
+func openTransferSource(mpsavePath string, destUserID, destAccountID uint64, login string) (*transferSource, error) {
+	title, dir, size, err := exactImage(mpsavePath)
+	if err != nil {
+		return nil, err
+	}
+	src := &transferSource{path: mpsavePath, titleID: title, dir: dir, destUserID: destUserID, destAccountID: destAccountID, login: login}
+	// The destination takes the sealed save image itself, at its full console path, and beside it the console's own
+	// spare copy (sdimg_sce_bu_<dir>): the same image is sent for both.
+	folder := fmt.Sprintf("/user/home/%08x/%s/%s/", destUserID, dt.SavedataRoot, title)
+	add := func(zipPath, d string, n uint64) {
+		src.files = append(src.files,
+			transferFile{zip: zipPath, entry: "image/sdimg_" + d, rel: folder + "sdimg_" + d, size: n},
+			transferFile{zip: zipPath, entry: "image/sdimg_" + d, rel: folder + "sdimg_sce_bu_" + d, size: n})
+	}
+	add(mpsavePath, dir, size)
+	// Siblings: <TITLE>_<dir>_<uid>_<date>_x.mpsave of the same game and user; names sort by date, the newest first.
+	base := filepath.Base(mpsavePath)
+	parts := strings.Split(strings.TrimSuffix(base, "_x.mpsave"), "_")
+	if strings.HasSuffix(base, "_x.mpsave") && len(parts) >= 4 {
+		uid := parts[len(parts)-2]
+		siblings, _ := filepath.Glob(filepath.Join(filepath.Dir(mpsavePath), title+"_*_"+uid+"_*_x.mpsave"))
+		sort.Sort(sort.Reverse(sort.StringSlice(siblings)))
+		seen := map[string]bool{dir: true}
+		for _, sib := range siblings {
+			t, d, n, err := exactImage(sib)
+			if err != nil || t != title || seen[d] {
+				continue
+			}
+			seen[d] = true
+			add(sib, d, n)
+		}
 	}
 	return src, nil
 }
@@ -124,11 +161,11 @@ func (s *transferSource) Items() ([]dt.SaveItem, error) {
 		if err != nil {
 			return nil, err
 		}
-		entry := f.entry
+		zipPath, entry := f.zip, f.entry
 		items[i] = dt.SaveItem{
 			Header: header,
 			Size:   f.size,
-			Open:   func() (io.ReadCloser, error) { return openZipEntry(s.path, entry) },
+			Open:   func() (io.ReadCloser, error) { return openZipEntry(zipPath, entry) },
 		}
 	}
 	return items, nil
@@ -222,7 +259,11 @@ func (a *App) SavesTransferSend(name, destAccountHex, destUserHex string) SavesR
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	events := make(chan dt.Event, 32)
+	events := make(chan dt.Event, 256)
+	logFile, _ := os.OpenFile(filepath.Join(a.SavesFolder(), "transfer.log"), os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o644)
+	if logFile != nil {
+		defer logFile.Close()
+	}
 	srv, err := dt.NewServer(cfg, deriver, src, events)
 	if err != nil {
 		return SavesResult{Error: "io", Message: err.Error()}
@@ -233,6 +274,12 @@ func (a *App) SavesTransferSend(name, destAccountHex, destUserHex string) SavesR
 	go func() {
 		defer close(drained)
 		for e := range events {
+			if logFile != nil {
+				fmt.Fprintf(logFile, "%s %s: %s\n", time.Now().Format("15:04:05.000"), e.Kind, e.Detail)
+			}
+			if e.Kind == "log" {
+				continue
+			}
 			a.savesProgress(SavesProgress{Kind: "transfer", Name: e.Detail})
 			switch e.Kind {
 			case "done":
@@ -259,6 +306,40 @@ func (a *App) SavesTransferSend(name, destAccountHex, destUserHex string) SavesR
 	default:
 		return SavesResult{}
 	}
+}
+
+// SavesTransferInfo reads, from the backup `name` in the saves folder, the account id (16 hex) and the user id (8 hex)
+// it was made with, so the transfer dialog comes filled in: with the same PSN account on both consoles nothing has to
+// be typed.
+func (a *App) SavesTransferInfo(name string) map[string]string {
+	out := map[string]string{"account": "", "user": ""}
+	if !savesValidName(name) || filepath.Base(name) != name {
+		return out
+	}
+	z, err := zip.OpenReader(filepath.Join(a.SavesFolder(), name))
+	if err != nil {
+		return out
+	}
+	defer z.Close()
+	for _, f := range z.File {
+		if f.Name != "manifest.json" {
+			continue
+		}
+		rc, err := f.Open()
+		if err != nil {
+			return out
+		}
+		raw, _ := io.ReadAll(io.LimitReader(rc, 1<<20))
+		rc.Close()
+		var m struct {
+			AccountID string `json:"account_id"`
+			UID       string `json:"uid"`
+		}
+		if json.Unmarshal(raw, &m) == nil {
+			out["account"], out["user"] = m.AccountID, m.UID
+		}
+	}
+	return out
 }
 
 // localIPToward returns this PC's IPv4 address on the route to the console — the address the other console should open

@@ -31,12 +31,10 @@ func writeFixtureMpsave(t *testing.T) string {
 		}
 		w.Write(data)
 	}
-	add("files/memory.dat", bytes.Repeat([]byte{0xAA}, 2048))
-	add("files/sce_sys/param.sfo", []byte("\x00PSF-ish"))
-	manifest := `{"format":1,"kind":"decrypted","title_id":"PPSA01325","dir_name":"sce_sdmemory","uid":"11dcf0c6",
+	add("image/sdimg_sce_sdmemory", bytes.Repeat([]byte{0xAA}, 2048))
+	manifest := `{"format":1,"kind":"encrypted","title_id":"PPSA01325","dir_name":"sce_sdmemory","uid":"11dcf0c6",
 		"account_id":"0D52645A981203C7","files":[
-		{"path":"files/memory.dat","size":2048,"mode":420},
-		{"path":"files/sce_sys/param.sfo","size":8,"mode":420},
+		{"path":"image/sdimg_sce_sdmemory","size":2048,"mode":420},
 		{"path":"meta/param.sfo","size":8,"mode":420}]}`
 	add("manifest.json", []byte(manifest))
 	if err := z.Close(); err != nil {
@@ -54,14 +52,14 @@ func TestOpenTransferSource(t *testing.T) {
 	if src.titleID != "PPSA01325" || src.dir != "sce_sdmemory" {
 		t.Errorf("title/dir: %q %q", src.titleID, src.dir)
 	}
-	// Only files/ entries, in order; meta/ is skipped.
+	// The image, and the same image as the console's spare copy, at their full console paths.
 	if len(src.files) != 2 {
 		t.Fatalf("files %d, want 2", len(src.files))
 	}
-	if src.files[0].rel != "memory.dat" || src.files[0].size != 2048 {
+	if src.files[0].rel != "/user/home/11dcf0c6/savedata_prospero/PPSA01325/sdimg_sce_sdmemory" || src.files[0].size != 2048 {
 		t.Errorf("file0 %+v", src.files[0])
 	}
-	if src.files[1].rel != "sce_sys/param.sfo" || src.files[1].size != 8 {
+	if src.files[1].rel != "/user/home/11dcf0c6/savedata_prospero/PPSA01325/sdimg_sce_bu_sce_sdmemory" {
 		t.Errorf("file1 %+v", src.files[1])
 	}
 }

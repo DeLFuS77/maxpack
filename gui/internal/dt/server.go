@@ -169,13 +169,16 @@ func (s *Server) acceptLoop(l net.Listener, isData bool) {
 func (s *Server) serveCommand(conn net.Conn) error {
 	sess, err := serverHandshake(conn, s.deriver, true)
 	if err != nil {
+		s.emit("log", "cmd channel handshake failed: "+err.Error())
 		return err
 	}
+	s.emit("log", "cmd channel: handshake + keys ok")
 	for {
 		h, body, err := sess.recvCommand()
 		if err != nil {
 			return err
 		}
+		s.emit("log", fmt.Sprintf("cmd 0x%02x body=%d", h.Cmd, len(body)))
 		var result uint32
 		var respBody []byte
 		switch h.Cmd {
@@ -225,8 +228,10 @@ func (s *Server) serveCommand(conn net.Conn) error {
 func (s *Server) serveData(conn net.Conn) error {
 	sess, err := serverHandshake(conn, s.deriver, false)
 	if err != nil {
+		s.emit("log", "data channel handshake failed: "+err.Error())
 		return err
 	}
+	s.emit("log", "data channel: handshake + keys ok")
 	for {
 		hb, err := sess.recv()
 		if err != nil {
@@ -236,6 +241,7 @@ func (s *Server) serveData(conn net.Conn) error {
 		if err != nil {
 			return err
 		}
+		s.emit("log", fmt.Sprintf("data 0x%02x body=%d", h.Cmd, h.BodySize))
 		if h.Cmd == 0x92 { // echo: header then stream the body back
 			if err := sess.sendResponse(h, 0, nil, h.BodySize); err != nil {
 				return err
@@ -303,11 +309,15 @@ func (s *Server) serveEntryFiles(sess *Session, h CommandHeader, body []byte) er
 		return fmt.Errorf("dt: malformed 0xB2 request")
 	}
 	fileType := binary.LittleEndian.Uint32(body[0:])
+	fileID := binary.LittleEndian.Uint32(body[4:])
+	s.emit("log", fmt.Sprintf("  0xB2 fileType=%d fileId=%d", fileType, fileID))
 	if fileType == 1 {
 		meta, err := s.source.Metadata()
 		if err != nil {
+			s.emit("log", "  metadata build failed: "+err.Error())
 			return err
 		}
+		s.emit("log", fmt.Sprintf("  sent metadata DB (%d bytes)", len(meta)))
 		return sess.sendResponse(h, 0, meta, 0)
 	}
 	if err := sess.sendResponse(h, 0, nil, 0); err != nil {
@@ -331,8 +341,10 @@ func (s *Server) serveEntryFiles(sess *Session, h CommandHeader, body []byte) er
 				return err
 			}
 			rc.Close()
+			s.emit("log", fmt.Sprintf("  streamed a file (%d bytes)", it.Size))
 		}
 	}
+	s.emit("log", fmt.Sprintf("  sent %d GFP5 item(s) + final header", len(items)))
 	return sess.send(Gfp5Final(s.source.FinalFileID()))
 }
 
@@ -360,6 +372,7 @@ func (s *Server) serveRegistryRead(sess *Session, h CommandHeader, body []byte) 
 	}
 	key := binary.LittleEndian.Uint32(body[0:])
 	valueSize := binary.LittleEndian.Uint64(body[8:])
+	s.emit("log", fmt.Sprintf("  0xB4 registry key=%#x size=%d", key, valueSize))
 	if valueSize > RecordMax {
 		return fmt.Errorf("dt: 0xB4 value size too large")
 	}
@@ -389,6 +402,7 @@ func (s *Server) serveUserRegistry(sess *Session, h CommandHeader, body []byte) 
 	key := binary.LittleEndian.Uint32(body[4:])
 	valueType := binary.LittleEndian.Uint32(body[8:])
 	size := binary.LittleEndian.Uint64(body[16:])
+	s.emit("log", fmt.Sprintf("  0xB5 asks user=%08x key=%#x type=%d size=%d", userID, key, valueType, size))
 	if size > RecordMax {
 		return fmt.Errorf("dt: 0xB5 value size too large")
 	}

@@ -918,7 +918,7 @@ texts.en = {
   savesTransferFw: "The other console is on the latest system software",
   savesTransferGo: "Send",
   savesTransferSent: "Save sent to the other console.",
-  savesTransferOnlyOpen: "Only a copy for another user can be sent.",
+  savesTransferOnlyOpen: "Only a backup (the exact copy) can be sent.",
   savesErrAccount: "The account id must be 16 hex digits.",
   savesErrUser: "The user id must be 8 hex digits.",
   savesErrBackup: "That backup cannot be sent.",

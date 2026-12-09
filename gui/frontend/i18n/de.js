@@ -910,6 +910,8 @@ texts.de = {
   savesOlder: "Ältere",
   savesLoose: "Sicherungen ohne Spielstand",
   savesOtherGames: "Andere Spiele…",
+  savesCoversMissing: "Einige Spiele haben kein Bild.",
+  savesCoversOn: "Cover aus dem Store verwenden",
   savesNowTitle: "Dein Spielstand jetzt",
   savesNowNone: "Dieser Benutzer hat keinen Spielstand dieses Spiels auf der Konsole.",
   savesKeepCopy: "Kopie behalten",

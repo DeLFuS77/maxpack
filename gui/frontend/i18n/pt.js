@@ -910,6 +910,8 @@ texts.pt = {
   savesOlder: "Mais antigas",
   savesLoose: "Cópias sem save",
   savesOtherGames: "Outros jogos…",
+  savesCoversMissing: "Alguns jogos não têm imagem.",
+  savesCoversOn: "Usar as capas da loja",
   savesNowTitle: "Seu save agora",
   savesNowNone: "Este usuário não tem save deste jogo no console.",
   savesKeepCopy: "Guardar uma cópia",

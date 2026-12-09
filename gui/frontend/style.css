@@ -681,6 +681,7 @@ label .has-help, button.has-help { cursor: pointer; }
 .saves-filters button { padding: 3px 10px; font-size: 12px; border-radius: 999px; }
 .saves-filters button.on, .saves-tabs button.on { background: var(--accent, #7c6cff); color: #fff; border-color: transparent; }
 .saves-games { list-style: none; margin: 0; padding: 0; overflow-y: auto; min-height: 0; flex: 1 1 auto; }
+.saves-covers-hint { margin: 8px 2px 0; font-size: 12px; }
 .saves-side-head { padding: 10px 6px 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
 .saves-side-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 8px; border: 1px solid transparent; border-radius: 8px; background: none; text-align: start; cursor: pointer; }
 .saves-side-item:hover { background: rgba(127, 127, 127, .1); }

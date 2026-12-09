@@ -910,6 +910,8 @@ texts.fr = {
   savesOlder: "Plus anciennes",
   savesLoose: "Copies sans sauvegarde",
   savesOtherGames: "Autres jeux…",
+  savesCoversMissing: "Certains jeux n'ont pas d'image.",
+  savesCoversOn: "Utiliser les jaquettes du Store",
   savesNowTitle: "Ta sauvegarde maintenant",
   savesNowNone: "Cet utilisateur n'a pas de sauvegarde de ce jeu sur la console.",
   savesKeepCopy: "Garder une copie",

@@ -910,6 +910,8 @@ texts.zh = {
   savesOlder: "较早的",
   savesLoose: "没有存档的备份",
   savesOtherGames: "其他游戏…",
+  savesCoversMissing: "有些游戏没有图片。",
+  savesCoversOn: "使用商店的封面",
   savesNowTitle: "现在的存档",
   savesNowNone: "这个用户在主机上没有这个游戏的存档。",
   savesKeepCopy: "保留一个副本",

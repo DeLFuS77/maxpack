@@ -913,6 +913,8 @@ texts.ar = {
   savesOlder: "الأقدم",
   savesLoose: "نسخ بلا حفظ",
   savesOtherGames: "ألعاب أخرى…",
+  savesCoversMissing: "بعض الألعاب بلا صورة.",
+  savesCoversOn: "استخدم أغلفة المتجر",
   savesNowTitle: "حفظك الآن",
   savesNowNone: "ليس لهذا المستخدم حفظ لهذه اللعبة على الجهاز.",
   savesKeepCopy: "احتفظ بنسخة",

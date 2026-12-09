@@ -910,6 +910,8 @@ texts.en = {
   savesOlder: "Older",
   savesLoose: "Backups with no save",
   savesOtherGames: "Other games…",
+  savesCoversMissing: "Some games have no image.",
+  savesCoversOn: "Use the store's covers",
   savesNowTitle: "Your save now",
   savesNowNone: "This user has no save of this game on the console.",
   savesKeepCopy: "Keep a copy",

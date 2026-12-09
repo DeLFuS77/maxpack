@@ -913,6 +913,8 @@ texts.ru = {
   savesOlder: "Более старые",
   savesLoose: "Копии без сохранения",
   savesOtherGames: "Другие игры…",
+  savesCoversMissing: "У некоторых игр нет изображения.",
+  savesCoversOn: "Использовать обложки из магазина",
   savesNowTitle: "Ваше сохранение сейчас",
   savesNowNone: "У этого пользователя нет сохранения этой игры на консоли.",
   savesKeepCopy: "Сохранить копию",

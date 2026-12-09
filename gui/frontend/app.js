@@ -5006,6 +5006,7 @@ function wire() {
   $("pref-store-covers").addEventListener("change", async () => {
     await keep({ StoreCovers: $("pref-store-covers").checked });
     saves.coverAsked.clear();
+    if (saves.view) paintSaves();
   });
   // new versions: looked for once it is turned on (and kept), and taken with Update
   $("pref-update").addEventListener("change", async () => {
@@ -5584,6 +5585,9 @@ function paintSavesSide() {
     lines.push(savesSideLine(item));
   }
   $("saves-games").replaceChildren(...lines);
+  // games with no image while the store's covers are off: the way to turn them on, here
+  const bare = shown.items.some(item => !item.tid.startsWith("*") && !consoleCover({ titleId: item.tid }, state.consoleIcons, state.lists.console) && !saves.icons[item.tid]);
+  $("saves-covers-hint").hidden = !!state.settings.StoreCovers || !bare || shown.failed;
   paintSavesDetail();
 }
 function savesSideName(item) {
@@ -6745,6 +6749,12 @@ function setupSaves() {
   go.on("saves:progress", onSavesProgress);
   $("saves-user").addEventListener("change", event => { saves.user = event.target.value; paintSaves(); });
   $("saves-search").addEventListener("input", event => { saves.query = event.target.value; paintSavesSide(); });
+  $("saves-covers-on").addEventListener("click", async () => {
+    await keep({ StoreCovers: true });
+    $("pref-store-covers").checked = true;
+    saves.coverAsked.clear();
+    paintSaves();
+  });
   for (const button of $("saves-filters").querySelectorAll("button")) button.addEventListener("click", () => { saves.filter = button.dataset.filter; paintSavesSide(); });
   for (const button of $("saves-tabs").querySelectorAll("button")) button.addEventListener("click", () => { saves.tab = button.dataset.tab; paintSavesDetail(); });
   $("saves-drive").addEventListener("change", event => { saves.drive = event.target.value; });

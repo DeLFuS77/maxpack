@@ -910,6 +910,8 @@ texts.it = {
   savesOlder: "Meno recenti",
   savesLoose: "Copie senza salvataggio",
   savesOtherGames: "Altri giochi…",
+  savesCoversMissing: "Alcuni giochi non hanno immagine.",
+  savesCoversOn: "Usa le copertine dello Store",
   savesNowTitle: "Il tuo salvataggio ora",
   savesNowNone: "Questo utente non ha un salvataggio di questo gioco sulla console.",
   savesKeepCopy: "Tieni una copia",

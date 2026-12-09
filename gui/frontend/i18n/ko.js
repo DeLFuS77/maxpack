@@ -910,6 +910,8 @@ texts.ko = {
   savesOlder: "이전 항목",
   savesLoose: "저장 데이터가 없는 백업",
   savesOtherGames: "다른 게임…",
+  savesCoversMissing: "이미지가 없는 게임이 있습니다.",
+  savesCoversOn: "스토어 표지 사용",
   savesNowTitle: "지금의 저장 데이터",
   savesNowNone: "이 사용자는 콘솔에 이 게임의 저장 데이터가 없습니다.",
   savesKeepCopy: "복사본 보관",

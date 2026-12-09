@@ -910,6 +910,8 @@ texts.ja = {
   savesOlder: "以前のもの",
   savesLoose: "セーブデータのないバックアップ",
   savesOtherGames: "その他のゲーム…",
+  savesCoversMissing: "画像のないゲームがあります。",
+  savesCoversOn: "ストアのカバー画像を使う",
   savesNowTitle: "現在のセーブデータ",
   savesNowNone: "このユーザーには本体にこのゲームのセーブデータがありません。",
   savesKeepCopy: "コピーを保存",

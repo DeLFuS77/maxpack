@@ -1173,5 +1173,4 @@ texts.en = {
   verdictTooMuch: "Too much is damaged for its repair data. Make it again from the original game.",
   verdictCannot: "It cannot be checked",
   verdictNotMaxpack: "This image was not made by MaxPack.",
-  verdictNotPacked: "It is not compressed: there is nothing to check.",
 };

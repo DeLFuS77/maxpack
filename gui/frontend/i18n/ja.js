@@ -1173,5 +1173,4 @@ texts.ja = {
   verdictTooMuch: "修復データで直せる量を超えて壊れています。元のゲームから作り直してください。",
   verdictCannot: "確認できません",
   verdictNotMaxpack: "このイメージは MaxPack で作られたものではありません。",
-  verdictNotPacked: "圧縮されていないので、確認するものがありません。",
 };

@@ -1173,5 +1173,4 @@ texts.de = {
   verdictTooMuch: "Zu viel ist beschädigt für ihre Reparaturdaten. Erstelle sie neu aus dem Originalspiel.",
   verdictCannot: "Kann nicht geprüft werden",
   verdictNotMaxpack: "Dieses Image wurde nicht von MaxPack erstellt.",
-  verdictNotPacked: "Es ist nicht komprimiert: Es gibt nichts zu prüfen.",
 };

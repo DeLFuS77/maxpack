@@ -1173,5 +1173,4 @@ texts.fr = {
   verdictTooMuch: "Trop de dégâts pour ses données de réparation. Refaites-le à partir du jeu d’origine.",
   verdictCannot: "Impossible à vérifier",
   verdictNotMaxpack: "Cette image n’a pas été faite par MaxPack.",
-  verdictNotPacked: "Il n’est pas compressé : il n’y a rien à vérifier.",
 };

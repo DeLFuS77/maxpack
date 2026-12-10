@@ -1173,5 +1173,4 @@ texts.ko = {
   verdictTooMuch: "복구 데이터로 고치기에는 손상이 너무 큽니다. 원래 게임에서 다시 만드세요.",
   verdictCannot: "확인할 수 없음",
   verdictNotMaxpack: "이 이미지는 MaxPack이 만든 것이 아닙니다.",
-  verdictNotPacked: "압축되어 있지 않아 확인할 것이 없습니다.",
 };

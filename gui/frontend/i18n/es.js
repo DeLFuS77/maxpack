@@ -1173,5 +1173,4 @@ texts.es = {
   verdictTooMuch: "Tiene demasiado dañado para sus datos de reparación. Vuelve a hacerlo desde el juego original.",
   verdictCannot: "No se puede comprobar",
   verdictNotMaxpack: "Esta imagen no la hizo MaxPack.",
-  verdictNotPacked: "No está comprimido: no hay nada que comprobar.",
 };

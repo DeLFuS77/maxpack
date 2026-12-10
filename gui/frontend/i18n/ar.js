@@ -1176,5 +1176,4 @@ texts.ar = {
   verdictTooMuch: "التلف أكبر من أن تصلحه بيانات الإصلاح. اصنعه من جديد من اللعبة الأصلية.",
   verdictCannot: "لا يمكن فحصه",
   verdictNotMaxpack: "هذه الصورة لم يصنعها MaxPack.",
-  verdictNotPacked: "إنه غير مضغوط: لا شيء يُفحص.",
 };

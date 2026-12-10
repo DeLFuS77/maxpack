@@ -50,9 +50,21 @@ func TestPageCompare(t *testing.T) {
   if (compareView(comparing.result).tone !== "ok" || compareView(comparing.result).head !== t("compareSame")) say("the same: " + JSON.stringify(compareView(comparing.result)));
   comparing.result = { ok: false, error: "other_game", which: 0, message: "" };
   if (compareView(comparing.result).tone !== "bad") say("other games: " + JSON.stringify(compareView(comparing.result)));
-  comparing.result = { ok: false, error: "interrupted_append", which: 2, message: "" };
+  comparing.result = { ok: false, error: "interrupted_append", which: 2, message: "", before: "D:/g/old.p5z", after: "D:/g/new.p5z" };
   const unread = compareView(comparing.result);
   if (unread.tone !== "warn" || unread.verify !== "D:/g/new.p5z" || unread.line !== t("compareUnreadableAfter")) say("one unreadable: " + JSON.stringify(unread));
+
+  // a slot changed while the engine compared: its answer is let go
+  comparing.result = null;
+  let answer;
+  const call = go.call;
+  go.call = (name, ...args) => (name === "Compare" ? new Promise(done => { answer = done; }) : call.call(go, name, ...args));
+  const running = compareRun();
+  await compareSet("after", "D:/g/other.p5z", { Name: "Iron Bay", Version: "01.07", Kind: "p5z", Size: 9e9 });
+  answer({ ok: true, same_files: 10, new_files: 0, changed_files: 0, removed_files: 0, files: [], dlc: { added: [], removed: [] } });
+  await running;
+  go.call = call;
+  if (comparing.result) say("an answer kept for slots that changed: " + JSON.stringify(comparing.result));
 
   // the same file twice cannot be compared
   await compareSet("after", "D:/g/old.p5z", { Name: "Iron Bay", Version: "01.02", Kind: "p5z", Size: 8e9 });
@@ -87,7 +99,9 @@ func TestPageVerdicts(t *testing.T) {
   if (head(row("error", "repair_not_possible: too many")) !== "bad:" + t("verdictDamaged")) say("too much: " + head(row("error", "repair_not_possible: too many")));
   const tooMuch = verdictOf(row("error", "repair_not_possible: too many"));
   if (tooMuch.line !== t("verdictTooMuch")) say("too much, why: " + tooMuch.line);
-  if (head(row("error", "io")) !== "none") say("a verdict for an error that is no damage: " + head(row("error", "io")));
+  if (head(row("error", "io")) !== "bad:" + t("verdictDamaged")) say("a .p5z whose index does not read: " + head(row("error", "io")));
+  if (head(row("error", "io", { Kind: "exfat" })) !== "none") say("an image's io error as damage: " + head(row("error", "io", { Kind: "exfat" })));
+  if (head(row("error", "cancelled")) !== "none") say("a verdict for one cancelled: " + head(row("error", "cancelled")));
   if (verdictOf({ section: "details", state: "ok", game: { Kind: "p5z" } })) say("a verdict outside Verify");
 `)
 }

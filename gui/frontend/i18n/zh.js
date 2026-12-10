@@ -1173,5 +1173,4 @@ texts.zh = {
   verdictTooMuch: "损坏太多，修复数据不够。请从原始游戏重新制作。",
   verdictCannot: "无法检查",
   verdictNotMaxpack: "此镜像不是 MaxPack 制作的。",
-  verdictNotPacked: "它没有压缩：没有可检查的内容。",
 };

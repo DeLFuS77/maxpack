@@ -4860,6 +4860,12 @@ function onKey(event) {
     // the Console section's .p5z are its library folder's and the ones sent to it
     if (!works || state.section === "console" || !go.has()) return;
     event.preventDefault();
+    // Compare has no list: what is chosen fills its slots (a folder gives the .p5z in it)
+    if (state.section === "compare") {
+      go.call(action === "addFiles" ? "ChooseFiles" : "ChooseFolder", "compare")
+        .then(paths => go.call("Expand", paths || [], "compare")).then(p5z => compareTake(p5z), error => toast(message(error)));
+      return;
+    }
     go.call(action === "addFiles" ? "ChooseFiles" : "ChooseFolder", state.section).then(paths => addPaths(state.section, paths), error => toast(message(error)));
     return;
   }
@@ -5005,20 +5011,26 @@ async function compareTake(paths) {
 }
 async function compareChoose(which) {
   const paths = await go.call("ChooseFiles", "compare").catch(error => { toast(message(error)); return []; });
-  if (paths && paths.length) await compareSet(which, paths[0]);
+  // two chosen at once fill both slots
+  if (paths && paths.length >= 2) await compareTake(paths);
+  else if (paths && paths.length) await compareSet(which, paths[0]);
 }
 async function compareRun() {
   if (!comparable() || comparing.busy) return;
+  const before = comparing.before, after = comparing.after;
   comparing.busy = true;
   comparing.result = null;
   comparing.filter = "all";
   paintCompare();
+  let result;
   try {
-    comparing.result = await go.call("Compare", comparing.before.path, comparing.after.path);
+    result = await go.call("Compare", before.path, after.path);
   } catch (error) {
-    comparing.result = { ok: false, error: "", message: message(error) };
+    result = { ok: false, error: "", message: message(error) };
   }
   comparing.busy = false;
+  // a slot changed meanwhile: the answer is of two others, and is let go
+  if (comparing.before === before && comparing.after === after) comparing.result = Object.assign(result || {}, { before: before.path, after: after.path });
   paintCompare();
 }
 // From the card of a .p5z in Details: Compare opens with it Before, and After to choose
@@ -5034,9 +5046,10 @@ function compareView(result) {
   if (!result) return null;
   if (!result.ok) {
     if (result.error === "other_game") return { tone: "bad", head: t("compareOtherGame"), line: t("compareOtherGameLine"), extra: [] };
-    const slot = result.which === 1 ? comparing.before : result.which === 2 ? comparing.after : null;
+    // the file it is about, as it was when compared
+    const path = result.which === 1 ? result.before : result.which === 2 ? result.after : "";
     const line = result.which === 1 ? t("compareUnreadableBefore") : result.which === 2 ? t("compareUnreadableAfter") : String(result.message || "");
-    return { tone: "warn", head: t("compareUnreadable"), line, extra: [], verify: slot ? slot.path : "" };
+    return { tone: "warn", head: t("compareUnreadable"), line, extra: [], verify: path || "" };
   }
   const changed = (Number(result.new_files) || 0) + (Number(result.changed_files) || 0) + (Number(result.removed_files) || 0);
   const extra = [];
@@ -5179,10 +5192,11 @@ function verdictOf(row) {
       : { tone: "ok", head: t("verdictOk"), line: t("verdictOkLine") };
   }
   if (hasPart(row.detail, "not_maxpack")) return { tone: "none", head: t("verdictCannot"), line: t("verdictNotMaxpack") };
-  if (hasPart(row.detail, "not_packed")) return { tone: "none", head: t("verdictCannot"), line: t("verdictNotPacked") };
   if (row.state === "skipped") return null;
   const parts = String(row.detail || "").split("; ");
-  const damaged = parts.some(part => /^files_bad:\d+$/.test(part) || /^repair_not_possible/.test(part) || part === "invalid");
+  // a .p5z whose header, footer or index does not read ends with "io": it is damaged as much as one with bad files
+  const damaged = parts.some(part => /^files_bad:\d+$/.test(part) || /^repair_not_possible/.test(part) || part === "invalid"
+    || (part === "io" && row.game.Kind === "p5z"));
   if (!damaged) return null;
   if (canRepair(row) && hasPar2()) return { tone: "bad", head: t("verdictRepairable"), line: t("verdictRepairableLine") };
   const tooMuch = parts.some(part => /^repair_not_possible/.test(part));

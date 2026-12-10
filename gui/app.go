@@ -154,9 +154,11 @@ type Setup struct {
 	CanFfpfs  bool `json:"canFfpfs"`
 	CanFfpfsc bool `json:"canFfpfsc"`
 	// CanPkg: the engine writes .pkg (pack --pkg), on its own
-	CanPkg bool   `json:"canPkg"`
-	Lang   string `json:"lang"`
-	Theme  string `json:"theme"`
+	CanPkg bool `json:"canPkg"`
+	// CanCompare: the engine compares two .p5z (`compare`), for the Compare section
+	CanCompare bool   `json:"canCompare"`
+	Lang       string `json:"lang"`
+	Theme      string `json:"theme"`
 	// BuiltInRuntime is the libSceAmpr.sprx of the ampr-emu-ng that comes with MaxPack, in the
 	// folder of the settings, and BuiltInRuntimeVersion its release; both "" when it could not be
 	// written there (then a game needs one chosen in Settings, as before)
@@ -236,6 +238,7 @@ func (a *App) Setup() (setup Setup) {
 	} else {
 		setup.CanFfpkg, setup.CanFfpfs, setup.CanFfpfsc = can["ffpkg"], can["ffpfs"], can["ffpfsc"]
 		setup.CanPkg = can["pkg"]
+		setup.CanCompare = can["compare"]
 	}
 	return setup
 }

@@ -806,7 +806,20 @@ uses all the threads.
   original package are missing"); without it, from the dump tool's list, "All 95 files the dump tool
   wrote are here" or "Damaged copy: ...". Under a `.p5z` with repair data it says what
   it can repair; a damaged one with repair data of its own gets **Repair**, and **Add repair data** and
-  **Repair the damaged ones** do it for the list (see [Repair data](#5-repair-data)).
+  **Repair the damaged ones** do it for the list (see [Repair data](#5-repair-data)). Once checked, each row says
+  what it found in a few words, with a coloured dot: **All good**, **Good, but incomplete** (the file is whole,
+  but the game it was made from lacked some files), **Damaged — it can be repaired** (with **Repair** under it),
+  **Damaged — it cannot be repaired** (no repair data of its own, or too much damage for them), or **It cannot be
+  checked** (an image MaxPack did not make). The completeness and repair data lines fold under **Advanced
+  options** on the row.
+- **Compare**, in Check, takes two `.p5z` of the same game, **Before** and **After**, and says what changed:
+  "Version 1.05 changes 132 files", with how many are new, changed and removed, how much the files that differ
+  take ("Going from 1.02 to 1.05 is about 8.4 GB of files"), and the DLC one has and the other does not. It reads
+  only their indexes (`maxpack compare`): it takes seconds and changes neither. Drop both on the window or choose
+  each one; the older version goes Before, whatever the order. Two different games are not compared ("They are
+  different games"); a `.p5z` that cannot be read (damaged, or an update cut halfway) is named, with **Verify
+  it**, which takes it to Verify. **Advanced options**, folded, lists the files that differ, with a filter (all,
+  new, changed, removed), a search and **Copy the list**. The section shows only with an engine that compares.
 - **Details** shows what a game says: title, ID, version, sizes, files, packs and whether it carries a
   runtime that reads zstd. **Complete** says whether it has every file of the original package ("Yes:
   all 1234 files...", how many are missing, or why it cannot tell: no list, a list of another format, a
@@ -822,6 +835,8 @@ uses all the threads.
   volumes and its repair data (how much, or none), and five buttons: **Verify** takes it to that section,
   and **Convert** takes it to [Convert](#2-convert), where you choose what it becomes and start it;
   **Add DLC…** and **Update with a new dump…** grow it in its place (below); and **Send to the console**.
+  With an engine that compares, it also has **Compare with another version…**, which opens Compare with
+  this `.p5z` Before.
   A MaxPack image is a card too, with **Made by** ("MaxPack: it can be verified and repaired"),
   **Not in it** (how many files of the dump are replaced by MaxPack's own) and three buttons: **Verify**,
   **Convert** and **Send to the console**. One of another tool says "another tool: it cannot be verified"

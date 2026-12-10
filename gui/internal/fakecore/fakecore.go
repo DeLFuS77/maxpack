@@ -135,11 +135,37 @@ const PkgLeftOutEnv = "MP_FAKE_PKG_LEFT_OUT"
 // PkgEnv, "0", does the same for "pkg".
 const PkgEnv = "MP_FAKE_PKG"
 
+// CompareEnv, in any mode, names a file whose text `compare` prints as its answer, as the real one prints its
+// JSON: exit 1 when that text says "ok":false, else 0; each call adds its arguments, separated by tabs, to the file
+// CallsEnv names, when one does. "0" makes the mode "exfat" leave "compare" out of --capabilities.
+const CompareEnv = "MP_FAKE_COMPARE"
+
+// compare answers `compare` with the text of the file CompareEnv names.
+func compare(args []string) int {
+	if path := os.Getenv(CallsEnv); path != "" {
+		if f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
+			fmt.Fprintln(f, strings.Join(args, "	"))
+			f.Close()
+		}
+	}
+	text, err := os.ReadFile(os.Getenv(CompareEnv))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		return 1
+	}
+	fmt.Println(strings.TrimSpace(string(text)))
+	if strings.Contains(string(text), `"ok":false`) {
+		return 1
+	}
+	return 0
+}
+
 // required copies core.Required (this package cannot import core); TestFakeCapabilitiesMatchRequired checks it.
 const required = "progress_json control_stdin max_file_size info_json icon packs content_id levels measure images fpkg passcode completeness dlc grow pause import exfat send_exfat"
 
 // capabilities answers --capabilities of the mode "exfat": every key of core.Required, and "ffpkg", "ffpfs"
-// (with "send_ffpfs") and "ffpfsc" (with "send_ffpfsc") and "pkg" unless FfpkgEnv, FfpfsEnv, FfpfscEnv or PkgEnv is "0".
+// (with "send_ffpfs") and "ffpfsc" (with "send_ffpfsc"), "pkg" and "compare" unless FfpkgEnv, FfpfsEnv, FfpfscEnv, PkgEnv
+// or CompareEnv is "0".
 func capabilities() {
 	var b strings.Builder
 	b.WriteString("{")
@@ -147,7 +173,8 @@ func capabilities() {
 		fmt.Fprintf(&b, "%q:true,", key)
 	}
 	pfs, pfsc := os.Getenv(FfpfsEnv) != "0", os.Getenv(FfpfscEnv) != "0"
-	fmt.Fprintf(&b, `"ffpkg":%t,"ffpfs":%t,"send_ffpfs":%t,"ffpfsc":%t,"send_ffpfsc":%t,"pkg":%t}`, os.Getenv(FfpkgEnv) != "0", pfs, pfs, pfsc, pfsc, os.Getenv(PkgEnv) != "0")
+	fmt.Fprintf(&b, `"ffpkg":%t,"ffpfs":%t,"send_ffpfs":%t,"ffpfsc":%t,"send_ffpfsc":%t,"pkg":%t,"compare":%t}`, os.Getenv(FfpkgEnv) != "0", pfs, pfs, pfsc, pfsc,
+		os.Getenv(PkgEnv) != "0", os.Getenv(CompareEnv) != "0")
 	fmt.Println(b.String())
 }
 
@@ -168,6 +195,9 @@ func run(mode string, args []string) int {
 	if len(args) > 0 && args[0] == "--version" {
 		fmt.Println("maxpack 1.0.0 (zstd 1.5.6, zlib 1.3.1)")
 		return 0
+	}
+	if len(args) > 0 && args[0] == "compare" && os.Getenv(CompareEnv) != "" && os.Getenv(CompareEnv) != "0" {
+		return compare(args)
 	}
 	switch mode {
 	case "old":

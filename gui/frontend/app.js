@@ -56,6 +56,8 @@ const takes = {
   rename: [["", "typeDump"], ...images, [".p5z", ""]],
   // the Console section sends .p5z and images, from the library folder and from elsewhere
   console: [[".p5z", ""], [".exfat", ""], [".ffpkg", ""], [".ffpfs", ""], [".ffpfsc", ""]],
+  // Compare takes two .p5z of a game
+  compare: [[".p5z", ""]],
 };
 // an image of a game, of any tool: an .exfat, an .ffpkg (kind ufs2), an .ffpfs (pfs) or an .ffpfsc (pfsc); not a package
 const gameImage = game => !!game && game.Kind !== "fpkg" && !!imageKinds[game.Kind];
@@ -254,6 +256,7 @@ function newRow(path, section) {
   tr.querySelector(".repair").addEventListener("click", () => startQueue("repair", [row]));
   tr.querySelector(".to-add-dlc").addEventListener("click", () => growRow(row, "add_dlc"));
   tr.querySelector(".to-update").addEventListener("click", () => growRow(row, "update"));
+  tr.querySelector(".to-compare").addEventListener("click", () => compareFromDetails(row));
   // the card of Details takes the game to Convert, where its To says what it becomes
   tr.querySelector(".to-convert").addEventListener("click", () => takeTo(row, "convert"));
   // the To of a row of Convert, chosen by hand
@@ -429,6 +432,11 @@ async function dropped(paths) {
     const taken = (paths || []).filter(sendable);
     if (taken.length < (paths || []).length) toast(t("dropConsoleOnlyP5z"));
     if (taken.length) await openConsoleWith(taken);
+    return;
+  }
+  if (state.section === "compare") {
+    const p5z = await go.call("Expand", paths || [], "compare").catch(() => []);
+    if (!await compareTake(p5z)) toast(t("compareDropOnly"));
     return;
   }
   if (state.section === "verify" || state.section === "details" || state.section === "rename") {
@@ -1228,7 +1236,7 @@ function growAnyway(row) {
 // becomes
 function cardButtons(game) {
   if (!game) return [];
-  if (game.Kind === "p5z") return ["to-verify", "to-convert", "to-add-dlc", "to-update", "to-send"];
+  if (game.Kind === "p5z") return ["to-verify", "to-convert", "to-add-dlc", "to-update", "to-send"].concat(canCompareP5z() ? ["to-compare"] : []);
   if (gameImage(game)) return maxpackImage(game) ? ["to-verify", "to-convert", "to-send"] : ["to-convert", "to-send"];
   return ["to-convert"];
 }
@@ -1369,6 +1377,7 @@ function paintRow(row) {
   repairLine.hidden = !repairText;
   repairLine.textContent = repairText;
   repairLine.classList.toggle("other", !!row.repair && row.repair.state !== "match");
+  paintVerdict(row);
   const repairButton = tr.querySelector(".repair");
   repairButton.hidden = !canRepair(row) || !hasPar2();
   repairButton.textContent = t("repairButton");
@@ -1409,7 +1418,8 @@ function paintRow(row) {
   // the console opens the Console section with it marked, also while a queue runs (Send there then waits for that queue)
   const card = tr.querySelector(".card-actions"), shown = row.section === "details" ? cardButtons(game) : [];
   card.hidden = !shown.length;
-  for (const [cls, key] of [["to-verify", "verify"], ["to-convert", "convert"], ["to-add-dlc", "addDlcCard"], ["to-update", "updateCard"], ["to-send", "sendCard"]]) {
+  for (const [cls, key] of [["to-verify", "verify"], ["to-convert", "convert"], ["to-add-dlc", "addDlcCard"], ["to-update", "updateCard"], ["to-send", "sendCard"],
+    ["to-compare", "compareCard"]]) {
     const button = card.querySelector("." + cls);
     button.hidden = !shown.includes(cls);
     button.textContent = t(key);
@@ -1575,6 +1585,8 @@ function placeNavHighlight() {
 
 function paintNav() {
   for (const button of document.querySelectorAll("nav button[data-section]")) {
+    // Compare shows with an engine that compares two .p5z
+    if (button.dataset.section === "compare") button.hidden = !canCompareP5z();
     const on = button.dataset.section === state.section;
     button.classList.toggle("on", on);
     if (on) button.setAttribute("aria-current", "page"); else button.removeAttribute("aria-current");
@@ -1970,7 +1982,8 @@ function paintPackedChoice() {
 function paintOptions() {
   const section = state.section, s = state.settings;
   document.querySelectorAll("#options [data-for]").forEach(block => { block.hidden = !block.dataset.for.split(" ").includes(section); });
-  $("options").hidden = section === "details" || section === "settings" || section === "history" || section === "console" || section === "saves";
+  $("options").hidden = section === "details" || section === "settings" || section === "history" || section === "console" || section === "saves"
+    || section === "compare";
   $("delete-originals").checked = state.deleteOriginals;
   $("delete-hint").textContent = state.deleteOriginals ? t(s.DeletePermanently ? "deleteForGood" : "deleteToBin") : "";
   $("rename-template").textContent = s.NameTemplate || defaultTemplate;
@@ -2298,7 +2311,7 @@ function paintSummary() {
       : [job.rate > 0 ? t("speed")(size(job.rate)) : "", left >= 1 ? t("timeLeft")(time(Math.round(left))) : ""].filter(Boolean).join(" · ");
     return;
   }
-  $("summary-text").textContent = state.section === "console" ? pickedText() : listedText(state.lists[state.section] || []);
+  $("summary-text").textContent = state.section === "console" ? pickedText() : state.section === "compare" ? "" : listedText(state.lists[state.section] || []);
   bar.hidden = true;
   // why Convert waits, else how the last queue of this section ended, in the language of now
   const last = job && job.summary && job.section === state.section;
@@ -2308,7 +2321,7 @@ function paintSummary() {
 
 function render() {
   const section = state.section, settings = section === "settings", historyOn = section === "history", consoleOn = section === "console";
-  const savesOn = section === "saves";
+  const savesOn = section === "saves", compareOn = section === "compare";
   paintTexts();
   paintNav();
   $("work").hidden = settings || historyOn || savesOn;
@@ -2320,11 +2333,12 @@ function render() {
   else if (savesOn) paintSaves();
   else if (!settings) {
     paintHead();
-    // the Console section has its own page in place of the list
-    $("drop").hidden = consoleOn;
+    // the Console and Compare sections have their own page in place of the list
+    $("drop").hidden = consoleOn || compareOn;
     $("console-page").hidden = !consoleOn;
-    if (consoleOn) paintConsole(); else paintList();
-    $("toolbar").hidden = consoleOn || !(state.lists[section] || []).length;
+    $("compare-page").hidden = !compareOn;
+    if (consoleOn) paintConsole(); else if (compareOn) paintCompare(); else paintList();
+    $("toolbar").hidden = consoleOn || compareOn || !(state.lists[section] || []).length;
   }
   paintDriveSelect();
   paintOptions();
@@ -4945,9 +4959,249 @@ function watchDrops() {
   $("drop-overlay").addEventListener("mousemove", () => showDrop(false));
 }
 
+// ---- Compare: two versions of a game -------------------------------------------------------------
+
+// The Compare section: two .p5z of a game, Before and After, one button, and what changed in plain words; the list
+// of the files is folded under Advanced options. The engine reads only their indexes (compare --json): it takes
+// seconds and writes nothing. A slot is { path, game, error } while it is read and once it is.
+const comparing = { before: null, after: null, result: null, busy: false, filter: "all", find: "" };
+const canCompareP5z = () => !!(state.setup && state.setup.canCompare);
+// the most files the list paints: the rest is counted, and Copy the list copies them all
+const compareShownMax = 500;
+const countText = n => new Intl.NumberFormat(languageInfo(state.lang)[2] || state.lang).format(Number(n) || 0);
+const slotOf = which => (which === "before" ? comparing.before : comparing.after);
+// the order the versions give: the older one goes Before (unknown or equal versions keep the order given)
+const olderFirst = () => {
+  const a = comparing.before, b = comparing.after;
+  const va = a && a.game && a.game.Version, vb = b && b.game && b.game.Version;
+  if (va && vb && va > vb) [comparing.before, comparing.after] = [b, a];
+};
+const comparable = () => !!(comparing.before && comparing.after && comparing.before.game && comparing.after.game
+  && pathKey(comparing.before.path) !== pathKey(comparing.after.path));
+
+// puts the .p5z at path in a slot ("before" or "after"), reads what it is, then keeps the older one Before
+async function compareSet(which, path, game) {
+  const slot = { path, game: game || null, error: "" };
+  comparing[which] = slot;
+  comparing.result = null;
+  paintCompare();
+  if (!slot.game) {
+    try { slot.game = await go.call("Describe", path); } catch (error) { slot.error = message(error) || t("detail_cannot_read"); }
+  }
+  // a slot given another .p5z meanwhile keeps that one
+  if (comparing.before !== slot && comparing.after !== slot) return;
+  olderFirst();
+  paintCompare();
+}
+// paths given to Compare (dropped, or chosen): two fill both slots; one goes to the first empty slot, else After
+async function compareTake(paths) {
+  const p5z = (paths || []).filter(p => /\.p5z$/i.test(p));
+  if (!p5z.length) return false;
+  if (p5z.length >= 2) {
+    comparing.after = null;
+    await Promise.all([compareSet("before", p5z[0]), compareSet("after", p5z[1])]);
+  } else await compareSet(!comparing.before ? "before" : "after", p5z[0]);
+  return true;
+}
+async function compareChoose(which) {
+  const paths = await go.call("ChooseFiles", "compare").catch(error => { toast(message(error)); return []; });
+  if (paths && paths.length) await compareSet(which, paths[0]);
+}
+async function compareRun() {
+  if (!comparable() || comparing.busy) return;
+  comparing.busy = true;
+  comparing.result = null;
+  comparing.filter = "all";
+  paintCompare();
+  try {
+    comparing.result = await go.call("Compare", comparing.before.path, comparing.after.path);
+  } catch (error) {
+    comparing.result = { ok: false, error: "", message: message(error) };
+  }
+  comparing.busy = false;
+  paintCompare();
+}
+// From the card of a .p5z in Details: Compare opens with it Before, and After to choose
+function compareFromDetails(row) {
+  comparing.after = null;
+  setSection("compare");
+  return compareSet("before", row.path, row.game);
+}
+
+// what the result says, in plain words: { tone: "ok" | "info" | "bad" | "warn", head, line, counts, extra: [lines],
+// verify: the .p5z to verify (one that cannot be read) }
+function compareView(result) {
+  if (!result) return null;
+  if (!result.ok) {
+    if (result.error === "other_game") return { tone: "bad", head: t("compareOtherGame"), line: t("compareOtherGameLine"), extra: [] };
+    const slot = result.which === 1 ? comparing.before : result.which === 2 ? comparing.after : null;
+    const line = result.which === 1 ? t("compareUnreadableBefore") : result.which === 2 ? t("compareUnreadableAfter") : String(result.message || "");
+    return { tone: "warn", head: t("compareUnreadable"), line, extra: [], verify: slot ? slot.path : "" };
+  }
+  const changed = (Number(result.new_files) || 0) + (Number(result.changed_files) || 0) + (Number(result.removed_files) || 0);
+  const extra = [];
+  const dlcAdded = (result.dlc && result.dlc.added || []).length, dlcRemoved = (result.dlc && result.dlc.removed || []).length;
+  if (dlcAdded) extra.push(t("compareDlcAdded")(dlcAdded));
+  if (dlcRemoved) extra.push(t("compareDlcRemoved")(dlcRemoved));
+  if (!changed) return { tone: "ok", head: t("compareSame"), line: t("compareSameLine")(countText(result.same_files)), extra };
+  const from = result.old_version, to = result.new_version;
+  const bytes = size(Number(result.update_bytes) || 0);
+  extra.unshift(from && to && from !== to ? t("compareUpdateSize")(from, to, bytes) : t("compareUpdateSizeSame")(bytes));
+  if (result.mostly_changed) extra.push(t("compareMostly"));
+  return {
+    tone: "info",
+    head: to && to !== from ? t("compareChanged")(to, countText(changed), changed) : t("compareChangedNone")(countText(changed), changed),
+    line: t("compareRest")(countText(result.same_files), Number(result.same_files) || 0),
+    counts: [["new", result.new_files], ["changed", result.changed_files], ["removed", result.removed_files]].map(([kind, n]) => [kind, Number(n) || 0]),
+    extra,
+  };
+}
+// the files of the result that the filter and the find of Advanced options show
+function compareFilesShown() {
+  const files = (comparing.result && comparing.result.ok && comparing.result.files) || [];
+  const words = folded(comparing.find).split(/\s+/).filter(Boolean);
+  return files.filter(f => (comparing.filter === "all" || f.status === comparing.filter) && hasWords(words, f.path));
+}
+const compareStatusText = status => t({ new: "compareStatusNew", changed: "compareStatusChanged", removed: "compareStatusRemoved" }[status] || "compareStatusChanged");
+// the list as text, for an issue: a line per file that differs (the filter and find applied)
+function compareListText() {
+  const r = comparing.result;
+  if (!r || !r.ok) return "";
+  const head = [(r.name || r.title_id) + " " + (r.old_version || "") + " → " + (r.new_version || ""),
+    t("compareCountsLine")(r.new_files, r.changed_files, r.removed_files)];
+  const lines = compareFilesShown().map(f => compareStatusText(f.status) + "\t" + f.path + "\t"
+    + (f.status === "new" ? "—" : size(f.old_size)) + "\t" + (f.status === "removed" ? "—" : size(f.new_size)));
+  return head.concat(lines).join("\n");
+}
+function compareCopy() {
+  const text = compareListText();
+  if (text) go.call("CopyText", text).then(() => toast(t("compareCopied")), error => toast(message(error)));
+}
+
+function paintCompareSlot(which) {
+  const slot = slotOf(which), id = "cmp-" + which, game = slot && slot.game;
+  $(id + "-empty").hidden = !!slot;
+  $(id + "-filled").hidden = !slot;
+  $(id).classList.toggle("filled", !!slot);
+  $(id).classList.toggle("bad", !!(slot && slot.error));
+  if (!slot) return;
+  const icon = $(id + "-icon");
+  icon.hidden = !(game && game.Icon);
+  if (!icon.hidden && icon.shownIcon !== game.Icon) { icon.src = game.Icon; icon.shownIcon = game.Icon; }
+  $(id + "-cover").hidden = !icon.hidden;
+  $(id + "-name").textContent = game ? game.Name : baseName(slot.path);
+  $(id + "-version").hidden = !(game && game.Version);
+  $(id + "-version").textContent = game && game.Version ? t("compareVersion")(game.Version) : "";
+  $(id + "-size").textContent = slot.error ? slot.error : game ? size(onDisk(game)) : t("reading");
+  $(id).title = slot.path;
+}
+function paintCompare() {
+  if (state.section !== "compare") return;
+  paintCompareSlot("before");
+  paintCompareSlot("after");
+  const same = !!(comparing.before && comparing.after && pathKey(comparing.before.path) === pathKey(comparing.after.path));
+  const run = $("cmp-run");
+  run.disabled = !comparable() || comparing.busy || !go.has();
+  run.textContent = comparing.busy ? t("compareRunning") : t("compareRun");
+  $("cmp-hint").hidden = !same;
+  $("cmp-hint").textContent = same ? t("compareSameFile") : "";
+  const view = compareView(comparing.result), box = $("cmp-result");
+  box.hidden = !view;
+  if (!view) return;
+  box.className = "cmp-result " + view.tone;
+  $("cmp-head").textContent = view.head;
+  $("cmp-line").textContent = view.line;
+  $("cmp-counts").hidden = !view.counts;
+  for (const [kind, n] of view.counts || []) {
+    $("cmp-n-" + kind).textContent = countText(n);
+    $("cmp-l-" + kind).textContent = t("compareCount_" + kind)(n);
+  }
+  $("cmp-extra").replaceChildren(...view.extra.map(text => { const p = document.createElement("p"); p.textContent = text; return p; }));
+  $("cmp-verify").hidden = !view.verify;
+  $("cmp-adv").hidden = !(comparing.result && comparing.result.ok && (comparing.result.files || []).length);
+  if ($("cmp-adv").hidden) return;
+  for (const button of document.querySelectorAll("#cmp-filters button[data-filter]")) {
+    const on = button.dataset.filter === comparing.filter;
+    button.classList.toggle("on", on);
+    button.setAttribute("aria-pressed", on ? "true" : "false");
+  }
+  const shown = compareFilesShown();
+  $("cmp-files").replaceChildren(...shown.slice(0, compareShownMax).map(f => {
+    const tr = document.createElement("tr"), cells = [compareStatusText(f.status), f.path,
+      f.status === "new" ? "—" : size(f.old_size), f.status === "removed" ? "—" : size(f.new_size)];
+    for (const [n, text] of cells.entries()) {
+      const td = document.createElement("td");
+      if (n === 0) {
+        const tag = document.createElement("span");
+        tag.className = "cmp-tag " + f.status;
+        tag.textContent = text;
+        td.append(tag);
+      } else td.textContent = n === 1 ? ltr(text) : text;
+      tr.append(td);
+    }
+    return tr;
+  }));
+  $("cmp-more").hidden = shown.length <= compareShownMax;
+  $("cmp-more").textContent = shown.length > compareShownMax ? t("compareMore")(countText(shown.length - compareShownMax)) : "";
+}
+function wireCompare() {
+  for (const which of ["before", "after"]) {
+    $("cmp-" + which + "-empty").addEventListener("click", () => compareChoose(which));
+    $("cmp-" + which + "-change").addEventListener("click", () => compareChoose(which));
+  }
+  $("cmp-run").addEventListener("click", compareRun);
+  $("cmp-copy").addEventListener("click", compareCopy);
+  $("cmp-verify").addEventListener("click", () => {
+    const view = compareView(comparing.result);
+    if (!view || !view.verify) return;
+    resetView("verify");
+    addPaths("verify", [view.verify]);
+    setSection("verify");
+  });
+  $("cmp-find").addEventListener("input", event => { comparing.find = event.target.value; paintCompare(); });
+  for (const button of document.querySelectorAll("#cmp-filters button[data-filter]"))
+    button.addEventListener("click", () => { comparing.filter = button.dataset.filter; paintCompare(); });
+}
+
+// ---- Verify: one verdict for each game, in plain words ----------------------------------------------
+
+// What Verify found of a game, said as one word and one line: { tone: "ok" | "bad" | "warn" | "none", head, line };
+// null while it was not checked, or when it could not be (the note says why). The lines it said before (complete,
+// repair data) go under Advanced options.
+function verdictOf(row) {
+  if (row.section !== "verify" || !row.game || row.error || !["ok", "error"].includes(row.state)) return null;
+  if (row.state === "ok") {
+    const missing = missingOf(row.game);
+    return missing > 0 ? { tone: "warn", head: t("verdictIncomplete"), line: t("verdictIncompleteLine")(missing) }
+      : { tone: "ok", head: t("verdictOk"), line: t("verdictOkLine") };
+  }
+  if (hasPart(row.detail, "not_maxpack")) return { tone: "none", head: t("verdictCannot"), line: t("verdictNotMaxpack") };
+  if (hasPart(row.detail, "not_packed")) return { tone: "none", head: t("verdictCannot"), line: t("verdictNotPacked") };
+  const parts = String(row.detail || "").split("; ");
+  const damaged = parts.some(part => /^files_bad:\d+$/.test(part) || /^repair_not_possible/.test(part) || part === "invalid");
+  if (!damaged) return null;
+  if (canRepair(row) && hasPar2()) return { tone: "bad", head: t("verdictRepairable"), line: t("verdictRepairableLine") };
+  const tooMuch = parts.some(part => /^repair_not_possible/.test(part));
+  return { tone: "bad", head: t("verdictDamaged"), line: t(tooMuch ? "verdictTooMuch" : "verdictNoRepair") };
+}
+function paintVerdict(row) {
+  const tr = row.tr, verdict = verdictOf(row), box = tr.querySelector(".verdict");
+  box.hidden = !verdict;
+  if (verdict) {
+    box.className = "verdict " + verdict.tone;
+    box.querySelector(".verdict-head").textContent = verdict.head;
+    box.querySelector(".verdict-line").textContent = verdict.line;
+  }
+  // the technical lines of Verify (complete, repair data) are folded once there is one of them
+  const adv = tr.querySelector(".row-adv"), lines = [tr.querySelector(".complete-line"), tr.querySelector(".repair-line")];
+  adv.hidden = row.section !== "verify" || lines.every(line => line.hidden);
+  adv.querySelector("summary").textContent = t("savesAdvanced");
+}
+
 // ---- start -----------------------------------------------------------------------------------------
 
 function wire() {
+  wireCompare();
   for (const button of document.querySelectorAll("nav button[data-section]")) button.addEventListener("click", () => setSection(button.dataset.section));
   const chooseFiles = () => go.call("ChooseFiles", state.section).then(paths => addPaths(state.section, paths), error => toast(message(error)));
   const chooseFolder = () => go.call("ChooseFolder", state.section).then(paths => addPaths(state.section, paths), error => toast(message(error)));

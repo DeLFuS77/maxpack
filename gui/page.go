@@ -130,6 +130,8 @@ var sectionTakes = map[string]takes{
 	// image that MaxPack did not make
 	"verify":  {dumps: true, p5z: true, exfat: true},
 	"details": {dumps: true, images: true, p5z: true},
+	// Compare takes two .p5z of a game
+	"compare": {p5z: true},
 }
 
 // imagePatterns are the images in the "Add files" dialog: "*.exfat;*.ffpkg;*.ffpfs;*.ffpfsc;*.pkg;*.zstd".
@@ -147,6 +149,7 @@ var sectionPatterns = map[string]string{
 	"verify":  "*.p5z;*.exfat;*.ffpkg;*.ffpfs;*.ffpfsc",
 	"details": imagePatterns + ";*.p5z",
 	"rename":  imagePatterns + ";*.p5z",
+	"compare": "*.p5z",
 }
 
 var errNoWindow = errors.New("no window")
@@ -273,6 +276,16 @@ func (a *App) describe(path string) (Game, map[string]any, error) {
 func (a *App) Describe(path string) (Game, error) {
 	game, _, err := a.describe(path)
 	return game, err
+}
+
+// Compare tells which files of the game two .p5z of it differ in, as the engine's `compare --json` says it:
+// before is the older one. It only reads their indexes: it takes seconds and writes nothing.
+func (a *App) Compare(before, after string) (map[string]any, error) {
+	engine, err := a.engine()
+	if err != nil {
+		return nil, err
+	}
+	return core.Compare(engine, before, after)
 }
 
 // Details gives all the engine says of a game: Describe, and its sizes installed and as a .p5z,

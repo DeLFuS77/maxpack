@@ -17,7 +17,7 @@ compress on the PC, take the game to the PS5 and play it. Every step is a single
 1. [What MaxPack is and what you need](#1-what-maxpack-is-and-what-you-need)
 2. [The quick way](#2-the-quick-way)
 3. [Download and install](#3-download-and-install)
-4. [The PC window](#4-the-pc-window)
+4. [The PC window](#4-the-pc-window), with [Saves](#saves-beta-details)
 5. [MaxPack on the console](#5-maxpack-on-the-console)
 6. [The command line](#6-the-command-line)
 7. [Common problems](#7-common-problems)
@@ -242,6 +242,8 @@ for each system: [pc-window.md](pc-window.md#1-download-and-open).
 2. Download `maxpack.elf`.
 3. You do not need to download ampr-emu-ng: `maxpack.elf` has its own copy inside.
 
+The **Saves** section of the window is in the pre-releases MaxPack 1.7.0-beta.2 (PC) and MaxPack for the console 1.6.0-beta.1. Pre-releases are not the **Latest** download nor what the self-update offers: take them from their own release pages, as [saves.md](saves.md#2-get-the-betas) says.
+
 ### ampr-emu-ng (only for the command line)
 
 The window and `maxpack.elf` already carry it. You only need it to give it to the `maxpack` command
@@ -253,7 +255,7 @@ line (`--runtime`), or to use another release in the window (**Settings**, **Cho
 ## 4. The PC window
 
 The sidebar has four work sections (Convert, Verify, Details and Rename), History and Settings. Everything is
-explained, with screenshots, in [pc-window.md](pc-window.md).
+explained, with screenshots, in [pc-window.md](pc-window.md). Under **Console**, the 1.7.0 betas add **Saves**, for the saves of the console ([below](#saves-beta-details)).
 
 ### Convert ([details](pc-window.md#2-convert))
 
@@ -600,6 +602,10 @@ write into folders (`.DS_Store`, `._*`, `Thumbs.db`, `desktop.ini`, `.Spotlight-
 counts; one whose file cannot be opened is left alone, and said, until it changes. With **Send them to the console too**, each image or `.p5z` made goes on to the console, to the drive
 chosen last. The subfolders are not looked into, and nothing runs with the window closed: what arrived
 meanwhile is found when it opens.
+
+### Saves (beta) ([details](saves.md))
+
+**Saves**, under **Console** in the sidebar, is for the saves of a PS5 that runs MaxPack for the console. It is in the pre-releases MaxPack 1.7.0-beta.2 and MaxPack for the console 1.6.0-beta.1, and needs both, with the PC paired as for **Console**. Choose a user of the console and a game: **Keep a copy** copies the whole game (its save, its autosave and its profile); **Backups of the game** lists its copies on the console and on this PC, with **Restore**, **Download** and **Upload**; **Undo** puts back what the last restore wrote over; and **Pass your save to…** sends it to the same game of another region, to another user of the console, or to another PS5, also one with no jailbreak, through that console's own Data Transfer. Some of it has been tried on a real PS5 and some of it has not: [saves.md](saves.md) goes through it step by step and says which is which.
 
 ## 5. MaxPack on the console
 
@@ -1766,6 +1772,8 @@ for those, or rename the file back first.
 The phrases in quotes are the ones you see on screen: in the window, on the command line, on the
 MaxPack page or on the console.
 
+The messages of the Saves section, and what to do with each one, are in [saves.md](saves.md#12-common-problems).
+
 ### The game does not show up in MaxPack for the console
 
 1. Is it on a drive that MaxPack scans? See [where games must be](#where-games-must-be). A `.p5z` works
@@ -2130,6 +2138,7 @@ not by name:
   opening scene smoothly. No other firmware, kstuff or game was tried
   ([pkg-image.md](pkg-image.md#what-has-been-tried)).
 - **The library, launching and cleaning up** from MaxPack for the console worked with those games.
+- **Saves** (9 Dec 2026, the betas MaxPack 1.7.0-beta.2 and MaxPack for the console 1.6.0-beta.1, firmware 13.60 with kstuff-ng 1.04): a copy of a whole game and its restore; a game's saves passed to the same game of another region (`PPSA07642` into `PPSA03396`), which then loaded them; a game's copies downloaded to the PC as one zip; the games' names, regions and covers; and a game's saves sent, step by step, to a second PS5 with no jailbreak and the same PlayStation account, where the game loaded them ([saves.md](saves.md#11-what-has-been-tried)).
 - **Drives:** reads from the M.2 SSD took about 2 ms each. A mechanical USB hard drive was far too slow
   for a large `.p5z`.
 
@@ -2219,6 +2228,7 @@ console repository, which identifies games only by these numbers.
   the console's routes (start, a connection cut in the middle, going on from what the console has, every
   refusal, a verify that fails), and the quick verify against copies with a byte changed in a volume, a
   volume header and a loose file; not yet against MaxPack for the console on a real PS5.
+- **Saves** (beta): **To another console** as one button, a backup made under another title id (**Other region**) and sent to another console, a copy uploaded from the PC, a save passed to another user, **Undo**, a PS4 save moved to another region's game, a console with another PlayStation account, and the fix for the hang after playing a game installed from a `.pkg` on MaxPack for the console 1.6.0-beta.1 itself ([saves.md](saves.md#11-what-has-been-tried)).
 - A side-by-side timing of a `.p5z` against a packed folder, and more games, firmwares and drives.
 - The Windows installer with a double click and the on-screen wizard. If something does not work, use
   the portable zip and report it.
@@ -2330,6 +2340,7 @@ notice is in [section 10](#10-legal-and-disclaimer).
 ## More documentation
 
 - [pc-window.md](pc-window.md): the PC window, with screenshots.
+- [saves.md](saves.md): the Saves section (beta), step by step: copies, restore, another region, another console.
 - [test-on-ps5.md](test-on-ps5.md): trying a packed game by hand on the console.
 - [p5z-format.md](p5z-format.md): the `.p5z` format.
 - [analyze-report.md](analyze-report.md): how to read the `analyze` report.

@@ -63,7 +63,7 @@ and Linux, the `maxpack` command line, the [complete user guide](docs/guide.md) 
 - [Tested on a real PS5](#tested-on-a-real-ps5)
 - [Compressed and playable at once](#compressed-and-playable-at-once)
 - [The MaxPack family](#the-maxpack-family)
-- [Features](#features)
+- [Features](#features), with [your saves (beta)](#your-saves-beta)
 - [Numbers](#numbers)
 - [Requirements](#requirements)
 - [Download](#download)
@@ -481,6 +481,16 @@ chooses which libraries go into it.
 
 ![A tour of the MaxPack page on the console: library, game sheet, installer and settings](https://raw.githubusercontent.com/DeLFuS77/maxpack-ps5/main/docs/img/console-tour.gif)
 
+### Your saves (beta)
+
+In the pre-releases [MaxPack 1.7.0-beta.2](https://github.com/DeLFuS77/maxpack/releases/tag/v1.7.0-beta.2) and [MaxPack for the console 1.6.0-beta.1](https://github.com/DeLFuS77/maxpack-ps5/releases/tag/v1.6.0-beta.1), the window has a **Saves** section for the saves of your PS5:
+
+- **Keep a copy** of a whole game's saves, on the console and on your PC, and put one back; **Undo** puts back what a restore wrote over.
+- **Pass your save to** the same game of another region (another title id), to another user of the console, or to **another PS5, also one with no jailbreak**: the window poses as a PS5 in that console's own Data Transfer, and there is nothing to type when both use the same PlayStation account.
+- **Names, regions and covers** for every game, also those no longer installed.
+
+Copies and their restore, a save moved to another region's game and a save sent to a second PS5 with no jailbreak were tried on a console (firmware 13.60); other parts were not yet. Step by step, with what was tried: [docs/saves.md](docs/saves.md).
+
 ## Numbers
 
 Measured on the PC with real dumps, at the default level (zstd 19), on Windows 11 with a
@@ -558,7 +568,7 @@ The programs are not signed: Windows shows "Windows protected your PC" (press **
 
 ## What goes on the internet
 
-Nothing, from MaxPack itself, unless you ask it to look for new versions:
+Nothing, from MaxPack itself, unless you ask for it:
 
 - **The window** makes no connection of its own until you turn on Settings › Internet › **Look for new
   versions** (off by default). Then, once each time it starts, it asks GitHub's API for the latest release
@@ -570,6 +580,7 @@ Nothing, from MaxPack itself, unless you ask it to look for new versions:
   inside the program. The keys are the author's two release keys, a main one and a spare
   (`gui/internal/update/release.pub`): `64300306F44900F2` and `7090921881F567B0`, which sign NXPress's
   releases too; `minisign -Vm SHA256SUMS -P <key>` checks a release by hand with either.
+- **Saves** (the 1.7.0 betas) talks to MaxPack for the console on your network, and the other PS5 finds the window on your network during **To another console**. On the internet: with Settings › **Covers from the PlayStation Store** on (off by default), the cover of a game that has none is asked from the PlayStation Store by the game's code, once, and kept on this PC; and the cheat files of a game are fetched from GitHub (bucanero/apollo-patches) only when you press the button that asks for them.
 - **The command line** (`maxpack`, the engine) never goes on the internet.
 - **The links** of the window (Settings > About: Report a bug, Report a game) open in your browser, and
   only when you click them.
@@ -586,6 +597,7 @@ MaxPack for the console is another program, with its own self-update: see
 |---|---|
 | [docs/guide.md](docs/guide.md) | **The complete user guide**: download, the PC window, the console, ShadowMountPlus and Kraken Mount, the command line, common problems, what is tested. |
 | [docs/pc-window.md](docs/pc-window.md) | The PC window section by section, with every warning it can show. |
+| [docs/saves.md](docs/saves.md) | **Saves (beta)**, step by step: copies of a game's saves, restore and undo, the same game of another region, and a save sent to another PS5, also one with no jailbreak. |
 | [docs/p5z-format.md](docs/p5z-format.md) | The `.p5z` file format, byte by byte. |
 | [docs/analyze-report.md](docs/analyze-report.md) | How to read the `maxpack analyze` report. |
 | [docs/test-on-ps5.md](docs/test-on-ps5.md) | Trying a packed game by hand on the console. |
@@ -652,10 +664,7 @@ files, not as an image.
 <details>
 <summary><b>Does MaxPack touch my saves or trophies?</b></summary>
 
-No. A game dump contains no saves, and MaxPack only reads the dump and writes the packed copy. On the
-console, saves and trophies are kept by the console's own services, outside the game files, so packing
-or unpacking a game does not change them. Back up your saves anyway: see the
-[disclaimer](#legal-and-disclaimer).
+Packing does not. A game dump contains no saves, and MaxPack only reads the dump and writes the packed copy. On the console, saves and trophies are kept by the console's own services, outside the game files, so packing or unpacking a game does not change them. The **Saves** section (in the 1.7.0 betas) works with saves when you ask it to: it copies them, and a restore writes a copy over a save, after the console keeps the save it replaces as an automatic backup ([saves.md](docs/saves.md)). It never touches trophies. Back up your saves anyway: see the [disclaimer](#legal-and-disclaimer).
 </details>
 
 <details>
@@ -719,6 +728,7 @@ MaxPack **1.0.0** is the first public release. Honestly, this is where it stands
 | Playing a `.p5z` without unpacking it | **Tested on a real PS5**: firmware 13.60, three games with 1, 9 and 19 volumes, from the internal SSD and an external M.2 SSD over USB-C ([results](#tested-on-a-real-ps5)). Still to do: a side-by-side timing against a packed folder, and more games, firmwares and drives. |
 | The console's library, Play, installer, hide, crash report, self-update | Done and tested on the PC; their pass through the console checklist is still under way. |
 | The Windows installer | Tested automatically, not yet by hand with the wizard. If it fails, use the portable zip. |
+| Saves (the 1.7.0 betas) | **Partly tried on a real PS5** (firmware 13.60): copies and their restore, a save moved to another region's game, copies downloaded as a zip, and a save sent to a second PS5 with no jailbreak. Not tried yet: **To another console** as one button, **Other region**, a copy uploaded from the PC, a save passed to another user and **Undo** ([details](docs/saves.md#11-what-has-been-tried)). |
 
 The console checklist still to go is in
 [docs/console-tests.md](https://github.com/DeLFuS77/maxpack-ps5/blob/main/docs/console-tests.md)

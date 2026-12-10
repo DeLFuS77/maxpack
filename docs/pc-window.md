@@ -1208,6 +1208,10 @@ minimized too: no service stays in the system.
   forgotten only once it is missing from 3 in a row, and a listing that fails, an empty one (a share that went
   from its mount point) or one that lists an entry it cannot check forgets nothing.
 
+### Saves (beta)
+
+**Saves**, under **Console** in the sidebar, is in the pre-releases MaxPack 1.7.0-beta.2 and MaxPack for the console 1.6.0-beta.1. It uses the pairing of **Console** above. On the left, the **User** of the console, the drive where the console keeps its copies (**Keep backups on**), a search by name or title id and the filters **All**, **With backups**, **PS5** and **PS4**; on the right, the page of the game chosen: **On the console** and **On this PC** with **Keep a copy**, **Undo** after a restore, **Backups of the game** with **Restore**, **Download**, **Upload** and **⋯**, **Pass your save to…** (the same game of another region, another user, another console), and **Advanced options**, folded, with the saves one by one, the exact backups, **Other region** and this PC's saves folder. Every button, in order, with what has been tried on a console: [saves.md](saves.md).
+
 ## 5. Repair data
 
 A `.p5z` can carry standard **PAR2** repair data next to it, and MaxPack repairs a damaged `.p5z` with it

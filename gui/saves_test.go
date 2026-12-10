@@ -114,6 +114,18 @@ func TestSavesIcon(t *testing.T) {
 			t.Fatalf("%v gave %q", bad, got)
 		}
 	}
+	// a save's name may have a dot inside (GriffinSave.6): it is asked; one that begins with a dot or has two is not
+	f := &fakeSavesConsole{}
+	c, _ := newSavesApp(t, f)
+	c.SavesIcon("10000001", "PPSA00001", "GriffinSave.6")
+	if len(f.codes) != 1 {
+		t.Fatalf("a save with a dot in its name was asked %d times", len(f.codes))
+	}
+	for _, dir := range []string{".hidden", "a..b", "."} {
+		if c.SavesIcon("10000001", "PPSA00001", dir); len(f.codes) != 1 {
+			t.Fatalf("%q was asked", dir)
+		}
+	}
 	// the list (which is no PNG) never comes back as an icon
 	old := &fakeSavesConsole{old: true}
 	b, _ := newSavesApp(t, old)

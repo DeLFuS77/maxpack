@@ -54,7 +54,7 @@ From top to bottom:
 
 - **On the console** and **On this PC**, side by side. The first says when the game last saved and how many copies the console has, with the **Keep a copy** button; the second says how many copies this PC has, with **Open folder**. The arrows between them move while a copy goes from one place to the other.
 - **Undo**, when a restore was made: see [section 6](#6-put-a-copy-back-and-undo).
-- **Backups of the game**: every copy of this game, newest first, wherever it is. Each one is tagged **Console**, **On this PC** or both, **Another user's** when it was made from another user, and **Exact** for an exact backup. Next to it: **Restore** (copies on the console), **Download** (copies on the console that are not on this PC), **Upload** (copies on this PC that are not on the console), and **⋯** for the rest. Past the fourth copy, the older ones are folded under **Older**.
+- **Backups of the game**: every copy of this game, newest first, wherever it is. Each one is tagged **Console**, **On this PC** or both, **Another user's** when it was made from another user, and **Exact** for an exact backup. Next to it: **Restore** (copies on the console), **Download to PC** (copies on the console that are not on this PC), **Upload to console** (copies on this PC that are not on the console), and **⋯** for the rest. Past the fourth copy, the older ones are folded under **Older**.
 - **Pass your save to…**: the same game of another region, another user, another console. See sections [8](#8-pass-your-save-to-another-user), [9](#9-the-same-game-of-another-region) and [10](#10-send-a-save-to-another-console).
 - **Advanced options**, folded: the game's saves one by one (most games have more than one: a save, an autosave, a profile), with a button for each kind of backup, the automatic backups, the files on this PC, and this PC's saves folder.
 
@@ -75,7 +75,7 @@ To make exact backups, open **Advanced options** and press **Back up the whole g
 
 ## 6. Put a copy back, and Undo
 
-1. In **Backups of the game**, press **Restore** on the copy you want (it must be on the console: if it is only on this PC, press its **Upload** first).
+1. In **Backups of the game**, press **Restore** on the copy you want (it must be on the console: if it is only on this PC, press its **Upload to console** first).
 2. The dialog shows the game, the **User** and, for a single save, the **Save** it goes into, and says which saves it replaces. Change them if you want, then press **Restore**.
 3. The console first keeps the save it is about to replace as an **automatic backup**, then writes the copy, checks it and puts it in place.
 
@@ -87,8 +87,8 @@ A copy only goes into a save that already exists. If the window says "Play and s
 
 The copies on this PC are kept in `Documents\MaxPack\Saves` (or the folder you choose under **Advanced options**, in **The saves folder of this PC**). Each one is a `.mpsave` file; do not rename them, MaxPack reads what each one is from its name.
 
-- **Download** on a copy brings it to this PC. A copy of the whole game comes as **one zip**. *Tried on a console.*
-- **Upload** on a copy that is only on this PC sends it back to the console, the zip whole. You can also drop a `.mpsave` on the section, or press **Upload a backup…** under **Advanced options**. *Not tried on a console yet.*
+- **Download to PC** on a copy in **Backups of the game** brings the whole copy to this PC as **one zip**. *Tried on a console.* Under **Advanced options**, **Download to PC** next to one backup brings that backup alone, as a `.mpsave` file.
+- **Upload to console** on a copy that is only on this PC sends it back to the console, the zip whole. You can also drop a `.mpsave` on the section, or press **Upload a backup…** under **Advanced options**. *Not tried on a console yet.*
 - **⋯** › **Unzip** takes the backups out of a zip into the same folder, without writing over anything.
 
 ## 8. Pass your save to another user
@@ -121,7 +121,8 @@ Use it when the other region's copy of the game is on another console, for examp
 1. Open the game, then **Advanced options**. Next to each save, press **Other region**.
 2. Type the code of the same game in the other region: four letters and five digits, such as `PPSA03396`. If you do not know it, look the game up by name in a list of PlayStation title ids. Press **Make the backup**. The save itself does not change.
 3. Repeat for each save of the game.
-4. The new backups carry the other code. **Download** them to this PC, then send them with **⋯** › **To another console**, as in [section 10](#10-send-a-save-to-another-console). They cannot be restored on this console: the window says "This backup is for another console: send it with “To another console”."
+4. The new backups carry the other code, so they are listed under the game with that code, or under **Backups with no save** when this console has no save of it. Press **Download to PC** on each of them.
+5. Open the game with the other code in the list (it now has copies on this PC) and, on its copy, press **⋯** › **To another console**; then go on as in [section 10](#10-send-a-save-to-another-console), from step 3. These backups cannot be restored on this console: the window says "This backup is for another console: send it with “To another console”."
 
 ## 10. Send a save to another console
 
@@ -143,7 +144,7 @@ MaxPack can send a game's saves to a second PS5, also one with **no jailbreak**:
 5. The other console restarts by itself at the end of the transfer. **Do not touch its power button** until it is back.
 6. Start the game on the other console: your save is there.
 
-*The one-button chain of step 2 has not been tried on a console as one button yet.* What was tried is the same thing step by step, which you can also do yourself: **Advanced options** › **Back up the whole game**, then **Download** on that copy, then **⋯** › **To another console** on it.
+*The one-button chain of step 2 has not been tried on a console as one button yet.* What was tried is the same thing step by step, which you can also do yourself: open **Advanced options**, press **Back up the whole game**, then **Download to PC** next to each of the new backups (not on the copy in **Backups of the game**, which comes down as a zip: if you did that, press **⋯** › **Unzip** on it first). Then, in **Backups of the game**, press **⋯** › **To another console** on that copy, and go on from step 3.
 
 ### A save you changed
 

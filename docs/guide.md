@@ -254,8 +254,7 @@ line (`--runtime`), or to use another release in the window (**Settings**, **Cho
 
 ## 4. The PC window
 
-The sidebar has four work sections (Convert, Verify, Details and Rename), History and Settings. Everything is
-explained, with screenshots, in [pc-window.md](pc-window.md). Under **Console**, the 1.7.0 betas add **Saves**, for the saves of the console ([below](#saves-beta-details)).
+The sidebar has four work sections (Convert, Verify, Details and Rename), History and Settings. Everything is explained, with screenshots, in [pc-window.md](pc-window.md). Under **Console**, the 1.7.0 betas add **Saves**, for the saves of the console ([below](#saves-beta-details)).
 
 ### Convert ([details](pc-window.md#2-convert))
 
@@ -605,7 +604,7 @@ meanwhile is found when it opens.
 
 ### Saves (beta) ([details](saves.md))
 
-**Saves**, under **Console** in the sidebar, is for the saves of a PS5 that runs MaxPack for the console. It is in the pre-releases MaxPack 1.7.0-beta.2 and MaxPack for the console 1.6.0-beta.1, and needs both, with the PC paired as for **Console**. Choose a user of the console and a game: **Keep a copy** copies the whole game (its save, its autosave and its profile); **Backups of the game** lists its copies on the console and on this PC, with **Restore**, **Download** and **Upload**; **Undo** puts back what the last restore wrote over; and **Pass your save to…** sends it to the same game of another region, to another user of the console, or to another PS5, also one with no jailbreak, through that console's own Data Transfer. Some of it has been tried on a real PS5 and some of it has not: [saves.md](saves.md) goes through it step by step and says which is which.
+**Saves**, under **Console** in the sidebar, is for the saves of a PS5 that runs MaxPack for the console. It is in the pre-releases MaxPack 1.7.0-beta.2 and MaxPack for the console 1.6.0-beta.1, and needs both, with the PC paired as for **Console**. Choose a user of the console and a game: **Keep a copy** copies the whole game (its save, its autosave and its profile); **Backups of the game** lists its copies on the console and on this PC, with **Restore**, **Download to PC** and **Upload to console**; **Undo** puts back what the last restore wrote over; and **Pass your save to…** sends it to the same game of another region, to another user of the console, or to another PS5, also one with no jailbreak, through that console's own Data Transfer. Some of it has been tried on a real PS5 and some of it has not: [saves.md](saves.md) goes through it step by step and says which is which.
 
 ## 5. MaxPack on the console
 
@@ -1774,6 +1773,10 @@ MaxPack page or on the console.
 
 The messages of the Saves section, and what to do with each one, are in [saves.md](saves.md#12-common-problems).
 
+### The console hangs when MaxPack starts after playing a game
+
+On firmware 13.60 with kstuff-ng 1.04, starting MaxPack for the console from the payload manager after playing a game installed from a `.pkg` could freeze the console before MaxPack started. MaxPack for the console 1.6.0-beta.1 fixes it: its `maxpack.elf` is half the size and loads fine after such a game. The fix was tried on the build that made it, not yet on 1.6.0-beta.1 itself. That version is a pre-release, so the self-update does not offer it: download it from [its release page](https://github.com/DeLFuS77/maxpack-ps5/releases/tag/v1.6.0-beta.1) and put it in your payload manager's folder in place of the old one.
+
 ### The game does not show up in MaxPack for the console
 
 1. Is it on a drive that MaxPack scans? See [where games must be](#where-games-must-be). A `.p5z` works
@@ -2138,7 +2141,7 @@ not by name:
   opening scene smoothly. No other firmware, kstuff or game was tried
   ([pkg-image.md](pkg-image.md#what-has-been-tried)).
 - **The library, launching and cleaning up** from MaxPack for the console worked with those games.
-- **Saves** (9 Dec 2026, the betas MaxPack 1.7.0-beta.2 and MaxPack for the console 1.6.0-beta.1, firmware 13.60 with kstuff-ng 1.04): a copy of a whole game and its restore; a game's saves passed to the same game of another region (`PPSA07642` into `PPSA03396`), which then loaded them; a game's copies downloaded to the PC as one zip; the games' names, regions and covers; and a game's saves sent, step by step, to a second PS5 with no jailbreak and the same PlayStation account, where the game loaded them ([saves.md](saves.md#11-what-has-been-tried)).
+- **Saves** (9 Dec 2026, firmware 13.60 with kstuff-ng 1.04, with the code of the betas MaxPack 1.7.0-beta.2 and MaxPack for the console 1.6.0-beta.1, as their release notes list it): a copy of a whole game and its restore; a game's saves passed to the same game of another region (`PPSA07642` into `PPSA03396`), which then loaded them; a game's copies downloaded to the PC as one zip; the games' names, regions and covers; and a game's saves sent, step by step, to a second PS5 with no jailbreak and the same PlayStation account, where the game loaded them ([saves.md](saves.md#11-what-has-been-tried)).
 - **Drives:** reads from the M.2 SSD took about 2 ms each. A mechanical USB hard drive was far too slow
   for a large `.p5z`.
 

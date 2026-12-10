@@ -1139,6 +1139,68 @@ the console has, and sends it what it lacks. It reads, never writes: nothing is 
 - **The code** goes only to `maxpack-core`, in its environment, never on a command line, into a log or
   into **Copy report**.
 
+### Saves
+
+**Saves** in the menu works with MaxPack for the console, which does the work on the saves: the window asks it
+for its list every two seconds while the section is open, tells it what to copy or put back, and moves the
+copies between the console and this PC. The [guide](guide.md#saves-details) says how to use it; this is what it does
+underneath.
+
+**A copy** is a file `<title id>_<save>_<user>_<date>-<time>_<kind>.mpsave`, made by the console and kept on
+the drive of **Keep backups on**. `<save>` is the save's own name (`SAVEFILE00`, `sce_sdmemory`...; a game's
+save, its autosave and its profile are separate saves), `<user>` the user's id on the console (8 hex digits),
+the date and time are the console's clock, and `<kind>` is `x` for an exact copy (the save as the console keeps
+it, which only that user's own save takes back) or `o` for one made for another user (the save's files, which
+any user's save of the same console family takes, also that of the same game of another region). The console
+also makes an `x` copy by itself of what each restore writes over, in its own `auto` place: those are the
+**Automatic** ones, and what **Undo** puts back.
+
+**A copy of the game.** The page shows as one copy the files made one after another: the same kind, each
+within three minutes of the one before, each save once. **Keep a copy** makes one of each save of the game, one
+console job after another, and stops at the first that fails, saying which. The same copy on this PC (its files
+loose, or inside a `.zip` that names them) is the same line, tagged **On this PC** only when every one of its
+files is here.
+
+**A chain of jobs** (Keep a copy, a Restore of several files, Pass your save to...) waits for each job to end
+before the next. If the console's list cannot be asked for a few seconds it waits; if it stays that way, or the
+console has no job and says nothing new for 20 seconds (it started again), the chain ends and says the console
+does not answer, which is not a failed job: what was done before stays done. A chain goes on with the copies
+it made itself, found again by their names, never with whichever copy is the newest.
+
+**Restore** asks for the game, the user and, for one file, the save it goes into. It opens on the copy's own
+game; the other games offered at first are the ones that are the same game (Sony's own number for the game in
+the table of titles, or the names the console gives), and **Other games...** brings the rest. The button says
+the game it writes into. What cannot be is not offered, and the console checks it again: an exact copy outside
+its own save, a save of another console family, a game that is running ("Close the game on the console first"),
+a user with no save of that game ("play and save once first": the console never makes a save, it writes into
+one that exists).
+
+**On this PC** the copies are in the saves folder (`Documents\MaxPack\Saves`, or the one chosen under Advanced
+options). **Download to PC** on a copy of the game brings its files down to a folder of their own and writes
+one `<title id>_<user>_<date>-<time>.zip` (by this PC's clock); nothing is left when one of them fails, and a
+file that is there is never written over. **Upload to console** on such a zip takes its copies out into the
+saves folder and uploads each one; **Unzip** only takes them out. A copy downloaded from Advanced options comes
+down as its own `.mpsave`.
+
+**To another console** needs an exact copy on this PC. The one button makes it (every save of the game),
+downloads the files and opens the transfer with the first; the transfer sends the game's exact copies together.
+The account and the user it sends them as are read from the copy, which is right when both consoles use the same
+PlayStation account; they can be typed under **The other console uses another PlayStation account**. Both boxes
+must be ticked: the other console's saves backed up to the cloud, and its system software up to date.
+**Other region**, under Advanced options, asks the console for an exact copy written under another title id, for
+a second console that has that game; such a copy is never restored on this console.
+
+**Names and pictures.** A game's name is, in this order: what the console says of an installed game, the table
+of PlayStation titles inside MaxPack (`gui/titles`, made from andshrew/PlayStation-Titles), the games MaxPack has
+on the console, this PC's library, and last what the game's saves themselves say, which is used only when two
+or more of its saves agree and no other game says the same (a lone "Saved data" names no game: it shows by its
+title id, with that beside it). The region is the console's, else the table's. The picture is the console's
+icon of an installed game, else the icon the console keeps of one of the game's saves (the first six are
+tried), else, only with **Covers from the PlayStation Store** on, the store's cover: asked by title id in the
+store of the title's region and then the others, then by the other title ids of the same game, kept in the
+`covers` folder of MaxPack's data and not asked again. A store that cannot be reached is asked again another
+time. With the setting off MaxPack makes no request to the store.
+
 ### Watched folder
 
 Settings > Watched folder: **Choose…** picks the folder, the switch turns it on and off, and **Send them

@@ -558,7 +558,7 @@ for the whole wait: a stop on the PC tells the console at once that the PC left,
 let go of a minute after its last data. What this PC slept during a send is never counted against the console.
 The code goes only to `maxpack-core`, in its environment: never into a log nor into **Copy report**.
 
-### Saves
+### Saves ([details](pc-window.md#saves))
 
 **Saves** in the menu is for the saves of the games on the console: keep copies of them, put one back, and pass a
 save to the same game of another region, to another user or to another PS5. It needs MaxPack for the console

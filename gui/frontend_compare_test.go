@@ -76,7 +76,14 @@ func TestPageVerdicts(t *testing.T) {
   if (head(row("ok")) !== "ok:" + t("verdictOk")) say("ok: " + head(row("ok")));
   const missing = { Kind: "p5z", Completeness: { Checkable: true, Missing: 3, Listed: 100 } };
   if (head(row("ok", "", missing)) !== "warn:" + t("verdictIncomplete")) say("incomplete: " + head(row("ok", "", missing)));
-  if (head(row("error", "not_maxpack")) !== "none:" + t("verdictCannot")) say("not MaxPack: " + head(row("error", "not_maxpack")));
+  if (head(row("skipped", "not_maxpack")) !== "none:" + t("verdictCannot")) say("not MaxPack: " + head(row("skipped", "not_maxpack")));
+  if (head(row("skipped", "cancelled")) !== "none") say("a verdict for one skipped: " + head(row("skipped", "cancelled")));
+  if (head(row("error", "files_bad:3")) !== "bad:" + t("verdictDamaged")) say("damaged, no repair data: " + head(row("error", "files_bad:3")));
+  // against the dump tool's list: the copy lacked files, or had one of another size; or it had all
+  const dumpList = (missing, other) => ({ Kind: "p5z", Completeness: { Checkable: true, Source: "dump_index", Missing: missing, SizeMismatch: other, Listed: 95 } });
+  const short = verdictOf(row("ok", "", dumpList(0, 2)));
+  if (short.tone !== "warn" || !short.line.includes(t("copyOtherSize")(2))) say("dump list, other size: " + JSON.stringify(short));
+  if (head(row("ok", "", dumpList(0, 0))) !== "ok:" + t("verdictOk")) say("dump list, all there: " + head(row("ok", "", dumpList(0, 0))));
   if (head(row("error", "repair_not_possible: too many")) !== "bad:" + t("verdictDamaged")) say("too much: " + head(row("error", "repair_not_possible: too many")));
   const tooMuch = verdictOf(row("error", "repair_not_possible: too many"));
   if (tooMuch.line !== t("verdictTooMuch")) say("too much, why: " + tooMuch.line);

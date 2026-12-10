@@ -4784,7 +4784,7 @@ function tellCloseTexts() {
 
 // ---- the keyboard -------------------------------------------------------------------------------------
 
-// the sections Ctrl+1 to Ctrl+4 open, in the order of the menu
+// the sections Ctrl+1 to Ctrl+4 open, in the order of the menu (Compare, which has no list, is left out)
 const sectionKeys = ["convert", "verify", "details", "rename"];
 const mac = platform => /mac/i.test(platform || "");
 
@@ -5167,16 +5167,20 @@ function wireCompare() {
 
 // What Verify found of a game, said as one word and one line: { tone: "ok" | "bad" | "warn" | "none", head, line };
 // null while it was not checked, or when it could not be (the note says why). The lines it said before (complete,
-// repair data) go under Advanced options.
+// repair data) go under Advanced options. An image of another tool is never run: its row is skipped (not_maxpack).
 function verdictOf(row) {
-  if (row.section !== "verify" || !row.game || row.error || !["ok", "error"].includes(row.state)) return null;
+  if (row.section !== "verify" || !row.game || row.error || !["ok", "error", "skipped"].includes(row.state)) return null;
   if (row.state === "ok") {
-    const missing = missingOf(row.game);
+    const c = row.game.Completeness;
+    // against the dump tool's list it proves only that the copy had what the tool wrote: its line says what it lacked
+    if (fromDumpTool(c) && copyProblems(c).length) return { tone: "warn", head: t("verdictIncomplete"), line: completeLineText(row) };
+    const missing = fromDumpTool(c) ? 0 : missingOf(row.game);
     return missing > 0 ? { tone: "warn", head: t("verdictIncomplete"), line: t("verdictIncompleteLine")(missing) }
       : { tone: "ok", head: t("verdictOk"), line: t("verdictOkLine") };
   }
   if (hasPart(row.detail, "not_maxpack")) return { tone: "none", head: t("verdictCannot"), line: t("verdictNotMaxpack") };
   if (hasPart(row.detail, "not_packed")) return { tone: "none", head: t("verdictCannot"), line: t("verdictNotPacked") };
+  if (row.state === "skipped") return null;
   const parts = String(row.detail || "").split("; ");
   const damaged = parts.some(part => /^files_bad:\d+$/.test(part) || /^repair_not_possible/.test(part) || part === "invalid");
   if (!damaged) return null;

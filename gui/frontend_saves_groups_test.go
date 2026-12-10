@@ -50,6 +50,9 @@ console.log(vm.runInContext(` + "`" + `(() => {
   same("a save by its subtitle", savesSaveName(list[0], "Second Game"), "Save 1");
   same("a save by its title", savesSaveName(list[2], "FIRST GAME"), "Order 374 - 64:28");
   same("a save with nothing else", savesSaveName(save("PPSA1", "DIR", "", ""), ""), "DIR");
+  // a game that titles its unused saves "(empty)" says nothing by it: the next thing the save has
+  same("a save titled empty", [savesSaveName(save("PPSA1", "DIR", "(empty)", ""), "Game"), savesSaveName(save("PPSA1", "DIR", "(Empty)", "Slot 3"), "Game"),
+    savesSaveName(save("PPSA1", "DIR", "Game", " empty "), "Game"), savesSaveName(save("PPSA1", "DIR", "Empty Throne", ""), "Game")], ["DIR", "Slot 3", "DIR", "Empty Throne"]);
   // a title that is the game's name written a little differently (a space, the region's spelling) is the game's still
   same("a save whose title is the game's", [savesSaveName(save("PPSA1", "DIR", "The Game™ Part I ", "Save 1"), "The Game™ Parte I"),
     savesSaveName(save("PPSA1", "DIR", "the game", "Save 2"), "The Game")], ["Save 1", "Save 2"]);

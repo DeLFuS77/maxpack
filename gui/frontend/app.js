@@ -5245,7 +5245,10 @@ function savesGameName(tid, list, known) {
 }
 // the name of a save in its game's block: what tells it from the others (its title when that is not the game's)
 function savesSaveName(s, gameName) {
-  return (s.main_title && s.main_title !== gameName && !savesRelatedNames(s.main_title, gameName) ? s.main_title : s.sub_title) || s.dir;
+  // a title that only says the save is empty ("(empty)", as some games title their unused saves) says nothing
+  const said = text => (/^\s*\(?\s*empty\s*\)?\s*$/i.test(text || "") ? "" : (text || "").trim());
+  const main = said(s.main_title), sub = said(s.sub_title);
+  return (main && main !== gameName && !savesRelatedNames(main, gameName) ? main : sub) || s.dir;
 }
 const savesByName = (a, b) => (!a.name) - (!b.name) || a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) || (a.tid < b.tid ? -1 : a.tid > b.tid ? 1 : 0);
 // The saves of the user uid by game, each with its own backups under it (those of this user and that save, the

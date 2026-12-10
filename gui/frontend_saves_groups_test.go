@@ -145,26 +145,9 @@ console.log(vm.runInContext(` + "`" + `(() => {
   same("the dialog's games", [first.items.map(g => g[0]), first.value], [["PPSA07642", "PPSA03396", "PPSA66666", "*"], "PPSA07642"]);
   // nothing left out: no "other games" line
   same("no other games line", savesRestoreChoice(allGames, open, allGames).items.map(g => g[0]), allGames.map(g => g[0]));
-  // a game's backups as one: the newest of each save that has one. Never an automatic one: that is what a restore
-  // wrote over, and taking it would undo the restore
-  same("the newest of each save", savesGroupNewest(second).map(x => x.name),
-    ["PPSA07642_SAVEFILE00_10000001_20120118-091240_o.mpsave", "PPSA07642_SAVEFILE0P_10000001_20120118-091249_o.mpsave"]);
-  const autoOnly = { tid: "PPSA1", saves: [{ save: { dir: "A" }, backups: [b("PPSA00001_A_10000001_20120118-091633_x.mpsave", 9, "auto")] }] };
-  same("no group of automatic backups", savesGroupNewest(autoOnly), []);
-  // restoring a whole game: for each save, its newest backup that may go into the save of the same name of the target.
-  // Into its own saves an exact backup goes; into another game's only one for another user, and only the saves it has.
+  // the saves of two games of one user, to restore into
   const gu = [{ uid: "10000001", saves: [save("PPSA07642", "SAVEFILE00", "Second Game", "Save 1"), save("PPSA07642", "SAVEFILE0P", "Second Game", "Profile"),
     save("PPSA03396", "SAVEFILE00", "Second Game US", "Save 1")] }];
-  same("a whole game into itself", savesRestoreAllPlan(second, gu, "PPSA07642", "10000001").map(x => [x.dir, x.backup.name.slice(-20)]),
-    [["SAVEFILE00", "0118-091240_o.mpsave"], ["SAVEFILE0P", "0118-091249_o.mpsave"]]);
-  // an exact backup the user made goes into its own save before an older one
-  const exact = { tid: "PPSA07642", saves: [{ save: { dir: "SAVEFILE00" }, backups: [b("PPSA07642_SAVEFILE00_10000001_20120118-091633_x.mpsave", 9, "auto"),
-    b("PPSA07642_SAVEFILE00_10000001_20120118-091500_x.mpsave", 8), b("PPSA07642_SAVEFILE00_10000001_20120118-091240_o.mpsave", 7)] }] };
-  same("the user's exact backup into its own save", savesRestoreAllPlan(exact, gu, "PPSA07642", "10000001").map(x => x.backup.name.slice(-20)), ["0118-091500_x.mpsave"]);
-  same("and the open one into another game", savesRestoreAllPlan(exact, gu, "PPSA03396", "10000001").map(x => x.backup.name.slice(-20)), ["0118-091240_o.mpsave"]);
-  same("a whole game into another", savesRestoreAllPlan(second, gu, "PPSA03396", "10000001").map(x => [x.dir, x.backup.name.slice(-20)]),
-    [["SAVEFILE00", "0118-091240_o.mpsave"]]);
-  same("a whole game into one with no save", savesRestoreAllPlan(second, gu, "PPSA44444", "10000001"), []);
 
   // a group's zip: its game, its user and when; and its name, by this PC's clock
   same("a zip's name", [savesZipSlot("PPSA07642_10000001_20261209-101500.zip").tid, savesZipSlot("PPSA07642_10000001_20261209-101500.zip").uid,

@@ -5287,10 +5287,6 @@ function savesZipFileName(tid, uid, now) {
 }
 // a backup the user made: not the automatic one, which is what a restore wrote over (taking it would undo the restore)
 const savesOwnBackup = b => b.drive !== "auto";
-// a game's backups as one: the newest the user made of each of its saves that has one
-function savesGroupNewest(game) {
-  return game.saves.map(entry => entry.backups.find(savesOwnBackup)).filter(Boolean);
-}
 // How far apart two backups of a game's saves may be made and still be one backup of the game (seconds).
 const savesSetGap = 180;
 // A game's backups as the user made them: the backups of its saves made one after another (a profile, a save, an
@@ -5394,20 +5390,6 @@ function savesPlanFor(backups, users, tid, uid) {
   for (const backup of backups) {
     const slot = savesSlotOf(backup.name);
     if (slot && savesRestoreTargets(users, slot, tid, uid).includes(slot.dir)) plan.push({ backup, slot, dir: slot.dir });
-  }
-  return plan;
-}
-// Restoring a whole game into the game tid of the user uid: for each save, its newest backup that may go into the
-// save of the same name there (savesRestoreTargets: an exact backup only into its own save); never an automatic one.
-function savesRestoreAllPlan(game, users, tid, uid) {
-  const plan = [];
-  for (const entry of game.saves) {
-    for (const backup of entry.backups.filter(savesOwnBackup)) {
-      const slot = savesSlotOf(backup.name);
-      if (!slot || !savesRestoreTargets(users, slot, tid, uid).includes(slot.dir)) continue;
-      plan.push({ backup, slot, dir: slot.dir });
-      break;
-    }
   }
   return plan;
 }
@@ -6258,11 +6240,11 @@ async function savesFresh() {
 // of the same name, one after another, and it stops at the first that fails (what went before stays restored: the
 // console kept its automatic backup of each).
 async function savesRestoreAll(game, only, prefer, preferUser) {
-  // only: the backups of one backup of the game; without it, the newest of each save
-  const planFor = (tid, uid) => (only ? savesPlanFor(only, savesData().users || [], tid, uid) : savesRestoreAllPlan(game, savesData().users || [], tid, uid));
+  // only: the backups to put back (one copy of the game, or what Undo puts back)
+  const planFor = (tid, uid) => savesPlanFor(only, savesData().users || [], tid, uid);
   const users = savesData().users || [], dialog = $("saves-restore-dialog");
   const gameSelect = $("saves-restore-game"), userSelect = $("saves-restore-user"), dirSelect = $("saves-restore-dir"), goButton = $("saves-restore-go");
-  const first = (only || savesGroupNewest(game)).map(b => savesSlotOf(b.name)).find(Boolean);
+  const first = only.map(b => savesSlotOf(b.name)).find(Boolean);
   if (!first) return;
   // the games any of its backups may go into: the related ones first, as for one backup
   const open = { tid: game.tid, dir: first.dir, uid: first.uid, kind: "o" };

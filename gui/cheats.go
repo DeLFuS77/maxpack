@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/hmac"
 	"crypto/md5"
 	"crypto/sha1"
 	"crypto/sha256"
@@ -12,6 +13,8 @@ import (
 	"errors"
 	"fmt"
 	"hash"
+	"hash/crc32"
+	"math/bits"
 	"os"
 	"path"
 	"path/filepath"
@@ -22,12 +25,15 @@ import (
 
 	"github.com/DeLFuS77/maxpack/gui/internal/system"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
+	"golang.org/x/crypto/blowfish"
 )
 
 // Cheats of the Saves section: one Apollo .savepatch file per game (Cheats/<title id>.savepatch in the saves folder),
 // in its text form (https://bucanero.github.io/apollo-lib/savepatch.html). MaxPack writes and applies the "BSD" kind
-// of code that needs no Python: `write at`, `search` (with `:N` for the Nth match) and `write next`, and most Save
-// Wizard codes (cheats_sw.go). A cheat with anything else (Python, other codes or commands, both kinds at once) is
+// of code that needs no Python: `write at`, `search` (with `:N` for the Nth match) and `write next`, the lines a
+// save's own protection needs (`set pointer`, `set range`, the hashes, a CRC-32 with `set crc_*` parameters,
+// `hmac_sha1("key")`, and `DECRYPT`/`ENCRYPT blowfish_ecb("key")` of the range), and most Save Wizard codes
+// (cheats_sw.go). A cheat with anything else (Python, other codes or commands, both kinds at once) is
 // listed but not applied, never half; a "(Required)" cheat goes with every cheat of its file, and when it cannot be
 // applied none of them is.
 //
@@ -65,7 +71,8 @@ type cheatOp struct {
 	at     int64
 	value  []byte
 	// the checksum lines of a BSD cheat: "set" a variable to expr, "range" (expr to expr2), "writevar" (the
-	// variable name written at at)
+	// variable name written at at), "writenext" (the same, at bytes after the pointer), "pointer" (set to expr),
+	// "crcparam" (name to the number expr), "crypt" (name "decrypt" or "encrypt" the range, Blowfish ECB, key expr)
 	kind, name, expr, expr2 string
 }
 
@@ -75,19 +82,59 @@ var (
 	cheatRead     = regexp.MustCompile(`(?i)^read\(\s*(\S+?)\s*,\s*(\S+?)\s*\)$`)
 	cheatArith    = regexp.MustCompile(`^\[(\w+)\]\s*(?:([+-])\s*(\S+))?$`)
 	cheatVarRef   = regexp.MustCompile(`^\[(\w+)\]$`)
+	cheatPointer  = regexp.MustCompile(`(?i)^set\s+pointer\s*:\s*(.+)$`)
+	cheatCRCSet   = regexp.MustCompile(`(?i)^set\s+(crc_\w+)\s*:\s*(\S+)$`)
+	cheatHMAC     = regexp.MustCompile(`(?i)^hmac_sha1\("(.+)"\)$`)
+	cheatCrypt    = regexp.MustCompile(`(?i)^(decrypt|encrypt)\s+(\w+)\s*\((.*)\)$`)
+	cheatTerm     = regexp.MustCompile(`(?i)^\s*([+-]?)\s*(eof|lastbyte|pointer|\[\w+\]|\(\d+\)|(?:0x)?[0-9a-f]+)`)
 )
+
+// cheatCRCParams are the parameters of a custom CRC a cheat may set (Apollo's names) and the base each is written
+// in, as Apollo reads them: the width and the two reflections in decimal, the rest in hexadecimal.
+var cheatCRCParams = map[string]int{"crc_bandwidth": 10, "crc_polynomial": 16, "crc_initial_value": 16,
+	"crc_output_xor": 16, "crc_reflection_input": 10, "crc_reflection_output": 10}
+
+// cheatCRCParam reads the value of one of them.
+func cheatCRCParam(name, value string) (uint64, bool) {
+	base := cheatCRCParams[strings.ToLower(name)]
+	if base == 0 {
+		return 0, false
+	}
+	if base == 16 {
+		value = strings.TrimPrefix(strings.ToLower(value), "0x")
+	}
+	n, err := strconv.ParseUint(value, base, 64)
+	return n, err == nil
+}
+
+// cheatTerms splits a position ("0x10", "[end]+0x0F", "EOF-3", "pointer") into its signed terms; nil when it is not one.
+func cheatTerms(expr string) [][2]string {
+	var out [][2]string
+	rest := expr
+	for strings.TrimSpace(rest) != "" {
+		m := cheatTerm.FindStringSubmatch(rest)
+		if m == nil || (len(out) > 0 && m[1] == "") {
+			return nil
+		}
+		out = append(out, [2]string{m[1], strings.ToLower(m[2])})
+		rest = rest[len(m[0]):]
+	}
+	return out
+}
 
 // cheatExprOK tells whether MaxPack computes a "set [var]:" expression, with the variables set so far.
 func cheatExprOK(expr string, vars map[string]bool) bool {
 	e := strings.TrimSpace(expr)
 	switch strings.ToLower(e) {
-	case "endian_swap", "md5", "sha1", "sha256":
+	case "endian_swap", "md5", "sha1", "sha256", "crc", "crc32":
+		return true
+	}
+	if cheatHMAC.MatchString(e) {
 		return true
 	}
 	if m := cheatRead.FindStringSubmatch(e); m != nil {
-		_, e1 := cheatNumber(m[1])
 		n, e2 := cheatNumber(m[2])
-		return e1 == nil && e2 == nil && n > 0 && n <= 64
+		return cheatBoundOK(m[1], vars) && e2 == nil && n > 0 && n <= 64
 	}
 	if m := cheatArith.FindStringSubmatch(e); m != nil {
 		if !vars[strings.ToLower(m[1])] {
@@ -100,17 +147,16 @@ func cheatExprOK(expr string, vars map[string]bool) bool {
 	return err == nil && (strings.HasPrefix(strings.ToLower(e), "0x") || strings.HasPrefix(e, "("))
 }
 
-// cheatBoundOK tells whether a range end is a number, a variable set so far, or EOF.
+// cheatBoundOK tells whether a position is one MaxPack computes: numbers, variables set so far, EOF (or lastbyte)
+// and the pointer, added or subtracted.
 func cheatBoundOK(b string, vars map[string]bool) bool {
-	b = strings.TrimSpace(b)
-	if strings.EqualFold(b, "eof") {
-		return true
+	terms := cheatTerms(b)
+	for _, term := range terms {
+		if strings.HasPrefix(term[1], "[") && !vars[term[1][1:len(term[1])-1]] {
+			return false
+		}
 	}
-	if m := cheatVarRef.FindStringSubmatch(b); m != nil {
-		return vars[strings.ToLower(m[1])]
-	}
-	_, err := cheatNumber(b)
-	return err == nil
+	return len(terms) > 0
 }
 
 // Cheat is a cheat as the page lists it: by its place in the file (Index), as names may repeat.
@@ -286,6 +332,9 @@ func parseSavePatch(text string) (SavePatch, error) {
 					off("position", m[2])
 				case v != nil && strings.EqualFold(m[1], "at") && cur.vars[strings.ToLower(v[1])]:
 					cur.ops = append(cur.ops, cheatOp{kind: "writevar", at: at, name: strings.ToLower(v[1])})
+				case v != nil && cur.vars[strings.ToLower(v[1])] && (n == 0 || cur.ops[n-1].search == nil):
+					// "write next": after the pointer, which a "set pointer" line moved
+					cur.ops = append(cur.ops, cheatOp{kind: "writenext", at: at, name: strings.ToLower(v[1])})
 				case !ok:
 					off("value", m[3])
 				case strings.EqualFold(m[1], "next"):
@@ -310,6 +359,25 @@ func parseSavePatch(text string) (SavePatch, error) {
 					off("value", m[1])
 				} else {
 					cur.ops = append(cur.ops, cheatOp{search: pattern, nth: nth})
+				}
+			} else if m := cheatCrypt.FindStringSubmatch(line); m != nil {
+				key := strings.TrimSpace(m[3])
+				if !strings.EqualFold(m[2], "blowfish_ecb") || len(key) < 6 || len(key) > 58 || key[0] != '"' || key[len(key)-1] != '"' {
+					off("command", m[1]+" "+m[2])
+				} else {
+					cur.ops = append(cur.ops, cheatOp{kind: "crypt", name: strings.ToLower(m[1]), expr: key[1 : len(key)-1]})
+				}
+			} else if m := cheatPointer.FindStringSubmatch(line); m != nil {
+				if cheatBoundOK(m[1], cur.vars) {
+					cur.ops = append(cur.ops, cheatOp{kind: "pointer", expr: strings.TrimSpace(m[1])})
+				} else {
+					off("command", "set pointer:"+strings.TrimSpace(m[1]))
+				}
+			} else if m := cheatCRCSet.FindStringSubmatch(line); m != nil {
+				if _, ok := cheatCRCParam(m[1], m[2]); !ok {
+					off("command", "set "+m[1])
+				} else {
+					cur.ops = append(cur.ops, cheatOp{kind: "crcparam", name: strings.ToLower(m[1]), expr: m[2]})
 				}
 			} else if m := cheatSetRange.FindStringSubmatch(line); m != nil {
 				if cheatBoundOK(m[1], cur.vars) && cheatBoundOK(m[2], cur.vars) {
@@ -553,7 +621,9 @@ func (a *App) SavesCheatApply(copyPath string, chosen []int) (string, error) {
 		}
 		jobs = append(jobs, job{ch, files})
 	}
-	var required []job
+	// a required cheat that decrypts opens the file for the others: those go first, the rest (checksums, encrypting
+	// again) after the changes, each group in the file's order
+	var opening, required []job
 	for i := range p.Cheats {
 		ch := &p.Cheats[i]
 		if !ch.Required {
@@ -571,7 +641,11 @@ func (a *App) SavesCheatApply(copyPath string, chosen []int) (string, error) {
 		if ch.Why != "" {
 			return "", cheatError("required", ch.Name)
 		}
-		required = append(required, job{ch, files})
+		if ch.decrypts() {
+			opening = append(opening, job{ch, files})
+		} else {
+			required = append(required, job{ch, files})
+		}
 	}
 	// a required cheat ticked too goes with the required ones, after the others
 	others := jobs[:0]
@@ -583,7 +657,7 @@ func (a *App) SavesCheatApply(copyPath string, chosen []int) (string, error) {
 	jobs = others
 	var patches []SavesPatch
 	// a "(Required)" cheat is most often the save's checksum: it goes after the changes
-	for _, j := range append(jobs, required...) {
+	for _, j := range append(append(opening, jobs...), required...) {
 		for _, file := range j.files {
 			if len(j.cheat.sw) > 0 {
 				if patches, err = a.saveWizardRun(view.ID, c, file, j.cheat, patches); err != nil {
@@ -592,31 +666,70 @@ func (a *App) SavesCheatApply(copyPath string, chosen []int) (string, error) {
 				continue
 			}
 			size := c.files[file].size
-			vars := map[string][]byte{}
-			lo, hi := int64(0), size-1
+			st := &cheatState{vars: map[string][]byte{}, size: size, lo: 0, hi: size - 1, crc: map[string]uint64{}}
+			vars := st.vars
 			for _, op := range j.cheat.ops {
 				switch op.kind {
 				case "set":
-					v, err := cheatEval(c, file, op.expr, vars[op.name], vars, lo, hi, patches)
+					v, err := cheatEval(c, file, op.expr, vars[op.name], st, patches)
 					if err != nil {
 						return "", cheatError("outside", j.cheat.Name+": "+err.Error())
 					}
 					vars[op.name] = v
 					continue
 				case "range":
-					l, e1 := cheatBound(op.expr, vars, size)
-					h, e2 := cheatBound(op.expr2, vars, size)
+					l, e1 := st.pos(op.expr, false)
+					h, e2 := st.pos(op.expr2, true)
 					if e1 != nil || e2 != nil || l < 0 || h < l || h >= size {
 						return "", cheatError("outside", j.cheat.Name)
 					}
-					lo, hi = l, h
+					st.lo, st.hi = l, h
 					continue
-				case "writevar":
-					v := vars[op.name]
-					if op.at < 0 || op.at > size || int64(len(v)) > size-op.at {
+				case "pointer":
+					at, err := st.pos(op.expr, false)
+					if err != nil || at < 0 || at > size {
 						return "", cheatError("outside", j.cheat.Name)
 					}
-					patches = append(patches, SavesPatch{File: file, Offset: op.at, Bytes: base64.StdEncoding.EncodeToString(v)})
+					st.pointer = at
+					if terms := cheatTerms(op.expr); terms[0][1] == "eof" || terms[0][1] == "lastbyte" {
+						st.fromEnd = true
+					}
+					continue
+				case "crcparam":
+					st.crc[op.name], _ = cheatCRCParam(op.name, op.expr)
+					continue
+				case "crypt":
+					// whole 8-byte blocks of the range, as Apollo does; what is left of it stays as it is
+					n := (st.hi - st.lo + 1) / blowfish.BlockSize * blowfish.BlockSize
+					if n > cheatCryptMax {
+						return "", cheatError("outside", j.cheat.Name)
+					}
+					cipher, err := blowfish.NewCipher([]byte(op.expr))
+					if err != nil {
+						return "", cheatError("off", j.cheat.Name)
+					}
+					buf, err := c.readPatched(file, st.lo, n, patches)
+					if err != nil {
+						return "", cheatError("outside", j.cheat.Name+": "+err.Error())
+					}
+					for i := 0; i+blowfish.BlockSize <= len(buf); i += blowfish.BlockSize {
+						if op.name == "decrypt" {
+							cipher.Decrypt(buf[i:], buf[i:])
+						} else {
+							cipher.Encrypt(buf[i:], buf[i:])
+						}
+					}
+					patches = append(patches, SavesPatch{File: file, Offset: st.lo, Bytes: base64.StdEncoding.EncodeToString(buf)})
+					continue
+				case "writevar", "writenext":
+					v, at := vars[op.name], op.at
+					if op.kind == "writenext" {
+						at += st.pointer
+					}
+					if at < 0 || at > size || int64(len(v)) > size-at {
+						return "", cheatError("outside", j.cheat.Name)
+					}
+					patches = append(patches, SavesPatch{File: file, Offset: at, Bytes: base64.StdEncoding.EncodeToString(v)})
 					continue
 				}
 				at := op.at
@@ -737,30 +850,157 @@ func cheatBytesOf(n uint64, width int) []byte {
 	return out
 }
 
-// cheatBound is a range end: a number, a variable's value, or EOF (the last byte).
-func cheatBound(b string, vars map[string][]byte, size int64) (int64, error) {
-	b = strings.TrimSpace(b)
-	if strings.EqualFold(b, "eof") {
-		return size - 1, nil
-	}
-	if m := cheatVarRef.FindStringSubmatch(b); m != nil {
-		v, ok := vars[strings.ToLower(m[1])]
-		if !ok {
-			return 0, errors.New("no such variable")
+// cheatCryptMax is the most a cheat decrypts or encrypts at once (it is held in memory).
+const cheatCryptMax = 256 << 20
+
+// cheatState is what the lines of one cheat share while it is applied to one file: its variables, the range the
+// hashes and the cipher take (lo..hi, both inside), the pointer, and the custom CRC's parameters.
+type cheatState struct {
+	vars    map[string][]byte
+	size    int64
+	lo, hi  int64
+	pointer int64
+	// the pointer was set from the end of the file: as the end of a range it then counts one less, as Apollo does
+	// (so "set pointer:EOF-0x1F" and "set range:0x10,pointer" stop right before the pointer)
+	fromEnd bool
+	crc     map[string]uint64
+}
+
+// decrypts tells whether a cheat has a DECRYPT line.
+func (c *SaveCheat) decrypts() bool {
+	for _, op := range c.ops {
+		if op.kind == "crypt" && op.name == "decrypt" {
+			return true
 		}
-		n := cheatNumberOf(v)
-		if n > 1<<62 {
-			return 0, errors.New("too large")
-		}
-		return int64(n), nil
 	}
-	return cheatNumber(b)
+	return false
+}
+
+// pos computes a position: numbers, variables, EOF or lastbyte (the last byte) and the pointer, added or subtracted.
+func (s *cheatState) pos(expr string, rangeEnd bool) (int64, error) {
+	terms := cheatTerms(expr)
+	if terms == nil {
+		return 0, errors.New("not a position")
+	}
+	var total int64
+	for _, term := range terms {
+		var n int64
+		switch {
+		case term[1] == "eof" || term[1] == "lastbyte":
+			n = s.size - 1
+		case term[1] == "pointer":
+			n = s.pointer
+			if rangeEnd && s.fromEnd {
+				n--
+			}
+		case strings.HasPrefix(term[1], "["):
+			v, ok := s.vars[term[1][1:len(term[1])-1]]
+			if !ok {
+				return 0, errors.New("no such variable")
+			}
+			u := cheatNumberOf(v)
+			if u > 1<<62 {
+				return 0, errors.New("too large")
+			}
+			n = int64(u)
+		default:
+			var err error
+			if n, err = cheatNumber(term[1]); err != nil {
+				return 0, err
+			}
+		}
+		if term[0] == "-" {
+			n = -n
+		}
+		total += n
+	}
+	return total, nil
+}
+
+// cheatCRC is the CRC-32 of data with a cheat's parameters (Apollo's crc_* names; one not set is 0, as in Apollo, but
+// the width, 32); with no parameters at all, the common CRC-32.
+func cheatCRC(data func(func([]byte)) error, p map[string]uint64) (uint32, error) {
+	get := func(name string, def uint64) uint64 {
+		if p == nil {
+			return def
+		}
+		if v, ok := p[name]; ok {
+			return v
+		}
+		if name == "crc_bandwidth" {
+			return 32
+		}
+		return 0
+	}
+	if get("crc_bandwidth", 32) != 32 {
+		return 0, errors.New("only a 32-bit CRC is computed")
+	}
+	poly, refIn, refOut := uint32(get("crc_polynomial", 0x04C11DB7)), get("crc_reflection_input", 1) != 0, get("crc_reflection_output", 1) != 0
+	crc := uint32(get("crc_initial_value", 0xFFFFFFFF))
+	var table *crc32.Table
+	if refIn {
+		table = crc32.MakeTable(bits.Reverse32(poly))
+		crc = bits.Reverse32(crc)
+	}
+	err := data(func(b []byte) {
+		if refIn {
+			// hash/crc32 works on the complement of the register
+			crc = ^crc32.Update(^crc, table, b)
+			return
+		}
+		for _, x := range b {
+			crc ^= uint32(x) << 24
+			for i := 0; i < 8; i++ {
+				if crc&0x80000000 != 0 {
+					crc = crc<<1 ^ poly
+				} else {
+					crc <<= 1
+				}
+			}
+		}
+	})
+	if err != nil {
+		return 0, err
+	}
+	if refIn != refOut {
+		crc = bits.Reverse32(crc)
+	}
+	return crc ^ uint32(get("crc_output_xor", 0xFFFFFFFF)), nil
 }
 
 // cheatEval computes a "set [var]:" expression on the file with the changes so far: read(at, n), endian_swap (of the
-// variable itself), [var] + or - a number, a number, or the md5, sha1 or sha256 of the range lo..hi.
-func cheatEval(c *savesEditCopy, file, expr string, self []byte, vars map[string][]byte, lo, hi int64, patches []SavesPatch) ([]byte, error) {
+// variable itself), [var] + or - a number, a number, or of the range: its md5, sha1 or sha256, its HMAC-SHA1 with a
+// key, its CRC-32 ("crc32") or the CRC the cheat's crc_* lines describe ("crc"), as 4 bytes, the high one first.
+func cheatEval(c *savesEditCopy, file, expr string, self []byte, st *cheatState, patches []SavesPatch) ([]byte, error) {
+	vars, lo, hi := st.vars, st.lo, st.hi
+	over := func(write func([]byte)) error {
+		for at := lo; at <= hi; at += savesEditChunk {
+			b, err := c.readPatched(file, at, min(savesEditChunk, hi-at+1), patches)
+			if err != nil {
+				return err
+			}
+			write(b)
+		}
+		return nil
+	}
+	if m := cheatHMAC.FindStringSubmatch(expr); m != nil {
+		h := hmac.New(sha1.New, []byte(m[1]))
+		if err := over(func(b []byte) { h.Write(b) }); err != nil {
+			return nil, err
+		}
+		return h.Sum(nil), nil
+	}
 	switch strings.ToLower(expr) {
+	case "crc", "crc32":
+		params := st.crc
+		if strings.EqualFold(expr, "crc32") {
+			params = nil
+		}
+		n, err := cheatCRC(over, params)
+		if err != nil {
+			return nil, err
+		}
+		return cheatBytesOf(uint64(n), 4), nil
 	case "endian_swap":
 		out := make([]byte, len(self))
 		for i := range self {
@@ -787,7 +1027,10 @@ func cheatEval(c *savesEditCopy, file, expr string, self []byte, vars map[string
 		return h.Sum(nil), nil
 	}
 	if m := cheatRead.FindStringSubmatch(expr); m != nil {
-		at, _ := cheatNumber(m[1])
+		at, err := st.pos(m[1], false)
+		if err != nil {
+			return nil, err
+		}
 		n, _ := cheatNumber(m[2])
 		return c.readPatched(file, at, n, patches)
 	}

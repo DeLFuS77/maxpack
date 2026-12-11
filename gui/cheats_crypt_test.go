@@ -304,3 +304,24 @@ func TestCheatsApolloRecipeForPS5(t *testing.T) {
 		}
 	}
 }
+
+// Lines that decrypt a save that is not theirs, or that only decrypt and encrypt (any key undoes itself, so nothing
+// tells a wrong one), are not used: no cheat is applied through them and the editor shows the copy as it is.
+func TestCheatsRecipeMustFit(t *testing.T) {
+	a, path, _ := cryptSample(t)
+	dir := filepath.Dir(path)
+	cipherOnly := ";PPSA08576\n:USR-DATA\n[Decrypt (Required)]\nset range:0x10,0x3F3\nDECRYPT blowfish_ecb(\"any-other-key\")\n" +
+		"[Coins]\nwrite at 0x100: 0x0F270000\n[Encrypt (Required)]\nset range:0x10,0x3F3\nENCRYPT blowfish_ecb(\"any-other-key\")\n"
+	for name, text := range map[string]string{"another key": strings.ReplaceAll(cryptRecipe, cryptKey, "another-made-up-key"),
+		"another signing key": strings.ReplaceAll(cryptRecipe, cryptHMAC, "not the key"), "a cipher alone": cipherOnly} {
+		cheatsWrite(t, dir, text)
+		if saved, err := a.SavesCheatApply(path, []int{1}); err == nil || !strings.Contains(err.Error(), "cheat:required:") {
+			t.Fatalf("%s: applied (%q, %v)", name, saved, err)
+		}
+		view, _ := a.SavesEditOpen(path)
+		got, _ := a.SavesEditRead(view.ID, "files/USR-DATA", 0, 0x400)
+		if got != b64(fileOf(t, path, "files/USR-DATA")) {
+			t.Fatalf("%s: the editor does not show the copy as it is", name)
+		}
+	}
+}

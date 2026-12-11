@@ -21,7 +21,9 @@ var apolloClient = &http.Client{Timeout: 30 * time.Second}
 
 // apolloRecipes names, for a PS5 game, the PS4 game whose file in Apollo's collection protects its saves the same
 // way: that file's "(Required)" lines (decrypt, checksums, encrypt) are this game's too, its cheats are not (the
-// save is laid out otherwise). A game goes here once a real save of it came back byte for byte through those lines.
+// save is laid out otherwise). A game goes here once a real save of it came back byte for byte through those lines
+// (PPSA07642 did; the other three are the same game for other regions). Each copy is checked again before the lines
+// are used on it (cheatsFit), so a wrong entry here changes no save.
 var apolloRecipes = map[string]string{
 	// The Last of Us Part I: the lines of The Last of Us Part II
 	"PPSA03396": "CUSA07820", "PPSA07642": "CUSA07820", "PPSA07643": "CUSA07820", "PPSA07644": "CUSA07820",

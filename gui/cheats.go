@@ -622,6 +622,15 @@ func (a *App) SavesCheatApply(copyPath string, chosen []int) (string, error) {
 		}
 		jobs = append(jobs, job{ch, files})
 	}
+	// lines that decrypt a file must be that file's, or the copy written would be a broken save signed well
+	for _, f := range c.order {
+		if !touched[f] {
+			continue
+		}
+		if _, decrypts, fits := a.cheatsFit(view.ID, c, &p, f); decrypts && !fits {
+			return "", cheatError("required", cheatTargetName(f))
+		}
+	}
 	// a required cheat that decrypts opens the file for the others: those go first, the rest (checksums, encrypting
 	// again) after the changes, each group in the file's order
 	var opening, required []job
@@ -798,9 +807,62 @@ func cheatsRequired(c *savesEditCopy, p *SavePatch, file string) (opening, closi
 	return opening, closing, true
 }
 
+// checks tells whether a cheat computes a hash or a checksum of the save.
+func (c *SaveCheat) checks() bool {
+	for _, op := range c.ops {
+		if op.kind != "set" {
+			continue
+		}
+		switch e := strings.ToLower(op.expr); {
+		case e == "md5", e == "sha1", e == "sha256", e == "crc", e == "crc32", cheatHMAC.MatchString(op.expr):
+			return true
+		}
+	}
+	return false
+}
+
+// cheatsFit tells whether the required lines of a game's file are this file's: decrypted by them, then signed and
+// encrypted again, it must come back byte for byte, and one of them must compute a checksum (a cipher alone undoes
+// itself with any key, so it would prove nothing). decrypts is whether the file has lines that decrypt at all; plain
+// is what decrypts it. The copy must be read as it is (no layer yet).
+func (a *App) cheatsFit(id string, c *savesEditCopy, p *SavePatch, file string) (plain []SavesPatch, decrypts, fits bool) {
+	opening, closing, ok := cheatsRequired(c, p, file)
+	if len(opening) == 0 && ok {
+		return nil, false, true
+	}
+	checked := false
+	for _, ch := range closing {
+		checked = checked || ch.checks()
+	}
+	if !ok || !checked {
+		return nil, true, false
+	}
+	var patches []SavesPatch
+	var err error
+	for _, ch := range opening {
+		if patches, err = a.cheatRun(id, c, ch, file, patches); err != nil {
+			return nil, true, false
+		}
+	}
+	plain = patches[:len(patches):len(patches)]
+	for _, ch := range closing {
+		if patches, err = a.cheatRun(id, c, ch, file, patches); err != nil {
+			return nil, true, false
+		}
+	}
+	size := c.files[file].size
+	for at := int64(0); at < size; at += savesEditChunk {
+		back, e1 := c.readPatched(file, at, min(savesEditChunk, size-at), patches)
+		raw, e2 := c.readRaw(file, at, int64(len(back)))
+		if e1 != nil || e2 != nil || !bytes.Equal(back, raw) {
+			return nil, true, false
+		}
+	}
+	return plain, true, true
+}
+
 // cheatsDecode lays the plain bytes of each file the game's cheats file decrypts over the copy opened, so it reads
-// plain from then on. A file is taken only when the file's own lines give it back byte for byte (decrypted, then
-// signed and encrypted again): a recipe that is not this save's leaves it as it is.
+// plain from then on. A file is taken only when those lines are this file's (cheatsFit); any other stays as it is.
 func (a *App) cheatsDecode(id string, c *savesEditCopy) {
 	title, _ := c.manifest["title_id"].(string)
 	p, err := a.cheatsRead(title)
@@ -808,40 +870,17 @@ func (a *App) cheatsDecode(id string, c *savesEditCopy) {
 		return
 	}
 	layer := map[string][]savesChange{}
-files:
 	for _, file := range c.order {
 		if c.files[file].readOnly {
 			continue
 		}
-		opening, closing, ok := cheatsRequired(c, &p, file)
-		if !ok || len(opening) == 0 {
+		plain, decrypts, fits := a.cheatsFit(id, c, &p, file)
+		if !decrypts || !fits {
 			continue
 		}
-		var patches []SavesPatch
-		for _, ch := range opening {
-			if patches, err = a.cheatRun(id, c, ch, file, patches); err != nil {
-				continue files
-			}
+		if changes, err := c.changes(plain, file); err == nil {
+			layer[file] = changes[file]
 		}
-		plain := len(patches)
-		for _, ch := range closing {
-			if patches, err = a.cheatRun(id, c, ch, file, patches); err != nil {
-				continue files
-			}
-		}
-		size := c.files[file].size
-		for at := int64(0); at < size; at += savesEditChunk {
-			back, e1 := c.readPatched(file, at, min(savesEditChunk, size-at), patches)
-			raw, e2 := c.readRaw(file, at, int64(len(back)))
-			if e1 != nil || e2 != nil || !bytes.Equal(back, raw) {
-				continue files
-			}
-		}
-		changes, err := c.changes(patches[:plain], file)
-		if err != nil {
-			continue
-		}
-		layer[file] = changes[file]
 	}
 	if len(layer) > 0 {
 		c.layer = layer

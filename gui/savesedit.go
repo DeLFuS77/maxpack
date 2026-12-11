@@ -403,6 +403,10 @@ func (a *App) SavesEditDiff(id, file, otherPath string) ([]SavesRange, error) {
 		otherID := savesEditRegister(other)
 		defer a.SavesEditClose(otherID)
 		a.cheatsDecode(otherID, other)
+		if len(other.layer[file]) == 0 {
+			// plain bytes against cipher text would differ everywhere and say nothing
+			return nil, errors.New("the other copy is not a save this game's lines open")
+		}
 	}
 	oe, ok := other.files[file]
 	if !ok {

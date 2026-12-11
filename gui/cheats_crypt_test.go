@@ -7,9 +7,12 @@ import (
 	"bytes"
 	"crypto/hmac"
 	"crypto/sha1"
+	"encoding/base64"
 	"encoding/binary"
 	"hash/crc32"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -194,5 +197,110 @@ func TestCheatsRealRecipe(t *testing.T) {
 			t.Fatalf("with %q the save is not the one expected (%d bytes, want %d)", value, len(got), len(want))
 		}
 		os.Remove(saved)
+	}
+}
+
+// The editor shows such a save plain and saves it signed and encrypted again; the comparison with another copy is of
+// the plain bytes; a copy whose game has no such lines, or lines that are not this save's, is read as it is.
+func TestSavesEditPlainLayer(t *testing.T) {
+	a, path, plain := cryptSample(t)
+	dir := filepath.Dir(path)
+	raw := fileOf(t, path, "files/USR-DATA")
+	open := func() (SavesEditView, []byte) {
+		view, err := a.SavesEditOpen(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, _ := a.SavesEditRead(view.ID, "files/USR-DATA", 0, int64(len(raw)))
+		b, _ := base64.StdEncoding.DecodeString(got)
+		return view, b
+	}
+	if _, got := open(); !bytes.Equal(got, raw) {
+		t.Fatal("with no cheats file the copy is not read as it is")
+	}
+	cheatsWrite(t, dir, strings.ReplaceAll(cryptRecipe, cryptKey, "another-made-up-key"))
+	if _, got := open(); !bytes.Equal(got, raw) {
+		t.Fatal("lines that are not this save's changed what is read")
+	}
+	cheatsWrite(t, dir, cryptRecipe)
+	view, got := open()
+	// plain but for the CRC and the HMAC, which the sample's plain bytes do not carry
+	want := append([]byte(nil), plain...)
+	copy(want[0x20:0x24], got[0x20:0x24])
+	copy(want[len(want)-32:len(want)-12], got[len(got)-32:len(got)-12])
+	if !bytes.Equal(got, want) {
+		t.Fatal("the copy is not shown plain")
+	}
+	// the sample's bytes repeat every 256: the first place is 0x100 (in the cipher text there is none)
+	if at, _ := a.SavesEditFind(view.ID, "files/USR-DATA", hexBytes(plain[0x200:0x208]), true, 0, nil); at != 0x100 {
+		t.Fatalf("the search does not see the plain bytes: %d", at)
+	}
+	saved, err := a.SavesEditSave(view.ID, []SavesPatch{{File: "files/USR-DATA", Offset: 0x100, Bytes: b64([]byte{0x0F, 0x27, 0, 0})}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed := append([]byte(nil), plain...)
+	copy(changed[0x100:], []byte{0x0F, 0x27, 0, 0})
+	if !bytes.Equal(fileOf(t, saved, "files/USR-DATA"), cryptSeal(changed)) {
+		t.Fatal("the copy saved is not the changed save signed and encrypted")
+	}
+	// against the copy saved: the four bytes, the CRC and the HMAC, not blocks of cipher text
+	ranges, err := a.SavesEditDiff(view.ID, "files/USR-DATA", saved)
+	if err != nil || len(ranges) < 1 || len(ranges) > 30 {
+		t.Fatalf("ranges %+v %v", ranges, err)
+	}
+	found := false
+	for _, r := range ranges {
+		found = found || (r.Offset <= 0x100 && r.Offset+r.Length >= 0x102 && r.Length <= 4)
+	}
+	if !found {
+		t.Fatalf("the change is not among the differences: %+v", ranges)
+	}
+	// saved with no change, it is the copy again
+	same, err := a.SavesEditSave(view.ID, nil)
+	if err != nil || !bytes.Equal(fileOf(t, same, "files/USR-DATA"), raw) {
+		t.Fatalf("saved unchanged it is another save: %v", err)
+	}
+	// and a cheat kept from the editor is written for the plain save
+	if err := a.SavesCheatAdd(view.ID, "More coins", []SavesPatch{{File: "files/USR-DATA", Offset: 0x100, Bytes: b64([]byte{0x0F, 0x27, 0, 0})}}); err != nil {
+		t.Fatal(err)
+	}
+	cheats, _ := a.SavesCheats("PPSA08576")
+	byCheat, err := a.SavesCheatApply(path, []int{len(cheats) - 1})
+	if err != nil || !bytes.Equal(fileOf(t, byCheat, "files/USR-DATA"), cryptSeal(changed)) {
+		t.Fatalf("the cheat kept does not give the changed save: %v", err)
+	}
+}
+
+// A PS5 game whose saves a PS4 game's lines open takes those lines from Apollo's file of that game, not its cheats.
+func TestCheatsApolloRecipeForPS5(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/PS4/CUSA07820.savepatch" {
+			http.NotFound(w, r)
+			return
+		}
+		io.WriteString(w, strings.Replace(cryptRecipe, ";PPSA08576", ";CUSA07820\r\n;a game", 1))
+	}))
+	defer srv.Close()
+	was := apolloPatchesURL
+	apolloPatchesURL = srv.URL
+	defer func() { apolloPatchesURL = was }()
+	dir := t.TempDir()
+	a := &App{}
+	a.savesFolder = func() string { return dir }
+	if !a.SavesCheatApolloHas("PPSA07642") || !a.SavesCheatApolloHas("CUSA00001") || a.SavesCheatApolloHas("PPSA00001") {
+		t.Fatal("which games Apollo may have something for")
+	}
+	if title, err := a.SavesCheatApollo("PPSA07642"); err != nil || title != "PPSA07642" {
+		t.Fatalf("fetch %q %v", title, err)
+	}
+	cheats, _ := a.SavesCheats("PPSA07642")
+	if len(cheats) != 4 {
+		t.Fatalf("cheats %+v", cheats)
+	}
+	for _, c := range cheats {
+		if !c.Required || !c.Applicable {
+			t.Fatalf("%+v", c)
+		}
 	}
 }

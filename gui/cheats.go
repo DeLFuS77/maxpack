@@ -580,12 +580,13 @@ func cheatMatch(c *savesEditCopy, want string) []string {
 // new copy beside it (as the editor's Save does); the copy given stays as it was. The "(Required)" cheats of the files
 // they touch go first. Nothing is written when any of them cannot be applied whole.
 func (a *App) SavesCheatApply(copyPath string, chosen []int) (string, error) {
-	view, err := a.SavesEditOpen(copyPath)
+	// the copy as it is: the cheats file's own lines decrypt it
+	c, err := savesOpenCopy(copyPath)
 	if err != nil {
 		return "", err
 	}
+	view := SavesEditView{ID: savesEditRegister(c)}
 	defer a.SavesEditClose(view.ID)
-	c, _ := a.savesEditGet(view.ID)
 	title, _ := c.manifest["title_id"].(string)
 	p, err := a.cheatsRead(title)
 	if err != nil {
@@ -659,108 +660,220 @@ func (a *App) SavesCheatApply(copyPath string, chosen []int) (string, error) {
 	// a "(Required)" cheat is most often the save's checksum: it goes after the changes
 	for _, j := range append(append(opening, jobs...), required...) {
 		for _, file := range j.files {
-			if len(j.cheat.sw) > 0 {
-				if patches, err = a.saveWizardRun(view.ID, c, file, j.cheat, patches); err != nil {
-					return "", err
-				}
-				continue
-			}
-			size := c.files[file].size
-			st := &cheatState{vars: map[string][]byte{}, size: size, lo: 0, hi: size - 1, crc: map[string]uint64{}}
-			vars := st.vars
-			for _, op := range j.cheat.ops {
-				switch op.kind {
-				case "set":
-					v, err := cheatEval(c, file, op.expr, vars[op.name], st, patches)
-					if err != nil {
-						return "", cheatError("outside", j.cheat.Name+": "+err.Error())
-					}
-					vars[op.name] = v
-					continue
-				case "range":
-					l, e1 := st.pos(op.expr, false)
-					h, e2 := st.pos(op.expr2, true)
-					if e1 != nil || e2 != nil || l < 0 || h < l || h >= size {
-						return "", cheatError("outside", j.cheat.Name)
-					}
-					st.lo, st.hi = l, h
-					continue
-				case "pointer":
-					at, err := st.pos(op.expr, false)
-					if err != nil || at < 0 || at > size {
-						return "", cheatError("outside", j.cheat.Name)
-					}
-					st.pointer = at
-					if terms := cheatTerms(op.expr); terms[0][1] == "eof" || terms[0][1] == "lastbyte" {
-						st.fromEnd = true
-					}
-					continue
-				case "crcparam":
-					st.crc[op.name], _ = cheatCRCParam(op.name, op.expr)
-					continue
-				case "crypt":
-					// whole 8-byte blocks of the range, as Apollo does; what is left of it stays as it is
-					n := (st.hi - st.lo + 1) / blowfish.BlockSize * blowfish.BlockSize
-					if n > cheatCryptMax {
-						return "", cheatError("outside", j.cheat.Name)
-					}
-					cipher, err := blowfish.NewCipher([]byte(op.expr))
-					if err != nil {
-						return "", cheatError("off", j.cheat.Name)
-					}
-					buf, err := c.readPatched(file, st.lo, n, patches)
-					if err != nil {
-						return "", cheatError("outside", j.cheat.Name+": "+err.Error())
-					}
-					for i := 0; i+blowfish.BlockSize <= len(buf); i += blowfish.BlockSize {
-						if op.name == "decrypt" {
-							cipher.Decrypt(buf[i:], buf[i:])
-						} else {
-							cipher.Encrypt(buf[i:], buf[i:])
-						}
-					}
-					patches = append(patches, SavesPatch{File: file, Offset: st.lo, Bytes: base64.StdEncoding.EncodeToString(buf)})
-					continue
-				case "writevar", "writenext":
-					v, at := vars[op.name], op.at
-					if op.kind == "writenext" {
-						at += st.pointer
-					}
-					if at < 0 || at > size || int64(len(v)) > size-at {
-						return "", cheatError("outside", j.cheat.Name)
-					}
-					patches = append(patches, SavesPatch{File: file, Offset: at, Bytes: base64.StdEncoding.EncodeToString(v)})
-					continue
-				}
-				at := op.at
-				if op.search != nil {
-					found := int64(-1)
-					for n, from := 0, int64(0); n < op.nth; n++ {
-						found, err = a.SavesEditFind(view.ID, file, hex.EncodeToString(op.search), true, from, patches)
-						if err != nil {
-							return "", err
-						}
-						if found < 0 {
-							break
-						}
-						from = found + 1
-					}
-					if found < 0 {
-						return "", cheatError("not_found", j.cheat.Name)
-					}
-					if op.at > size-found {
-						return "", cheatError("outside", j.cheat.Name)
-					}
-					at = found + op.at
-				}
-				if at < 0 || at > size || int64(len(op.value)) > size-at {
-					return "", cheatError("outside", j.cheat.Name)
-				}
-				patches = append(patches, SavesPatch{File: file, Offset: at, Bytes: base64.StdEncoding.EncodeToString(op.value)})
+			if patches, err = a.cheatRun(view.ID, c, j.cheat, file, patches); err != nil {
+				return "", err
 			}
 		}
 	}
 	return a.SavesEditSave(view.ID, patches)
+}
+
+// cheatRun applies a cheat's lines to a file of the copy and gives the changes so far with its own after them.
+func (a *App) cheatRun(id string, c *savesEditCopy, ch *SaveCheat, file string, patches []SavesPatch) ([]SavesPatch, error) {
+	var err error
+	if len(ch.sw) > 0 {
+		return a.saveWizardRun(id, c, file, ch, patches)
+	}
+	size := c.files[file].size
+	st := &cheatState{vars: map[string][]byte{}, size: size, lo: 0, hi: size - 1, crc: map[string]uint64{}}
+	vars := st.vars
+	for _, op := range ch.ops {
+		switch op.kind {
+		case "set":
+			v, err := cheatEval(c, file, op.expr, vars[op.name], st, patches)
+			if err != nil {
+				return nil, cheatError("outside", ch.Name+": "+err.Error())
+			}
+			vars[op.name] = v
+			continue
+		case "range":
+			l, e1 := st.pos(op.expr, false)
+			h, e2 := st.pos(op.expr2, true)
+			if e1 != nil || e2 != nil || l < 0 || h < l || h >= size {
+				return nil, cheatError("outside", ch.Name)
+			}
+			st.lo, st.hi = l, h
+			continue
+		case "pointer":
+			at, err := st.pos(op.expr, false)
+			if err != nil || at < 0 || at > size {
+				return nil, cheatError("outside", ch.Name)
+			}
+			st.pointer = at
+			if terms := cheatTerms(op.expr); terms[0][1] == "eof" || terms[0][1] == "lastbyte" {
+				st.fromEnd = true
+			}
+			continue
+		case "crcparam":
+			st.crc[op.name], _ = cheatCRCParam(op.name, op.expr)
+			continue
+		case "crypt":
+			// whole 8-byte blocks of the range, as Apollo does; what is left of it stays as it is
+			n := (st.hi - st.lo + 1) / blowfish.BlockSize * blowfish.BlockSize
+			if n > cheatCryptMax {
+				return nil, cheatError("outside", ch.Name)
+			}
+			cipher, err := blowfish.NewCipher([]byte(op.expr))
+			if err != nil {
+				return nil, cheatError("off", ch.Name)
+			}
+			buf, err := c.readPatched(file, st.lo, n, patches)
+			if err != nil {
+				return nil, cheatError("outside", ch.Name+": "+err.Error())
+			}
+			for i := 0; i+blowfish.BlockSize <= len(buf); i += blowfish.BlockSize {
+				if op.name == "decrypt" {
+					cipher.Decrypt(buf[i:], buf[i:])
+				} else {
+					cipher.Encrypt(buf[i:], buf[i:])
+				}
+			}
+			patches = append(patches, SavesPatch{File: file, Offset: st.lo, Bytes: base64.StdEncoding.EncodeToString(buf)})
+			continue
+		case "writevar", "writenext":
+			v, at := vars[op.name], op.at
+			if op.kind == "writenext" {
+				at += st.pointer
+			}
+			if at < 0 || at > size || int64(len(v)) > size-at {
+				return nil, cheatError("outside", ch.Name)
+			}
+			patches = append(patches, SavesPatch{File: file, Offset: at, Bytes: base64.StdEncoding.EncodeToString(v)})
+			continue
+		}
+		at := op.at
+		if op.search != nil {
+			found := int64(-1)
+			for n, from := 0, int64(0); n < op.nth; n++ {
+				found, err = a.SavesEditFind(id, file, hex.EncodeToString(op.search), true, from, patches)
+				if err != nil {
+					return nil, err
+				}
+				if found < 0 {
+					break
+				}
+				from = found + 1
+			}
+			if found < 0 {
+				return nil, cheatError("not_found", ch.Name)
+			}
+			if op.at > size-found {
+				return nil, cheatError("outside", ch.Name)
+			}
+			at = found + op.at
+		}
+		if at < 0 || at > size || int64(len(op.value)) > size-at {
+			return nil, cheatError("outside", ch.Name)
+		}
+		patches = append(patches, SavesPatch{File: file, Offset: at, Bytes: base64.StdEncoding.EncodeToString(op.value)})
+	}
+	return patches, nil
+}
+
+// cheatsRequired gives the "(Required)" cheats of a game's file that apply to a file of the copy: the ones that
+// decrypt it, and the rest (checksums, encrypting again), each in the file's order. ok is false when one of them
+// is not applied by MaxPack.
+func cheatsRequired(c *savesEditCopy, p *SavePatch, file string) (opening, closing []*SaveCheat, ok bool) {
+	for i := range p.Cheats {
+		ch := &p.Cheats[i]
+		if !ch.Required {
+			continue
+		}
+		mine := false
+		for _, f := range cheatFiles(c, ch.Target) {
+			mine = mine || f == file
+		}
+		if !mine {
+			continue
+		}
+		if ch.Why != "" {
+			return nil, nil, false
+		}
+		if ch.decrypts() {
+			opening = append(opening, ch)
+		} else {
+			closing = append(closing, ch)
+		}
+	}
+	return opening, closing, true
+}
+
+// cheatsDecode lays the plain bytes of each file the game's cheats file decrypts over the copy opened, so it reads
+// plain from then on. A file is taken only when the file's own lines give it back byte for byte (decrypted, then
+// signed and encrypted again): a recipe that is not this save's leaves it as it is.
+func (a *App) cheatsDecode(id string, c *savesEditCopy) {
+	title, _ := c.manifest["title_id"].(string)
+	p, err := a.cheatsRead(title)
+	if err != nil || len(p.Cheats) == 0 {
+		return
+	}
+	layer := map[string][]savesChange{}
+files:
+	for _, file := range c.order {
+		if c.files[file].readOnly {
+			continue
+		}
+		opening, closing, ok := cheatsRequired(c, &p, file)
+		if !ok || len(opening) == 0 {
+			continue
+		}
+		var patches []SavesPatch
+		for _, ch := range opening {
+			if patches, err = a.cheatRun(id, c, ch, file, patches); err != nil {
+				continue files
+			}
+		}
+		plain := len(patches)
+		for _, ch := range closing {
+			if patches, err = a.cheatRun(id, c, ch, file, patches); err != nil {
+				continue files
+			}
+		}
+		size := c.files[file].size
+		for at := int64(0); at < size; at += savesEditChunk {
+			back, e1 := c.readPatched(file, at, min(savesEditChunk, size-at), patches)
+			raw, e2 := c.readRaw(file, at, int64(len(back)))
+			if e1 != nil || e2 != nil || !bytes.Equal(back, raw) {
+				continue files
+			}
+		}
+		changes, err := c.changes(patches[:plain], file)
+		if err != nil {
+			continue
+		}
+		layer[file] = changes[file]
+	}
+	if len(layer) > 0 {
+		c.layer = layer
+	}
+}
+
+// cheatsSeal adds to the changes what signs and encrypts again each file the copy shows plain.
+func (a *App) cheatsSeal(id string, c *savesEditCopy, patches []SavesPatch) ([]SavesPatch, error) {
+	if len(c.layer) == 0 {
+		return patches, nil
+	}
+	title, _ := c.manifest["title_id"].(string)
+	p, err := a.cheatsRead(title)
+	if err != nil {
+		return nil, err
+	}
+	for _, file := range c.order {
+		if len(c.layer[file]) == 0 {
+			continue
+		}
+		// with nothing to close it (the cheats file changed meanwhile) the save would be written plain
+		_, closing, ok := cheatsRequired(c, &p, file)
+		if !ok || len(closing) == 0 {
+			return nil, cheatError("required", file)
+		}
+		for _, ch := range closing {
+			if patches, err = a.cheatRun(id, c, ch, file, patches); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return patches, nil
 }
 
 // SavesCheatImport asks for a .savepatch file and adds its cheats to the game its first line names (or its file name).

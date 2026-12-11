@@ -67,6 +67,9 @@ type savesEditCopy struct {
 	manifest map[string]any
 	order    []string // the files, in the manifest's order
 	files    map[string]savesEditEntry
+	// a file the game's cheats file decrypts (cheats.go cheatsDecode): its plain bytes, laid over what is read, so the
+	// editor, the search and the comparison see the save as the game does; Save signs and encrypts it again
+	layer map[string][]savesChange
 }
 
 type savesEditEntry struct {
@@ -206,18 +209,25 @@ func (a *App) savesEditGet(id string) (*savesEditCopy, error) {
 	return c, nil
 }
 
-// SavesEditOpen opens a copy for another user in the editor.
-func (a *App) SavesEditOpen(p string) (SavesEditView, error) {
-	c, err := savesOpenCopy(p)
-	if err != nil {
-		return SavesEditView{}, err
-	}
+// savesEditRegister keeps a copy opened and gives the id the page names it by.
+func savesEditRegister(c *savesEditCopy) string {
 	var raw [8]byte
 	rand.Read(raw[:])
 	id := hex.EncodeToString(raw[:])
 	savesEdits.Lock()
 	savesEdits.open[id] = c
 	savesEdits.Unlock()
+	return id
+}
+
+// SavesEditOpen opens a copy for another user in the editor. A file the game's cheats file decrypts is shown plain.
+func (a *App) SavesEditOpen(p string) (SavesEditView, error) {
+	c, err := savesOpenCopy(p)
+	if err != nil {
+		return SavesEditView{}, err
+	}
+	id := savesEditRegister(c)
+	a.cheatsDecode(id, c)
 	view := SavesEditView{ID: id, Name: c.name}
 	for _, name := range c.order {
 		e := c.files[name]
@@ -233,8 +243,17 @@ func (a *App) SavesEditClose(id string) {
 	savesEdits.Unlock()
 }
 
-// readAt reads length bytes of a file of the copy from offset (fewer at its end).
+// readAt reads length bytes of a file of the copy from offset (fewer at its end), plain when the file is decrypted.
 func (c *savesEditCopy) readAt(name string, offset, length int64) ([]byte, error) {
+	buf, err := c.readRaw(name, offset, length)
+	if err == nil {
+		apply(buf, offset, c.layer[name])
+	}
+	return buf, err
+}
+
+// readRaw reads them as they are in the copy.
+func (c *savesEditCopy) readRaw(name string, offset, length int64) ([]byte, error) {
 	e, ok := c.files[name]
 	if !ok {
 		return nil, fmt.Errorf("%s is not in the copy", name)
@@ -379,6 +398,12 @@ func (a *App) SavesEditDiff(id, file, otherPath string) ([]SavesRange, error) {
 	if err != nil {
 		return nil, err
 	}
+	// the other copy is read as this one is: plain, when the game's cheats file decrypts it
+	if len(c.layer[file]) > 0 {
+		otherID := savesEditRegister(other)
+		defer a.SavesEditClose(otherID)
+		a.cheatsDecode(otherID, other)
+	}
 	oe, ok := other.files[file]
 	if !ok {
 		return nil, fmt.Errorf("the other copy has no %s", file)
@@ -424,6 +449,13 @@ func (a *App) SavesEditDiff(id, file, otherPath string) ([]SavesRange, error) {
 func (a *App) SavesEditSave(id string, patches []SavesPatch) (string, error) {
 	c, err := a.savesEditGet(id)
 	if err != nil {
+		return "", err
+	}
+	if _, err := c.changes(patches, ""); err != nil {
+		return "", err
+	}
+	// a file shown plain is signed and encrypted again, with the changes in it
+	if patches, err = a.cheatsSeal(id, c, patches); err != nil {
 		return "", err
 	}
 	all, err := c.changes(patches, "")

@@ -9,6 +9,8 @@ All notable changes to MaxPack are listed here. The format follows
 ### Added
 
 - **Cheats for saves that protect themselves**: a cheat file may now decrypt the save, change it, and sign and encrypt it again. MaxPack applies the lines Apollo's files use for that: `DECRYPT` and `ENCRYPT blowfish_ecb("key")` of a range, `hmac_sha1("key")`, a CRC-32 with `set crc_*` parameters, `set pointer`, a variable written at the pointer (`write next`), and positions such as `[end]+0x0F`, `EOF-3` or `pointer`. A "(Required)" cheat that decrypts runs before the cheats chosen, the others after them. Checked with a real save of The Last of Us Part I (PPSA07642) and the lines of Apollo's file for The Last of Us Part II: unchanged, the save comes back byte for byte. Not tried on a console yet.
+- **The editor shows such a save plain**: when a game's cheats file has the lines that decrypt its save, the editor, its search and its comparison with another copy work on the plain save, and **Save** signs and encrypts it again. A copy is shown plain only when those lines give it back byte for byte; any other is shown as it is. A change kept with **Save as a cheat** is written for the plain save.
+- **The Last of Us Part I (PS5)**: **Find Apollo's cheats** now brings the lines that open and sign its saves, taken from Apollo's file of The Last of Us Part II. It brings no cheats: the save is laid out otherwise.
 
 ## [1.7.0-beta.2] - 2026-12-09
 

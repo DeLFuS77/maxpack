@@ -6784,10 +6784,11 @@ async function edCheat() {
 
 // the cheats of a copy's game, with a box each; those chosen are applied to a new copy
 async function savesCheatsFor(f, slot) {
-  const ps4 = slot.tid.startsWith("CUSA");
+  // Apollo's collection may have something: any PS4 game, and the PS5 games whose saves a PS4 game's lines open
+  const ps4 = await go.call("SavesCheatApolloHas", slot.tid).catch(() => slot.tid.startsWith("CUSA"));
   const list = await go.call("SavesCheats", slot.tid).catch(error => { toast(cheatText(message(error))); return null; });
   if (!list) return;
-  // a PS4 game can take Apollo's cheats: the dialog opens with its button even when there are none yet
+  // such a game can take Apollo's lines: the dialog opens with its button even when there are none yet
   if (!list.length && !ps4) { toast(t("savesCheatsNone")); return; }
   $("saves-cheats-apollo").hidden = !ps4;
   $("saves-cheats-apollo").onclick = async () => {

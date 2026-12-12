@@ -1192,4 +1192,9 @@ texts.es = {
   savesOpenBroughtTip: "Tu consola abre esta copia de seguridad y da una copia que el editor y los trucos pueden usar.",
   savesOpenBroughtDone: "Abierta: la copia nueva ya tiene Editar y Trucos.",
   savesErrOpenFailed: "Tu consola no ha podido abrir esta partida.",
+  savesSealBack: "Preparar para devolver",
+  savesSealBackTip: "Tu consola mete los cambios de esta copia en la partida traída de la otra consola y da una copia de seguridad para enviar allí.",
+  savesSealBackDone: "Lista: envía la copia de seguridad nueva con «A otra consola».",
+  savesErrSealFailed: "Tu consola no ha podido meter los cambios en esa partida.",
+  savesErrNoBase: "Esta copia no viene de una partida traída de otra consola.",
 };

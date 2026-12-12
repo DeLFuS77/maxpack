@@ -1196,4 +1196,9 @@ texts.en = {
   savesOpenBroughtTip: "Your console opens this backup copy and gives a copy the editor and the cheats can use.",
   savesOpenBroughtDone: "Opened: the new copy has Edit and Cheats.",
   savesErrOpenFailed: "Your console could not open this save.",
+  savesSealBack: "Prepare to send back",
+  savesSealBackTip: "Your console puts this copy's changes into the save brought from the other console and gives a backup copy to send there.",
+  savesSealBackDone: "Ready: send the new backup copy with To another console.",
+  savesErrSealFailed: "Your console could not put the changes into that save.",
+  savesErrNoBase: "This copy does not come from a save brought from another console.",
 };

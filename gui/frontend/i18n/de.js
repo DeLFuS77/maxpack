@@ -1192,4 +1192,9 @@ texts.de = {
   savesOpenBroughtTip: "Deine Konsole öffnet diese Sicherungskopie und liefert eine Kopie, die Editor und Cheats nutzen können.",
   savesOpenBroughtDone: "Geöffnet: Die neue Kopie hat Bearbeiten und Cheats.",
   savesErrOpenFailed: "Deine Konsole konnte diesen Spielstand nicht öffnen.",
+  savesSealBack: "Zum Zurücksenden vorbereiten",
+  savesSealBackTip: "Deine Konsole überträgt die Änderungen dieser Kopie in den von der anderen Konsole geholten Spielstand und liefert eine Sicherungskopie zum Senden.",
+  savesSealBackDone: "Fertig: Sende die neue Sicherungskopie mit „An andere Konsole“.",
+  savesErrSealFailed: "Deine Konsole konnte die Änderungen nicht in diesen Spielstand übertragen.",
+  savesErrNoBase: "Diese Kopie stammt nicht von einem Spielstand, der von einer anderen Konsole geholt wurde.",
 };

@@ -3,9 +3,12 @@
 package main
 
 import (
+	"archive/zip"
 	"context"
 	"encoding/json"
+	"io"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 )
@@ -64,36 +67,44 @@ func (a *App) SavesOpenBrought(name string) SavesResult {
 	if before.Last != nil {
 		seq = before.Last.Seq
 	}
-	// the copy goes to the console, unless it is there already (its name says its save and its time)
-	there := false
-	for _, b := range before.Backups {
-		there = there || (b.Drive == "internal" && b.Name == name)
+	if r := a.savesOnConsole(before, name); r.Error != "" {
+		return r
 	}
-	if !there {
-		if r := a.SavesUpload(filepath.Join(a.SavesFolder(), name)); r.Error != "" && !(r.Error == "console" && r.Code == "exists") {
-			return r
-		}
-	}
-	made, size, r := a.savesOpenWait(name, seq)
+	made, size, r := a.savesConsoleJob("/api/saves/open", map[string]any{"drive": "internal", "name": name}, name, "_o.mpsave", "open_failed", seq)
 	if r.Error != "" {
 		return r
 	}
 	return a.SavesDownload("internal", made, size)
 }
 
-// savesOpenWait asks the console to open the copy and waits for that job to end: the name and size of the open copy
-// it made. SavesStop ends the wait, and the console is told to cancel.
-func (a *App) savesOpenWait(name string, seq int64) (string, int64, SavesResult) {
+// savesOnConsole sends a backup of the saves folder to the console, unless the console lists it already (its name
+// says its save and its time).
+func (a *App) savesOnConsole(st savesJobState, name string) SavesResult {
+	for _, b := range st.Backups {
+		if b.Drive == "internal" && b.Name == name {
+			return SavesResult{}
+		}
+	}
+	if r := a.SavesUpload(filepath.Join(a.SavesFolder(), name)); r.Error != "" && !(r.Error == "console" && r.Code == "exists") {
+		return r
+	}
+	return SavesResult{}
+}
+
+// savesConsoleJob asks the console for a job on backups (route, body) and waits for it to end: the name and size of
+// the backup it made, which must be of the same save as `of` and end in `suffix`. A job that fails gives the error
+// `failed` with what the console said. SavesStop ends the wait, and the console is told to cancel.
+func (a *App) savesConsoleJob(route string, body map[string]any, of, suffix, failed string, seq int64) (string, int64, SavesResult) {
 	ctx, done, ok := a.savesBegin()
 	if !ok {
 		return "", 0, SavesResult{Error: "busy"}
 	}
 	defer done()
-	if _, r := a.savesAsk("POST", "/api/saves/open", map[string]any{"drive": "internal", "name": name}); r.Error != "" {
+	if _, r := a.savesAsk("POST", route, body); r.Error != "" {
 		return "", 0, r
 	}
-	// the open copy is of the same save: <title>_<save>_<user>_ and then its own time
-	prefix := name[:len(name)-len("20120116-220000_x.mpsave")]
+	// the backup made is of the same save: <title>_<save>_<user>_ and then its own time
+	prefix := savesNamePrefix(of)
 	deadline := time.Now().Add(savesOpenWait)
 	for {
 		st, r := a.savesJobState()
@@ -104,19 +115,19 @@ func (a *App) savesOpenWait(name string, seq int64) (string, int64, SavesResult)
 		if !busy && st.Last != nil && st.Last.Seq != seq {
 			switch st.Last.End {
 			case "done":
-				// (another job that ended meanwhile is not this one's copy)
-				if !savesValidName(st.Last.Name) || !strings.HasSuffix(st.Last.Name, "_o.mpsave") || !strings.HasPrefix(st.Last.Name, prefix) {
-					return "", 0, SavesResult{Error: "open_failed", Message: "the console named no open copy of this save"}
+				// (another job that ended meanwhile is not this one's)
+				if !savesValidName(st.Last.Name) || !strings.HasSuffix(st.Last.Name, suffix) || !strings.HasPrefix(st.Last.Name, prefix) {
+					return "", 0, SavesResult{Error: failed, Message: "the console named no copy of this save"}
 				}
 				return st.Last.Name, st.Last.Size, SavesResult{}
 			case "cancelled":
 				return "", 0, SavesResult{Error: "cancelled"}
 			default:
-				return "", 0, SavesResult{Error: "open_failed", Message: st.Last.Detail}
+				return "", 0, SavesResult{Error: failed, Message: st.Last.Detail}
 			}
 		}
 		if time.Now().After(deadline) {
-			return "", 0, SavesResult{Error: "open_failed", Message: "the console did not finish in time"}
+			return "", 0, SavesResult{Error: failed, Message: "the console did not finish in time"}
 		}
 		select {
 		case <-ctx.Done():
@@ -125,4 +136,81 @@ func (a *App) savesOpenWait(name string, seq int64) (string, int64, SavesResult)
 		case <-time.After(savesOpenPoll):
 		}
 	}
+}
+
+// savesNamePrefix is what the names of the backups of one save of one user begin with: "<title>_<save>_<user>_".
+func savesNamePrefix(name string) string {
+	return name[:len(name)-len("20120116-220000_x.mpsave")]
+}
+
+// savesBroughtBase finds, in the saves folder, the backup copy a save was brought from another console as (its
+// manifest says so), the newest of the same save and user as `name`; "" when there is none.
+func (a *App) savesBroughtBase(name string) string {
+	matches, _ := filepath.Glob(filepath.Join(a.SavesFolder(), savesNamePrefix(name)+"*_x.mpsave"))
+	sort.Sort(sort.Reverse(sort.StringSlice(matches)))
+	for _, p := range matches {
+		if savesNamePrefix(filepath.Base(p)) == savesNamePrefix(name) && savesManifestSource(p) == "data-transfer" {
+			return filepath.Base(p)
+		}
+	}
+	return ""
+}
+
+// the "source" of a backup's manifest: "data-transfer" for one brought from another console
+func savesManifestSource(mpsavePath string) string {
+	z, err := zip.OpenReader(mpsavePath)
+	if err != nil {
+		return ""
+	}
+	defer z.Close()
+	for _, f := range z.File {
+		if f.Name != "manifest.json" {
+			continue
+		}
+		rc, err := f.Open()
+		if err != nil {
+			return ""
+		}
+		raw, _ := io.ReadAll(io.LimitReader(rc, 1<<20))
+		rc.Close()
+		var m struct {
+			Source string `json:"source"`
+		}
+		json.Unmarshal(raw, &m)
+		return m.Source
+	}
+	return ""
+}
+
+// SavesSealBack is the way back of SavesOpenBrought: the copy for another user `name` (one opened from a save
+// brought from another console, and changed with the editor or a cheat) is put back into that save, on the
+// console: Path is a new backup copy in the saves folder, which Send to another console takes. Error "no_base"
+// when the saves folder has no backup copy brought from another console of that save; "seal_failed" when the
+// console could not do it.
+func (a *App) SavesSealBack(name string) SavesResult {
+	if !savesValidName(name) || filepath.Base(name) != name || !strings.HasSuffix(name, "_o.mpsave") || len(name) <= len("20120116-220000_o.mpsave") {
+		return SavesResult{Error: "bad_name"}
+	}
+	base := a.savesBroughtBase(name)
+	if base == "" {
+		return SavesResult{Error: "no_base"}
+	}
+	before, r := a.savesJobState()
+	if r.Error != "" {
+		return r
+	}
+	var seq int64 = -1
+	if before.Last != nil {
+		seq = before.Last.Seq
+	}
+	for _, n := range []string{base, name} {
+		if r := a.savesOnConsole(before, n); r.Error != "" {
+			return r
+		}
+	}
+	made, size, r := a.savesConsoleJob("/api/saves/seal", map[string]any{"drive": "internal", "name": base, "with": name}, base, "_x.mpsave", "seal_failed", seq)
+	if r.Error != "" {
+		return r
+	}
+	return a.SavesDownload("internal", made, size)
 }

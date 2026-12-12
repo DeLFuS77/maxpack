@@ -1192,4 +1192,9 @@ texts.ko = {
   savesOpenBroughtTip: "내 콘솔이 이 백업 사본을 열어 편집기와 치트가 쓸 수 있는 사본을 만듭니다.",
   savesOpenBroughtDone: "열었습니다. 새 사본에서 편집과 치트를 쓸 수 있습니다.",
   savesErrOpenFailed: "내 콘솔이 이 세이브를 열지 못했습니다.",
+  savesSealBack: "되돌리기 준비",
+  savesSealBackTip: "내 콘솔이 이 사본의 변경 내용을 다른 콘솔에서 가져온 세이브에 넣고, 그쪽으로 보낼 백업 사본을 만듭니다.",
+  savesSealBackDone: "준비 완료: 새 백업 사본을 '다른 콘솔로'로 보내세요.",
+  savesErrSealFailed: "내 콘솔이 변경 내용을 그 세이브에 넣지 못했습니다.",
+  savesErrNoBase: "이 사본은 다른 콘솔에서 가져온 세이브의 것이 아닙니다.",
 };

@@ -1192,4 +1192,9 @@ texts.ja = {
   savesOpenBroughtTip: "あなたのコンソールがこのバックアップコピーを開き、エディターとチートで使えるコピーを作ります。",
   savesOpenBroughtDone: "開きました。新しいコピーで編集とチートが使えます。",
   savesErrOpenFailed: "あなたのコンソールはこのセーブを開けませんでした。",
+  savesSealBack: "戻すために準備",
+  savesSealBackTip: "あなたのコンソールが、このコピーの変更を別のコンソールから取り込んだセーブに入れ、そこへ送るバックアップコピーを作ります。",
+  savesSealBackDone: "準備完了：新しいバックアップコピーを「別の本体へ」で送ってください。",
+  savesErrSealFailed: "あなたのコンソールは変更をそのセーブに入れられませんでした。",
+  savesErrNoBase: "このコピーは別のコンソールから取り込んだセーブのものではありません。",
 };

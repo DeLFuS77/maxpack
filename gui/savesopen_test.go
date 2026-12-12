@@ -3,6 +3,7 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/json"
 	"io"
@@ -20,19 +21,20 @@ import (
 // openConsole stands for the console: it takes the upload, opens the copy asked for (after a job that is seen at
 // work once) and serves the open copy, or ends the way `end` says.
 type openConsole struct {
-	mu       sync.Mutex
-	uploaded bytes.Buffer
-	finished string
-	exists   bool   // the copy is already on the console
-	end      string // "done", "failed" or "cancelled"
-	asked    map[string]string
-	polls    int
-	seq      int
-	open     []byte
-	noRoute  bool // a console that does not have /api/saves/open
-	made     string
-	hangs    bool // the job never ends
-	stopped  bool // the console was told to cancel
+	mu          sync.Mutex
+	uploaded    bytes.Buffer
+	finished    string
+	exists      bool   // the copy is already on the console
+	end         string // "done", "failed" or "cancelled"
+	asked       map[string]string
+	polls       int
+	seq         int
+	open        []byte
+	noRoute     bool // a console that does not have /api/saves/open
+	made        string
+	finishedAll []string
+	hangs       bool // the job never ends
+	stopped     bool // the console was told to cancel
 }
 
 const openMade = "PPSA08329_SAVE0_1a2b3c4d_20261212-190000_o.mpsave"
@@ -71,14 +73,18 @@ func (c *openConsole) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var req struct{ Name string }
 		json.Unmarshal(body, &req)
 		c.finished = req.Name
+		c.finishedAll = append(c.finishedAll, req.Name)
 		io.WriteString(w, `{"ok":true}`)
 	case r.Method == "POST" && r.URL.Path == "/api/saves/cancel":
 		c.stopped = true
 		io.WriteString(w, `{"ok":true}`)
+	case r.Method == "POST" && r.URL.Path == "/api/saves/seal" && !c.noRoute:
+		json.Unmarshal(body, &c.asked)
+		io.WriteString(w, `{"ok":true}`)
 	case r.Method == "POST" && r.URL.Path == "/api/saves/open" && !c.noRoute:
 		json.Unmarshal(body, &c.asked)
 		io.WriteString(w, `{"ok":true}`)
-	case r.Method == "GET" && r.URL.Path == "/api/saves/file" && r.URL.Query().Get("name") == openMade:
+	case r.Method == "GET" && r.URL.Path == "/api/saves/file" && r.URL.Query().Get("name") == c.made:
 		w.Header().Set("Content-Length", strconv.Itoa(len(c.open)))
 		w.Write(c.open)
 	default:
@@ -170,6 +176,78 @@ func TestSavesOpenBroughtRefused(t *testing.T) {
 	}
 	for _, bad := range []string{"PPSA08329_SAVE0_1a2b3c4d_20261212-180000_o.mpsave", "../x_x.mpsave", ""} {
 		if r := a.SavesOpenBrought(bad); r.Error != "bad_name" {
+			t.Errorf("%q: %+v", bad, r)
+		}
+	}
+}
+
+// brought writes a backup copy as Bring from another console keeps it (its manifest says where it is from), or one
+// the console made (no such word).
+func broughtCopy(t *testing.T, dir, name, source string) {
+	t.Helper()
+	f, err := os.Create(filepath.Join(dir, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	w := zip.NewWriter(f)
+	h, _ := w.CreateHeader(&zip.FileHeader{Name: "image/sdimg_SAVE0", Method: zip.Store})
+	h.Write([]byte("sealed image"))
+	m := map[string]any{"format": 1, "kind": "encrypted", "title_id": "PPSA08329", "dir_name": "SAVE0", "uid": "1a2b3c4d"}
+	if source != "" {
+		m["source"] = source
+	}
+	raw, _ := json.Marshal(m)
+	h, _ = w.CreateHeader(&zip.FileHeader{Name: "manifest.json", Method: zip.Store})
+	h.Write(raw)
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The way back: the changed copy and the backup copy it was opened from go up, the console puts the changes into
+// the save, and the new backup copy comes down. The backup copy is the one brought from another console, not one
+// the console made of the same save later.
+func TestSavesSealBack(t *testing.T) {
+	const sealed = "PPSA08329_SAVE0_1a2b3c4d_20261212-200000_x.mpsave"
+	const changed = "PPSA08329_SAVE0_1a2b3c4d_20261212-193000_o.mpsave"
+	c := &openConsole{end: "done", open: []byte("the save with the changes, sealed"), made: sealed}
+	a, dir, _ := openSetup(t, c)
+	os.Remove(filepath.Join(dir, "PPSA08329_SAVE0_1a2b3c4d_20261212-180000_x.mpsave"))
+	broughtCopy(t, dir, "PPSA08329_SAVE0_1a2b3c4d_20261212-180000_x.mpsave", "data-transfer")
+	broughtCopy(t, dir, "PPSA08329_SAVE0_1a2b3c4d_20261212-195000_x.mpsave", "")              // a later one, made by the console
+	broughtCopy(t, dir, "PPSA08329_SAVE9_1a2b3c4d_20261212-199000_x.mpsave", "data-transfer") // another save
+	os.WriteFile(filepath.Join(dir, changed), []byte("changed open copy"), 0o644)
+	r := a.SavesSealBack(changed)
+	if r.Error != "" || r.Path != filepath.Join(dir, sealed) {
+		t.Fatalf("%+v", r)
+	}
+	if got, _ := os.ReadFile(r.Path); !bytes.Equal(got, c.open) {
+		t.Error("the new backup copy is not the one the console made")
+	}
+	if c.asked["name"] != "PPSA08329_SAVE0_1a2b3c4d_20261212-180000_x.mpsave" || c.asked["with"] != changed || c.asked["drive"] != "internal" {
+		t.Errorf("the console was asked %v", c.asked)
+	}
+	if strings.Join(c.finishedAll, ",") != "PPSA08329_SAVE0_1a2b3c4d_20261212-180000_x.mpsave,"+changed {
+		t.Errorf("what went up: %v", c.finishedAll)
+	}
+	// a copy that comes from no save brought from another console
+	other := "PPSA00001_SAVE0_1a2b3c4d_20261212-193000_o.mpsave"
+	os.WriteFile(filepath.Join(dir, other), []byte("x"), 0o644)
+	if r := a.SavesSealBack(other); r.Error != "no_base" {
+		t.Errorf("no backup copy to put it into: %+v", r)
+	}
+	// the console could not do it: said with what it said
+	c = &openConsole{end: "failed", made: sealed}
+	a, dir, _ = openSetup(t, c)
+	os.Remove(filepath.Join(dir, "PPSA08329_SAVE0_1a2b3c4d_20261212-180000_x.mpsave"))
+	broughtCopy(t, dir, "PPSA08329_SAVE0_1a2b3c4d_20261212-180000_x.mpsave", "data-transfer")
+	os.WriteFile(filepath.Join(dir, changed), []byte("changed open copy"), 0o644)
+	if r := a.SavesSealBack(changed); r.Error != "seal_failed" || !strings.Contains(r.Message, "mount") {
+		t.Errorf("a console that cannot: %+v", r)
+	}
+	for _, bad := range []string{"PPSA08329_SAVE0_1a2b3c4d_20261212-180000_x.mpsave", "../y_o.mpsave", ""} {
+		if r := a.SavesSealBack(bad); r.Error != "bad_name" {
 			t.Errorf("%q: %+v", bad, r)
 		}
 	}

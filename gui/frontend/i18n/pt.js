@@ -1192,4 +1192,9 @@ texts.pt = {
   savesOpenBroughtTip: "Seu console abre esta cópia de segurança e entrega uma cópia que o editor e os truques podem usar.",
   savesOpenBroughtDone: "Aberta: a nova cópia tem Editar e Truques.",
   savesErrOpenFailed: "Seu console não conseguiu abrir este save.",
+  savesSealBack: "Preparar para devolver",
+  savesSealBackTip: "Seu console coloca as alterações desta cópia no save trazido do outro console e entrega uma cópia de segurança para enviar para lá.",
+  savesSealBackDone: "Pronta: envie a nova cópia de segurança com «Para outra consola».",
+  savesErrSealFailed: "Seu console não conseguiu colocar as alterações nesse save.",
+  savesErrNoBase: "Esta cópia não vem de um save trazido de outro console.",
 };

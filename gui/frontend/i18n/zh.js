@@ -1192,4 +1192,9 @@ texts.zh = {
   savesOpenBroughtTip: "你的主机会打开这个备份副本，并生成编辑器和作弊可用的副本。",
   savesOpenBroughtDone: "已打开：新副本可以编辑和使用作弊。",
   savesErrOpenFailed: "你的主机无法打开这个存档。",
+  savesSealBack: "准备送回",
+  savesSealBackTip: "你的主机会把这个副本的改动放进从另一台主机取回的存档，并生成可送回那里的备份副本。",
+  savesSealBackDone: "已就绪：用“发送到另一台主机”发送新的备份副本。",
+  savesErrSealFailed: "你的主机无法把改动放进那个存档。",
+  savesErrNoBase: "这个副本不是来自从另一台主机取回的存档。",
 };

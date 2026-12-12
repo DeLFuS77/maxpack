@@ -1192,4 +1192,9 @@ texts.fr = {
   savesOpenBroughtTip: "Votre console ouvre cette copie de sauvegarde et donne une copie utilisable par l'éditeur et les astuces.",
   savesOpenBroughtDone: "Ouverte : la nouvelle copie a Modifier et Astuces.",
   savesErrOpenFailed: "Votre console n'a pas pu ouvrir cette sauvegarde.",
+  savesSealBack: "Préparer pour renvoyer",
+  savesSealBackTip: "Votre console met les changements de cette copie dans la sauvegarde récupérée de l'autre console et donne une copie de sauvegarde à y envoyer.",
+  savesSealBackDone: "Prête : envoyez la nouvelle copie de sauvegarde avec « Vers une autre console ».",
+  savesErrSealFailed: "Votre console n'a pas pu mettre les changements dans cette sauvegarde.",
+  savesErrNoBase: "Cette copie ne vient pas d'une sauvegarde récupérée d'une autre console.",
 };

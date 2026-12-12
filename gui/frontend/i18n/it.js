@@ -1192,4 +1192,9 @@ texts.it = {
   savesOpenBroughtTip: "La tua console apre questa copia di backup e fornisce una copia utilizzabile dall'editor e dai trucchi.",
   savesOpenBroughtDone: "Aperta: la nuova copia ha Modifica e Trucchi.",
   savesErrOpenFailed: "La tua console non è riuscita ad aprire questo salvataggio.",
+  savesSealBack: "Prepara per rimandare",
+  savesSealBackTip: "La tua console inserisce le modifiche di questa copia nel salvataggio portato dall'altra console e fornisce una copia di backup da inviare lì.",
+  savesSealBackDone: "Pronta: invia la nuova copia di backup con «A un'altra console».",
+  savesErrSealFailed: "La tua console non è riuscita a inserire le modifiche in quel salvataggio.",
+  savesErrNoBase: "Questa copia non proviene da un salvataggio portato da un'altra console.",
 };

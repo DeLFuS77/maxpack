@@ -5446,7 +5446,7 @@ function savesFileGroups(files, names) {
 function savesErrorText(error, code, detail) {
   const byError = { no_console: "savesErrNoConsole", unreachable: "consoleUnreachable", bad_code: "savesErrCode", locked: "savesErrLocked",
     receive_off: "consoleReceiveOff", old_console: "savesErrOld", bad_name: "savesErrName", exists: "savesErrExists", io: "savesErrIo",
-    cancelled: "savesErrCancelled", stopped: "savesErrCancelled", busy: "savesErrBusy", cheat: "savesCheatFailed", open_failed: "savesErrOpenFailed",
+    cancelled: "savesErrCancelled", stopped: "savesErrCancelled", busy: "savesErrBusy", cheat: "savesCheatFailed", open_failed: "savesErrOpenFailed", seal_failed: "savesErrSealFailed", no_base: "savesErrNoBase",
     bad_account: "savesErrAccount", bad_user: "savesErrUser", bad_backup: "savesErrBackup", no_network: "savesErrNetwork",
     transfer: "savesErrTransfer", bad_title: "savesErrTitle", same_game: "savesErrSameGame", other_platform: "savesErrPlatform",
     ps4_convert: "savesErrPs4Convert" };
@@ -5458,7 +5458,7 @@ function savesErrorText(error, code, detail) {
   const key = error === "console" ? byCode[code] : byError[error];
   const text = key ? t(key) : t("savesErrOther");
   if (error === "cheat" && detail) return text + " " + detail;
-  return detail && (!key || error === "io" || error === "console" || error === "open_failed") ? text + " (" + detail + ")" : text;
+  return detail && (!key || error === "io" || error === "console" || error === "open_failed" || error === "seal_failed") ? text + " (" + detail + ")" : text;
 }
 
 // a save's backups: the ones the user made apart from the automatic ones (what a restore wrote over)
@@ -5777,6 +5777,14 @@ function paintSavesDetail() {
     }
     const exact = copy.loose.find(f => savesSlotOf(f.name).kind === "x");
     if (exact) more.push(savesButton(t("savesTransfer"), saves.busy || failed, () => savesTransfer(exact)));
+    // the way back of that: a copy for another user of a save that has a backup copy here (one brought from another
+    // console) is put back into that save by the console, as a new backup copy to send
+    const sameSave = name => name.slice(0, -"20120116-220000_x.mpsave".length);
+    for (const f of copy.loose) {
+      if (savesSlotOf(f.name).kind !== "o" || !copies.some(c => c.loose.some(x => savesSlotOf(x.name).kind === "x" && sameSave(x.name) === sameSave(f.name)))) continue;
+      const label = (copy.items.find(i => i.name === f.name) || {}).label || savesSlotOf(f.name).dir;
+      more.push(savesButton(t("savesSealBack") + " · " + label, saves.busy || failed, () => savesRun(() => go.call("SavesSealBack", f.name), () => t("savesSealBackDone")), t("savesSealBackTip")));
+    }
     // a backup copy is the save sealed (one brought from another console is only that): the console opens it into a
     // copy the editor and the cheats take
     for (const f of copy.loose) {

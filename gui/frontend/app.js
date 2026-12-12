@@ -6773,6 +6773,8 @@ const CHEAT_ERRORS = { name: "savesCE_name", no_changes: "savesCE_no_changes", f
 function cheatText(text) {
   const m = /^cheat:([a-z_]+):([\s\S]*)$/.exec(String(text || ""));
   if (!m || !CHEAT_ERRORS[m[1]]) return String(text || "");
+  // (the most a place holds ends its sentence)
+  if (m[1] === "value_fit") return t(CHEAT_ERRORS[m[1]]) + " " + m[2];
   return t(CHEAT_ERRORS[m[1]]) + (m[2] ? " (" + m[2] + ")" : "");
 }
 function cheatWhy(c) {
@@ -6890,7 +6892,7 @@ function savesValueCopies(copies) {
     const slot = savesSlotOf(f.name);
     if (!slot || slot.kind !== "o") continue;
     const label = (copy.items.find(i => i.name === f.name) || {}).label || slot.dir;
-    out.push({ path: f.path, secs: slot.secs, text: savesDate(slot.secs) + " · " + label });
+    out.push({ path: f.path, secs: slot.secs, dir: slot.dir, text: savesDate(slot.secs) + " · " + label });
   }
   return out.sort((a, b) => b.secs - a.secs);
 }
@@ -6898,7 +6900,13 @@ function savesValueCopies(copies) {
 function savesValueOpen(copies) {
   const list = savesValueCopies(copies);
   if (list.length < 2) { toast(t("savesValueNeedTwo")); return; }
-  sv = { copies: list, rows: [{ path: list[1].path, value: "" }, { path: list[0].path, value: "" }], found: null, busy: false };
+  // the two newest copies of one save, the older first; of two saves of the game when it has no such pair (a game
+  // may keep the same data in each: Autosave 1, Autosave 2)
+  let before = list[1], after = list[0];
+  pair: for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+    if (list[i].dir === list[j].dir) { after = list[i]; before = list[j]; break pair; }
+  }
+  sv = { copies: list, rows: [{ path: before.path, value: "" }, { path: after.path, value: "" }], found: null, busy: false };
   $("saves-lists").hidden = true;
   $("saves-value").hidden = false;
   savesValuePaint();

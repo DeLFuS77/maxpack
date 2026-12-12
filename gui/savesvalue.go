@@ -403,8 +403,8 @@ func savesValueOf(sites []SavesValueSite, file string) []SavesValueSite {
 }
 
 // savesValuePatches gives the changes that write each number at its place of the copy, which must still hold
-// `value` there. As few bytes as hold the new number are written, and never more than the place has: a number
-// that showed in four bytes may be two bytes of the game's with zeros after them.
+// `value` there. Every byte of the place is written, and no more: the bytes a smaller number leaves must go to
+// zero (70000 made 7), and a number that showed in four bytes is never given eight.
 func savesValuePatches(c *savesEditCopy, value string, sets []SavesValueSet) ([]SavesPatch, error) {
 	was, err := savesValueParse(value)
 	if err != nil {
@@ -432,33 +432,22 @@ func savesValuePatches(c *savesEditCopy, value string, sets []SavesValueSet) ([]
 		if err != nil {
 			return nil, err
 		}
-		width, at := s.Width, s.Offset
-		data, fits := n.bytes(width, s.Order, s.Float)
+		data, fits := n.bytes(s.Width, s.Order, s.Float)
 		if !fits {
 			return nil, cheatError("value_fit", savesValueMost(s))
 		}
-		if !s.Float && !n.neg && !was.neg {
-			// the bytes that stay zero are not written
-			for width > 1 {
-				if _, fits := n.bytes(width/2, s.Order, false); !fits {
-					break
-				}
-				width /= 2
-			}
-			if s.Order == "be" {
-				at += int64(s.Width - width)
-			}
-			data, _ = n.bytes(width, s.Order, false)
-		}
-		patches = append(patches, SavesPatch{File: s.File, Offset: at, Bytes: base64.StdEncoding.EncodeToString(data)})
+		patches = append(patches, SavesPatch{File: s.File, Offset: s.Offset, Bytes: base64.StdEncoding.EncodeToString(data)})
 	}
 	return patches, nil
 }
 
 // the most a place holds, to say when a number does not fit
 func savesValueMost(s SavesValueSite) string {
-	if s.Float || s.Width >= 8 {
-		return ""
+	if s.Float {
+		return "3.4e38"
+	}
+	if s.Width >= 8 {
+		return strconv.FormatUint(math.MaxUint64, 10)
 	}
 	return strconv.FormatUint(uint64(1)<<(8*s.Width)-1, 10)
 }

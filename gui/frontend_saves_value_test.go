@@ -66,6 +66,13 @@ vm.runInContext(` + "`" + `(async () => {
   same("saved", calls.splice(0), [["save", "C:/saves/20261202-100000_o.mpsave", "250", [{ site: site(512, false), value: "9999" }]], "load"]);
   same("after saving", [sv, byId("saves-value").hidden, byId("saves-lists").hidden, said.splice(0).length], [null, true, false, 1]);
 
+  // the pair it opens with is of one save when there is one: not the two newest when those are of two saves
+  const other = { name: "PPSA01970_PROFILE_11dcf0c6_20261205-100000_o.mpsave", path: "C:/saves/profile_o.mpsave" };
+  savesValueOpen([copy(other), copy(file("20261202-100000")), copy(file("20261201-100000"))]);
+  same("the pair of one save", sv.rows.map(r => r.path), ["C:/saves/20261201-100000_o.mpsave", "C:/saves/20261202-100000_o.mpsave"]);
+  savesValueOpen([copy(other), copy(file("20261202-100000"))]);
+  same("no pair of one save", sv.rows.map(r => r.path), ["C:/saves/20261202-100000_o.mpsave", "C:/saves/profile_o.mpsave"]);
+  same("a number too big", cheatText("cheat:value_fit:65535"), t("savesCE_value_fit") + " 65535");
   // too many places are not listed, and nothing can be saved; a place that moves leaves no cheat to make
   savesValueOpen([copy(file("20261202-100000")), copy(file("20261201-100000"))]);
   sv.rows[0].value = "1";

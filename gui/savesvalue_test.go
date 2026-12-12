@@ -7,7 +7,9 @@ import (
 	"crypto/md5"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/hex"
 	"fmt"
+	"io"
 	"math"
 	"math/rand"
 	"os"
@@ -203,8 +205,8 @@ func TestSavesValueWrites(t *testing.T) {
 	for _, tc := range []struct {
 		site        int
 		value, want string
-	}{{0, "9999", "100:0F27"}, {0, "7", "100:07"}, {1, "9999", "200:0F27"}, {1, "70000", "200:70110100"},
-		{2, "9999", "302:270F"}, {2, "7", "303:07"}, {1, "-1", "200:FFFFFFFF"}} {
+	}{{0, "9999", "100:0F27"}, {0, "7", "100:0700"}, {1, "9999", "200:0F270000"}, {1, "70000", "200:70110100"},
+		{2, "9999", "300:0000270F"}, {2, "7", "300:00000007"}, {1, "-1", "200:FFFFFFFF"}} {
 		if got, err := patch(tc.site, tc.value); err != nil || got != tc.want {
 			t.Errorf("site %d, %s: %s %v, want %s", tc.site, tc.value, got, err, tc.want)
 		}
@@ -225,8 +227,31 @@ func TestSavesValueWrites(t *testing.T) {
 		t.Fatal(err)
 	}
 	text, _ := os.ReadFile(filepath.Join(filepath.Dir(paths[1]), "Cheats", "PPSA08576.savepatch"))
-	if !strings.Contains(string(text), "[Gold 9999]") || !strings.Contains(string(text), "write at 0x200: 0x0F27") {
+	if !strings.Contains(string(text), "[Gold 9999]") || !strings.Contains(string(text), "write at 0x200: 0x0F270000") {
 		t.Fatalf("the cheat written:\n%s", text)
+	}
+}
+
+// A smaller number put where a bigger one was leaves none of the bigger one's bytes: 70000 made 7 reads 7.
+func TestSavesValueSmallerNumber(t *testing.T) {
+	a := valueFiller(0x1000, 8)
+	b := append([]byte(nil), a...)
+	binary.LittleEndian.PutUint32(a[0x100:], 100)
+	binary.LittleEndian.PutUint32(b[0x100:], 70000)
+	binary.BigEndian.PutUint32(a[0x200:], 100)
+	binary.BigEndian.PutUint32(b[0x200:], 70000)
+	app, paths := valueCopies(t, a, b)
+	found, err := app.SavesValueFind(valueSteps(paths, "100", "70000"))
+	if err != nil || len(found.Sites) != 2 {
+		t.Fatalf("%+v %v", found, err)
+	}
+	saved, err := app.SavesValueSave(paths[1], "70000", []SavesValueSet{{Site: found.Sites[0], Value: "7"}, {Site: found.Sites[1], Value: "7"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := fileOf(t, saved, "files/memory.dat")
+	if le, be := binary.LittleEndian.Uint32(got[0x100:]), binary.BigEndian.Uint32(got[0x200:]); le != 7 || be != 7 {
+		t.Fatalf("7 was put and the copy reads %d and %d", le, be)
 	}
 }
 
@@ -296,4 +321,91 @@ func TestSavesValueEncrypted(t *testing.T) {
 	if raw, _ := base64.StdEncoding.DecodeString(got); binary.LittleEndian.Uint32(raw) != 9999 {
 		t.Fatalf("the copy written, opened again, has %X there", raw)
 	}
+}
+
+// With MAXPACK_DS_COPIES (real copies of Death Stranding Director's Cut for another user, ";" between them): the
+// checksum of each is found in the copy alone, and a material that differs between two of them is found where it
+// is in the second, though its place moved, put to 9999 and saved with the MD5 right.
+func TestSavesValueReal(t *testing.T) {
+	src := os.Getenv("MAXPACK_DS_COPIES")
+	if src == "" {
+		t.Skip("MAXPACK_DS_COPIES is not set")
+	}
+	dir := t.TempDir()
+	app := &App{}
+	app.savesFolder = func() string { return dir }
+	var paths []string
+	for _, s := range strings.Split(src, ";") {
+		in, err := os.Open(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := filepath.Join(dir, filepath.Base(s))
+		out, _ := os.Create(p)
+		io.Copy(out, in)
+		in.Close()
+		out.Close()
+		paths = append(paths, p)
+	}
+	const file = "files/checkpoint.dat"
+	plain := func(p string) []byte {
+		c, done, err := app.savesValueOpen(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer done()
+		b, _ := c.readAt(file, 0, c.files[file].size)
+		return b
+	}
+	for _, p := range paths {
+		c, done, err := app.savesValueOpen(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if lines := app.cheatsFindSum(c, file, nil); !strings.Contains(lines, "set [h]:md5") || !strings.Contains(lines, "write at 0x1EC:[h]") {
+			t.Errorf("%s: the checksum found is %q", filepath.Base(p), lines)
+		}
+		done()
+	}
+	marker, _ := hex.DecodeString("D598821705F1C4895529")
+	for i := range paths {
+		for j := range paths {
+			if i == j {
+				continue
+			}
+			x, y := plain(paths[i]), plain(paths[j])
+			mx, my := bytes.Index(x, marker), bytes.Index(y, marker)
+			if mx < 0 || my < 0 {
+				continue
+			}
+			for at := 0x0D + 0x34; at < 0x0D+60*0x98; at += 8 {
+				vx, vy := binary.LittleEndian.Uint32(x[mx+at:]), binary.LittleEndian.Uint32(y[my+at:])
+				if vx == vy || vx == 0 || vy == 0 || vx > 100000 || vy > 100000 {
+					continue
+				}
+				found, err := app.SavesValueFind([]SavesValueStep{{paths[i], fmt.Sprint(vx)}, {paths[j], fmt.Sprint(vy)}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, s := range found.Sites {
+					if s.Offset != int64(my+at) {
+						continue
+					}
+					saved, err := app.SavesValueSave(paths[j], fmt.Sprint(vy), []SavesValueSet{{Site: s, Value: "9999"}})
+					if err != nil {
+						t.Fatal(err)
+					}
+					z := plain(saved)
+					sum := md5.Sum(z[0x200 : 0x200+binary.LittleEndian.Uint32(z[0x1FC:])])
+					if binary.LittleEndian.Uint32(z[my+at:]) != 9999 || !bytes.Equal(sum[:], z[0x1EC:0x1FC]) {
+						t.Fatal("the copy saved does not hold 9999 there with its MD5 right")
+					}
+					t.Logf("%d -> %d at 0x%X (0x%X in the copy before): %d places, moved %v", vx, vy, my+at, mx+at, found.Total, s.Moved)
+					return
+				}
+				t.Fatalf("%d -> %d at 0x%X was not among the %d places found", vx, vy, my+at, found.Total)
+			}
+		}
+	}
+	t.Skip("no material differs between the copies")
 }

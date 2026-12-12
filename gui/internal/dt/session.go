@@ -43,6 +43,7 @@ type Session struct {
 	keys    SessionKeys
 	recvSeq uint64
 	sendSeq uint64
+	sub     uint8 // the last command sent, when this end is the one that asks (client.go)
 }
 
 // serverHandshake performs the 64-byte authenticated-encryption exchange for the source (server) side and returns a

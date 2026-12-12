@@ -6795,7 +6795,7 @@ async function savesCheatsFor(f, slot) {
   const ps5 = !slot.tid.startsWith("CUSA");
   if (ps5 && list.length && list.every(c => c.required)) { toast(t("savesCheatsNone")); return; }
   // (cheats the person made for the game in the editor do not count: Apollo's are still to be asked for)
-  const fromApollo = cheats => cheats.some(c => c.required || /\(PS4[,)]/.test(c.name));
+  const fromApollo = cheats => cheats.some(c => c.required || /\((PS4|community)[,)]/.test(c.name));
   $("saves-cheats-apollo").hidden = !ps4 || (ps5 && fromApollo(list));
   $("saves-cheats-apollo").onclick = async () => {
     $("saves-cheats-apollo").disabled = true;
@@ -6812,7 +6812,10 @@ async function savesCheatsFor(f, slot) {
       return;
     }
     if (ps5) $("saves-cheats-apollo").hidden = fromApollo(got);
-    toast(t("savesCheatApolloDone") + " " + title);
+    // what came is Apollo's, or (when Apollo had nothing new) the community's quick codes: said as what it is
+    const before = new Set(list.map(c => c.name));
+    const community = got.some(c => !before.has(c.name) && /\(community[,)]/.test(c.name));
+    toast(t(community ? "savesCheatCommunityDone" : "savesCheatApolloDone") + " " + title);
     savesCheatsPaint(got);
   };
   savesCheatsPaint(list);

@@ -1118,6 +1118,7 @@ texts.en = {
   savesCE_already: "That file is imported already.",
   savesCheatApollo: "Find Apollo's cheats",
   savesCheatApolloDone: "Apollo's cheats added for",
+  savesCheatCommunityDone: "Quick codes of the community added for",
   savesWhy_mixed: "Save Wizard codes mixed with other commands",
   savesCE_apollo_none: "Apollo has no cheats for this game.",
   savesCE_apollo_unfit: "Apollo has cheats for the PS4 version of this game, but they do not fit this save, so none was added.",

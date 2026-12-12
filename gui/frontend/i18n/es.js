@@ -1118,6 +1118,7 @@ texts.es = {
   savesCE_already: "Ese archivo ya está importado.",
   savesCheatApollo: "Buscar trucos de Apollo",
   savesCheatApolloDone: "Trucos de Apollo añadidos para",
+  savesCheatCommunityDone: "Códigos de la comunidad añadidos para",
   savesWhy_mixed: "códigos Save Wizard mezclados con otras órdenes",
   savesCE_apollo_none: "Apollo no tiene trucos para este juego.",
   savesCE_apollo_unfit: "Apollo tiene trucos para la versión de PS4 de este juego, pero no encajan con esta partida, así que no se ha añadido ninguno.",

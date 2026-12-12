@@ -1118,6 +1118,7 @@ texts.ja = {
   savesCE_already: "そのファイルはすでにインポート済みです。",
   savesCheatApollo: "Apollo のチートを探す",
   savesCheatApolloDone: "Apollo のチートを追加しました：",
+  savesCheatCommunityDone: "コミュニティのコードを追加しました：",
   savesWhy_mixed: "他の命令と混在した Save Wizard コード",
   savesCE_apollo_none: "Apollo にはこのゲームのチートがありません。",
   savesCE_apollo_unfit: "Apollo にはこのゲームの PS4 版のチートがありますが、このセーブデータには合わないため、追加されませんでした。",

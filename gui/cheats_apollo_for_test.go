@@ -139,11 +139,11 @@ func TestCheatsApolloForDoesNotFit(t *testing.T) {
 	}
 }
 
-// A PS4 game is asked for as before, with no copy looked at.
-func TestCheatsApolloForPS4(t *testing.T) {
+// The copy must be of the game the cheats are asked for: one of another game adds nothing, and asks for nothing.
+func TestCheatsApolloForAnotherGamesCopy(t *testing.T) {
 	asked := apolloServe(t, map[string]string{"CUSA00001": packedRecipe})
 	a, path := packedSample(t, packedPlain())
-	if title, err := a.SavesCheatApolloFor("CUSA00001", path); err != nil || title != "CUSA11260" || strings.Join(*asked, " ") != "CUSA00001" {
+	if title, err := a.SavesCheatApolloFor("CUSA00001", path); err == nil || !strings.Contains(err.Error(), "cheat:no_title:") || len(*asked) != 0 {
 		t.Fatalf("%q %v %v", title, err, *asked)
 	}
 }

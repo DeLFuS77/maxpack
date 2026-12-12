@@ -80,6 +80,11 @@ vm.runInContext(` + "`" + `(async () => {
   // the cheats were added but the list cannot be read again: it is said, and nothing is closed nor emptied
   r = await run("PPSA01970", true, [], new Error("the list cannot be read"), "PPSA01970");
   same("PS5, added but not listed again", [r.said, r.closed, r.hiddenAfter], [[t("savesCheatApolloDone") + " PPSA01970"], "", false]);
+  // Apollo had nothing new and the community's quick codes came: said as theirs
+  const theirs = [cheat(0, "Max Gold - Someone (community, unchecked)")];
+  r = await run("PPSA01970", true, [], theirs, "PPSA01970");
+  same("PS5, the community's codes", [r.said, r.hiddenAfter, r.listed], [[t("savesCheatCommunityDone") + " PPSA01970"], true, 1]);
+  if (!t("savesCheatCommunityDone")) problems.push("no text for the community's codes");
   // with only the required lines there is nothing to tick, and no dialog
   r = await run("PPSA07642", true, required, required, "");
   same("PS5 with only required lines", [r.asked, r.said], [0, [t("savesCheatsNone")]]);

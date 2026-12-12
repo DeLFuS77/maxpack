@@ -234,6 +234,12 @@ apollo-patches - https://github.com/bucanero/apollo-patches (Damian Parrino and 
   (https://bucanero.github.io/apollo-lib/).
   Commit: 18046bd4e4a0 (main, 2026-12-09)
 
+SaveWizard-Resources - https://github.com/sterben-Dev10/SaveWizard-Resources (the community's Save Wizard
+  quick codes, by the people its files name)
+  License: GPL-3.0 on the repository. Nothing of it is inside the window: its Saves section fetches a
+  game's text file of quick codes from it when the person asks for the game's cheats and Apollo's collection
+  gave nothing new, and adds only the codes that find their place in the person's copy.
+
 Go (go1.26.7) - https://go.dev  License: BSD-3-Clause. Go's standard library is inside
 the window.
 

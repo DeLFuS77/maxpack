@@ -1121,6 +1121,7 @@ texts.ar = {
   savesCE_already: "هذا الملف مستورد بالفعل.",
   savesCheatApollo: "البحث عن غش Apollo",
   savesCheatApolloDone: "أُضيف غش Apollo للعبة",
+  savesCheatCommunityDone: "أُضيفت أكواد المجتمع للعبة",
   savesWhy_mixed: "رموز Save Wizard مختلطة بأوامر أخرى",
   savesCE_apollo_none: "لا يوجد غش من Apollo لهذه اللعبة.",
   savesCE_apollo_unfit: "لدى Apollo غش لنسخة PS4 من هذه اللعبة، لكنه لا يطابق هذا الحفظ، لذلك لم يُضف شيء.",

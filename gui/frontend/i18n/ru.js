@@ -1121,6 +1121,7 @@ texts.ru = {
   savesCE_already: "Этот файл уже импортирован.",
   savesCheatApollo: "Найти читы Apollo",
   savesCheatApolloDone: "Читы Apollo добавлены для",
+  savesCheatCommunityDone: "Коды сообщества добавлены для",
   savesWhy_mixed: "коды Save Wizard вперемешку с другими командами",
   savesCE_apollo_none: "У Apollo нет читов для этой игры.",
   savesCE_apollo_unfit: "У Apollo есть читы для версии этой игры для PS4, но они не подходят к этому сохранению, поэтому ни один не добавлен.",

@@ -102,7 +102,7 @@ func apolloForPS5As(data []byte, titleID, from, mark string) []byte {
 // SavesCheatApolloHas tells whether Apollo's collection may have something for a game: any PS4 game, and the PS5
 // games whose saves a PS4 game's lines open.
 func (a *App) SavesCheatApolloHas(titleID string) bool {
-	return strings.HasPrefix(titleID, "CUSA") || apolloRecipes[titleID] != "" || len(apolloCandidates(titleID)) > 0
+	return strings.HasPrefix(titleID, "CUSA") || apolloRecipes[titleID] != "" || len(apolloCandidates(titleID)) > 0 || len(communityFiles(titleID)) > 0
 }
 
 // apolloRequiredOnly keeps, of a .savepatch, the "(Required)" cheats with the file each is of, under the title given.
@@ -452,7 +452,13 @@ func (a *App) apolloVerdict(c *savesEditCopy, p *SavePatch) string {
 // writes inside the file. Their names say they are of PS4 and unchecked: the bytes found say the save has that
 // stretch, not that what follows it is laid out as in the PS4 game. nil when no cheat is such.
 func (a *App) apolloFound(c *savesEditCopy, raw []byte, titleID, from string) []byte {
-	data := apolloForPS5As(raw, titleID, from, "(PS4, unchecked)")
+	return a.cheatsFoundIn(c, apolloForPS5As(raw, titleID, from, "(PS4, unchecked)"))
+}
+
+// cheatsFoundIn gives a cheats file with only its cheats that find their own place in a copy (and its "(Required)"
+// ones): each begins with a search and, applied alone to the copy, finds its bytes and writes inside the file. nil
+// when no cheat is such.
+func (a *App) cheatsFoundIn(c *savesEditCopy, data []byte) []byte {
 	p, err := parseSavePatch(string(data))
 	if err != nil {
 		return nil
@@ -519,16 +525,37 @@ func (a *App) SavesCheatApolloFor(titleID, copyPath string) (string, error) {
 	if !savesTitlePattern.MatchString(titleID) {
 		return "", cheatError("no_title", titleID)
 	}
-	candidates := apolloCandidates(titleID)
-	if len(candidates) == 0 {
-		return a.SavesCheatApollo(titleID)
-	}
 	c, err := savesOpenCopy(copyPath)
 	if err != nil {
 		return "", err
 	}
 	if title, _ := c.manifest["title_id"].(string); title != titleID {
 		return "", cheatError("no_title", titleID)
+	}
+	title, other, err := a.apolloFor(c, titleID)
+	if err == nil {
+		return title, nil
+	}
+	// Apollo gave nothing new for this copy: the community's quick codes of the game, if there are any and they
+	// find their place in it (cheats_community.go). Not when Apollo's file says this save is laid out otherwise,
+	// or is protected in a way MaxPack does not run: its checksum or its cipher would be left wrong. What Apollo
+	// said stays the answer when they give nothing
+	if !other {
+		if got, cerr := a.communityFor(c, titleID); cerr == nil && got != "" {
+			return got, nil
+		}
+	}
+	return "", err
+}
+
+// apolloFor is the part of SavesCheatApolloFor that asks Apollo's collection. other tells that a file of the
+// game's PS4 version says the copy is not one its lines fit (laid out otherwise), or needs lines MaxPack does not
+// run.
+func (a *App) apolloFor(c *savesEditCopy, titleID string) (title string, other bool, err error) {
+	candidates := apolloCandidates(titleID)
+	if len(candidates) == 0 {
+		title, err = a.SavesCheatApollo(titleID)
+		return title, false, err
 	}
 	worst := ""
 	var unreached error
@@ -554,35 +581,39 @@ func (a *App) SavesCheatApolloFor(titleID, copyPath string) (string, error) {
 		}
 		switch a.apolloVerdict(c, &p) {
 		case apolloFits:
-			return a.cheatsImportData(data, titleID+".savepatch")
+			title, err = a.cheatsImportData(data, titleID+".savepatch")
+			return title, false, err
 		case apolloUnsure:
 			worst = apolloUnsure
 			if found == nil {
 				found = a.apolloFound(c, raw, titleID, from)
 			}
 		case apolloBlocked:
-			worst = apolloUnsure
+			worst, other = apolloUnsure, true
 		default:
+			other = true
 			if worst == "" {
 				worst = apolloUnfit
 			}
 		}
 	}
 	if found != nil {
-		return a.cheatsImportData(found, titleID+".savepatch")
+		title, err = a.cheatsImportData(found, titleID+".savepatch")
+		return title, other, err
 	}
 	switch worst {
 	case apolloUnsure:
-		return "", cheatError("apollo_unsure", titleID)
+		return "", other, cheatError("apollo_unsure", titleID)
 	case apolloUnfit:
-		return "", cheatError("apollo_unfit", titleID)
+		return "", other, cheatError("apollo_unfit", titleID)
 	}
 	// nothing of its own in the collection: the lines of another game that protect its saves the same way, if any
 	if apolloRecipes[titleID] != "" {
-		return a.SavesCheatApollo(titleID)
+		title, err = a.SavesCheatApollo(titleID)
+		return title, false, err
 	}
 	if unreached != nil {
-		return "", unreached
+		return "", false, unreached
 	}
-	return "", cheatError("apollo_none", titleID)
+	return "", false, cheatError("apollo_none", titleID)
 }

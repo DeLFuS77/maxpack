@@ -1118,6 +1118,7 @@ texts.fr = {
   savesCE_already: "Ce fichier est déjà importé.",
   savesCheatApollo: "Chercher les astuces d'Apollo",
   savesCheatApolloDone: "Astuces d'Apollo ajoutées pour",
+  savesCheatCommunityDone: "Codes de la communauté ajoutés pour",
   savesWhy_mixed: "codes Save Wizard mêlés à d'autres commandes",
   savesCE_apollo_none: "Apollo n'a pas d'astuces pour ce jeu.",
   savesCE_apollo_unfit: "Apollo a des astuces pour la version PS4 de ce jeu, mais elles ne correspondent pas à cette sauvegarde : aucune n'a été ajoutée.",

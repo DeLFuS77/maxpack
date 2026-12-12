@@ -1118,6 +1118,7 @@ texts.de = {
   savesCE_already: "Diese Datei ist schon importiert.",
   savesCheatApollo: "Apollo-Cheats suchen",
   savesCheatApolloDone: "Apollo-Cheats hinzugefügt für",
+  savesCheatCommunityDone: "Codes der Community hinzugefügt für",
   savesWhy_mixed: "Save-Wizard-Codes mit anderen Befehlen gemischt",
   savesCE_apollo_none: "Apollo hat keine Cheats für dieses Spiel.",
   savesCE_apollo_unfit: "Apollo hat Cheats für die PS4-Version dieses Spiels, aber sie passen nicht zu diesem Spielstand; es wurde keiner hinzugefügt.",

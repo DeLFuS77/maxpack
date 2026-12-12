@@ -1118,6 +1118,7 @@ texts.zh = {
   savesCE_already: "该文件已导入。",
   savesCheatApollo: "查找 Apollo 作弊",
   savesCheatApolloDone: "已添加 Apollo 作弊：",
+  savesCheatCommunityDone: "已添加社区代码：",
   savesWhy_mixed: "Save Wizard 代码与其他命令混用",
   savesCE_apollo_none: "Apollo 没有此游戏的作弊。",
   savesCE_apollo_unfit: "Apollo 有此游戏 PS4 版的作弊，但与此存档不符，因此未添加。",

@@ -183,3 +183,51 @@ func TestTransferKeepsConvertedSavesApart(t *testing.T) {
 		t.Errorf("sent %s", src.files[0].zip)
 	}
 }
+
+// exactCopy writes an exact backup of a save of PPSA08329 (or of title) into dir: its image holds `mark`, and its
+// manifest says it was brought from another console when source is so.
+func exactCopy(t *testing.T, dir, title, save, when, source string, mark byte) string {
+	t.Helper()
+	path := filepath.Join(dir, title+"_"+save+"_1a2b3c4d_"+when+"_x.mpsave")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	z := zip.NewWriter(f)
+	w, _ := z.CreateHeader(&zip.FileHeader{Name: "image/sdimg_" + save, Method: zip.Store})
+	w.Write(bytes.Repeat([]byte{mark}, 64))
+	manifest := fmt.Sprintf(`{"format":1,"kind":"encrypted","title_id":%q,"dir_name":%q,"uid":"1a2b3c4d","source":%q,"files":[{"path":"image/sdimg_%s","size":64}]}`, title, save, source, save)
+	w, _ = z.CreateHeader(&zip.FileHeader{Name: "manifest.json", Method: zip.Store})
+	w.Write([]byte(manifest))
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// A save brought from another console and the copy made from it since, with changes put in by a console whose clock
+// is years behind: sent from another save's row, the game takes the changed one, not the one that came.
+func TestTransferSendsTheChangedCopy(t *testing.T) {
+	dir := t.TempDir()
+	first := exactCopy(t, dir, "PPSA08329", "SAVE0", "20261212-180000", "data-transfer", 1)
+	exactCopy(t, dir, "PPSA08329", "SAVE1", "20261212-180001", "data-transfer", 2)
+	changed := exactCopy(t, dir, "PPSA08329", "SAVE1", "20120120-100000", "", 3)
+	src, err := openTransferSource(first, 0x1a2b3c4d, 1, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var from []string
+	for _, f := range src.files {
+		from = append(from, filepath.Base(f.zip)+":"+f.entry)
+	}
+	want := []string{filepath.Base(first) + ":image/sdimg_SAVE0", filepath.Base(first) + ":image/sdimg_SAVE0", filepath.Base(changed) + ":image/sdimg_SAVE1", filepath.Base(changed) + ":image/sdimg_SAVE1"}
+	if fmt.Sprint(from) != fmt.Sprint(want) {
+		t.Fatalf("what is sent: %v\nwant %v", from, want)
+	}
+	// a PS4 game's save has no way to another console yet: said, not sent wrong
+	ps4 := exactCopy(t, dir, "CUSA34384", "SAVE0", "20261212-180000", "data-transfer", 4)
+	if _, err := openTransferSource(ps4, 0x1a2b3c4d, 1, ""); err == nil {
+		t.Error("a PS4 game's save was taken to send")
+	}
+}

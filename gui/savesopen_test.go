@@ -119,8 +119,13 @@ func TestSavesOpenBrought(t *testing.T) {
 	c := &openConsole{end: "done", open: bytes.Repeat([]byte("open copy "), 300)}
 	a, dir, name := openSetup(t, c)
 	r := a.SavesOpenBrought(name)
-	if r.Error != "" || r.Path != filepath.Join(dir, openMade) {
+	// the open copy is kept under this PC's time, not the console's (whose clock may be years off)
+	if got := filepath.Base(r.Path); r.Error != "" || filepath.Dir(r.Path) != dir || !strings.HasPrefix(got, "PPSA08329_SAVE0_1a2b3c4d_"+time.Now().UTC().Format("2006")) ||
+		!strings.HasSuffix(got, "_o.mpsave") || !savesValidName(got) {
 		t.Fatalf("%+v", r)
+	}
+	if _, err := os.Stat(filepath.Join(dir, openMade)); err == nil {
+		t.Error("the copy was also left under the console's time")
 	}
 	if got, _ := os.ReadFile(r.Path); !bytes.Equal(got, c.open) {
 		t.Error("the open copy is not the one the console made")
@@ -209,7 +214,7 @@ func broughtCopy(t *testing.T, dir, name, source string) {
 // the save, and the new backup copy comes down. The backup copy is the one brought from another console, not one
 // the console made of the same save later.
 func TestSavesSealBack(t *testing.T) {
-	const sealed = "PPSA08329_SAVE0_1a2b3c4d_20261212-200000_x.mpsave"
+	const sealed = "PPSA08329_SAVE0_1a2b3c4d_20120120-100000_x.mpsave" // the console's clock is in 2012
 	const changed = "PPSA08329_SAVE0_1a2b3c4d_20261212-193000_o.mpsave"
 	c := &openConsole{end: "done", open: []byte("the save with the changes, sealed"), made: sealed}
 	a, dir, _ := openSetup(t, c)
@@ -219,8 +224,12 @@ func TestSavesSealBack(t *testing.T) {
 	broughtCopy(t, dir, "PPSA08329_SAVE9_1a2b3c4d_20261212-199000_x.mpsave", "data-transfer") // another save
 	os.WriteFile(filepath.Join(dir, changed), []byte("changed open copy"), 0o644)
 	r := a.SavesSealBack(changed)
-	if r.Error != "" || r.Path != filepath.Join(dir, sealed) {
+	if got := filepath.Base(r.Path); r.Error != "" || !strings.HasPrefix(got, "PPSA08329_SAVE0_1a2b3c4d_"+time.Now().UTC().Format("2006")) || !strings.HasSuffix(got, "_x.mpsave") {
 		t.Fatalf("%+v", r)
+	}
+	// only the copy brought from the other console is listed as such: not the one the console made, nor the new one
+	if got := a.SavesBrought(); len(got) != 2 || got[0] != "PPSA08329_SAVE0_1a2b3c4d_20261212-180000_x.mpsave" || got[1] != "PPSA08329_SAVE9_1a2b3c4d_20261212-199000_x.mpsave" {
+		t.Errorf("the copies brought: %v", got)
 	}
 	if got, _ := os.ReadFile(r.Path); !bytes.Equal(got, c.open) {
 		t.Error("the new backup copy is not the one the console made")

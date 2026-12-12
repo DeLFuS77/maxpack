@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -74,7 +75,44 @@ func (a *App) SavesOpenBrought(name string) SavesResult {
 	if r.Error != "" {
 		return r
 	}
-	return a.SavesDownload("internal", made, size)
+	return a.savesRetime(a.SavesDownload("internal", made, size))
+}
+
+// savesRetime gives a copy just brought down from the console a name with this PC's time in place of the console's
+// (a console's clock may be years off): the copy is then the newest of its save here, where it is looked for, and
+// what is sent to another console. The copy on the console keeps its name.
+func (a *App) savesRetime(r SavesResult) SavesResult {
+	if r.Error != "" || r.Path == "" {
+		return r
+	}
+	name := filepath.Base(r.Path)
+	kind := name[len(name)-len("_x.mpsave"):]
+	now := time.Now().UTC()
+	for i := 0; i < 1000; i++ {
+		to := filepath.Join(filepath.Dir(r.Path), savesNamePrefix(name)+now.Add(time.Duration(i)*time.Second).Format("20060102-150405")+kind)
+		if _, err := os.Lstat(to); err == nil {
+			continue
+		}
+		if !savesValidName(filepath.Base(to)) || os.Rename(r.Path, to) != nil {
+			return r
+		}
+		r.Path = to
+		return r
+	}
+	return r
+}
+
+// SavesBrought lists the backup copies of the saves folder that were brought from another console (their manifest
+// says so): the ones Open for cheats and Prepare to send back are for.
+func (a *App) SavesBrought() []string {
+	out := []string{}
+	matches, _ := filepath.Glob(filepath.Join(a.SavesFolder(), "*_x.mpsave"))
+	for _, p := range matches {
+		if savesValidName(filepath.Base(p)) && savesManifestSource(p) == "data-transfer" {
+			out = append(out, filepath.Base(p))
+		}
+	}
+	return out
 }
 
 // savesOnConsole sends a backup of the saves folder to the console, unless the console lists it already (its name
@@ -212,5 +250,5 @@ func (a *App) SavesSealBack(name string) SavesResult {
 	if r.Error != "" {
 		return r
 	}
-	return a.SavesDownload("internal", made, size)
+	return a.savesRetime(a.SavesDownload("internal", made, size))
 }

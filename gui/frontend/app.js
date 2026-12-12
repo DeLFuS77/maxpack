@@ -5531,10 +5531,18 @@ async function loadSaves() {
   if (["bad_code", "locked", "receive_off", "no_console", "old_console"].includes(view.error)) leaveSaves();
   else if (state.section === "saves" && !saves.timer) enterSavesTimer();
   // painted again only when something changed: a repaint loses the focus of a button
+  // (the backup copies brought from another console: what Open for cheats and Prepare to send back are for)
+  view.brought = await go.call("SavesBrought").catch(() => []) || [];
   const changed = JSON.stringify(view) !== JSON.stringify(saves.view);
   saves.view = view;
   if (state.section === "saves" && changed) paintSaves();
 }
+
+// a backup copy brought from another console (the Go side reads it in the copy), and a copy for another user of a
+// save that has one: the same game, save and user in their names
+const savesSameSave = name => String(name).slice(0, -"20120116-220000_x.mpsave".length);
+const savesIsBrought = name => ((saves.view && saves.view.brought) || []).includes(name);
+const savesBroughtBase = name => /_o\.mpsave$/.test(name) && ((saves.view && saves.view.brought) || []).some(b => savesSameSave(b) === savesSameSave(name));
 
 function savesData() {
   return (saves.view && saves.view.data) || { users: [], backups: [], drives: [], job: null, last: null, games: {} };
@@ -5779,16 +5787,15 @@ function paintSavesDetail() {
     if (exact) more.push(savesButton(t("savesTransfer"), saves.busy || failed, () => savesTransfer(exact)));
     // the way back of that: a copy for another user of a save that has a backup copy here (one brought from another
     // console) is put back into that save by the console, as a new backup copy to send
-    const sameSave = name => name.slice(0, -"20120116-220000_x.mpsave".length);
     for (const f of copy.loose) {
-      if (savesSlotOf(f.name).kind !== "o" || !copies.some(c => c.loose.some(x => savesSlotOf(x.name).kind === "x" && sameSave(x.name) === sameSave(f.name)))) continue;
+      if (!savesBroughtBase(f.name)) continue;
       const label = (copy.items.find(i => i.name === f.name) || {}).label || savesSlotOf(f.name).dir;
       more.push(savesButton(t("savesSealBack") + " · " + label, saves.busy || failed, () => savesRun(() => go.call("SavesSealBack", f.name), () => t("savesSealBackDone")), t("savesSealBackTip")));
     }
     // a backup copy is the save sealed (one brought from another console is only that): the console opens it into a
     // copy the editor and the cheats take
     for (const f of copy.loose) {
-      if (savesSlotOf(f.name).kind !== "x") continue;
+      if (!savesIsBrought(f.name)) continue;
       const label = (copy.items.find(i => i.name === f.name) || {}).label || savesSlotOf(f.name).dir;
       more.push(savesButton(t("savesOpenBrought") + " · " + label, saves.busy || failed, () => savesRun(() => go.call("SavesOpenBrought", f.name), () => t("savesOpenBroughtDone")), t("savesOpenBroughtTip")));
     }

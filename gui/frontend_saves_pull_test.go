@@ -47,6 +47,14 @@ vm.runInContext(` + "`" + `(async () => {
   for (const n of [1, 2, 3]) byId("saves-pull-step" + n).classList = { toggle(name, on) { byId("saves-pull-step" + n)[name] = on; } };
   const games = [{ id: 5, title_id: "PPSA08329", name: "God of War", user: "me", size: 100 }, { id: 6, title_id: "PPSA00001", name: "", user: "", size: 5 }];
 
+  // Open for cheats is for a backup copy brought from another console, Prepare to send back for a copy for another
+  // user of the same save: not for the other copies of the folder
+  saves.view = { brought: ["PPSA08329_SAVE0_1a2b3c4d_20261212-180000_x.mpsave"] };
+  same("which copies the two buttons are for", [savesIsBrought("PPSA08329_SAVE0_1a2b3c4d_20261212-180000_x.mpsave"), savesIsBrought("PPSA08329_SAVE0_1a2b3c4d_20120118-115659_x.mpsave"),
+    savesBroughtBase("PPSA08329_SAVE0_1a2b3c4d_20261212-190000_o.mpsave"), savesBroughtBase("PPSA08329_SAVE1_1a2b3c4d_20261212-190000_o.mpsave"),
+    savesBroughtBase("PPSA07642_SAVE0_1a2b3c4d_20261212-190000_o.mpsave"), savesBroughtBase("PPSA08329_SAVE0_1a2b3c4d_20261212-180000_x.mpsave")],
+    [true, false, true, false, false, false]);
+  saves.view = null;
   // it opens looking for consoles, and lists the one found
   savesPullOpen();
   same("looking", [sp.stage, byId("saves-lists").hidden, byId("saves-pull").hidden], ["find", true, false]);

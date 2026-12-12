@@ -463,6 +463,22 @@
         <span class="muted" id="saves-ed-changed"></span>
       </div>
     </section>
+    <!-- Find a value: a number that changed between copies of a save, and a new one put there (savesvalue.go); in
+         place of the lists while it is open -->
+    <section class="console-card saves-value" id="saves-value" aria-labelledby="saves-value-title" hidden>
+      <div class="col-head"><h2 id="saves-value-title" data-t="savesValue"></h2><button id="saves-value-back" class="quiet" data-t="savesEdBack"></button></div>
+      <p class="hint" data-t="savesValueText"></p>
+      <h3 data-t="savesValueStep1"></h3>
+      <ol class="saves-value-steps" id="saves-value-steps"></ol>
+      <p class="saves-value-go"><button type="button" id="saves-value-more" class="quiet" data-t="savesValueMore"></button><button type="button" id="saves-value-find" class="primary" data-t="savesValueFind"></button></p>
+      <div id="saves-value-found" hidden>
+        <h3 data-t="savesValueStep2"></h3>
+        <p class="muted" id="saves-value-status" aria-live="polite"></p>
+        <ul class="saves-value-sites" id="saves-value-sites"></ul>
+        <p class="muted" id="saves-value-tip" data-t="savesValueTip" hidden></p>
+        <div class="dialog-actions" id="saves-value-actions"><button type="button" id="saves-value-cheat" data-t="savesEdCheat"></button><button type="button" id="saves-value-save" class="primary" data-t="savesEdSave"></button></div>
+      </div>
+    </section>
     <div class="saves-layout" id="saves-lists">
       <section class="console-card saves-side" aria-labelledby="saves-console-title">
         <div class="col-head"><h2 id="saves-console-title" data-t="savesGames"></h2><button id="saves-reread" class="quiet" data-t="libraryReread"></button></div>

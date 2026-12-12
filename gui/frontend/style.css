@@ -808,6 +808,19 @@ img.saves-cover { animation: saves-fade .3s ease-out; }
 /* the editor of a copy: 16 bytes a row, its position, then the text */
 .saves-ed-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 8px 0; }
 .saves-ed-tools label { display: flex; align-items: center; gap: 6px; }
+/* Find a value: a row for each copy and its number, then the places that fit, each with the number to put there */
+.saves-find { list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; }
+.saves-find span { flex: 1 1 200px; font-size: 13px; }
+.saves-value h3 { font-size: 13px; margin: 16px 0 8px; }
+.saves-value-steps, .saves-value-sites { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.saves-value-steps li, .saves-value-sites li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.saves-value-steps label, .saves-value-sites label { display: flex; align-items: center; gap: 6px; }
+.saves-value-steps b { min-width: 5.5em; }
+.saves-value-steps select { max-width: min(320px, 100%); }
+.saves-value-steps input, .saves-value-sites input { width: 9em; }
+.saves-value-sites li > span { flex: 1 1 160px; }
+.saves-value-go { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
+.saves-value .dialog-actions { margin-top: 14px; }
 .saves-ed-grid { font-family: ui-monospace, Consolas, monospace; font-size: 13px; line-height: 1.6; padding: 8px; border: 1px solid var(--line); border-radius: 8px; overflow-x: auto; direction: ltr; }
 .saves-ed-grid:focus-visible { outline: 2px solid var(--accent, #7c6cff); outline-offset: 2px; }
 .saves-ed-row { display: flex; gap: 6px; white-space: pre; }

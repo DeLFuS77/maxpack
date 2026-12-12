@@ -5737,6 +5737,13 @@ function paintSavesDetail() {
     lines.push(li);
   }
 
+  // a number of the game (its money, an item's count) looked for between two copies kept on this PC
+  if (savesValueCopies(copies).length >= 2) {
+    const li = el("li", "saves-find");
+    li.append(el("span", "", t("savesValueHint")), savesButton(t("savesValue"), saves.busy, () => savesValueOpen(copies)));
+    lines.push(li);
+  }
+
   // 2. its copies, in one list: where each one is, and what can be done with it
   const copyLine = copy => {
     const line = savesItem(savesDate(copy.secs), "");
@@ -6760,7 +6767,9 @@ const CHEAT_WHY = { python: "savesWhy_python", savewizard: "savesWhy_savewizard"
 const CHEAT_ERRORS = { name: "savesCE_name", no_changes: "savesCE_no_changes", files: "savesCE_files", no_title: "savesCE_no_title",
   dup: "savesCE_dup", none: "savesCE_none", off: "savesCE_off", no_target: "savesCE_no_target", read_only: "savesCE_read_only",
   required: "savesCE_required", not_found: "savesCE_not_found", outside: "savesCE_outside", empty: "savesCE_empty", already: "savesCE_already",
-  apollo_none: "savesCE_apollo_none", apollo_net: "savesCE_apollo_net", apollo_unfit: "savesCE_apollo_unfit", apollo_unsure: "savesCE_apollo_unsure" };
+  apollo_none: "savesCE_apollo_none", apollo_net: "savesCE_apollo_net", apollo_unfit: "savesCE_apollo_unfit", apollo_unsure: "savesCE_apollo_unsure",
+  value_number: "savesCE_value_number", value_same: "savesCE_value_same", value_copies: "savesCE_value_copies", value_other: "savesCE_value_other",
+  value_many: "savesValueMany", value_gone: "savesCE_value_gone", value_fit: "savesCE_value_fit", value_moved: "savesCE_value_moved" };
 function cheatText(text) {
   const m = /^cheat:([a-z_]+):([\s\S]*)$/.exec(String(text || ""));
   if (!m || !CHEAT_ERRORS[m[1]]) return String(text || "");
@@ -6866,7 +6875,161 @@ function savesCheatsPaint(list) {
   }));
 }
 
+// ---- Find a value: a number that changed between copies of a save, and a new one put there (savesvalue.go) ------
+
+// the search open: the copies to choose among, a row for each copy chosen with what the number was in it (in the
+// order the copies were made), and what the last search gave with the numbers to put
+let sv = null;
+// more places than this is no answer: the person is told to add a copy
+const SAVES_VALUE_SHOWN = 30;
+
+// the copies for another user of a game on this PC, the newest first, each told by its time and its save
+function savesValueCopies(copies) {
+  const out = [];
+  for (const copy of copies) for (const f of copy.loose) {
+    const slot = savesSlotOf(f.name);
+    if (!slot || slot.kind !== "o") continue;
+    const label = (copy.items.find(i => i.name === f.name) || {}).label || slot.dir;
+    out.push({ path: f.path, secs: slot.secs, text: savesDate(slot.secs) + " · " + label });
+  }
+  return out.sort((a, b) => b.secs - a.secs);
+}
+
+function savesValueOpen(copies) {
+  const list = savesValueCopies(copies);
+  if (list.length < 2) { toast(t("savesValueNeedTwo")); return; }
+  sv = { copies: list, rows: [{ path: list[1].path, value: "" }, { path: list[0].path, value: "" }], found: null, busy: false };
+  $("saves-lists").hidden = true;
+  $("saves-value").hidden = false;
+  savesValuePaint();
+}
+
+function savesValueLeave() {
+  sv = null;
+  $("saves-value").hidden = true;
+  $("saves-lists").hidden = false;
+  loadSaves();
+}
+
+// a row changed: what was found was of the rows as they were
+function savesValueChanged() {
+  sv.found = null;
+  savesValuePaintFound();
+}
+
+// the rows: Before, After (and After 2, 3… of the copies added), each with its copy and its number
+function savesValuePaint() {
+  $("saves-value-steps").replaceChildren(...sv.rows.map((row, i) => {
+    const li = document.createElement("li"), name = document.createElement("b"), pick = document.createElement("select");
+    name.textContent = i === 0 ? t("savesValueBefore") : t("savesValueAfter") + (sv.rows.length > 2 ? " " + i : "");
+    savesFill(pick, sv.copies.map(c => [c.path, c.text]), row.path);
+    pick.setAttribute("aria-label", name.textContent);
+    pick.addEventListener("change", () => { row.path = pick.value; savesValueChanged(); });
+    const label = document.createElement("label"), said = document.createElement("span"), input = document.createElement("input");
+    said.textContent = t(i === 0 ? "savesValueHad" : "savesValueHave");
+    input.type = "text";
+    input.inputMode = "decimal";
+    input.autocomplete = "off";
+    input.value = row.value;
+    input.addEventListener("input", () => { row.value = input.value; savesValueChanged(); });
+    input.addEventListener("keydown", event => { if (event.key === "Enter") savesValueFind(); });
+    label.append(said, input);
+    li.append(name, pick, label);
+    if (i >= 2) li.append(savesButton(t("savesValueDrop"), false, () => { sv.rows.splice(i, 1); sv.found = null; savesValuePaint(); }));
+    return li;
+  }));
+  $("saves-value-more").hidden = sv.rows.length >= Math.min(8, sv.copies.length);
+  savesValuePaintFound();
+}
+
+// what the search gave: the places that fit, each with a box for the number to put there. No file and no position
+// is said: a place is "Place 1". Too many places are not listed
+function savesValuePaintFound() {
+  const found = sv.found;
+  $("saves-value-find").disabled = sv.busy;
+  $("saves-value-save").disabled = $("saves-value-cheat").disabled = sv.busy;
+  $("saves-value-found").hidden = !found;
+  if (!found) return;
+  const many = found.total > SAVES_VALUE_SHOWN;
+  $("saves-value-status").textContent = !found.total ? t("savesValueNone") : many ? t("savesValueMany") : t("savesValueCount") + " " + found.total;
+  $("saves-value-tip").hidden = many || found.total < 2;
+  $("saves-value-actions").hidden = many || !found.total;
+  // a cheat writes at a fixed place: none is made of a number that is not at the same place in every copy
+  $("saves-value-cheat").hidden = found.sites.some(site => site.moved);
+  $("saves-value-sites").replaceChildren(...(many ? [] : found.sites.map((site, i) => {
+    const li = document.createElement("li"), name = document.createElement("span"), label = document.createElement("label");
+    const said = document.createElement("span"), input = document.createElement("input");
+    name.textContent = t("savesValueSite") + " " + (i + 1) + " · " + found.from + " → " + found.value;
+    said.textContent = t("savesValuePut");
+    input.type = "text";
+    input.inputMode = "decimal";
+    input.autocomplete = "off";
+    input.placeholder = t("savesValueKeep");
+    input.value = found.put[i] || "";
+    input.addEventListener("input", () => { found.put[i] = input.value; });
+    label.append(said, input);
+    li.append(name, label);
+    return li;
+  })));
+}
+
+async function savesValueFind() {
+  if (!sv || sv.busy) return;
+  const steps = sv.rows.map(row => ({ path: row.path, value: row.value.trim() }));
+  sv.busy = true;
+  savesValuePaintFound();
+  const found = await go.call("SavesValueFind", steps).catch(error => { toast(cheatText(message(error))); return null; });
+  if (!sv) return;
+  sv.busy = false;
+  sv.found = found && { sites: found.sites || [], total: found.total || 0, put: [], from: steps[0].value, path: steps[steps.length - 1].path, value: steps[steps.length - 1].value };
+  savesValuePaintFound();
+}
+
+// the places with a number to put, as the Go side takes them
+const savesValueSets = () => sv.found.sites.map((site, i) => ({ site, value: (sv.found.put[i] || "").trim() })).filter(set => set.value);
+
+// the numbers put, written in a new copy of the last copy of the rows
+async function savesValueSave() {
+  if (!sv || !sv.found || sv.busy) return;
+  const sets = savesValueSets();
+  if (!sets.length) { toast(t("savesValuePick")); return; }
+  sv.busy = true;
+  savesValuePaintFound();
+  const path = await go.call("SavesValueSave", sv.found.path, sv.found.value, sets).catch(error => { toast(cheatText(message(error))); return ""; });
+  if (!sv) return;
+  sv.busy = false;
+  if (!path) { savesValuePaintFound(); return; }
+  savesValueLeave();
+  toast(t("savesEdSaved") + " " + ltr(baseName(path)));
+}
+
+// or kept as a cheat of the game, with a name
+async function savesValueCheat() {
+  if (!sv || !sv.found || sv.busy) return;
+  const sets = savesValueSets();
+  if (!sets.length) { toast(t("savesValuePick")); return; }
+  $("saves-cheat-name").value = "";
+  setTimeout(() => $("saves-cheat-name").focus(), 0);
+  if (await ask($("saves-cheat-name-dialog")) !== "go" || !sv || !sv.found) return;
+  const name = $("saves-cheat-name").value.trim();
+  if (!name) return;
+  try {
+    await go.call("SavesValueCheat", sv.found.path, sv.found.value, name, sets);
+    toast(t("savesCheatSaved") + " " + name);
+  } catch (error) { toast(cheatText(message(error))); }
+}
+
 function setupSavesEditor() {
+  $("saves-value-back").addEventListener("click", savesValueLeave);
+  $("saves-value-find").addEventListener("click", savesValueFind);
+  $("saves-value-save").addEventListener("click", savesValueSave);
+  $("saves-value-cheat").addEventListener("click", savesValueCheat);
+  $("saves-value-more").addEventListener("click", () => {
+    const free = sv.copies.find(c => !sv.rows.some(row => row.path === c.path)) || sv.copies[0];
+    sv.rows.push({ path: free.path, value: "" });
+    sv.found = null;
+    savesValuePaint();
+  });
   $("saves-ed-cheat").addEventListener("click", edCheat);
   $("saves-cheat-name").addEventListener("keydown", event => {
     if (event.key === "Enter") { event.preventDefault(); $("saves-cheat-name-dialog").close("go"); }

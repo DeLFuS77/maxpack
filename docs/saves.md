@@ -192,6 +192,22 @@ When the game has no such lines, MaxPack looks for the save's checksum by itself
 
 For The Last of Us Part I, **Find Apollo's cheats** brings only those lines (they are the ones of The Last of Us Part II): there are no cheats for it yet, but the editor then shows its save decrypted.
 
+### Find a value
+
+For a number you can see in the game: your money, how many you have of an item. You need two copies of the game's save on this PC, made at different moments, with the number different in each.
+
+1. Keep a copy of the save. Play until the number changes (spend or earn something), and keep another copy. Bring both to this PC.
+2. On the game's page press **Find a value**.
+3. Choose the older copy in **Before** and write what the number was. Choose the newer one in **After** and write what it is now.
+4. Press **Find**. MaxPack lists the places that held the first number in the first copy and hold the second in the second.
+5. Write the number you want beside a place and press **Save as a new copy**. The new copy is made from the **After** copy; put it back on the console as any other copy.
+
+If more than one place fits, play a little more, keep a third copy and press **Add another copy**: only the places that follow the number through all the copies are left. When too many places fit, none is listed until you add a copy.
+
+What MaxPack looks for: whole numbers of 1, 2, 4 and 8 bytes in both byte orders, and the number as a float of 4 and of 8 bytes. A number with decimals (12.5) is looked for as a float only. A save kept packed or encrypted is searched as the editor shows it. A number the game moves about (a list before it grew) is followed to where it is in each copy; such a place cannot be kept as a cheat, because a cheat writes at a fixed place. A number kept as text, or scrambled by the game, is not found.
+
+A number too big for its place is refused: a place of two bytes holds 65535 at most.
+
 ## 12. What has been tried
 
 On one PS5 on firmware 13.60 with kstuff-ng 1.04, with a second PS5 with no jailbreak on the latest system software:

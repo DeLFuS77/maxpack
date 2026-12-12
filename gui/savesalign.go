@@ -57,8 +57,16 @@ func savesAlign(a, b []byte) []alignSeg {
 	if len(a) < alignPiece || len(b) < alignPiece {
 		return nil
 	}
-	// where each piece of a is
+	// where each piece of a is. Nearly every place of b is the start of no piece of a, and asking the index for each
+	// is what two long files with nothing in common cost: a bit for each hash there is, some sixteen bits a piece
+	// so that few are set, answers "none" for most without the index
 	index := map[uint32][]int32{}
+	bits := 1 << 16
+	for bits < len(a)/alignPiece*16 {
+		bits <<= 1
+	}
+	known := make([]uint64, bits/64)
+	mask := uint32(bits - 1)
 	for at := 0; at+alignPiece <= len(a); at += alignPiece {
 		p := a[at : at+alignPiece]
 		if alignPlain(p) {
@@ -67,6 +75,7 @@ func savesAlign(a, b []byte) []alignSeg {
 		h := alignHashOf(p)
 		if len(index[h]) < alignPlaces {
 			index[h] = append(index[h], int32(at))
+			known[h&mask>>6] |= 1 << (h & 63)
 		}
 	}
 	// base^(piece-1), to take the oldest byte out of the rolling hash
@@ -79,7 +88,11 @@ func savesAlign(a, b []byte) []alignSeg {
 	h := alignHashOf(b[:alignPiece])
 	for at := 0; ; {
 		var best alignSeg
-		for _, place := range index[h] {
+		var places []int32
+		if known[h&mask>>6]&(1<<(h&63)) != 0 {
+			places = index[h]
+		}
+		for _, place := range places {
 			pa := int64(place)
 			if !bytes.Equal(a[pa:pa+alignPiece], b[at:at+alignPiece]) {
 				continue

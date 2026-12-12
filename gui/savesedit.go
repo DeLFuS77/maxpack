@@ -504,6 +504,9 @@ func (a *App) SavesEditSave(id string, patches []SavesPatch) (string, error) {
 	if _, err := c.changes(patches, ""); err != nil {
 		return "", err
 	}
+	// a file about to be changed whose game has no lines for its checksum: MaxPack looks for the checksum in the
+	// copy, and keeps it right from now on when it finds it (savessum.go)
+	a.cheatsSumChanged(id, c, patches)
 	// a file shown plain is signed and encrypted again, with the changes in it
 	if patches, err = a.cheatsSeal(id, c, patches); err != nil {
 		return "", err

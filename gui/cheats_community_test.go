@@ -3,6 +3,8 @@
 package main
 
 import (
+	"bytes"
+	"crypto/md5"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -134,14 +136,20 @@ func TestCommunityFor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if back := savesUnpack(fileOf(t, saved, "files/checkpoint.dat")); back == nil || back.plain[0x504] != 0x9f {
+	// the community's codes say nothing of the save's checksum: MaxPack found it in the copy by itself, and the
+	// copy written has the changed file's
+	back := savesUnpack(fileOf(t, saved, "files/checkpoint.dat"))
+	if back == nil || back.plain[0x504] != 0x9f {
 		t.Fatal("the cheat was not applied")
+	}
+	if sum := md5.Sum(back.plain[0x200:0x900]); !bytes.Equal(back.plain[0x1ec:0x1fc], sum[:]) {
+		t.Fatal("the checksum was not kept right")
 	}
 	// again: the same cheats are not added twice, and what Apollo said is the answer
 	if title, err := a.SavesCheatApolloFor("PPSA08576", path); err == nil || !strings.Contains(err.Error(), "cheat:apollo_none:") {
 		t.Fatalf("%q %v", title, err)
 	}
-	if list, _ = a.SavesCheats("PPSA08576"); len(list) != 1 {
+	if list, _ = a.SavesCheats("PPSA08576"); len(list) != 2 || !list[1].Required {
 		t.Fatalf("%+v", list)
 	}
 }

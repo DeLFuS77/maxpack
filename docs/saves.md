@@ -186,6 +186,8 @@ When the game's cheats file has the lines for it, the editor shows the save as t
 - a save kept **packed** (Death Stranding's `checkpoint.dat`) is shown unpacked, and is packed again;
 - a save with a **checksum** gets it computed again.
 
+When the game has no such lines, MaxPack looks for the save's checksum by itself the first time you save a change: an MD5, a SHA-1, a SHA-256, a CRC-32, a CRC-32C or a MurmurHash3 kept near the start or the end of the file. It takes one only when computing it again on your copy, as it came, gives exactly what the copy has, and a short one (32 bits) only when that also holds for another copy of the same save in the folder; so keep two copies of a game's save there if you plan to edit it. What it finds becomes the game's lines, in the cheats folder. A save protected in a way MaxPack does not find is saved as you changed it, and its game may then refuse it.
+
 For The Last of Us Part I, **Find Apollo's cheats** brings only those lines (they are the ones of The Last of Us Part II): there are no cheats for it yet, but the editor then shows its save decrypted.
 
 ## 12. What has been tried

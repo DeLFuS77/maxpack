@@ -150,17 +150,23 @@ func TestSavesPackedEditor(t *testing.T) {
 		t.Fatalf("an unchanged packed file was written otherwise (%v)", err)
 	}
 	os.Remove(same)
-	// with no cheats file the bytes are saved as changed, and the MD5 is left
+	// with no cheats file MaxPack finds the save's MD5 by itself (savessum.go): the changed file has its own, and
+	// the lines found are now the game's
 	saved, err := a.SavesEditSave(view.ID, []SavesPatch{{File: "files/checkpoint.dat", Offset: 0x504, Bytes: b64([]byte{7})}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	back := savesUnpack(fileOf(t, saved, "files/checkpoint.dat"))
-	if back == nil || back.plain[0x504] != 7 || !bytes.Equal(back.plain[0x1ec:0x1fc], plain[0x1ec:0x1fc]) {
-		t.Fatal("saved without a cheats file")
+	found := md5.Sum(back.plain[0x200:0x900])
+	if back == nil || back.plain[0x504] != 7 || !bytes.Equal(back.plain[0x1ec:0x1fc], found[:]) {
+		t.Fatal("saved without a cheats file: the MD5 was not found and computed again")
+	}
+	if list, _ := a.SavesCheats("PPSA08576"); len(list) != 1 || list[0].Name != "Checksum found by MaxPack (Required)" {
+		t.Fatalf("%+v", list)
 	}
 	os.Remove(saved)
-	// with it, the MD5 is the changed file's
+	os.Remove(filepath.Join(filepath.Dir(path), "Cheats", "PPSA08576.savepatch"))
+	// with Apollo's lines, the MD5 is the changed file's
 	packedCheats(t, filepath.Dir(path))
 	view, _ = a.SavesEditOpen(path)
 	if saved, err = a.SavesEditSave(view.ID, []SavesPatch{{File: "files/checkpoint.dat", Offset: 0x504, Bytes: b64([]byte{7})}}); err != nil {

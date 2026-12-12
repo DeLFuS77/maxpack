@@ -1197,4 +1197,5 @@ texts.es = {
   savesSealBackDone: "Lista: envía la copia de seguridad nueva con «A otra consola».",
   savesErrSealFailed: "Tu consola no ha podido meter los cambios en esa partida.",
   savesErrNoBase: "Esta copia no viene de una partida traída de otra consola.",
+  savesValueUpTo: "hasta",
 };

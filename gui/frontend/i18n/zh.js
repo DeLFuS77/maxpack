@@ -1197,4 +1197,5 @@ texts.zh = {
   savesSealBackDone: "已就绪：用“发送到另一台主机”发送新的备份副本。",
   savesErrSealFailed: "你的主机无法把改动放进那个存档。",
   savesErrNoBase: "这个副本不是来自从另一台主机取回的存档。",
+  savesValueUpTo: "最多",
 };

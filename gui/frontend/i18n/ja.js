@@ -1197,4 +1197,5 @@ texts.ja = {
   savesSealBackDone: "準備完了：新しいバックアップコピーを「別の本体へ」で送ってください。",
   savesErrSealFailed: "あなたのコンソールは変更をそのセーブに入れられませんでした。",
   savesErrNoBase: "このコピーは別のコンソールから取り込んだセーブのものではありません。",
+  savesValueUpTo: "最大",
 };

@@ -1197,4 +1197,5 @@ texts.it = {
   savesSealBackDone: "Pronta: invia la nuova copia di backup con «A un'altra console».",
   savesErrSealFailed: "La tua console non è riuscita a inserire le modifiche in quel salvataggio.",
   savesErrNoBase: "Questa copia non proviene da un salvataggio portato da un'altra console.",
+  savesValueUpTo: "fino a",
 };

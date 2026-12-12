@@ -1197,4 +1197,5 @@ texts.de = {
   savesSealBackDone: "Fertig: Sende die neue Sicherungskopie mit „An andere Konsole“.",
   savesErrSealFailed: "Deine Konsole konnte die Änderungen nicht in diesen Spielstand übertragen.",
   savesErrNoBase: "Diese Kopie stammt nicht von einem Spielstand, der von einer anderen Konsole geholt wurde.",
+  savesValueUpTo: "bis",
 };

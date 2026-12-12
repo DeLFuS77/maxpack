@@ -1197,4 +1197,5 @@ texts.ko = {
   savesSealBackDone: "준비 완료: 새 백업 사본을 '다른 콘솔로'로 보내세요.",
   savesErrSealFailed: "내 콘솔이 변경 내용을 그 세이브에 넣지 못했습니다.",
   savesErrNoBase: "이 사본은 다른 콘솔에서 가져온 세이브의 것이 아닙니다.",
+  savesValueUpTo: "최대",
 };

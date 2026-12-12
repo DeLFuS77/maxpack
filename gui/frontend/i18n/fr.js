@@ -1197,4 +1197,5 @@ texts.fr = {
   savesSealBackDone: "Prête : envoyez la nouvelle copie de sauvegarde avec « Vers une autre console ».",
   savesErrSealFailed: "Votre console n'a pas pu mettre les changements dans cette sauvegarde.",
   savesErrNoBase: "Cette copie ne vient pas d'une sauvegarde récupérée d'une autre console.",
+  savesValueUpTo: "jusqu'à",
 };

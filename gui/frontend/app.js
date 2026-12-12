@@ -7149,6 +7149,14 @@ function savesValuePaintFound() {
     input.addEventListener("input", () => { found.put[i] = input.value; });
     label.append(said, input);
     li.append(name, label);
+    // how much the place holds, when it is little: a place of one byte is often a chance match
+    const most = savesValueMost(site);
+    if (most !== null && most <= 65535) {
+      const limit = document.createElement("span");
+      limit.className = "muted";
+      limit.textContent = t("savesValueUpTo") + " " + most;
+      li.append(limit);
+    }
     return li;
   })));
 }
@@ -7165,6 +7173,18 @@ async function savesValueFind() {
   savesValuePaintFound();
 }
 
+// the most a place holds, as a whole number (a place of one byte: 255); null for a float or eight bytes, which hold
+// any number a person writes
+const savesValueMost = site => (site.float || site.width >= 8 ? null : 2 ** (8 * site.width) - 1);
+// the first place whose number does not fit it, said with the place's own name; "" when every number fits
+function savesValueTooBig() {
+  for (const [i, site] of sv.found.sites.entries()) {
+    const put = (sv.found.put[i] || "").trim(), most = savesValueMost(site);
+    if (most !== null && /^[0-9]+$/.test(put) && Number(put) > most) return t("savesValueSite") + " " + (i + 1) + ": " + t("savesCE_value_fit") + " " + most;
+  }
+  return "";
+}
+
 // the places with a number to put, as the Go side takes them
 const savesValueSets = () => sv.found.sites.map((site, i) => ({ site, value: (sv.found.put[i] || "").trim() })).filter(set => set.value);
 
@@ -7173,6 +7193,7 @@ async function savesValueSave() {
   if (!sv || !sv.found || sv.busy) return;
   const sets = savesValueSets();
   if (!sets.length) { toast(t("savesValuePick")); return; }
+  if (savesValueTooBig()) { toast(savesValueTooBig()); return; }
   sv.busy = true;
   savesValuePaintFound();
   const path = await go.call("SavesValueSave", sv.found.path, sv.found.value, sets).catch(error => { toast(cheatText(message(error))); return ""; });
@@ -7188,6 +7209,7 @@ async function savesValueCheat() {
   if (!sv || !sv.found || sv.busy) return;
   const sets = savesValueSets();
   if (!sets.length) { toast(t("savesValuePick")); return; }
+  if (savesValueTooBig()) { toast(savesValueTooBig()); return; }
   $("saves-cheat-name").value = "";
   setTimeout(() => $("saves-cheat-name").focus(), 0);
   if (await ask($("saves-cheat-name-dialog")) !== "go" || !sv || !sv.found) return;

@@ -1197,4 +1197,5 @@ texts.pt = {
   savesSealBackDone: "Pronta: envie a nova cópia de segurança com «Para outra consola».",
   savesErrSealFailed: "Seu console não conseguiu colocar as alterações nesse save.",
   savesErrNoBase: "Esta cópia não vem de um save trazido de outro console.",
+  savesValueUpTo: "até",
 };

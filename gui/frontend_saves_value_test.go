@@ -73,6 +73,22 @@ vm.runInContext(` + "`" + `(async () => {
   savesValueOpen([copy(other), copy(file("20261202-100000"))]);
   same("no pair of one save", sv.rows.map(r => r.path), ["C:/saves/20261202-100000_o.mpsave", "C:/saves/profile_o.mpsave"]);
   same("a number too big", cheatText("cheat:value_fit:65535"), t("savesCE_value_fit") + " 65535");
+  // a number too big for a place is said with the place's name, before anything is asked of the Go side; a small
+  // place says how much it holds
+  savesValueOpen([copy(file("20261202-100000")), copy(file("20261201-100000"))]);
+  sv.rows[0].value = "195";
+  sv.rows[1].value = "190";
+  answer = { sites: [{ file: "files/checkpoint.dat", offset: 9, width: 1, order: "le", float: false, moved: false }, site(512, true)], total: 2 };
+  await savesValueFind();
+  same("how much a place holds", [byId("saves-value-sites").children[0].children.length, byId("saves-value-sites").children[1].children.length], [3, 2]);
+  sv.found.put = ["999", "999"];
+  calls.length = 0;
+  await savesValueSave();
+  same("too big for the first place", [said.splice(0), calls.splice(0)], [[t("savesValueSite") + " 1: " + t("savesCE_value_fit") + " 255"], []]);
+  sv.found.put = ["", "999"];
+  await savesValueSave();
+  same("only the place it fits", calls.splice(0)[0].slice(0, 3), ["save", "C:/saves/20261202-100000_o.mpsave", "190"]);
+  said.length = 0;
   // too many places are not listed, and nothing can be saved; a place that moves leaves no cheat to make
   savesValueOpen([copy(file("20261202-100000")), copy(file("20261201-100000"))]);
   sv.rows[0].value = "1";

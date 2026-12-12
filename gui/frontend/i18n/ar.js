@@ -1200,4 +1200,5 @@ texts.ar = {
   savesSealBackDone: "جاهزة: أرسل النسخة الاحتياطية الجديدة عبر «إلى جهاز آخر».",
   savesErrSealFailed: "لم يستطع جهازك وضع التغييرات في ذلك الحفظ.",
   savesErrNoBase: "هذه النسخة ليست من حفظ جُلب من جهاز آخر.",
+  savesValueUpTo: "حتى",
 };

@@ -109,6 +109,9 @@ func (a *App) closed(context.Context) {
 	a.stopTool(core.ErrClosing)
 	a.stopEstimate(core.ErrClosing)
 	a.stopWatch()
+	// a transfer open with another console is ended, so that it goes back to normal
+	a.SavesStop()
+	a.SavesPullClose()
 	if q == nil {
 		return
 	}

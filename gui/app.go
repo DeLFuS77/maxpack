@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
 	"runtime"
 	"sync"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/DeLFuS77/maxpack/gui/bundled"
 	"github.com/DeLFuS77/maxpack/gui/core"
+	"github.com/DeLFuS77/maxpack/gui/internal/dt"
 	"github.com/DeLFuS77/maxpack/gui/internal/par2"
 	"github.com/DeLFuS77/maxpack/gui/internal/system"
 	"github.com/DeLFuS77/maxpack/gui/internal/update"
@@ -64,10 +66,15 @@ type App struct {
 
 	// the download or upload of the Saves section at work (saves.go), nil when none is
 	savesStop context.CancelFunc
+	// a transfer open with another console to bring its saves (savespull.go), nil when none is
+	savesPull *savesPullSession
 
 	// what the tests stand in for; the zero values are the real ones
 	savesTarget  func() (address, code string) // the console of the Saves section, instead of Settings'
 	savesFolder  func() string                 // the saves folder, instead of Settings' or Documents'
+	savesPullDial    func(ctx context.Context, port int) (net.Conn, error) // the other console's channels, instead of the network
+	savesPullConsole func(ip net.IP) dt.Console                             // what the other console says of itself, instead of asking it
+	savesPullDeriver dt.Deriver                                             // the session keys, instead of the jailbroken console's
 	savesPiece   int64                         // the size of an upload's pieces, instead of 64 MiB
 	coversBase   string                        // the store's address of a title's image, instead of the store's own
 	coversFolder func() string                 // the covers folder, instead of the one in MaxPack's data

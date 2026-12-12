@@ -1188,4 +1188,8 @@ texts.ko = {
   savesPE_no_network: "이 PC에는 콘솔를 찾을 네트워크가 없습니다.",
   savesPullDoneNote: "지금은 이런 사본을 '다른 콘솔로'를 통해 그 콘솔로 되돌릴 수만 있습니다.",
   savesPE_no_transfer: "전송이 너무 오래 대기하여 종료되었습니다. 다시 시작하세요.",
+  savesOpenBrought: "치트용으로 열기",
+  savesOpenBroughtTip: "내 콘솔이 이 백업 사본을 열어 편집기와 치트가 쓸 수 있는 사본을 만듭니다.",
+  savesOpenBroughtDone: "열었습니다. 새 사본에서 편집과 치트를 쓸 수 있습니다.",
+  savesErrOpenFailed: "내 콘솔이 이 세이브를 열지 못했습니다.",
 };

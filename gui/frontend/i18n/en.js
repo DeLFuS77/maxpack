@@ -1192,4 +1192,8 @@ texts.en = {
   savesPE_no_network: "This PC has no network to look for a console on.",
   savesPullDoneNote: "For now such a copy can only go back to that console, with To another console.",
   savesPE_no_transfer: "The transfer was left waiting too long and has ended. Start again.",
+  savesOpenBrought: "Open for cheats",
+  savesOpenBroughtTip: "Your console opens this backup copy and gives a copy the editor and the cheats can use.",
+  savesOpenBroughtDone: "Opened: the new copy has Edit and Cheats.",
+  savesErrOpenFailed: "Your console could not open this save.",
 };

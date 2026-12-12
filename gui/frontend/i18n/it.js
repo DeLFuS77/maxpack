@@ -1188,4 +1188,8 @@ texts.it = {
   savesPE_no_network: "Questo PC non ha una rete in cui cercare una console.",
   savesPullDoneNote: "Per ora una copia così può solo tornare su quella console, con «A un'altra console».",
   savesPE_no_transfer: "Il trasferimento è rimasto in attesa troppo a lungo ed è terminato. Ricomincia.",
+  savesOpenBrought: "Apri per i trucchi",
+  savesOpenBroughtTip: "La tua console apre questa copia di backup e fornisce una copia utilizzabile dall'editor e dai trucchi.",
+  savesOpenBroughtDone: "Aperta: la nuova copia ha Modifica e Trucchi.",
+  savesErrOpenFailed: "La tua console non è riuscita ad aprire questo salvataggio.",
 };

@@ -375,12 +375,18 @@ func (a *App) SavesPullFetch(ids []uint32) SavesResult {
 			size           int64
 		}
 		var images []image
+		// a PS4 save's sealed key, "<dir>.bin" beside its image: it goes into the backup with the image
+		keys := map[string]image{}
 		n := 0
 		err := s.puller.Fetch(s.ctx, id, func(p string, size uint64) (io.WriteCloser, error) {
 			// the save images of the game's folder; the console's spare copy of each is the same image again
 			base := path.Base(p)
 			dir := strings.TrimPrefix(base, "sdimg_")
-			if path.Dir(p)+"/" != save.Path || dir == base || strings.HasPrefix(dir, "sce_bu_") || !savesDirPattern.MatchString(dir) {
+			isKey := strings.HasPrefix(save.TitleID, "CUSA") && strings.HasSuffix(base, ".bin") && size <= 4096
+			if isKey {
+				dir = strings.TrimSuffix(base, ".bin")
+			}
+			if path.Dir(p)+"/" != save.Path || (dir == base && !isKey) || strings.HasPrefix(dir, "sce_bu_") || !savesDirPattern.MatchString(dir) {
 				note("left out: " + base)
 				return nil, nil
 			}
@@ -390,7 +396,14 @@ func (a *App) SavesPullFetch(ids []uint32) SavesResult {
 				return nil, err
 			}
 			img := &pullImage{f: f, sum: sha256.New(), want: int64(size)}
-			img.done = func() { images = append(images, image{dir, f.Name(), hex.EncodeToString(img.sum.Sum(nil)), img.got}) }
+			img.done = func() {
+				got := image{dir, f.Name(), hex.EncodeToString(img.sum.Sum(nil)), img.got}
+				if isKey {
+					keys[dir] = got
+				} else {
+					images = append(images, got)
+				}
+			}
 			return img, nil
 		}, func(got uint64) {
 			a.savesProgress(SavesProgress{Kind: "pull", Name: save.TitleID, Done: int64(got), Total: int64(save.Size)})
@@ -404,7 +417,11 @@ func (a *App) SavesPullFetch(ids []uint32) SavesResult {
 		}
 		note(fmt.Sprintf("fetched %s: %d images", save.TitleID, len(images)))
 		for _, img := range images {
-			name, err := a.savesPullKeep(s, save, img.dir, img.file, img.sum, img.size)
+			var key *pullKey
+			if k, ok := keys[img.dir]; ok {
+				key = &pullKey{k.file, k.sum, k.size}
+			}
+			name, err := a.savesPullKeep(s, save, img.dir, img.file, img.sum, img.size, key)
 			if err != nil {
 				return SavesResult{Error: "io", Message: err.Error(), Names: names}
 			}
@@ -444,10 +461,16 @@ func (p *pullImage) Close() error {
 	return nil
 }
 
+// pullKey is a PS4 save's key as it came: where it was written, its SHA-256 and its size.
+type pullKey struct {
+	file, sum string
+	size      int64
+}
+
 // savesPullKeep writes a save image that came from another console as an exact backup of the saves folder, and gives
 // its name. Its manifest says the console it is of (not the other console's own id: a hash of it), so the console
 // MaxPack runs on knows the image is not its own.
-func (a *App) savesPullKeep(s *savesPullSession, save dt.RemoteSave, dir, image, sum string, size int64) (string, error) {
+func (a *App) savesPullKeep(s *savesPullSession, save dt.RemoteSave, dir, image, sum string, size int64, key *pullKey) (string, error) {
 	folder := a.SavesFolder()
 	uid := fmt.Sprintf("%08x", save.UserID)
 	now := time.Now().UTC()
@@ -477,11 +500,26 @@ func (a *App) savesPullKeep(s *savesPullSession, save dt.RemoteSave, dir, image,
 		title = t.Name
 	}
 	console := sha256.Sum256([]byte("maxpack-pull:" + s.console.HostID))
+	files := []any{map[string]any{"path": "image/sdimg_" + dir, "size": size, "mode": 0o666, "uid": 0, "gid": 0, "sha256": sum}}
+	type entry struct {
+		name string
+		from io.Reader
+	}
+	entries := []entry{{"image/sdimg_" + dir, nil}}
+	if key != nil {
+		k, err := os.Open(key.file)
+		if err != nil {
+			return "", err
+		}
+		defer k.Close()
+		files = append(files, map[string]any{"path": "image/" + dir + ".bin", "size": key.size, "mode": 0o600, "uid": 0, "gid": 0, "sha256": key.sum})
+		entries = append(entries, entry{"image/" + dir + ".bin", k})
+	}
 	manifest := map[string]any{
 		"format": 1, "kind": "encrypted", "title_id": save.TitleID, "dir_name": dir, "uid": uid, "account_id": account,
 		"console": hex.EncodeToString(console[:16]), "source": "data-transfer", "fw": s.console.Firmware(), "created": now.Format(time.RFC3339),
 		"maxpack": version, "converted_from": nil, "skipped": []any{},
-		"files": []any{map[string]any{"path": "image/sdimg_" + dir, "size": size, "mode": 0o666, "uid": 0, "gid": 0, "sha256": sum}},
+		"files": files,
 		"db_row": map[string]any{"title_id": save.TitleID, "game_title_id": save.TitleID, "dir_name": dir, "user_id": save.UserID, "account_id": json.Number(fmt.Sprint(int64(accountNumber))),
 			"main_title": title, "sub_title": "", "detail": "", "blocks": size / 65536, "size_kib": size / 1024, "system_blocks": 0, "is_broken": 0, "fake_broken": 0,
 			"mtime": now.Format("2006-01-02T15:04:05.00Z")},
@@ -508,10 +546,8 @@ func (a *App) savesPullKeep(s *savesPullSession, save dt.RemoteSave, dir, image,
 		}
 	}()
 	w := zip.NewWriter(out)
-	for _, entry := range []struct {
-		name string
-		from io.Reader
-	}{{"image/sdimg_" + dir, in}, {"manifest.json", strings.NewReader(string(raw))}} {
+	entries[0].from = in
+	for _, entry := range append(entries, entry{"manifest.json", strings.NewReader(string(raw))}) {
 		h := &zip.FileHeader{Name: entry.name, Method: zip.Store, Modified: now}
 		h.SetMode(0o644)
 		zw, err := w.CreateHeader(h)

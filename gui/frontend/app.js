@@ -5446,7 +5446,7 @@ function savesFileGroups(files, names) {
 function savesErrorText(error, code, detail) {
   const byError = { no_console: "savesErrNoConsole", unreachable: "consoleUnreachable", bad_code: "savesErrCode", locked: "savesErrLocked",
     receive_off: "consoleReceiveOff", old_console: "savesErrOld", bad_name: "savesErrName", exists: "savesErrExists", io: "savesErrIo",
-    cancelled: "savesErrCancelled", stopped: "savesErrCancelled", busy: "savesErrBusy", cheat: "savesCheatFailed",
+    cancelled: "savesErrCancelled", stopped: "savesErrCancelled", busy: "savesErrBusy", cheat: "savesCheatFailed", open_failed: "savesErrOpenFailed",
     bad_account: "savesErrAccount", bad_user: "savesErrUser", bad_backup: "savesErrBackup", no_network: "savesErrNetwork",
     transfer: "savesErrTransfer", bad_title: "savesErrTitle", same_game: "savesErrSameGame", other_platform: "savesErrPlatform",
     ps4_convert: "savesErrPs4Convert" };
@@ -5458,7 +5458,7 @@ function savesErrorText(error, code, detail) {
   const key = error === "console" ? byCode[code] : byError[error];
   const text = key ? t(key) : t("savesErrOther");
   if (error === "cheat" && detail) return text + " " + detail;
-  return detail && (!key || error === "io" || error === "console") ? text + " (" + detail + ")" : text;
+  return detail && (!key || error === "io" || error === "console" || error === "open_failed") ? text + " (" + detail + ")" : text;
 }
 
 // a save's backups: the ones the user made apart from the automatic ones (what a restore wrote over)
@@ -5777,6 +5777,13 @@ function paintSavesDetail() {
     }
     const exact = copy.loose.find(f => savesSlotOf(f.name).kind === "x");
     if (exact) more.push(savesButton(t("savesTransfer"), saves.busy || failed, () => savesTransfer(exact)));
+    // a backup copy is the save sealed (one brought from another console is only that): the console opens it into a
+    // copy the editor and the cheats take
+    for (const f of copy.loose) {
+      if (savesSlotOf(f.name).kind !== "x") continue;
+      const label = (copy.items.find(i => i.name === f.name) || {}).label || savesSlotOf(f.name).dir;
+      more.push(savesButton(t("savesOpenBrought") + " · " + label, saves.busy || failed, () => savesRun(() => go.call("SavesOpenBrought", f.name), () => t("savesOpenBroughtDone")), t("savesOpenBroughtTip")));
+    }
     if (copy.zips.length && !copy.loose.length) more.push(savesButton(t("savesUnzip"), saves.busy, () => savesUnzip(copy.zips[0], false), t("savesUnzipTip")));
     if (copy.console && copy.pc) more.push(savesButton(t("savesSetDownload"), saves.busy || failed, () => savesDownloadAll(game, copy.backups), t("savesAllDownloadTip")));
     if (more.length) {

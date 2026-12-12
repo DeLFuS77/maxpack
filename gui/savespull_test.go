@@ -242,3 +242,96 @@ func TestSavesPullRefused(t *testing.T) {
 		t.Errorf("%+v", r)
 	}
 }
+
+// A PS4 game's save comes with its key: the backup keeps both, as the console that opens it needs them.
+func TestSavesPullPS4Key(t *testing.T) {
+	freePort := func() int {
+		l, _ := net.Listen("tcp4", "127.0.0.1:0")
+		defer l.Close()
+		return l.Addr().(*net.TCPAddr).Port
+	}
+	keys := make([]byte, 40)
+	folder := "/user/home/1a2b3c4d/savedata_prospero/CUSA34384/"
+	files := map[string][]byte{"sdimg_SAVE": bytes.Repeat([]byte("ps4 "), 4000), "SAVE.bin": bytes.Repeat([]byte{0xEE}, 96), "sdimg_sce_bu_SAVE": {1}, "sce_bu_SAVE.bin": {2}}
+	src := ps4Source{folder: folder, files: files}
+	cmdPort, dataPort := freePort(), freePort()
+	srv, err := dt.NewServer(dt.Config{HostID: "020000000001", HostName: "MaxPack", SystemVersion: "13600007", CommandPort: cmdPort, DataPort: dataPort,
+		DiscoveryPort: freePort(), AdvertiseIP: net.IPv4(127, 0, 0, 1)}, dt.StaticDeriver{Out: keys}, src, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go srv.Run(ctx)
+	for i := 0; i < 100; i++ {
+		if c, err := net.Dial("tcp4", fmt.Sprintf("127.0.0.1:%d", dataPort)); err == nil {
+			c.Close()
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	dir := t.TempDir()
+	editFixture(t, dir, editName, "decrypted", map[string][]byte{"files/memory.dat": {1}}, []string{"files/memory.dat"})
+	a := &App{}
+	a.savesFolder = func() string { return dir }
+	a.savesTarget = func() (string, string) { return "127.0.0.1:1", "123456" }
+	a.savesPullDeriver = dt.StaticDeriver{Out: keys}
+	a.savesPullConsole = func(ip net.IP) dt.Console {
+		return dt.Console{IP: ip, HostID: "A1B2C3D4E5F6", SystemVersion: "14230000", RequestPort: 1004}
+	}
+	a.savesPullDial = func(ctx context.Context, port int) (net.Conn, error) {
+		to := dataPort
+		if port == 1004 {
+			to = cmdPort
+		}
+		var d net.Dialer
+		return d.DialContext(ctx, "tcp4", fmt.Sprintf("127.0.0.1:%d", to))
+	}
+	if list := a.SavesPullOpen("127.0.0.1"); list.Error != "" || len(list.Games) != 1 {
+		t.Fatalf("%+v", list)
+	}
+	r := a.SavesPullFetch([]uint32{3})
+	if r.Error != "" || len(r.Names) != 1 || !strings.HasPrefix(r.Names[0], "CUSA34384_SAVE_1a2b3c4d_") {
+		t.Fatalf("%+v", r)
+	}
+	p := filepath.Join(dir, r.Names[0])
+	if !bytes.Equal(fileOf(t, p, "image/sdimg_SAVE"), files["sdimg_SAVE"]) || !bytes.Equal(fileOf(t, p, "image/SAVE.bin"), files["SAVE.bin"]) {
+		t.Fatal("the backup does not hold the image and its key as they came")
+	}
+	var m struct {
+		Files []struct {
+			Path string
+			Size int64
+		}
+	}
+	json.Unmarshal(fileOf(t, p, "manifest.json"), &m)
+	if len(m.Files) != 2 || m.Files[1].Path != "image/SAVE.bin" || m.Files[1].Size != 96 {
+		t.Errorf("the manifest's files: %+v", m.Files)
+	}
+}
+
+type ps4Source struct {
+	folder string
+	files  map[string][]byte
+}
+
+func (s ps4Source) Metadata() ([]byte, error) {
+	return dt.BuildMetadata(0x1a2b3c4d, 0x0123456789ABCDEF, []dt.Entry{{ID: 3, TitleID: "CUSA34384", Dir: "SAVE", Files: []dt.File{{Path: "sdimg_SAVE", Size: 16000}}}})
+}
+
+func (s ps4Source) Items() ([]dt.SaveItem, error) {
+	var items []dt.SaveItem
+	// the key before its image, as a console may list them
+	for _, name := range []string{"SAVE.bin", "sce_bu_SAVE.bin", "sdimg_SAVE", "sdimg_sce_bu_SAVE"} {
+		data := s.files[name]
+		h, err := dt.Gfp5Header(3, uint64(len(data)), s.folder+name)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, dt.SaveItem{Header: h, Size: uint64(len(data)), Open: func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(data)), nil }})
+	}
+	return items, nil
+}
+
+func (ps4Source) FinalFileID() uint32   { return 3 }
+func (ps4Source) LoginID(uint32) string { return "" }

@@ -163,7 +163,11 @@ You need the same things as for **To another console**: both consoles on your ne
 4. Tick the games whose saves you want and press **Bring to this PC**.
 5. When it ends, the other console restarts by itself.
 
-Each save comes as a **backup copy of the other console**: the save sealed as that console keeps it. Such a copy can go back to that console as it is, with **To another console**. The console with the jailbreak does not restore another console's backup copy, so cheats and the editor cannot open it yet.
+Each save comes as a **backup copy of the other console**: the save sealed as that console keeps it. Such a copy can go back to that console as it is, with **To another console**. The console with the jailbreak does not restore another console's backup copy.
+
+To use the editor or the cheats on it, the copy has to be opened first: **⋯** › **Open for cheats** sends it to the console with the jailbreak, which mounts the save and gives back a copy for another user, with **Edit** and **Cheats**. It needs MaxPack for the console from the branch that has this (not in a release yet). **Not yet tried on a console:** a console may not be able to open a save sealed by a console with newer system software; when it cannot, MaxPack says so and nothing is changed.
+
+From there the way back is the usual one: restore the changed copy into the same game's save on the console with the jailbreak (play and save once there, so the save exists), keep a new backup copy of it, and send that with **To another console**.
 
 If you leave the screen, or close MaxPack, while a transfer is open, MaxPack tells the other console that it is over. A console left waiting may need a restart to go back to normal.
 

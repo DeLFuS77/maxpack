@@ -1188,4 +1188,8 @@ texts.de = {
   savesPE_no_network: "Dieser PC hat kein Netzwerk, in dem er eine Konsole suchen kann.",
   savesPullDoneNote: "Vorerst kann eine solche Kopie nur mit „An andere Konsole“ auf jene Konsole zurück.",
   savesPE_no_transfer: "Die Übertragung hat zu lange gewartet und wurde beendet. Beginne erneut.",
+  savesOpenBrought: "Für Cheats öffnen",
+  savesOpenBroughtTip: "Deine Konsole öffnet diese Sicherungskopie und liefert eine Kopie, die Editor und Cheats nutzen können.",
+  savesOpenBroughtDone: "Geöffnet: Die neue Kopie hat Bearbeiten und Cheats.",
+  savesErrOpenFailed: "Deine Konsole konnte diesen Spielstand nicht öffnen.",
 };

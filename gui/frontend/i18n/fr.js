@@ -1158,7 +1158,7 @@ texts.fr = {
   savesCE_value_other: "Ces copies ne sont pas de la même sauvegarde.",
   savesCE_value_gone: "La copie ne contient plus ce nombre à cet endroit. Cherchez de nouveau.",
   savesCE_value_fit: "Ce nombre est trop grand pour cet endroit. Le maximum :",
-  savesCE_value_moved: "Ce nombre n'est pas au même endroit dans toutes les copies : il ne peut pas être gardé comme cheat. Enregistrez-le comme nouvelle copie.",
+  savesCE_value_moved: "Ce nombre n'est pas au même endroit dans toutes les copies : il ne peut pas être gardé comme astuce. Enregistrez-le comme nouvelle copie.",
   savesPull: "Récupérer d'une autre console",
   savesPullText: "Récupère sur ce PC les sauvegardes d'une PS5 non modifiée qui utilise votre même compte PlayStation. Rien n'est changé sur cette console.",
   savesPullStep1: "1 · Allumez l'autre console",
@@ -1188,4 +1188,8 @@ texts.fr = {
   savesPE_no_network: "Ce PC n'a pas de réseau où chercher une console.",
   savesPullDoneNote: "Pour l'instant, une telle copie ne peut que retourner sur cette console, avec « Vers une autre console ».",
   savesPE_no_transfer: "Le transfert est resté trop longtemps en attente et s'est terminé. Recommencez.",
+  savesOpenBrought: "Ouvrir pour les astuces",
+  savesOpenBroughtTip: "Votre console ouvre cette copie de sauvegarde et donne une copie utilisable par l'éditeur et les astuces.",
+  savesOpenBroughtDone: "Ouverte : la nouvelle copie a Modifier et Astuces.",
+  savesErrOpenFailed: "Votre console n'a pas pu ouvrir cette sauvegarde.",
 };

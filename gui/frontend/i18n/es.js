@@ -1188,4 +1188,8 @@ texts.es = {
   savesPE_no_network: "Este PC no tiene red en la que buscar una consola.",
   savesPullDoneNote: "Por ahora una copia así solo puede volver a esa consola, con «A otra consola».",
   savesPE_no_transfer: "La transferencia estuvo demasiado tiempo esperando y se ha cerrado. Empieza otra vez.",
+  savesOpenBrought: "Abrir para trucos",
+  savesOpenBroughtTip: "Tu consola abre esta copia de seguridad y da una copia que el editor y los trucos pueden usar.",
+  savesOpenBroughtDone: "Abierta: la copia nueva ya tiene Editar y Trucos.",
+  savesErrOpenFailed: "Tu consola no ha podido abrir esta partida.",
 };

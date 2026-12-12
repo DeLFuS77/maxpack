@@ -1158,7 +1158,7 @@ texts.pt = {
   savesCE_value_other: "Estas cópias não são do mesmo save.",
   savesCE_value_gone: "A cópia não tem mais esse número ali. Procure de novo.",
   savesCE_value_fit: "Esse número é grande demais para esse lugar. O máximo que cabe:",
-  savesCE_value_moved: "Este número não está no mesmo lugar em todas as cópias, então não pode ser guardado como trapaça. Salve como nova cópia.",
+  savesCE_value_moved: "Este número não está no mesmo lugar em todas as cópias, então não pode ser guardado como truque. Salve como nova cópia.",
   savesPull: "Trazer de outro console",
   savesPullText: "Traz para este PC os saves de um PS5 não modificado que usa a sua mesma conta PlayStation. Nada é alterado nesse console.",
   savesPullStep1: "1 · Ligue o outro console",
@@ -1188,4 +1188,8 @@ texts.pt = {
   savesPE_no_network: "Este PC não tem rede onde procurar um console.",
   savesPullDoneNote: "Por enquanto uma cópia assim só pode voltar para esse console, com «Para outra consola».",
   savesPE_no_transfer: "A transferência ficou tempo demais esperando e foi encerrada. Comece de novo.",
+  savesOpenBrought: "Abrir para truques",
+  savesOpenBroughtTip: "Seu console abre esta cópia de segurança e entrega uma cópia que o editor e os truques podem usar.",
+  savesOpenBroughtDone: "Aberta: a nova cópia tem Editar e Truques.",
+  savesErrOpenFailed: "Seu console não conseguiu abrir este save.",
 };

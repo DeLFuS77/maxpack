@@ -1188,4 +1188,8 @@ texts.ja = {
   savesPE_no_network: "このPCにはコンソールを探せるネットワークがありません。",
   savesPullDoneNote: "今のところ、このコピーは「別の本体へ」でそのコンソールに戻すことしかできません。",
   savesPE_no_transfer: "転送は待機時間が長すぎたため終了しました。もう一度始めてください。",
+  savesOpenBrought: "チート用に開く",
+  savesOpenBroughtTip: "あなたのコンソールがこのバックアップコピーを開き、エディターとチートで使えるコピーを作ります。",
+  savesOpenBroughtDone: "開きました。新しいコピーで編集とチートが使えます。",
+  savesErrOpenFailed: "あなたのコンソールはこのセーブを開けませんでした。",
 };

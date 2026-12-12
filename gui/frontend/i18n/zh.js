@@ -1158,7 +1158,7 @@ texts.zh = {
   savesCE_value_other: "这些副本不属于同一个存档。",
   savesCE_value_gone: "副本的该位置已不是那个数字。请重新查找。",
   savesCE_value_fit: "这个数字对该位置来说太大。最大可填：",
-  savesCE_value_moved: "这个数字在各副本中的位置不同，因此不能保存为金手指。请保存为新副本。",
+  savesCE_value_moved: "这个数字在各副本中的位置不同，因此不能保存为作弊。请保存为新副本。",
   savesPull: "从另一台主机取回",
   savesPullText: "将使用同一 PlayStation 账号的未改装 PS5 上的存档取回到这台电脑。那台主机上不会有任何改动。",
   savesPullStep1: "1 · 打开另一台主机",
@@ -1188,4 +1188,8 @@ texts.zh = {
   savesPE_no_network: "这台电脑没有可用来查找主机的网络。",
   savesPullDoneNote: "目前这样的副本只能通过“发送到另一台主机”送回那台主机。",
   savesPE_no_transfer: "传输等待时间过长，已结束。请重新开始。",
+  savesOpenBrought: "打开以使用作弊",
+  savesOpenBroughtTip: "你的主机会打开这个备份副本，并生成编辑器和作弊可用的副本。",
+  savesOpenBroughtDone: "已打开：新副本可以编辑和使用作弊。",
+  savesErrOpenFailed: "你的主机无法打开这个存档。",
 };

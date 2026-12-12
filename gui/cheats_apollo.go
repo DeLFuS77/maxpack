@@ -375,17 +375,32 @@ const apolloMaxTries = 40
 
 // apolloCandidates are the PS4 title ids whose file in Apollo's collection may serve a PS5 game: the one known to
 // (apolloSameGame), then the PS4 versions of the same game in the table of titles that comes with MaxPack (the same
-// concept: the game's other regions and editions). None for a PS4 game.
+// concept: the game's other regions and editions). None for a PS4 game, which has its own file (apolloRegions gives
+// the ones of its other regions).
 func apolloCandidates(titleID string) []string {
 	if strings.HasPrefix(titleID, "CUSA") {
 		return nil
 	}
+	return apolloOthers(titleID)
+}
+
+// apolloRegions are the other PS4 title ids of a PS4 game (its other regions and editions): Apollo's collection has
+// a game under one or two of its ids, and the file of one serves the others when it fits their save.
+func apolloRegions(titleID string) []string {
+	if !strings.HasPrefix(titleID, "CUSA") {
+		return nil
+	}
+	return apolloOthers(titleID)
+}
+
+// apolloOthers are the PS4 title ids of the same game as a title id, itself aside.
+func apolloOthers(titleID string) []string {
 	var out []string
 	if known := apolloSameGame[titleID]; known != "" {
 		out = append(out, known)
 	}
 	for _, sib := range apolloSiblings(titleID) {
-		if strings.HasPrefix(sib, "CUSA") && sib != apolloSameGame[titleID] && len(out) < apolloMaxTries {
+		if strings.HasPrefix(sib, "CUSA") && sib != titleID && sib != apolloSameGame[titleID] && len(out) < apolloMaxTries {
 			out = append(out, sib)
 		}
 	}
@@ -452,7 +467,11 @@ func (a *App) apolloVerdict(c *savesEditCopy, p *SavePatch) string {
 // writes inside the file. Their names say they are of PS4 and unchecked: the bytes found say the save has that
 // stretch, not that what follows it is laid out as in the PS4 game. nil when no cheat is such.
 func (a *App) apolloFound(c *savesEditCopy, raw []byte, titleID, from string) []byte {
-	return a.cheatsFoundIn(c, apolloForPS5As(raw, titleID, from, "(PS4, unchecked)"))
+	mark := "(PS4, unchecked)"
+	if strings.HasPrefix(titleID, "CUSA") {
+		mark = "(another region, unchecked)"
+	}
+	return a.cheatsFoundIn(c, apolloForPS5As(raw, titleID, from, mark))
 }
 
 // cheatsFoundIn gives a cheats file with only its cheats that find their own place in a copy (and its "(Required)"
@@ -553,7 +572,20 @@ func (a *App) SavesCheatApolloFor(titleID, copyPath string) (string, error) {
 // run.
 func (a *App) apolloFor(c *savesEditCopy, titleID string) (title string, other bool, err error) {
 	candidates := apolloCandidates(titleID)
+	ps4 := strings.HasPrefix(titleID, "CUSA")
+	if ps4 {
+		// a PS4 game's own file is taken whole, as Apollo does; with none under its id, the files of its other
+		// regions are tried against the copy, as a PS5 game's PS4 versions are
+		title, err = a.SavesCheatApollo(titleID)
+		if err == nil || !strings.Contains(err.Error(), "cheat:apollo_none:") {
+			return title, false, err
+		}
+		candidates = apolloRegions(titleID)
+	}
 	if len(candidates) == 0 {
+		if ps4 {
+			return "", false, err
+		}
 		title, err = a.SavesCheatApollo(titleID)
 		return title, false, err
 	}
@@ -573,6 +605,8 @@ func (a *App) apolloFor(c *savesEditCopy, titleID string) (title string, other b
 		mark := "(PS4, not confirmed)"
 		if apolloSameGame[titleID] == from {
 			mark = "(PS4)"
+		} else if ps4 {
+			mark = "(another region, not confirmed)"
 		}
 		data := apolloForPS5As(raw, titleID, from, mark)
 		p, err := parseSavePatch(string(data))

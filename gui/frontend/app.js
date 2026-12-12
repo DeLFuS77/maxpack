@@ -6795,7 +6795,7 @@ async function savesCheatsFor(f, slot) {
   const ps5 = !slot.tid.startsWith("CUSA");
   if (ps5 && list.length && list.every(c => c.required)) { toast(t("savesCheatsNone")); return; }
   // (cheats the person made for the game in the editor do not count: Apollo's are still to be asked for)
-  const fromApollo = cheats => cheats.some(c => c.required || /\((PS4|community)[,)]/.test(c.name));
+  const fromApollo = cheats => cheats.some(c => c.required || /\((PS4|community|another region)[,)]/.test(c.name));
   $("saves-cheats-apollo").hidden = !ps4 || (ps5 && fromApollo(list));
   $("saves-cheats-apollo").onclick = async () => {
     $("saves-cheats-apollo").disabled = true;

@@ -182,3 +182,38 @@ func TestCheatsApolloForEveryFileChecked(t *testing.T) {
 		t.Fatalf("verdict of the checked file alone %q", got)
 	}
 }
+
+// A PS4 game with no file under its own id takes the file of another region of the game when it fits the copy, its
+// cheats named as of another region; its own file, when there is one, is taken whole as before.
+func TestCheatsApolloOtherRegion(t *testing.T) {
+	asked := apolloServe(t, map[string]string{"CUSA00002": packedRecipe})
+	apolloSiblings = func(id string) []string {
+		if id == "CUSA00009" {
+			return []string{"CUSA00001", "CUSA00002", "PPSA08577"}
+		}
+		return nil
+	}
+	a, path := packedSample(t, packedPlain())
+	c, _ := savesOpenCopy(path)
+	if got := apolloRegions("CUSA00009"); strings.Join(got, " ") != "CUSA00001 CUSA00002" || apolloCandidates("CUSA00009") != nil {
+		t.Fatalf("%v", got)
+	}
+	title, other, err := a.apolloFor(c, "CUSA00009")
+	if err != nil || other || title != "CUSA00009" || strings.Join(*asked, " ") != "CUSA00009 CUSA00001 CUSA00002" {
+		t.Fatalf("%q %v %v, asked %v", title, other, err, *asked)
+	}
+	list, _ := a.SavesCheats("CUSA00009")
+	if len(list) != 3 || list[0].Name != "Gold (another region, not confirmed)" || !list[2].Required {
+		t.Fatalf("%+v", list)
+	}
+	// its own file: whole, with no copy looked at
+	*asked = nil
+	if title, _, err := a.apolloFor(c, "CUSA00002"); err != nil || title != "CUSA11260" || strings.Join(*asked, " ") != "CUSA00002" {
+		t.Fatalf("%q %v, asked %v", title, err, *asked)
+	}
+	// no file under any of its ids
+	apolloSiblings = func(id string) []string { return []string{"CUSA00001"} }
+	if _, _, err := a.apolloFor(c, "CUSA00007"); err == nil || !strings.Contains(err.Error(), "cheat:apollo_none:") {
+		t.Fatalf("%v", err)
+	}
+}

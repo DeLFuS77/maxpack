@@ -45,8 +45,8 @@ func savesUnpack(raw []byte) *savesPacked {
 }
 
 // Pieces of zlib, as the saves of Death Stranding are (checkpoint.dat): 8 bytes that name the packing, the number of
-// pieces, the length of each piece as it is stored, 68 bytes MaxPack keeps as they are, and the pieces: 8 bytes, the
-// same in all of them and kept as they are, and a zlib stream. Every piece unpacks to the same length.
+// pieces, the length of each piece as it is stored, 68 bytes MaxPack keeps as they are, and the pieces: the length
+// each unpacks to (8 bytes, big-endian, the same in all of them) and a zlib stream of exactly that many bytes.
 var zlibPiecesMagic = []byte{0x2a, 0x26, 0xf4, 0xdd, 0x69, 0x39, 0x93, 0xfb}
 
 const (
@@ -74,6 +74,10 @@ func zlibPiecesOpen(raw []byte) *savesPacked {
 		chunk := raw[at : at+stored]
 		if i == 0 {
 			first = chunk[:8]
+			if size := binary.BigEndian.Uint64(first); size < 1 || size > zlibPieceMax {
+				return nil
+			}
+			piece = int(binary.BigEndian.Uint64(first))
 		} else if !bytes.Equal(chunk[:8], first) {
 			return nil
 		}
@@ -82,13 +86,11 @@ func zlibPiecesOpen(raw []byte) *savesPacked {
 		if err != nil {
 			return nil
 		}
-		// one byte more than a piece may hold, so a longer one is seen
-		out, err := io.ReadAll(io.LimitReader(z, zlibPieceMax+1))
-		if err != nil || len(out) < 1 || len(out) > zlibPieceMax || (i > 0 && len(out) != piece) || in.Len() != 0 ||
-			len(plain)+len(out) > savesPackedMaxPlain {
+		// one byte more than the piece should hold, so a longer one is seen
+		out, err := io.ReadAll(io.LimitReader(z, int64(piece)+1))
+		if err != nil || len(out) != piece || in.Len() != 0 || len(plain)+piece > savesPackedMaxPlain {
 			return nil
 		}
-		piece = len(out)
 		plain = append(plain, out...)
 		at += stored
 	}

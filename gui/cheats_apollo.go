@@ -39,11 +39,18 @@ var apolloSameGame = map[string]string{
 	"PPSA01970": "CUSA11260",
 }
 
+// apolloLeftOut names the cheats of its PS4 version a PS5 game does not take: their search finds its bytes, but what
+// they would write over in real saves of the PS5 game is not the kind of data they write (PPSA01970: bytes with no
+// pattern where the cheat puts small numbers, and a table of another shape), so the save is laid out otherwise there.
+var apolloLeftOut = map[string][]string{
+	"PPSA01970": {"Max Bandwidth", "Max Porter Grade", "Birth of a Legend/Growth of a Legend Trophy"},
+}
+
 // apolloForPS5 gives a PS4 game's .savepatch as the file of its PS5 version: under its title, each cheat named as
-// of the PS4 game (the "(Required)" ones keep their names, which MaxPack reads).
+// of the PS4 game (the "(Required)" ones keep their names, which MaxPack reads), without the ones left out.
 func apolloForPS5(data []byte, titleID, from string) []byte {
 	out := []string{";" + titleID, ";From Apollo's file of " + from + ", the PS4 version of the game: its cheats were made for that one"}
-	header := true
+	header, skip := true, false
 	for _, raw := range strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n") {
 		line := strings.TrimSpace(raw)
 		if header && (line == "" || strings.HasPrefix(line, ";")) {
@@ -55,11 +62,23 @@ func apolloForPS5(data []byte, titleID, from string) []byte {
 		header = false
 		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
 			name := strings.TrimSpace(line[1 : len(line)-1])
+			skip = false
+			for _, left := range apolloLeftOut[titleID] {
+				skip = skip || strings.EqualFold(name, left)
+			}
+			if skip {
+				out = append(out, ";Left out, not for this version: "+name)
+				continue
+			}
 			if !strings.HasSuffix(strings.ToLower(name), "(required)") && !strings.HasPrefix(strings.ToLower(name), "group:") {
 				line = "[" + name + " (PS4)]"
 			}
+		} else if strings.HasPrefix(line, ":") {
+			skip = false
 		}
-		out = append(out, line)
+		if !skip {
+			out = append(out, line)
+		}
 	}
 	return []byte(strings.Join(out, "\n") + "\n")
 }

@@ -46,7 +46,7 @@ func packedStore(plain []byte) []byte {
 	lengths, body := make([]byte, 4*n), bytes.Buffer{}
 	for i := 0; i < n; i++ {
 		before := body.Len()
-		binary.Write(&body, binary.LittleEndian, []uint32{0, packedPiece})
+		binary.Write(&body, binary.BigEndian, uint64(packedPiece))
 		z, _ := zlib.NewWriterLevel(&body, zlib.BestSpeed)
 		z.Write(plain[i*packedPiece : (i+1)*packedPiece])
 		z.Close()
@@ -180,8 +180,8 @@ func TestSavesPackedStrict(t *testing.T) {
 	count := append([]byte(nil), good...)
 	count[8]++
 	short := append([]byte(nil), good...)
-	short[12+4*3+zlibPiecesKept+4]++
-	for name, raw := range map[string][]byte{"a byte more": longer, "another count": count, "a piece that starts otherwise": short, "its start alone": good[:40], "nothing": nil} {
+	short[12+4*3+zlibPiecesKept+7]++
+	for name, raw := range map[string][]byte{"a byte more": longer, "another count": count, "a piece of another length": short, "its start alone": good[:40], "nothing": nil} {
 		if savesUnpack(raw) != nil {
 			t.Fatalf("%s: read as packed", name)
 		}
@@ -220,6 +220,19 @@ func TestCheatsApolloSameGameForPS5(t *testing.T) {
 	}
 	if _, err := a.SavesCheatApply(path, []int{0}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A cheat of the PS4 version named as not for the PS5 game is left out of its file, with its lines.
+func TestCheatsApolloLeftOut(t *testing.T) {
+	text := string(apolloForPS5([]byte("; CUSA11260\n:*.dat\n[Max HP]\n80010004 474F4C44\n28000004 0001869F\n[Max Porter Grade]\n80010004 9B21C18E\n"+
+		"A8000011 00000004\nFFE30B54 00000000\n[Sum (Required)]\nset range:0x0,0xF\nset [h]:md5\nwrite at 0x100:[h]\n"), "PPSA01970", "CUSA11260"))
+	p, err := parseSavePatch(text)
+	if err != nil || len(p.Cheats) != 2 || p.Cheats[0].Name != "Max HP (PS4)" || !p.Cheats[1].Required || p.Cheats[0].Why != "" || p.Cheats[1].Why != "" {
+		t.Fatalf("%+v %v\n%s", p.Cheats, err, text)
+	}
+	if strings.Contains(text, "9B21C18E") || strings.Contains(text, "FFE30B54") || !strings.Contains(text, ";Left out, not for this version: Max Porter Grade") {
+		t.Fatalf("%s", text)
 	}
 }
 

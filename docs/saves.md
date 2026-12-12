@@ -165,7 +165,7 @@ You need the same things as for **To another console**: both consoles on your ne
 
 Each save comes as a **backup copy of the other console**: the save sealed as that console keeps it. Such a copy can go back to that console as it is, with **To another console**. The console with the jailbreak does not restore another console's backup copy, so cheats and the editor cannot open it yet.
 
-If you leave the screen, or close MaxPack, while a transfer is open, MaxPack tells the other console that it is over. A console left waiting goes back to normal when you restart it.
+If you leave the screen, or close MaxPack, while a transfer is open, MaxPack tells the other console that it is over. A console left waiting may need a restart to go back to normal.
 
 ## 11. Cheats and the editor
 

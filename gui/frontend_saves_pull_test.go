@@ -74,7 +74,7 @@ vm.runInContext(` + "`" + `(async () => {
   sp.picked.add(6);
   answer = { error: "", names: ["a_x.mpsave", "b_x.mpsave"] };
   await savesPullFetch();
-  same("brought", [calls.splice(0), said.splice(0), sp, byId("saves-pull").hidden], [[["fetch", [6]], "load"], [t("savesPullDone") + " 2"], null, true]);
+  same("brought", [calls.splice(0), said.splice(0), sp, byId("saves-pull").hidden], [[["fetch", [6]], "load"], [t("savesPullDone") + " 2. " + t("savesPullDoneNote")], null, true]);
 
   // a console that refuses: said in words, and another can be chosen
   savesPullOpen();

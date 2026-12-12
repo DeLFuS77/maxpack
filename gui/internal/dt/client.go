@@ -25,7 +25,7 @@ import (
 // transfer (0x91; the owner confirms with a short press of the console's power button), opens the data channel, reads
 // the metadata database and then the entries it wants, and tells the console it is over (0x94). Nothing is written to
 // the source console. The session keys come from the jailbroken console, as for the other role. Learned from
-// earthonion's GarlicTransfer (GPL-3.0) and Save Garage (GPL-3.0); MaxPack's own code.
+// earthonion's GarlicTransfer (GPL-3.0); MaxPack's own code, none copied.
 
 // Console is a PS5 that answered a discovery probe.
 type Console struct {

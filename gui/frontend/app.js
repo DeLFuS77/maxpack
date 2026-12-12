@@ -6887,7 +6887,8 @@ let sp = null;
 
 const SAVES_PULL_ERRORS = { no_console: "savesErrNoConsole", no_account: "savesPE_no_account", not_found: "savesPE_not_found",
   other_account: "savesPE_other_account", firmware: "savesPE_firmware", refused: "savesPE_refused", not_pressed: "savesPE_not_pressed",
-  transfer: "savesErrTransfer", busy: "savesErrBusy", no_network: "savesPE_no_network", io: "savesErrIo", bad_request: "savesPE_not_found" };
+  transfer: "savesErrTransfer", busy: "savesErrBusy", no_network: "savesPE_no_network", io: "savesErrIo", bad_request: "savesPE_not_found",
+  no_transfer: "savesPE_no_transfer" };
 // why a transfer did not go on, in words (the detail of what the other console said only where it helps)
 function savesPullWhy(r) {
   const key = SAVES_PULL_ERRORS[r.error];
@@ -6973,7 +6974,8 @@ async function savesPullFetch() {
   $("saves-lists").hidden = false;
   loadSaves();
   if (r.error && r.error !== "stopped") toast(savesPullWhy(r));
-  else if (brought) toast(t("savesPullDone") + " " + brought);
+  // (what such a copy is good for is said with it: it is no copy the editor or the cheats open)
+  else if (brought) toast(t("savesPullDone") + " " + brought + ". " + t("savesPullDoneNote"));
 }
 
 // the three steps, the one at work lit; no address and no id of a console or of a game's save is said but the

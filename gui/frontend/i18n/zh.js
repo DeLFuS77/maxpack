@@ -1186,4 +1186,6 @@ texts.zh = {
   savesPE_refused: "另一台主机拒绝了请求。",
   savesPE_not_pressed: "没有人及时按下主机的电源键。",
   savesPE_no_network: "这台电脑没有可用来查找主机的网络。",
+  savesPullDoneNote: "目前这样的副本只能通过“发送到另一台主机”送回那台主机。",
+  savesPE_no_transfer: "传输等待时间过长，已结束。请重新开始。",
 };

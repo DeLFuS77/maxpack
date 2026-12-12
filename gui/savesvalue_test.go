@@ -25,7 +25,7 @@ func valueCopies(t *testing.T, datas ...[]byte) (*App, []string) {
 	var paths []string
 	for i, data := range datas {
 		files := map[string][]byte{"files/memory.dat": data, "files/sce_sys/param.sfo": make([]byte, 64)}
-		name := fmt.Sprintf("PPSA08576_sce_sdmemory_11dcf0c6_20120116-21080%d_o.mpsave", i)
+		name := fmt.Sprintf("PPSA08576_sce_sdmemory_1a2b3c4d_20120116-21080%d_o.mpsave", i)
 		paths = append(paths, editFixture(t, dir, name, "decrypted", files, []string{"files/memory.dat", "files/sce_sys/param.sfo"}))
 	}
 	a := &App{}
@@ -268,7 +268,7 @@ func TestSavesValuePacked(t *testing.T) {
 	var paths []string
 	for i, v := range []uint32{100, 250} {
 		files := map[string][]byte{"files/checkpoint.dat": packedStore(make2(v)), "files/sce_sys/param.sfo": make([]byte, 64)}
-		paths = append(paths, editFixtureDir(t, dir, fmt.Sprintf("PPSA08576_AUTOSAVE0_11dcf0c6_20120116-21080%d_o.mpsave", i), "decrypted", "AUTOSAVE0", files,
+		paths = append(paths, editFixtureDir(t, dir, fmt.Sprintf("PPSA08576_AUTOSAVE0_1a2b3c4d_20120116-21080%d_o.mpsave", i), "decrypted", "AUTOSAVE0", files,
 			[]string{"files/checkpoint.dat", "files/sce_sys/param.sfo"}))
 	}
 	app := &App{}
@@ -298,7 +298,7 @@ func TestSavesValueEncrypted(t *testing.T) {
 	var paths []string
 	for i, p := range [][]byte{plain, other} {
 		files := map[string][]byte{"files/USR-DATA": cryptSeal(p), "files/sce_sys/param.sfo": make([]byte, 64)}
-		paths = append(paths, editFixtureDir(t, dir, fmt.Sprintf("PPSA08576_SAVEFILE00_11dcf0c6_20120116-21081%d_o.mpsave", i), "decrypted", "SAVEFILE00", files,
+		paths = append(paths, editFixtureDir(t, dir, fmt.Sprintf("PPSA08576_SAVEFILE00_1a2b3c4d_20120116-21081%d_o.mpsave", i), "decrypted", "SAVEFILE00", files,
 			[]string{"files/USR-DATA", "files/sce_sys/param.sfo"}))
 	}
 	if found, err := app.SavesValueFind(valueSteps(paths, "100", "250")); err != nil || len(found.Sites) != 0 {

@@ -31,8 +31,8 @@ context.byId = byId;
 vm.runInContext(` + "`" + `(async () => {
   const problems = [];
   const same = (what, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) problems.push(what + ": " + JSON.stringify(got) + ", want " + JSON.stringify(want)); };
-  const file = when => ({ name: "PPSA01970_AUTOSAVE0_11dcf0c6_" + when + "_o.mpsave", path: "C:/saves/" + when + "_o.mpsave" });
-  const exact = { name: "PPSA01970_AUTOSAVE0_11dcf0c6_20261203-100000_x.mpsave", path: "C:/saves/x.mpsave" };
+  const file = when => ({ name: "PPSA01970_AUTOSAVE0_1a2b3c4d_" + when + "_o.mpsave", path: "C:/saves/" + when + "_o.mpsave" });
+  const exact = { name: "PPSA01970_AUTOSAVE0_1a2b3c4d_20261203-100000_x.mpsave", path: "C:/saves/x.mpsave" };
   const copy = (...loose) => ({ items: loose.map(f => ({ name: f.name, label: "Autosave" })), loose });
   const said = [], calls = [];
   toast = text => said.push(text);
@@ -67,7 +67,7 @@ vm.runInContext(` + "`" + `(async () => {
   same("after saving", [sv, byId("saves-value").hidden, byId("saves-lists").hidden, said.splice(0).length], [null, true, false, 1]);
 
   // the pair it opens with is of one save when there is one: not the two newest when those are of two saves
-  const other = { name: "PPSA01970_PROFILE_11dcf0c6_20261205-100000_o.mpsave", path: "C:/saves/profile_o.mpsave" };
+  const other = { name: "PPSA01970_PROFILE_1a2b3c4d_20261205-100000_o.mpsave", path: "C:/saves/profile_o.mpsave" };
   savesValueOpen([copy(other), copy(file("20261202-100000")), copy(file("20261201-100000"))]);
   same("the pair of one save", sv.rows.map(r => r.path), ["C:/saves/20261201-100000_o.mpsave", "C:/saves/20261202-100000_o.mpsave"]);
   savesValueOpen([copy(other), copy(file("20261202-100000"))]);

@@ -70,7 +70,12 @@ type savesPullSession struct {
 	saves   []dt.RemoteSave
 	account string // 16 hex digits
 	log     *os.File
+	idle    *time.Timer // ends the transfer when nothing was asked of it for too long
 }
+
+// savesPullIdle is how long an open transfer waits for the person to choose what to bring: the other console sits
+// in its transfer mode meanwhile, and is told it is over when nobody comes back.
+const savesPullIdle = 10 * time.Minute
 
 // the address of the console MaxPack runs on, which is no source
 func (a *App) savesPullOwn() net.IP {
@@ -281,8 +286,25 @@ func (a *App) SavesPullOpen(ip string) SavesPullList {
 		}
 		return x.TitleID < y.TitleID
 	})
+	session := &savesPullSession{puller: puller, ctx: ctx, done: func() { close(events); <-drained; done() }, console: console, users: users, saves: saves, account: account, log: logFile}
+	idle := savesPullIdle
+	if a.savesPullIdle != 0 {
+		idle = a.savesPullIdle
+	}
 	a.mutex.Lock()
-	a.savesPull = &savesPullSession{puller: puller, ctx: ctx, done: func() { close(events); <-drained; done() }, console: console, users: users, saves: saves, account: account, log: logFile}
+	a.savesPull = session
+	session.idle = time.AfterFunc(idle, func() {
+		a.mutex.Lock()
+		mine := a.savesPull == session
+		if mine {
+			a.savesPull = nil
+		}
+		a.mutex.Unlock()
+		if mine {
+			note("nothing asked for too long: the transfer is ended")
+			session.end()
+		}
+	})
 	a.mutex.Unlock()
 	return out
 }
@@ -293,6 +315,9 @@ func (a *App) savesPullTake() *savesPullSession {
 	defer a.mutex.Unlock()
 	s := a.savesPull
 	a.savesPull = nil
+	if s != nil && s.idle != nil {
+		s.idle.Stop()
+	}
 	return s
 }
 

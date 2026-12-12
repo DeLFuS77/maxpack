@@ -1190,4 +1190,6 @@ texts.en = {
   savesPE_refused: "The other console refused the request.",
   savesPE_not_pressed: "Nobody pressed the console's power button in time.",
   savesPE_no_network: "This PC has no network to look for a console on.",
+  savesPullDoneNote: "For now such a copy can only go back to that console, with To another console.",
+  savesPE_no_transfer: "The transfer was left waiting too long and has ended. Start again.",
 };

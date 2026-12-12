@@ -1186,4 +1186,6 @@ texts.de = {
   savesPE_refused: "Die andere Konsole hat die Anfrage abgelehnt.",
   savesPE_not_pressed: "Niemand hat rechtzeitig die Power-Taste der Konsole gedrückt.",
   savesPE_no_network: "Dieser PC hat kein Netzwerk, in dem er eine Konsole suchen kann.",
+  savesPullDoneNote: "Vorerst kann eine solche Kopie nur mit „An andere Konsole“ auf jene Konsole zurück.",
+  savesPE_no_transfer: "Die Übertragung hat zu lange gewartet und wurde beendet. Beginne erneut.",
 };

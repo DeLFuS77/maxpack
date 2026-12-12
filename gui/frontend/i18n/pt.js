@@ -1186,4 +1186,6 @@ texts.pt = {
   savesPE_refused: "O outro console recusou o pedido.",
   savesPE_not_pressed: "Ninguém pressionou a tempo o botão de energia do console.",
   savesPE_no_network: "Este PC não tem rede onde procurar um console.",
+  savesPullDoneNote: "Por enquanto uma cópia assim só pode voltar para esse console, com «Para outra consola».",
+  savesPE_no_transfer: "A transferência ficou tempo demais esperando e foi encerrada. Comece de novo.",
 };

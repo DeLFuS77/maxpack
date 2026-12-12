@@ -68,11 +68,11 @@ func TestPullFromOurOwnSource(t *testing.T) {
 		big[i] = byte(i * 31)
 	}
 	small := []byte("the system's spare copy")
-	meta, err := BuildMetadata(0x11dcf0c6, 0x0D52645A981203C7, []Entry{{ID: 7, TitleID: "PPSA08329", Dir: "SAVE", Files: []File{{Path: "sdimg_SAVE", Size: uint64(len(big))}}}})
+	meta, err := BuildMetadata(0x1a2b3c4d, 0x0123456789ABCDEF, []Entry{{ID: 7, TitleID: "PPSA08329", Dir: "SAVE", Files: []File{{Path: "sdimg_SAVE", Size: uint64(len(big))}}}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	folder := "/user/home/11dcf0c6/savedata_prospero/PPSA08329/"
+	folder := "/user/home/1a2b3c4d/savedata_prospero/PPSA08329/"
 	item := func(name string, data []byte) SaveItem {
 		h, _ := Gfp5Header(7, uint64(len(data)), folder+name)
 		return SaveItem{Header: h, Size: uint64(len(data)), Open: func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(data)), nil }}
@@ -85,7 +85,7 @@ func TestPullFromOurOwnSource(t *testing.T) {
 	served.Add(1)
 	var cmdErr error
 	dial := sourceConsole(t, func(c net.Conn) { defer served.Done(); cmdErr = srv.serveCommand(c) }, func(c net.Conn) { _ = srv.serveData(c) })
-	account := sha256.Sum256([]byte{0x0D, 0x52, 0x64, 0x5A, 0x98, 0x12, 0x03, 0xC7})
+	account := sha256.Sum256([]byte{0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF})
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -107,10 +107,10 @@ func TestPullFromOurOwnSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	users, saves, err := ReadMetadata(db)
-	if err != nil || len(users) != 1 || users[0].ID != 0x11dcf0c6 || users[0].AccountID != 0x0D52645A981203C7 {
+	if err != nil || len(users) != 1 || users[0].ID != 0x1a2b3c4d || users[0].AccountID != 0x0123456789ABCDEF {
 		t.Fatalf("users %+v %v", users, err)
 	}
-	if len(saves) != 1 || saves[0] != (RemoteSave{ID: 7, UserID: 0x11dcf0c6, TitleID: "PPSA08329", Root: "savedata_prospero", Path: folder, Size: uint64(len(big))}) {
+	if len(saves) != 1 || saves[0] != (RemoteSave{ID: 7, UserID: 0x1a2b3c4d, TitleID: "PPSA08329", Root: "savedata_prospero", Path: folder, Size: uint64(len(big))}) {
 		t.Fatalf("saves %+v", saves)
 	}
 	got := map[string]*bytes.Buffer{}

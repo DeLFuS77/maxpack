@@ -1186,4 +1186,6 @@ texts.fr = {
   savesPE_refused: "L'autre console a refusé la demande.",
   savesPE_not_pressed: "Personne n'a appuyé à temps sur le bouton d'alimentation de la console.",
   savesPE_no_network: "Ce PC n'a pas de réseau où chercher une console.",
+  savesPullDoneNote: "Pour l'instant, une telle copie ne peut que retourner sur cette console, avec « Vers une autre console ».",
+  savesPE_no_transfer: "Le transfert est resté trop longtemps en attente et s'est terminé. Recommencez.",
 };

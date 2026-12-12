@@ -28,7 +28,7 @@ type pullSource struct {
 const pullFolder = "/user/home/1a2b3c4d/savedata_prospero/PPSA08329/"
 
 func (s pullSource) Metadata() ([]byte, error) {
-	return dt.BuildMetadata(0x1a2b3c4d, 0x0D52645A981203C7, []dt.Entry{{ID: 5, TitleID: "PPSA08329", Dir: "SAVE0", Files: []dt.File{{Path: "sdimg_SAVE0", Size: 100}}}})
+	return dt.BuildMetadata(0x1a2b3c4d, 0x0123456789ABCDEF, []dt.Entry{{ID: 5, TitleID: "PPSA08329", Dir: "SAVE0", Files: []dt.File{{Path: "sdimg_SAVE0", Size: 100}}}})
 }
 
 func (s pullSource) Items() ([]dt.SaveItem, error) {
@@ -156,7 +156,7 @@ func TestSavesPull(t *testing.T) {
 		if err := json.Unmarshal(fileOf(t, p, "manifest.json"), &m); err != nil {
 			t.Fatal(err)
 		}
-		if m["kind"] != "encrypted" || m["title_id"] != "PPSA08329" || m["dir_name"] != want || m["uid"] != "1a2b3c4d" || m["account_id"] != "0D52645A981203C7" ||
+		if m["kind"] != "encrypted" || m["title_id"] != "PPSA08329" || m["dir_name"] != want || m["uid"] != "1a2b3c4d" || m["account_id"] != "0123456789ABCDEF" ||
 			m["fw"] != "14.23" || m["source"] != "data-transfer" || len(m["console"].(string)) != 32 || strings.Contains(strings.ToUpper(fmt.Sprint(m)), "A1B2C3D4E5F6") {
 			t.Errorf("the manifest of %s: %v", name, m)
 		}
@@ -219,6 +219,19 @@ func TestSavesPullRefused(t *testing.T) {
 		t.Error("a transfer stopped left Saves busy")
 	} else {
 		done()
+	}
+	// nobody chose what to bring: the transfer is ended by itself, and the other console told
+	a, dir, _, _ := pullSetup(t, true)
+	a.savesPullIdle = 200 * time.Millisecond
+	if list := a.SavesPullOpen("127.0.0.1"); list.Error != "" {
+		t.Fatalf("%+v", list)
+	}
+	time.Sleep(time.Second)
+	if r := a.SavesPullFetch([]uint32{5}); r.Error != "no_transfer" {
+		t.Errorf("a fetch after the transfer was left too long: %+v", r)
+	}
+	if log, _ := os.ReadFile(filepath.Join(dir, "transfer.log")); !strings.Contains(string(log), "0x94 sent") {
+		t.Errorf("left too long, the console was not told:\n%s", log)
 	}
 	// a game that is not in the list
 	a, _, _, _ = pullSetup(t, true)

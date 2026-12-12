@@ -19,7 +19,7 @@ import (
 func sumCopy(t *testing.T, dir, when string, data []byte) string {
 	t.Helper()
 	files := map[string][]byte{"files/memory.dat": data, "files/sce_sys/param.sfo": make([]byte, 64)}
-	return editFixtureDir(t, dir, "PPSA08576_SAVE_11dcf0c6_"+when+"_o.mpsave", "decrypted", "SAVE", files, []string{"files/memory.dat", "files/sce_sys/param.sfo"})
+	return editFixtureDir(t, dir, "PPSA08576_SAVE_1a2b3c4d_"+when+"_o.mpsave", "decrypted", "SAVE", files, []string{"files/memory.dat", "files/sce_sys/param.sfo"})
 }
 
 func sumData(seed int64) []byte {
@@ -144,7 +144,7 @@ func TestSumFoundIsOfItsSaveFolder(t *testing.T) {
 	// another save folder of the game, with a file of the same name and no checksum; and a cheat for every file
 	other := sumData(6)
 	files := map[string][]byte{"files/memory.dat": other, "files/sce_sys/param.sfo": make([]byte, 64)}
-	system := editFixtureDir(t, dir, "PPSA08576_SYSTEM_11dcf0c6_20120116-210804_o.mpsave", "decrypted", "SYSTEM", files, []string{"files/memory.dat", "files/sce_sys/param.sfo"})
+	system := editFixtureDir(t, dir, "PPSA08576_SYSTEM_1a2b3c4d_20120116-210804_o.mpsave", "decrypted", "SYSTEM", files, []string{"files/memory.dat", "files/sce_sys/param.sfo"})
 	text, _ := os.ReadFile(filepath.Join(dir, "Cheats", "PPSA08576.savepatch"))
 	os.WriteFile(filepath.Join(dir, "Cheats", "PPSA08576.savepatch"), append(text, []byte("\r\n:*\r\n[One]\r\nwrite at 0x200: 0x07\r\n")...), 0o644)
 	list, _ := a.SavesCheats("PPSA08576")

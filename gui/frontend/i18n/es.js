@@ -1186,4 +1186,6 @@ texts.es = {
   savesPE_refused: "La otra consola ha rechazado la petición.",
   savesPE_not_pressed: "Nadie pulsó a tiempo el botón de encendido de la consola.",
   savesPE_no_network: "Este PC no tiene red en la que buscar una consola.",
+  savesPullDoneNote: "Por ahora una copia así solo puede volver a esa consola, con «A otra consola».",
+  savesPE_no_transfer: "La transferencia estuvo demasiado tiempo esperando y se ha cerrado. Empieza otra vez.",
 };

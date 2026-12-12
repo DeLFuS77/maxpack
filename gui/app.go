@@ -75,6 +75,7 @@ type App struct {
 	savesPullDial    func(ctx context.Context, port int) (net.Conn, error) // the other console's channels, instead of the network
 	savesPullConsole func(ip net.IP) dt.Console                             // what the other console says of itself, instead of asking it
 	savesPullDeriver dt.Deriver                                             // the session keys, instead of the jailbroken console's
+	savesPullIdle    time.Duration                                          // how long an open transfer waits for what to bring, instead of ten minutes
 	savesPiece   int64                         // the size of an upload's pieces, instead of 64 MiB
 	coversBase   string                        // the store's address of a title's image, instead of the store's own
 	coversFolder func() string                 // the covers folder, instead of the one in MaxPack's data

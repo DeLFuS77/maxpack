@@ -42,7 +42,48 @@ func apolloServe(t *testing.T, files map[string]string) *[]string {
 	return asked
 }
 
-const apolloNoSum = "; CUSA00002\n:*.dat\n[Gold]\n80010004 474F4C44\n28000004 0001869F\n"
+// a file with no checksum lines: a cheat that writes at a fixed place, one that searches bytes the sample save has,
+// and one that searches bytes it has not
+const (
+	apolloNoSum  = "; CUSA00002\n:*.dat\n[Fixed]\n28000504 0001869F\n"
+	apolloSearch = "; CUSA00002\n; a note\n:*.dat\n[Fixed]\n28000504 0001869F\n[Gold]\n80010004 474F4C44\n28000004 0001869F\n" +
+		"[Gone]\n80010004 DEADBEEF\n28000004 00000001\n[Gold again]\nsearch \"GOLD\"\nwrite next 0x4: 0x0F27\n"
+)
+
+// With nothing to check by, the cheats that find their own place in the copy are taken, named as unchecked; the
+// ones that write at a fixed place, or whose search finds nothing, are not.
+func TestCheatsApolloForFound(t *testing.T) {
+	apolloServe(t, map[string]string{"CUSA00001": apolloSearch})
+	a, path := packedSample(t, packedPlain())
+	title, err := a.SavesCheatApolloFor("PPSA08576", path)
+	if err != nil || title != "PPSA08576" {
+		t.Fatalf("%q %v", title, err)
+	}
+	list, _ := a.SavesCheats("PPSA08576")
+	if len(list) != 2 || list[0].Name != "Gold (PS4, unchecked)" || list[1].Name != "Gold again (PS4, unchecked)" {
+		t.Fatalf("%+v", list)
+	}
+	text, _ := os.ReadFile(filepath.Join(filepath.Dir(path), "Cheats", "PPSA08576.savepatch"))
+	if strings.Contains(string(text), "DEADBEEF") || strings.Contains(string(text), "28000504") || !strings.Contains(string(text), "; a note") {
+		t.Fatalf("%s", text)
+	}
+	saved, err := a.SavesCheatApply(path, []int{0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if back := savesUnpack(fileOf(t, saved, "files/checkpoint.dat")); back == nil || back.plain[0x504] != 0x9f {
+		t.Fatal("the cheat was not applied")
+	}
+	// a file that fits is taken before one that only has cheats that find their place
+	apolloServe(t, map[string]string{"CUSA00001": apolloSearch, "CUSA00002": packedRecipe})
+	a, path = packedSample(t, packedPlain())
+	if _, err := a.SavesCheatApolloFor("PPSA08576", path); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := a.SavesCheats("PPSA08576"); len(list) != 3 || list[0].Name != "Gold (PS4, not confirmed)" {
+		t.Fatalf("%+v", list)
+	}
+}
 
 // For a PS5 game MaxPack asks Apollo's collection for the game's PS4 versions, and takes the file whose lines compute
 // the checksum the copy came with: its cheats come named as of PS4 and not confirmed.

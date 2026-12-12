@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/DeLFuS77/maxpack/gui/titles"
 )
 
 // Apollo's cheats: the .savepatch of a game from the apollo-patches repository (https://github.com/bucanero/apollo-patches,
@@ -49,6 +51,11 @@ var apolloLeftOut = map[string][]string{
 // apolloForPS5 gives a PS4 game's .savepatch as the file of its PS5 version: under its title, each cheat named as
 // of the PS4 game (the "(Required)" ones keep their names, which MaxPack reads), without the ones left out.
 func apolloForPS5(data []byte, titleID, from string) []byte {
+	return apolloForPS5As(data, titleID, from, "(PS4)")
+}
+
+// apolloForPS5As is apolloForPS5 with what each cheat's name says after it.
+func apolloForPS5As(data []byte, titleID, from, mark string) []byte {
 	out := []string{";" + titleID, ";From Apollo's file of " + from + ", the PS4 version of the game: its cheats were made for that one"}
 	header, skip := true, false
 	for _, raw := range strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n") {
@@ -71,7 +78,7 @@ func apolloForPS5(data []byte, titleID, from string) []byte {
 				continue
 			}
 			if !strings.HasSuffix(strings.ToLower(name), "(required)") && !strings.HasPrefix(strings.ToLower(name), "group:") {
-				line = "[" + name + " (PS4)]"
+				line = "[" + name + " " + mark + "]"
 			}
 		} else if strings.HasPrefix(line, ":") {
 			skip = false
@@ -86,7 +93,7 @@ func apolloForPS5(data []byte, titleID, from string) []byte {
 // SavesCheatApolloHas tells whether Apollo's collection may have something for a game: any PS4 game, and the PS5
 // games whose saves a PS4 game's lines open.
 func (a *App) SavesCheatApolloHas(titleID string) bool {
-	return strings.HasPrefix(titleID, "CUSA") || apolloRecipes[titleID] != "" || apolloSameGame[titleID] != ""
+	return strings.HasPrefix(titleID, "CUSA") || apolloRecipes[titleID] != "" || len(apolloCandidates(titleID)) > 0
 }
 
 // apolloRequiredOnly keeps, of a .savepatch, the "(Required)" cheats with the file each is of, under the title given.
@@ -132,23 +139,12 @@ func (a *App) SavesCheatApollo(titleID string) (string, error) {
 			return "", cheatError("apollo_none", titleID)
 		}
 	}
-	resp, err := apolloClient.Get(apolloPatchesURL + "/PS4/" + from + ".savepatch")
+	data, err := apolloFetch(from)
 	if err != nil {
-		return "", cheatError("apollo_net", err.Error())
+		return "", err
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode == http.StatusNotFound {
+	if data == nil {
 		return "", cheatError("apollo_none", titleID)
-	}
-	if resp.StatusCode != http.StatusOK {
-		return "", cheatError("apollo_net", fmt.Sprintf("HTTP %d", resp.StatusCode))
-	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20+1))
-	if err != nil {
-		return "", cheatError("apollo_net", err.Error())
-	}
-	if len(data) > 4<<20 {
-		return "", cheatError("apollo_net", "the file is too large")
 	}
 	if apolloSameGame[titleID] != "" {
 		data = apolloForPS5(data, titleID, from)
@@ -156,4 +152,163 @@ func (a *App) SavesCheatApollo(titleID string) (string, error) {
 		data = apolloRequiredOnly(data, titleID, from)
 	}
 	return a.cheatsImportData(data, titleID+".savepatch")
+}
+
+// apolloFetch gives Apollo's file of a PS4 game; nil when the collection has none.
+func apolloFetch(id string) ([]byte, error) {
+	resp, err := apolloClient.Get(apolloPatchesURL + "/PS4/" + id + ".savepatch")
+	if err != nil {
+		return nil, cheatError("apollo_net", err.Error())
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return nil, nil
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, cheatError("apollo_net", fmt.Sprintf("HTTP %d", resp.StatusCode))
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20+1))
+	if err != nil {
+		return nil, cheatError("apollo_net", err.Error())
+	}
+	if len(data) > 4<<20 {
+		return nil, cheatError("apollo_net", "the file is too large")
+	}
+	return data, nil
+}
+
+// apolloSiblings gives the other title ids of the same game, from the table of titles.
+var apolloSiblings = titles.Siblings
+
+// apolloMaxTries is how many PS4 title ids of a PS5 game are asked for in Apollo's collection, at most.
+const apolloMaxTries = 40
+
+// apolloCandidates are the PS4 title ids whose file in Apollo's collection may serve a PS5 game: the one known to
+// (apolloSameGame), then the PS4 versions of the same game in the table of titles that comes with MaxPack (the same
+// concept: the game's other regions and editions). None for a PS4 game.
+func apolloCandidates(titleID string) []string {
+	if strings.HasPrefix(titleID, "CUSA") {
+		return nil
+	}
+	var out []string
+	if known := apolloSameGame[titleID]; known != "" {
+		out = append(out, known)
+	}
+	for _, sib := range apolloSiblings(titleID) {
+		if strings.HasPrefix(sib, "CUSA") && sib != apolloSameGame[titleID] && len(out) < apolloMaxTries {
+			out = append(out, sib)
+		}
+	}
+	return out
+}
+
+// What a PS4 game's file is for a copy of the PS5 game's save.
+const (
+	apolloFits   = "fits"   // lines of it decrypt the save and bring it back, or compute the checksum it came with
+	apolloUnfit  = "unfit"  // they do not, or it names no file of the save: the save is laid out otherwise
+	apolloUnsure = "unsure" // it has no such lines MaxPack runs: nothing tells whether its cheats are for this save
+)
+
+// apolloVerdict tells which of them a file read is for a copy: every file of the copy its cheats name must take the
+// lines that open it or sum it, and one at least must have such lines.
+func (a *App) apolloVerdict(c *savesEditCopy, p *SavePatch) string {
+	id := savesEditRegister(c)
+	defer a.SavesEditClose(id)
+	named := map[string]bool{}
+	for i := range p.Cheats {
+		for _, f := range cheatFiles(c, p.Cheats[i].Target) {
+			named[f] = !c.files[f].readOnly
+		}
+	}
+	verified, any := false, false
+	for _, file := range c.order {
+		if !named[file] {
+			continue
+		}
+		any = true
+		if _, _, ok := cheatsRequired(c, p, file); !ok {
+			return apolloUnsure
+		}
+		_, decrypts, fits := a.cheatsFit(id, c, p, file)
+		if decrypts {
+			if !fits {
+				return apolloUnfit
+			}
+			verified = true
+			continue
+		}
+		summed, fits := a.cheatsSummed(id, c, p, file)
+		if !fits {
+			return apolloUnfit
+		}
+		verified = verified || summed
+	}
+	switch {
+	case !any:
+		return apolloUnfit
+	case verified:
+		return apolloFits
+	}
+	return apolloUnsure
+}
+
+// SavesCheatApolloFor is SavesCheatApollo for a copy of the game's save. For a PS5 game it looks in Apollo's
+// collection for the game's PS4 versions and takes the first file that fits the copy (apolloVerdict), its cheats
+// named as of PS4 and not confirmed; when none fits it adds nothing and says whether the files found are for a save
+// laid out otherwise (cheat:apollo_unfit) or cannot be checked (cheat:apollo_unsure).
+func (a *App) SavesCheatApolloFor(titleID, copyPath string) (string, error) {
+	if !savesTitlePattern.MatchString(titleID) {
+		return "", cheatError("no_title", titleID)
+	}
+	candidates := apolloCandidates(titleID)
+	if len(candidates) == 0 {
+		return a.SavesCheatApollo(titleID)
+	}
+	c, err := savesOpenCopy(copyPath)
+	if err != nil {
+		return "", err
+	}
+	if title, _ := c.manifest["title_id"].(string); title != titleID {
+		return "", cheatError("no_title", titleID)
+	}
+	worst := ""
+	for _, from := range candidates {
+		raw, err := apolloFetch(from)
+		if err != nil {
+			return "", err
+		}
+		if raw == nil {
+			continue
+		}
+		mark := "(PS4, not confirmed)"
+		if apolloSameGame[titleID] == from {
+			mark = "(PS4)"
+		}
+		data := apolloForPS5As(raw, titleID, from, mark)
+		p, err := parseSavePatch(string(data))
+		if err != nil || len(p.Cheats) == 0 {
+			continue
+		}
+		switch a.apolloVerdict(c, &p) {
+		case apolloFits:
+			return a.cheatsImportData(data, titleID+".savepatch")
+		case apolloUnsure:
+			worst = apolloUnsure
+		default:
+			if worst == "" {
+				worst = apolloUnfit
+			}
+		}
+	}
+	switch worst {
+	case apolloUnsure:
+		return "", cheatError("apollo_unsure", titleID)
+	case apolloUnfit:
+		return "", cheatError("apollo_unfit", titleID)
+	}
+	// nothing of its own in the collection: the lines of another game that protect its saves the same way, if any
+	if apolloRecipes[titleID] != "" {
+		return a.SavesCheatApollo(titleID)
+	}
+	return "", cheatError("apollo_none", titleID)
 }

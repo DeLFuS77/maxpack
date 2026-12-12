@@ -1120,5 +1120,7 @@ texts.en = {
   savesCheatApolloDone: "Apollo's cheats added for",
   savesWhy_mixed: "Save Wizard codes mixed with other commands",
   savesCE_apollo_none: "Apollo has no cheats for this game.",
+  savesCE_apollo_unfit: "Apollo has cheats for the PS4 version of this game, but they do not fit this save, so none was added.",
+  savesCE_apollo_unsure: "Apollo has cheats for the PS4 version of this game, but MaxPack cannot check that they fit this save, so none was added.",
   savesCE_apollo_net: "Apollo's cheats could not be fetched (is the PC online?)",
 };

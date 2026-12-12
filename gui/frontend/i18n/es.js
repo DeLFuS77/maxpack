@@ -1120,5 +1120,7 @@ texts.es = {
   savesCheatApolloDone: "Trucos de Apollo añadidos para",
   savesWhy_mixed: "códigos Save Wizard mezclados con otras órdenes",
   savesCE_apollo_none: "Apollo no tiene trucos para este juego.",
+  savesCE_apollo_unfit: "Apollo tiene trucos para la versión de PS4 de este juego, pero no encajan con esta partida, así que no se ha añadido ninguno.",
+  savesCE_apollo_unsure: "Apollo tiene trucos para la versión de PS4 de este juego, pero MaxPack no puede comprobar que encajen con esta partida, así que no se ha añadido ninguno.",
   savesCE_apollo_net: "No se han podido bajar los trucos de Apollo (¿tiene internet el PC?)",
 };

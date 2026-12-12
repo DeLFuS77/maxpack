@@ -1120,5 +1120,7 @@ texts.ja = {
   savesCheatApolloDone: "Apollo のチートを追加しました：",
   savesWhy_mixed: "他の命令と混在した Save Wizard コード",
   savesCE_apollo_none: "Apollo にはこのゲームのチートがありません。",
+  savesCE_apollo_unfit: "Apollo にはこのゲームの PS4 版のチートがありますが、このセーブデータには合わないため、追加されませんでした。",
+  savesCE_apollo_unsure: "Apollo にはこのゲームの PS4 版のチートがありますが、このセーブデータに合うかどうかを MaxPack が確認できないため、追加されませんでした。",
   savesCE_apollo_net: "Apollo のチートを取得できませんでした（PC はオンラインですか？）",
 };

@@ -1120,5 +1120,7 @@ texts.it = {
   savesCheatApolloDone: "Trucchi di Apollo aggiunti per",
   savesWhy_mixed: "codici Save Wizard mescolati ad altri comandi",
   savesCE_apollo_none: "Apollo non ha trucchi per questo gioco.",
+  savesCE_apollo_unfit: "Apollo ha trucchi per la versione PS4 di questo gioco, ma non corrispondono a questo salvataggio: non ne è stato aggiunto nessuno.",
+  savesCE_apollo_unsure: "Apollo ha trucchi per la versione PS4 di questo gioco, ma MaxPack non può verificare che corrispondano a questo salvataggio: non ne è stato aggiunto nessuno.",
   savesCE_apollo_net: "Impossibile scaricare i trucchi di Apollo (il PC è online?)",
 };

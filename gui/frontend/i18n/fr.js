@@ -1120,5 +1120,7 @@ texts.fr = {
   savesCheatApolloDone: "Astuces d'Apollo ajoutées pour",
   savesWhy_mixed: "codes Save Wizard mêlés à d'autres commandes",
   savesCE_apollo_none: "Apollo n'a pas d'astuces pour ce jeu.",
+  savesCE_apollo_unfit: "Apollo a des astuces pour la version PS4 de ce jeu, mais elles ne correspondent pas à cette sauvegarde : aucune n'a été ajoutée.",
+  savesCE_apollo_unsure: "Apollo a des astuces pour la version PS4 de ce jeu, mais MaxPack ne peut pas vérifier qu'elles correspondent à cette sauvegarde : aucune n'a été ajoutée.",
   savesCE_apollo_net: "Impossible de récupérer les astuces d'Apollo (le PC est-il connecté ?)",
 };

@@ -1123,5 +1123,7 @@ texts.ar = {
   savesCheatApolloDone: "أُضيف غش Apollo للعبة",
   savesWhy_mixed: "رموز Save Wizard مختلطة بأوامر أخرى",
   savesCE_apollo_none: "لا يوجد غش من Apollo لهذه اللعبة.",
+  savesCE_apollo_unfit: "لدى Apollo غش لنسخة PS4 من هذه اللعبة، لكنه لا يطابق هذا الحفظ، لذلك لم يُضف شيء.",
+  savesCE_apollo_unsure: "لدى Apollo غش لنسخة PS4 من هذه اللعبة، لكن MaxPack لا يستطيع التحقق من أنه يطابق هذا الحفظ، لذلك لم يُضف شيء.",
   savesCE_apollo_net: "تعذر جلب غش Apollo (هل الكمبيوتر متصل بالإنترنت؟)",
 };

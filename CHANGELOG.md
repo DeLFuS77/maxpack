@@ -15,6 +15,7 @@ All notable changes to MaxPack are listed here. The format follows
 - **Death Stranding Director's Cut (PS5)**: **Find Apollo's cheats** now brings the cheats of the PS4 game for health and for materials, each marked `(PS4)`: on real saves the checksum is the one those lines compute, the bytes the cheats search for are there, and what they write over is data of the same kind. Three cheats (bandwidth, porter grade, a trophy) are left out, as the save is laid out otherwise there. Not tried on a console yet.
 - **A checksum is checked before a cheat is applied**: for a PS5 game, when the cheats file has lines that compute the save's checksum, the copy must come with the checksum they compute. Otherwise the save is laid out another way and nothing is applied.
 - **The editor keeps a checksum right**: when those lines compute the checksum a copy came with, **Save** computes it again for the changed save.
+- **A PS5 game's PS4 cheats, found and checked by MaxPack**: **Find Apollo's cheats** on a copy of a PS5 game's save now looks in Apollo's collection for the game's PS4 versions (the table of titles that comes with MaxPack pairs them) and adds a file only when its lines open that copy or compute the checksum it came with. Its cheats come marked `(PS4, not confirmed)`: the check says the save is of the PS4 kind, not that each cheat is right. When the files found do not fit, or have nothing to check by, none is added and MaxPack says which.
 
 ## [1.7.0-beta.2] - 2026-12-09
 

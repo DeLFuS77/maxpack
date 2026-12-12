@@ -6755,7 +6755,7 @@ const CHEAT_WHY = { python: "savesWhy_python", savewizard: "savesWhy_savewizard"
 const CHEAT_ERRORS = { name: "savesCE_name", no_changes: "savesCE_no_changes", files: "savesCE_files", no_title: "savesCE_no_title",
   dup: "savesCE_dup", none: "savesCE_none", off: "savesCE_off", no_target: "savesCE_no_target", read_only: "savesCE_read_only",
   required: "savesCE_required", not_found: "savesCE_not_found", outside: "savesCE_outside", empty: "savesCE_empty", already: "savesCE_already",
-  apollo_none: "savesCE_apollo_none", apollo_net: "savesCE_apollo_net" };
+  apollo_none: "savesCE_apollo_none", apollo_net: "savesCE_apollo_net", apollo_unfit: "savesCE_apollo_unfit", apollo_unsure: "savesCE_apollo_unsure" };
 function cheatText(text) {
   const m = /^cheat:([a-z_]+):([\s\S]*)$/.exec(String(text || ""));
   if (!m || !CHEAT_ERRORS[m[1]]) return String(text || "");
@@ -6797,7 +6797,7 @@ async function savesCheatsFor(f, slot) {
   $("saves-cheats-apollo").hidden = !ps4 || (ps5 && list.length > 0);
   $("saves-cheats-apollo").onclick = async () => {
     $("saves-cheats-apollo").disabled = true;
-    const title = await go.call("SavesCheatApollo", slot.tid).catch(error => { toast(cheatText(message(error))); return ""; });
+    const title = await go.call("SavesCheatApolloFor", slot.tid, f.path).catch(error => { toast(cheatText(message(error))); return ""; });
     $("saves-cheats-apollo").disabled = false;
     if (!title) return;
     const got = await go.call("SavesCheats", slot.tid).catch(() => []);

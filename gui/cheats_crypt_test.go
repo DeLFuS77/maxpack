@@ -65,7 +65,7 @@ func cryptSample(t *testing.T) (*App, string, []byte) {
 	binary.LittleEndian.PutUint32(plain[0x24:], 0x300)
 	dir := t.TempDir()
 	files := map[string][]byte{"files/USR-DATA": cryptSeal(plain), "files/sce_sys/param.sfo": make([]byte, 64), "files/sce_sys/keystone": bytes.Repeat([]byte{9}, 96)}
-	path := editFixtureDir(t, dir, "PPSA08576_SAVEFILE00_11dcf0c6_20120116-210804_o.mpsave", "decrypted", "SAVEFILE00", files, []string{"files/USR-DATA", "files/sce_sys/keystone", "files/sce_sys/param.sfo"})
+	path := editFixtureDir(t, dir, "PPSA08576_SAVEFILE00_1a2b3c4d_20120116-210804_o.mpsave", "decrypted", "SAVEFILE00", files, []string{"files/USR-DATA", "files/sce_sys/keystone", "files/sce_sys/param.sfo"})
 	a := &App{}
 	a.savesFolder = func() string { return dir }
 	return a, path, plain
@@ -339,7 +339,7 @@ func TestCheatsRecipeSumOfCipherText(t *testing.T) {
 	binary.BigEndian.PutUint32(data[0x3f0:], crc32.ChecksumIEEE(data[0x10:0x3f0]))
 	dir := t.TempDir()
 	files := map[string][]byte{"files/USR-DATA": data, "files/sce_sys/param.sfo": make([]byte, 64)}
-	path := editFixtureDir(t, dir, "PPSA08576_SAVEFILE00_11dcf0c6_20120116-210804_o.mpsave", "decrypted", "SAVEFILE00", files, []string{"files/USR-DATA", "files/sce_sys/param.sfo"})
+	path := editFixtureDir(t, dir, "PPSA08576_SAVEFILE00_1a2b3c4d_20120116-210804_o.mpsave", "decrypted", "SAVEFILE00", files, []string{"files/USR-DATA", "files/sce_sys/param.sfo"})
 	a := &App{}
 	a.savesFolder = func() string { return dir }
 	cheatsWrite(t, dir, recipe)
@@ -381,7 +381,7 @@ func TestCheatsRecipeSumOfAnotherStretch(t *testing.T) {
 		}
 		dir := t.TempDir()
 		files := map[string][]byte{"files/USR-DATA": sample, "files/sce_sys/param.sfo": make([]byte, 64)}
-		path := editFixtureDir(t, dir, "PPSA08576_SAVEFILE00_11dcf0c6_20120116-210804_o.mpsave", "decrypted", "SAVEFILE00", files, []string{"files/USR-DATA", "files/sce_sys/param.sfo"})
+		path := editFixtureDir(t, dir, "PPSA08576_SAVEFILE00_1a2b3c4d_20120116-210804_o.mpsave", "decrypted", "SAVEFILE00", files, []string{"files/USR-DATA", "files/sce_sys/param.sfo"})
 		a := &App{}
 		a.savesFolder = func() string { return dir }
 		cheatsWrite(t, dir, recipe)

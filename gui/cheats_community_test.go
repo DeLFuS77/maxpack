@@ -222,7 +222,7 @@ func TestCommunityForTheFileItFinds(t *testing.T) {
 	copy(two[0x100:], "GOLD")
 	dir := t.TempDir()
 	files := map[string][]byte{"files/a.dat": one, "files/b.dat": two, "files/sce_sys/param.sfo": make([]byte, 64)}
-	path := editFixtureDir(t, dir, "PPSA08576_SAVE_11dcf0c6_20120116-210804_o.mpsave", "decrypted", "SAVE", files, []string{"files/a.dat", "files/b.dat", "files/sce_sys/param.sfo"})
+	path := editFixtureDir(t, dir, "PPSA08576_SAVE_1a2b3c4d_20120116-210804_o.mpsave", "decrypted", "SAVE", files, []string{"files/a.dat", "files/b.dat", "files/sce_sys/param.sfo"})
 	a := &App{}
 	a.savesFolder = func() string { return dir }
 	if _, err := a.SavesCheatApolloFor("PPSA08576", path); err != nil {

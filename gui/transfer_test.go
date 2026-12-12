@@ -33,8 +33,8 @@ func writeFixtureMpsave(t *testing.T) string {
 		w.Write(data)
 	}
 	add("image/sdimg_sce_sdmemory", bytes.Repeat([]byte{0xAA}, 2048))
-	manifest := `{"format":1,"kind":"encrypted","title_id":"PPSA01325","dir_name":"sce_sdmemory","uid":"11dcf0c6",
-		"account_id":"0D52645A981203C7","files":[
+	manifest := `{"format":1,"kind":"encrypted","title_id":"PPSA01325","dir_name":"sce_sdmemory","uid":"1a2b3c4d",
+		"account_id":"0123456789ABCDEF","files":[
 		{"path":"image/sdimg_sce_sdmemory","size":2048,"mode":420},
 		{"path":"meta/param.sfo","size":8,"mode":420}]}`
 	add("manifest.json", []byte(manifest))
@@ -46,7 +46,7 @@ func writeFixtureMpsave(t *testing.T) string {
 
 func TestOpenTransferSource(t *testing.T) {
 	path := writeFixtureMpsave(t)
-	src, err := openTransferSource(path, 0x11dcf0c6, 0x0D52645A981203C7, "player1")
+	src, err := openTransferSource(path, 0x1a2b3c4d, 0x0123456789ABCDEF, "player1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,17 +57,17 @@ func TestOpenTransferSource(t *testing.T) {
 	if len(src.files) != 2 {
 		t.Fatalf("files %d, want 2", len(src.files))
 	}
-	if src.files[0].rel != "/user/home/11dcf0c6/savedata_prospero/PPSA01325/sdimg_sce_sdmemory" || src.files[0].size != 2048 {
+	if src.files[0].rel != "/user/home/1a2b3c4d/savedata_prospero/PPSA01325/sdimg_sce_sdmemory" || src.files[0].size != 2048 {
 		t.Errorf("file0 %+v", src.files[0])
 	}
-	if src.files[1].rel != "/user/home/11dcf0c6/savedata_prospero/PPSA01325/sdimg_sce_bu_sce_sdmemory" {
+	if src.files[1].rel != "/user/home/1a2b3c4d/savedata_prospero/PPSA01325/sdimg_sce_bu_sce_sdmemory" {
 		t.Errorf("file1 %+v", src.files[1])
 	}
 }
 
 func TestTransferSourceItemsAndMetadata(t *testing.T) {
 	path := writeFixtureMpsave(t)
-	src, err := openTransferSource(path, 0x11dcf0c6, 0x0D52645A981203C7, "player1")
+	src, err := openTransferSource(path, 0x1a2b3c4d, 0x0123456789ABCDEF, "player1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +102,7 @@ func TestTransferSourceItemsAndMetadata(t *testing.T) {
 }
 
 func TestAccountPrefix(t *testing.T) {
-	p, err := accountPrefix("0D52645A981203C7")
+	p, err := accountPrefix("0123456789ABCDEF")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +110,7 @@ func TestAccountPrefix(t *testing.T) {
 		t.Fatalf("prefix len %d", len(p))
 	}
 	// Same input, same prefix (deterministic); 0x-prefixed and spaced accepted.
-	p2, _ := accountPrefix("  0x0d52645a981203c7 ")
+	p2, _ := accountPrefix("  0x0123456789abcdef ")
 	if hex.EncodeToString(p) != hex.EncodeToString(p2) {
 		t.Errorf("prefix not case/space/0x stable")
 	}
@@ -123,7 +123,7 @@ func TestAccountPrefix(t *testing.T) {
 // convertedFrom is the title the save had before, for a backup converted to another region's game.
 func writeExactMpsave(t *testing.T, folder, title, saveDir, date, convertedFrom string) string {
 	t.Helper()
-	path := filepath.Join(folder, title+"_"+saveDir+"_11dcf0c6_"+date+"_x.mpsave")
+	path := filepath.Join(folder, title+"_"+saveDir+"_1a2b3c4d_"+date+"_x.mpsave")
 	f, err := os.Create(path)
 	if err != nil {
 		t.Fatal(err)
@@ -142,7 +142,7 @@ func writeExactMpsave(t *testing.T, folder, title, saveDir, date, convertedFrom 
 	if convertedFrom != "" {
 		converted = `"` + convertedFrom + `"`
 	}
-	add("manifest.json", []byte(fmt.Sprintf(`{"format":1,"kind":"encrypted","title_id":%q,"dir_name":%q,"uid":"11dcf0c6","converted_from":%s,
+	add("manifest.json", []byte(fmt.Sprintf(`{"format":1,"kind":"encrypted","title_id":%q,"dir_name":%q,"uid":"1a2b3c4d","converted_from":%s,
 		"files":[{"path":"image/sdimg_%s","size":1024,"mode":420}]}`, title, saveDir, converted, saveDir)))
 	if err := z.Close(); err != nil {
 		t.Fatal(err)
@@ -161,7 +161,7 @@ func TestTransferKeepsConvertedSavesApart(t *testing.T) {
 	// a newer backup of the same save that is the game's own must not take the converted one's place either
 	writeExactMpsave(t, folder, "PPSA03396", "SAVEFILE00", "20261209-111500", "")
 	dirs := func(path string) string {
-		src, err := openTransferSource(path, 0x11dcf0c6, 1, "p")
+		src, err := openTransferSource(path, 0x1a2b3c4d, 1, "p")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -178,7 +178,7 @@ func TestTransferKeepsConvertedSavesApart(t *testing.T) {
 		t.Errorf("the game's own save went with %s", got)
 	}
 	// the converted SAVEFILE00 sent is the converted one, not the newer own backup of that name
-	src, _ := openTransferSource(conv0, 0x11dcf0c6, 1, "p")
+	src, _ := openTransferSource(conv0, 0x1a2b3c4d, 1, "p")
 	if src.files[0].zip != conv0 {
 		t.Errorf("sent %s", src.files[0].zip)
 	}

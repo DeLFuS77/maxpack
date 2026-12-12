@@ -62,7 +62,7 @@ func packedSample(t *testing.T, plain []byte) (*App, string) {
 	t.Helper()
 	dir := t.TempDir()
 	files := map[string][]byte{"files/checkpoint.dat": packedStore(plain), "files/sce_sys/param.sfo": make([]byte, 64)}
-	path := editFixtureDir(t, dir, "PPSA08576_AUTOSAVE0_11dcf0c6_20120116-210804_o.mpsave", "decrypted", "AUTOSAVE0", files, []string{"files/checkpoint.dat", "files/sce_sys/param.sfo"})
+	path := editFixtureDir(t, dir, "PPSA08576_AUTOSAVE0_1a2b3c4d_20120116-210804_o.mpsave", "decrypted", "AUTOSAVE0", files, []string{"files/checkpoint.dat", "files/sce_sys/param.sfo"})
 	a := &App{}
 	a.savesFolder = func() string { return dir }
 	return a, path

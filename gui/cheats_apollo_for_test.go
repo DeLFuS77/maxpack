@@ -161,7 +161,7 @@ func TestCheatsApolloForEveryFileChecked(t *testing.T) {
 	apolloServe(t, map[string]string{"CUSA00001": recipe})
 	dir := t.TempDir()
 	files := map[string][]byte{"files/a.dat": a, "files/b.dat": b, "files/sce_sys/param.sfo": make([]byte, 64)}
-	path := editFixtureDir(t, dir, "PPSA08576_SAVE_11dcf0c6_20120116-210804_o.mpsave", "decrypted", "SAVE", files, []string{"files/a.dat", "files/b.dat", "files/sce_sys/param.sfo"})
+	path := editFixtureDir(t, dir, "PPSA08576_SAVE_1a2b3c4d_20120116-210804_o.mpsave", "decrypted", "SAVE", files, []string{"files/a.dat", "files/b.dat", "files/sce_sys/param.sfo"})
 	app := &App{}
 	app.savesFolder = func() string { return dir }
 	c, _ := savesOpenCopy(path)

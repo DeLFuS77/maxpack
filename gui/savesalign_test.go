@@ -78,9 +78,9 @@ func TestSavesEditDiffOfMovedData(t *testing.T) {
 		files := map[string][]byte{"files/memory.dat": data, "files/sce_sys/param.sfo": make([]byte, 64)}
 		return editFixtureDir(t, dir, name, "decrypted", "SAVE", files, []string{"files/memory.dat", "files/sce_sys/param.sfo"})
 	}
-	first := make1("PPSA08576_SAVE_11dcf0c6_20120116-210804_o.mpsave", a)
-	moved := make1("PPSA08576_SAVE_11dcf0c6_20120116-210805_o.mpsave", b)
-	little := make1("PPSA08576_SAVE_11dcf0c6_20120116-210806_o.mpsave", small)
+	first := make1("PPSA08576_SAVE_1a2b3c4d_20120116-210804_o.mpsave", a)
+	moved := make1("PPSA08576_SAVE_1a2b3c4d_20120116-210805_o.mpsave", b)
+	little := make1("PPSA08576_SAVE_1a2b3c4d_20120116-210806_o.mpsave", small)
 	app := &App{}
 	app.savesFolder = func() string { return dir }
 	view, err := app.SavesEditOpen(first)
@@ -134,8 +134,8 @@ func TestSavesEditDiffTellsAnEmptiedSlot(t *testing.T) {
 		files := map[string][]byte{"files/memory.dat": data, "files/sce_sys/param.sfo": make([]byte, 64)}
 		return editFixtureDir(t, dir, name, "decrypted", "SAVE", files, []string{"files/memory.dat", "files/sce_sys/param.sfo"})
 	}
-	first := make1("PPSA08576_SAVE_11dcf0c6_20120116-210804_o.mpsave", a)
-	moved := make1("PPSA08576_SAVE_11dcf0c6_20120116-210805_o.mpsave", b)
+	first := make1("PPSA08576_SAVE_1a2b3c4d_20120116-210804_o.mpsave", a)
+	moved := make1("PPSA08576_SAVE_1a2b3c4d_20120116-210805_o.mpsave", b)
 	app := &App{}
 	app.savesFolder = func() string { return dir }
 	view, _ := app.SavesEditOpen(first)

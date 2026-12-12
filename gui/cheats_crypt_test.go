@@ -135,7 +135,7 @@ func hexBytes(b []byte) string {
 }
 
 func TestCheatsCryptLinesRead(t *testing.T) {
-	p, _ := parseSavePatch(";PPSA08576\n:USR-DATA\n[A (Required)]\nset range:0x10,EOF\nDECRYPT aes_ecb(\"0123456789abcdef\")\n" +
+	p, _ := parseSavePatch(";PPSA08576\n:USR-DATA\n[A (Required)]\nset range:0x10,EOF\nDECRYPT aes_cbc(\"0123456789abcdef\", 0)\n" +
 		"[B]\nset pointer:EOF-0x1F\nset range:0x10,pointer\nset [h]:hmac_sha1(\"k(1)\")\nwrite next (0):[h]\n" +
 		"[C]\nset crc_width:16\nset [c]:crc\n[D]\nDECRYPT blowfish_ecb(\"abc\")\n[E]\nset [v]:read(EOF-3, 4)\nwrite at 0x0:[v]\n")
 	want := []bool{false, true, false, false, true}

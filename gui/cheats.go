@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/aes"
 	"crypto/hmac"
 	"crypto/md5"
 	"crypto/sha1"
@@ -32,7 +33,7 @@ import (
 // in its text form (https://bucanero.github.io/apollo-lib/savepatch.html). MaxPack writes and applies the "BSD" kind
 // of code that needs no Python: `write at`, `search` (with `:N` for the Nth match) and `write next`, the lines a
 // save's own protection needs (`set pointer`, `set range`, the hashes, a CRC-32 with `set crc_*` parameters,
-// `hmac_sha1("key")`, and `DECRYPT`/`ENCRYPT blowfish_ecb("key")` of the range), and most Save Wizard codes
+// `hmac_sha1("key")`, `murmur3_32:seed`, and `DECRYPT`/`ENCRYPT blowfish_ecb("key")` or `aes_ecb("key")` of the range), and most Save Wizard codes
 // (cheats_sw.go). A cheat with anything else (Python, other codes or commands, both kinds at once) is
 // listed but not applied, never half; a "(Required)" cheat goes with every cheat of its file, and when it cannot be
 // applied none of them is.
@@ -72,7 +73,8 @@ type cheatOp struct {
 	value  []byte
 	// the checksum lines of a BSD cheat: "set" a variable to expr, "range" (expr to expr2), "writevar" (the
 	// variable name written at at), "writenext" (the same, at bytes after the pointer), "pointer" (set to expr),
-	// "crcparam" (name to the number expr), "crypt" (name "decrypt" or "encrypt" the range, Blowfish ECB, key expr)
+	// "crcparam" (name to the number expr), "crypt" (name "decrypt" or "encrypt" the range, key expr, with the cipher
+	// expr2: "blowfish_ecb" or "aes_ecb")
 	kind, name, expr, expr2 string
 }
 
@@ -85,6 +87,7 @@ var (
 	cheatPointer  = regexp.MustCompile(`(?i)^set\s+pointer\s*:\s*(.+)$`)
 	cheatCRCSet   = regexp.MustCompile(`(?i)^set\s+(crc_\w+)\s*:\s*(\S+)$`)
 	cheatHMAC     = regexp.MustCompile(`(?i)^hmac_sha1\("(.+)"\)$`)
+	cheatMurmur   = regexp.MustCompile(`(?i)^murmur3_32(?:\s*:\s*((?:0x)?[0-9a-f]+))?$`)
 	cheatCrypt    = regexp.MustCompile(`(?i)^(decrypt|encrypt)\s+(\w+)\s*\((.*)\)$`)
 	cheatTerm     = regexp.MustCompile(`(?i)^\s*([+-]?)\s*(eof|lastbyte|pointer|\[\w+\]|\(\d+\)|(?:0x)?[0-9a-f]+)`)
 )
@@ -129,7 +132,7 @@ func cheatExprOK(expr string, vars map[string]bool) bool {
 	case "endian_swap", "md5", "sha1", "sha256", "crc", "crc32":
 		return true
 	}
-	if cheatHMAC.MatchString(e) {
+	if cheatHMAC.MatchString(e) || cheatMurmur.MatchString(e) {
 		return true
 	}
 	if m := cheatRead.FindStringSubmatch(e); m != nil {
@@ -361,11 +364,13 @@ func parseSavePatch(text string) (SavePatch, error) {
 					cur.ops = append(cur.ops, cheatOp{search: pattern, nth: nth})
 				}
 			} else if m := cheatCrypt.FindStringSubmatch(line); m != nil {
-				key := strings.TrimSpace(m[3])
-				if !strings.EqualFold(m[2], "blowfish_ecb") || len(key) < 6 || len(key) > 58 || key[0] != '"' || key[len(key)-1] != '"' {
+				key, algo := strings.TrimSpace(m[3]), strings.ToLower(m[2])
+				quoted := len(key) >= 2 && key[0] == '"' && key[len(key)-1] == '"'
+				switch n := len(key) - 2; {
+				case algo == "blowfish_ecb" && quoted && n >= 4 && n <= 56, algo == "aes_ecb" && quoted && (n == 16 || n == 24 || n == 32):
+					cur.ops = append(cur.ops, cheatOp{kind: "crypt", name: strings.ToLower(m[1]), expr: key[1 : len(key)-1], expr2: algo})
+				default:
 					off("command", m[1]+" "+m[2])
-				} else {
-					cur.ops = append(cur.ops, cheatOp{kind: "crypt", name: strings.ToLower(m[1]), expr: key[1 : len(key)-1]})
 				}
 			} else if m := cheatPointer.FindStringSubmatch(line); m != nil {
 				if cheatBoundOK(m[1], cur.vars) {
@@ -703,6 +708,10 @@ func (a *App) cheatRun(id string, c *savesEditCopy, ch *SaveCheat, file string, 
 		case "range":
 			l, e1 := st.pos(op.expr, false)
 			h, e2 := st.pos(op.expr2, true)
+			// Apollo's files also write the end of the file as one past its last byte (EOF+1)
+			if e2 == nil && h == size {
+				h = size - 1
+			}
 			if e1 != nil || e2 != nil || l < 0 || h < l || h >= size {
 				return nil, cheatError("outside", ch.Name)
 			}
@@ -722,20 +731,32 @@ func (a *App) cheatRun(id string, c *savesEditCopy, ch *SaveCheat, file string, 
 			st.crc[op.name], _ = cheatCRCParam(op.name, op.expr)
 			continue
 		case "crypt":
-			// whole 8-byte blocks of the range, as Apollo does; what is left of it stays as it is
-			n := (st.hi - st.lo + 1) / blowfish.BlockSize * blowfish.BlockSize
-			if n > cheatCryptMax {
-				return nil, cheatError("outside", ch.Name)
+			// whole blocks of the range (8 bytes for Blowfish, 16 for AES), as Apollo does; what is left of it stays
+			// as it is. The key is the text between the quotes, as its bytes.
+			var cipher interface {
+				BlockSize() int
+				Encrypt(dst, src []byte)
+				Decrypt(dst, src []byte)
 			}
-			cipher, err := blowfish.NewCipher([]byte(op.expr))
+			var err error
+			if op.expr2 == "aes_ecb" {
+				cipher, err = aes.NewCipher([]byte(op.expr))
+			} else {
+				cipher, err = blowfish.NewCipher([]byte(op.expr))
+			}
 			if err != nil {
 				return nil, cheatError("off", ch.Name)
+			}
+			block := int64(cipher.BlockSize())
+			n := (st.hi - st.lo + 1) / block * block
+			if n > cheatCryptMax {
+				return nil, cheatError("outside", ch.Name)
 			}
 			buf, err := c.readPatched(file, st.lo, n, patches)
 			if err != nil {
 				return nil, cheatError("outside", ch.Name+": "+err.Error())
 			}
-			for i := 0; i+blowfish.BlockSize <= len(buf); i += blowfish.BlockSize {
+			for i := 0; i+int(block) <= len(buf); i += int(block) {
 				if op.name == "decrypt" {
 					cipher.Decrypt(buf[i:], buf[i:])
 				} else {
@@ -819,7 +840,7 @@ func (c *SaveCheat) checks() bool {
 			continue
 		}
 		switch e := strings.ToLower(op.expr); {
-		case e == "md5", e == "sha1", e == "sha256", e == "crc", e == "crc32", cheatHMAC.MatchString(op.expr):
+		case e == "md5", e == "sha1", e == "sha256", e == "crc", e == "crc32", cheatHMAC.MatchString(op.expr), cheatMurmur.MatchString(op.expr):
 			return true
 		}
 	}
@@ -1167,6 +1188,44 @@ func cheatCRC(data func(func([]byte)) error, p map[string]uint64) (uint32, error
 	return crc ^ uint32(get("crc_output_xor", 0xFFFFFFFF)), nil
 }
 
+// murmur3 is MurmurHash3_x86_32 of data from a seed.
+func murmur3(data []byte, seed uint32) uint32 {
+	const c1, c2 = 0xcc9e2d51, 0x1b873593
+	h := seed
+	n := len(data) / 4 * 4
+	for i := 0; i < n; i += 4 {
+		k := uint32(data[i]) | uint32(data[i+1])<<8 | uint32(data[i+2])<<16 | uint32(data[i+3])<<24
+		k *= c1
+		k = bits.RotateLeft32(k, 15)
+		k *= c2
+		h ^= k
+		h = bits.RotateLeft32(h, 13)
+		h = h*5 + 0xe6546b64
+	}
+	var k uint32
+	switch tail := data[n:]; len(tail) {
+	case 3:
+		k ^= uint32(tail[2]) << 16
+		fallthrough
+	case 2:
+		k ^= uint32(tail[1]) << 8
+		fallthrough
+	case 1:
+		k ^= uint32(tail[0])
+		k *= c1
+		k = bits.RotateLeft32(k, 15)
+		k *= c2
+		h ^= k
+	}
+	h ^= uint32(len(data))
+	h ^= h >> 16
+	h *= 0x85ebca6b
+	h ^= h >> 13
+	h *= 0xc2b2ae35
+	h ^= h >> 16
+	return h
+}
+
 // cheatEval computes a "set [var]:" expression on the file with the changes so far: read(at, n), endian_swap (of the
 // variable itself), [var] + or - a number, a number, or of the range: its md5, sha1 or sha256, its HMAC-SHA1 with a
 // key, its CRC-32 ("crc32") or the CRC the cheat's crc_* lines describe ("crc"), as 4 bytes, the high one first.
@@ -1188,6 +1247,21 @@ func cheatEval(c *savesEditCopy, file, expr string, self []byte, st *cheatState,
 			return nil, err
 		}
 		return h.Sum(nil), nil
+	}
+	if m := cheatMurmur.FindStringSubmatch(expr); m != nil {
+		// MurmurHash3 (x86, 32 bits) of the range, from the seed after the colon (0 with none)
+		seed := int64(0)
+		if m[1] != "" {
+			seed, _ = cheatNumber(m[1])
+		}
+		if hi-lo+1 > cheatCryptMax {
+			return nil, errors.New("the range is too long")
+		}
+		var data []byte
+		if err := over(func(b []byte) { data = append(data, b...) }); err != nil {
+			return nil, err
+		}
+		return cheatBytesOf(uint64(murmur3(data, uint32(seed))), 4), nil
 	}
 	switch strings.ToLower(expr) {
 	case "crc", "crc32":

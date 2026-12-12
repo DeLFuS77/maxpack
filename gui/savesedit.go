@@ -423,7 +423,9 @@ func (a *App) SavesEditFind(id, file, pattern string, isHex bool, from int64, pa
 }
 
 // SavesEditDiff gives the stretches of a file that differ from the same file in another copy (at most 10,000); a
-// file longer in one of them counts its bytes past the other's end.
+// file longer in one of them counts its bytes past the other's end. When the two differ in much of their length
+// (or are of other lengths) and have data in common at other places, the stretches are the ones that differ once
+// that data is matched up: what changed in place, and where data came, went or changed its length.
 func (a *App) SavesEditDiff(id, file, otherPath string) ([]SavesRange, error) {
 	c, err := a.savesEditGet(id)
 	if err != nil {
@@ -451,6 +453,12 @@ func (a *App) SavesEditDiff(id, file, otherPath string) ([]SavesRange, error) {
 		return nil, fmt.Errorf("the other copy has no %s", file)
 	}
 	size := c.files[file].size
+	// two saves whose data moved about (a list grew, and what follows it is further on) differ nearly everywhere
+	// place by place: they are compared as the same data moved (savesalign.go), and what is told is what really
+	// changed, by its place in this copy
+	if ranges, ok := savesDiffAligned(c, other, file); ok {
+		return ranges, nil
+	}
 	common := min(size, oe.size)
 	ranges := []SavesRange{}
 	add := func(at int64) bool {

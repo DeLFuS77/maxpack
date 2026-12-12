@@ -178,7 +178,7 @@ When a cheat is applied, the lines that sign the save again (its checksum, its c
 
 ### The editor
 
-**⋯** › **Edit** opens the copy's files as bytes, with a search, **Compare with another copy…** and undo. **Save as a new copy** writes the changed copy; **Save as a cheat** keeps your changes as a cheat of the game, to apply to another copy later.
+**⋯** › **Edit** opens the copy's files as bytes, with a search, **Compare with another copy…** and undo. The comparison matches up the data two copies share even when it moved (a list in the save grew and pushed the rest further on), so it marks what really changed and not everything after the first change. To find a value, save twice with only that value changed in between, and compare the two copies. **Save as a new copy** writes the changed copy; **Save as a cheat** keeps your changes as a cheat of the game, to apply to another copy later.
 
 When the game's cheats file has the lines for it, the editor shows the save as the game reads it, and puts it back as it was kept when you save:
 

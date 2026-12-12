@@ -13,6 +13,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/DeLFuS77/maxpack/gui/titles"
 )
@@ -28,6 +30,12 @@ import (
 // save they are for. So no code is taken on trust: of what is read, only the cheats that begin with a search and
 // find their bytes in the copy are added (cheatsFoundIn), for every file of the save, and their names say they are
 // the community's and unchecked.
+
+// When the community's files could not be reached they are not asked for again for a while (as apolloDown).
+var (
+	communityDown    time.Time
+	communityDownErr error
+)
 
 // communityURL is where the files are: <base>/<file name>.
 var communityURL = "https://raw.githubusercontent.com/sterben-Dev10/SaveWizard-Resources/main/SaveWizard-Codes"
@@ -93,12 +101,13 @@ func communityFiles(titleID string) []string {
 }
 
 var (
-	communityCode     = regexp.MustCompile(`^([0-9A-Fa-f]{8}) ([0-9A-Fa-f]{8})(?:\s|$)`)
-	communityTemplate = regexp.MustCompile(`^[0-9A-Za-z?]{8} [0-9A-Za-z?]{8}(?:\s|$)`)
+	communityCode = regexp.MustCompile(`^[0-9A-Fa-f]{8}$`)
+	// a code with letters for the digits to fill in (X, Y, Z, N, L...): hexadecimal digits and those capitals
+	communityTemplate = regexp.MustCompile(`^[0-9A-Fa-f?G-Z]{8} [0-9A-Fa-f?G-Z]{8}(?:\s|$)`)
 	communityAuthor   = regexp.MustCompile(`^\[([^\]]+)\]$`)
 	communityNote     = regexp.MustCompile(`(?i)^(#|https?:|notes?\b|example|discord|spreadsheet|refer to|for more|instructions|use with|edit 80|new value)`)
 	// a line that only marks where codes begin or end ("-- Start --"), or that has no letter
-	communityMark = regexp.MustCompile(`(?i)^[^a-z0-9]*(start|end|xx|becomes|or)?[^a-z0-9]*$`)
+	communityMark = regexp.MustCompile(`(?i)^[^\p{L}\p{N}]*(start|end|xx|becomes|or)?[^\p{L}\p{N}]*$`)
 )
 
 // communityLeftOut names, for a PS5 game, cheats of its PS4 version known not to be for it (as apolloLeftOut does for
@@ -116,10 +125,16 @@ var communityLeftOut = map[string][]string{
 // slot is not one MaxPack can apply. A cheat whose codes are among
 // have (the codes of the cheats the game already has, as communityCodes gives them) is not given again.
 func communityPatch(text []byte, titleID, file string, have map[string]bool) []byte {
+	return communityPatchFor(text, titleID, file, "*", have)
+}
+
+// communityPatchFor is communityPatch with the file of the save the cheats are written for (as a .savepatch names
+// it; "*" for every file).
+func communityPatchFor(text []byte, titleID, file, target string, have map[string]bool) []byte {
 	out := []string{";" + titleID,
 		";Quick codes of the community, from " + file + " of https://github.com/sterben-Dev10/SaveWizard-Resources",
 		";They say neither the game's version nor the save's file: only the ones that find their place in a copy are kept",
-		"", ":*"}
+		"", ":" + target}
 	name, author := "", ""
 	var codes []string
 	whole := true
@@ -139,8 +154,8 @@ func communityPatch(text []byte, titleID, file string, have map[string]bool) []b
 			}
 			// a name is one line of text between brackets, with no colon (a colon would make its start a flag)
 			title = strings.NewReplacer("[", "(", "]", ")", ":", " -", "\t", " ").Replace(title)
-			if len(title) > 120 {
-				title = title[:120]
+			if r := []rune(title); len(r) > 120 {
+				title = string(r[:120])
 			}
 			for n := 2; seen[title]; n++ {
 				title = strings.TrimSuffix(title, fmt.Sprintf(" (%d)", n-1)) + fmt.Sprintf(" (%d)", n)
@@ -151,10 +166,18 @@ func communityPatch(text []byte, titleID, file string, have map[string]bool) []b
 		}
 		codes, whole = nil, true
 	}
+	text = bytes.TrimPrefix(text, []byte("\xEF\xBB\xBF"))
 	for _, raw := range strings.Split(strings.ReplaceAll(string(text), "\r\n", "\n"), "\n") {
-		line := strings.TrimSpace(raw)
-		if m := communityCode.FindStringSubmatch(line); m != nil {
-			codes = append(codes, strings.ToUpper(m[1]+" "+m[2]))
+		// the words of the line, however they are spaced (tabs, two spaces)
+		words := strings.Fields(raw)
+		line := strings.Join(words, " ")
+		// a line of codes: one pair of eight digits, or several, with a note after them or none
+		pairs := 0
+		for pairs+1 < len(words) && communityCode.MatchString(words[pairs]) && communityCode.MatchString(words[pairs+1]) {
+			codes = append(codes, strings.ToUpper(words[pairs]+" "+words[pairs+1]))
+			pairs += 2
+		}
+		if pairs > 0 {
 			continue
 		}
 		if communityTemplate.MatchString(line) {
@@ -167,13 +190,16 @@ func communityPatch(text []byte, titleID, file string, have map[string]bool) []b
 				name = ""
 			}
 		}
-		switch first := line + " "; {
+		first, _ := utf8.DecodeRuneInString(line)
+		switch {
 		case line == "", communityMark.MatchString(line):
 			// a mark between a name and its codes leaves the name as it is
 		case communityAuthor.MatchString(line):
 			author = communityAuthor.FindStringSubmatch(line)[1]
 		case communityNote.MatchString(line):
-		case !strings.ContainsAny(first[:1], "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789[(+"):
+			// a note: what follows it is not the cheat named before it
+			name = ""
+		case !unicode.IsUpper(first) && !unicode.IsDigit(first) && !strings.ContainsRune("[(+", first):
 			// a sentence, not a title: what follows it is an example
 			name = ""
 		default:
@@ -210,14 +236,15 @@ func (a *App) communityGet(file string) ([]byte, error) {
 		}
 		return data, nil
 	}
+	// (its own pause after a failure: the community's files and Apollo's collection are other places)
 	apolloMu.Lock()
-	down, err := time.Since(apolloDown) < apolloRetry, apolloDownErr
+	down, err := time.Since(communityDown) < apolloRetry, communityDownErr
 	apolloMu.Unlock()
 	var data []byte
 	if !down {
 		if data, err = fetch(); err != nil {
 			apolloMu.Lock()
-			apolloDown, apolloDownErr = time.Now(), err
+			communityDown, communityDownErr = time.Now(), err
 			apolloMu.Unlock()
 		}
 	}
@@ -263,9 +290,16 @@ func (a *App) communityFor(c *savesEditCopy, titleID string) (string, error) {
 		if err != nil || text == nil {
 			continue
 		}
-		if data := communityPatch(text, titleID, file, have); data != nil {
-			if kept := a.cheatsFoundIn(c, data); kept != nil {
-				found = append(found, kept)
+		// the codes do not say which file of the save they are for: each file of the game's own is tried, and a
+		// cheat is kept for the file it finds its place in
+		for _, name := range c.order {
+			if c.files[name].readOnly {
+				continue
+			}
+			if data := communityPatchFor(text, titleID, file, cheatTargetName(name), have); data != nil {
+				if kept := a.cheatsFoundIn(c, data); kept != nil {
+					found = append(found, kept)
+				}
 			}
 		}
 	}

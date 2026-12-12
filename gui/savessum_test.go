@@ -49,7 +49,7 @@ func TestSumFoundWide(t *testing.T) {
 		t.Fatal("the SHA-1 was not found and computed again")
 	}
 	text, _ := os.ReadFile(filepath.Join(dir, "Cheats", "PPSA08576.savepatch"))
-	if !strings.Contains(string(text), "[Checksum found by MaxPack (Required)]") || !strings.Contains(string(text), "set [h]:sha1") || !strings.Contains(string(text), ":memory.dat") {
+	if !strings.Contains(string(text), "[Checksum found by MaxPack (Required)]") || !strings.Contains(string(text), "set [h]:sha1") || !strings.Contains(string(text), ":SAVE\\memory.dat") {
 		t.Fatalf("%s", text)
 	}
 }
@@ -121,7 +121,93 @@ func TestSumNotFound(t *testing.T) {
 	// lines there already: the file is theirs
 	cheatsWrite(t, dir, ";PPSA08576\n:memory.dat\n[Sum (Required)]\nset range:0x40,EOF\nset [h]:md5\nwrite at 0x10:[h]\n")
 	c, _ = savesOpenCopy(path)
-	if a.cheatsEnsureSum(c, []string{"files/memory.dat"}) {
+	if added := a.cheatsEnsureSum(c, []string{"files/memory.dat"}); len(added) != 0 {
 		t.Fatal("a file with lines of its own was looked into")
+	}
+}
+
+// The lines found are of one save folder: a file of the same name in another save of the game (its settings, its
+// profile), which has no such checksum, is not written into when a cheat is applied to it.
+func TestSumFoundIsOfItsSaveFolder(t *testing.T) {
+	data := sumData(5)
+	sum := sha1.Sum(data[0x40:])
+	copy(data[0x10:], sum[:])
+	dir := t.TempDir()
+	path := sumCopy(t, dir, "20120116-210804", data)
+	a := &App{}
+	a.savesFolder = func() string { return dir }
+	view, _ := a.SavesEditOpen(path)
+	if _, err := a.SavesEditSave(view.ID, []SavesPatch{{File: "files/memory.dat", Offset: 0x100, Bytes: b64([]byte{1})}}); err != nil {
+		t.Fatal(err)
+	}
+	// another save folder of the game, with a file of the same name and no checksum; and a cheat for every file
+	other := sumData(6)
+	files := map[string][]byte{"files/memory.dat": other, "files/sce_sys/param.sfo": make([]byte, 64)}
+	system := editFixtureDir(t, dir, "PPSA08576_SYSTEM_11dcf0c6_20120116-210804_o.mpsave", "decrypted", "SYSTEM", files, []string{"files/memory.dat", "files/sce_sys/param.sfo"})
+	text, _ := os.ReadFile(filepath.Join(dir, "Cheats", "PPSA08576.savepatch"))
+	os.WriteFile(filepath.Join(dir, "Cheats", "PPSA08576.savepatch"), append(text, []byte("\r\n:*\r\n[One]\r\nwrite at 0x200: 0x07\r\n")...), 0o644)
+	list, _ := a.SavesCheats("PPSA08576")
+	saved, err := a.SavesCheatApply(system, []int{len(list) - 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other[0x200] = 7
+	if !bytes.Equal(fileOf(t, saved, "files/memory.dat"), other) {
+		t.Fatal("the checksum of another save was written into this one")
+	}
+	// a copy of the save the lines are of, whose checksum is not the one they compute: no cheat is applied
+	bad := append([]byte(nil), data...)
+	bad[0x10] ^= 1
+	wrong := sumCopy(t, dir, "20120117-000000", bad)
+	if got, err := a.SavesCheatApply(wrong, []int{len(list) - 1}); err == nil || !strings.Contains(err.Error(), "cheat:required:") {
+		t.Fatalf("%q %v", got, err)
+	}
+}
+
+// Each hash has its share of the work: in a file with no pattern, where every field looks like a hash, a SHA-1 in
+// its last bytes is still found, though MD5 is tried first and finds nothing.
+func TestSumFoundInAFileWithNoPattern(t *testing.T) {
+	r := rand.New(rand.NewSource(8))
+	data := make([]byte, 2<<20)
+	r.Read(data)
+	sum := sha1.Sum(data[:len(data)-20])
+	copy(data[len(data)-20:], sum[:])
+	dir := t.TempDir()
+	c, _ := savesOpenCopy(sumCopy(t, dir, "20120116-210804", data))
+	a := &App{}
+	a.savesFolder = func() string { return dir }
+	lines := a.cheatsFindSum(c, "files/memory.dat", nil)
+	if !strings.Contains(lines, "set [h]:sha1") || !strings.Contains(lines, "set pointer:EOF-0x13") {
+		t.Fatalf("%q", lines)
+	}
+}
+
+// A copy looked into alone, with nothing found, is looked into again once another copy of the save is beside it.
+func TestSumLookedAgainWithAnotherCopy(t *testing.T) {
+	seal := func(data []byte) []byte {
+		binary.LittleEndian.PutUint32(data[len(data)-4:], crc32.ChecksumIEEE(data[:len(data)-4]))
+		return data
+	}
+	dir := t.TempDir()
+	path := sumCopy(t, dir, "20120116-210804", seal(sumData(9)))
+	a := &App{}
+	a.savesFolder = func() string { return dir }
+	change := []SavesPatch{{File: "files/memory.dat", Offset: 0x100, Bytes: b64([]byte{1, 2, 3, 4})}}
+	right := func(saved string) bool {
+		got := fileOf(t, saved, "files/memory.dat")
+		return binary.LittleEndian.Uint32(got[len(got)-4:]) == crc32.ChecksumIEEE(got[:len(got)-4])
+	}
+	view, _ := a.SavesEditOpen(path)
+	saved, err := a.SavesEditSave(view.ID, change)
+	if err != nil || right(saved) {
+		t.Fatalf("one copy alone: %v", err)
+	}
+	// the copy just saved is one of the save too, but its checksum is wrong: only a copy as its game left it
+	// vouches. Another one comes, and the same copy is saved again
+	os.Remove(saved)
+	sumCopy(t, dir, "20120116-220000", seal(sumData(10)))
+	view, _ = a.SavesEditOpen(path)
+	if saved, err = a.SavesEditSave(view.ID, change); err != nil || !right(saved) {
+		t.Fatalf("with another copy beside: %v", err)
 	}
 }

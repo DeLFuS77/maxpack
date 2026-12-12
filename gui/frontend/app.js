@@ -6793,9 +6793,12 @@ async function savesCheatsFor(f, slot) {
   // a PS5 game takes from Apollo the cheats of its PS4 version, or only the lines that open and sign its saves: once
   // it has them there is no more to fetch, and with those lines alone it has no cheats to tick yet
   const ps5 = !slot.tid.startsWith("CUSA");
-  if (ps5 && list.length && list.every(c => c.required)) { toast(t("savesCheatsNone")); return; }
+  // (the lines MaxPack wrote for a checksum it found are the game's own, not Apollo's: they do not count here)
+  const fetched = cheats => cheats.filter(c => c.name !== "Checksum found by MaxPack (Required)");
+  if (ps5 && fetched(list).length && fetched(list).every(c => c.required)) { toast(t("savesCheatsNone")); return; }
+  if (!fetched(list).length && !ps4) { toast(t("savesCheatsNone")); return; }
   // (cheats the person made for the game in the editor do not count: Apollo's are still to be asked for)
-  const fromApollo = cheats => cheats.some(c => c.required || /\((PS4|community|another region)[,)]/.test(c.name));
+  const fromApollo = cheats => fetched(cheats).some(c => c.required || /\((PS4|community|another region)[,)]/.test(c.name));
   $("saves-cheats-apollo").hidden = !ps4 || (ps5 && fromApollo(list));
   $("saves-cheats-apollo").onclick = async () => {
     $("saves-cheats-apollo").disabled = true;
@@ -6805,7 +6808,7 @@ async function savesCheatsFor(f, slot) {
     const got = await go.call("SavesCheats", slot.tid).catch(() => null);
     // they were added, and the list could not be read again: it is said, and the dialog stays as it was
     if (!got) { toast(t("savesCheatApolloDone") + " " + title); return; }
-    if (ps5 && got.every(c => c.required)) {
+    if (ps5 && fetched(got).every(c => c.required)) {
       // nothing to tick came: the editor now shows the save plain, and cheats are made there
       $("saves-cheats-dialog").close("cancel");
       toast(t("savesCheatsNone"));

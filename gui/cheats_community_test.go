@@ -191,3 +191,70 @@ func TestCommunityNotWhenApolloSaysOtherwise(t *testing.T) {
 		t.Fatalf("the community had nothing new, yet: %v", err)
 	}
 }
+
+// The files are typed by hand: a byte-order mark, tabs or two spaces between the halves of a code, two codes on a
+// line, a name of two words of eight letters, and a note between a name and codes that are not its own.
+func TestCommunityPatchAsTyped(t *testing.T) {
+	text := "\xEF\xBB\xBFInfinite Grenades\r\n80010004\t474F4C44\r\n28000004  0001869F\r\n\r\n" +
+		"Max Money\r\n80010004 DEADBEEF 28000004 00000001\r\n\r\nExample for 5:\r\n28000004 00000005\r\n\r\n" +
+		"Max Level\r\nNotes: the level\r\n28000060 00000063\r\n"
+	p, err := parseSavePatch(string(communityPatch([]byte(text), "PPSA08576", "f.txt", nil)))
+	if err != nil || len(p.Cheats) != 2 {
+		t.Fatalf("%+v %v", p.Cheats, err)
+	}
+	if p.Cheats[0].Name != "Infinite Grenades (community, unchecked)" || len(p.Cheats[0].swLines) != 2 || p.Cheats[0].swLines[1] != "28000004 0001869F" {
+		t.Fatalf("%+v", p.Cheats[0])
+	}
+	if p.Cheats[1].Name != "Max Money (community, unchecked)" || len(p.Cheats[1].swLines) != 2 || p.Cheats[1].swLines[1] != "28000004 00000001" {
+		t.Fatalf("%+v", p.Cheats[1])
+	}
+	// a name of many letters that are not all of one byte is cut between letters
+	long := strings.Repeat("ñ", 200) + "\n80010004 474F4C44\n28000004 0001869F\n"
+	if p, err = parseSavePatch(string(communityPatch([]byte("Á"+long), "PPSA08576", "f.txt", nil))); err != nil || len(p.Cheats) != 1 || !strings.HasPrefix(p.Cheats[0].Name, "Áñ") {
+		t.Fatalf("%+v %v", p.Cheats, err)
+	}
+}
+
+// A save with two files of the game's own: a cheat is kept for the file it finds its place in, and applies.
+func TestCommunityForTheFileItFinds(t *testing.T) {
+	communityServe(t, communityText, nil)
+	one, two := make([]byte, 0x800), make([]byte, 0x800)
+	copy(two[0x100:], "GOLD")
+	dir := t.TempDir()
+	files := map[string][]byte{"files/a.dat": one, "files/b.dat": two, "files/sce_sys/param.sfo": make([]byte, 64)}
+	path := editFixtureDir(t, dir, "PPSA08576_SAVE_11dcf0c6_20120116-210804_o.mpsave", "decrypted", "SAVE", files, []string{"files/a.dat", "files/b.dat", "files/sce_sys/param.sfo"})
+	a := &App{}
+	a.savesFolder = func() string { return dir }
+	if _, err := a.SavesCheatApolloFor("PPSA08576", path); err != nil {
+		t.Fatal(err)
+	}
+	list, _ := a.SavesCheats("PPSA08576")
+	if len(list) != 1 {
+		t.Fatalf("%+v", list)
+	}
+	saved, err := a.SavesCheatApply(path, []int{0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := fileOf(t, saved, "files/b.dat"); got[0x104] != 0x9f || !bytes.Equal(fileOf(t, saved, "files/a.dat"), one) {
+		t.Fatal("the cheat was not applied to the file it finds its place in, and to it alone")
+	}
+}
+
+// With Apollo's collection out of reach it is not known how the game's saves are protected: the community's codes
+// kept from before are not offered meanwhile.
+func TestCommunityNotWhenApolloIsOutOfReach(t *testing.T) {
+	asked := communityServe(t, communityText, nil)
+	a, path := packedSample(t, packedPlain())
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "no", http.StatusInternalServerError)
+	}))
+	defer server.Close()
+	apolloPatchesURL = server.URL
+	if title, err := a.SavesCheatApolloFor("PPSA08576", path); err == nil || !strings.Contains(err.Error(), "cheat:apollo_net:") {
+		t.Fatalf("%q %v", title, err)
+	}
+	if strings.Contains(strings.Join(*asked, " "), "community:") {
+		t.Fatalf("the community's file was asked for: %v", *asked)
+	}
+}

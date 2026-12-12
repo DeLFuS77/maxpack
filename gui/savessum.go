@@ -60,6 +60,9 @@ var sumAlgos = []sumAlgo{
 	{"murmur3_32:0xFFFFFFFF", 4, func(b []byte) []byte { return sum32(murmur3(b, 0xFFFFFFFF)) }, ""},
 }
 
+// sumName is the name of the "(Required)" cheat MaxPack writes for a checksum it found.
+const sumName = "Checksum found by MaxPack (Required)"
+
 // sumRange is a stretch a field may be the hash of: from lo to hi (both inside), and the lines that set it.
 type sumRange struct {
 	lo, hi int64
@@ -107,9 +110,12 @@ func sumRanges(data []byte, p, n int64) []sumRange {
 }
 
 // sumRecipe gives the "(Required)" lines for a field of algo at p whose stretch r sets; swapped when the field
-// holds a 32-bit checksum low byte first. A field near the end is written by its place from the end.
-func sumRecipe(file string, algo sumAlgo, p, size int64, r sumRange, swapped bool) string {
-	text := ":" + cheatTargetName(file) + "\n[Checksum found by MaxPack (Required)]\n" + r.lines + algo.setup + "set [h]:" + algo.expr + "\n"
+// holds a 32-bit checksum low byte first. A field near the end is written by its place from the end. The lines are
+// for the file of the save folder dir.
+func sumRecipe(dir, file string, algo sumAlgo, p, size int64, r sumRange, swapped bool) string {
+	// for the file of this save folder alone: a game keeps other saves (its settings, its profile) in files of
+	// the same name that have no such checksum
+	text := ":" + dir + "\\" + cheatTargetName(file) + "\n[" + sumName + "]\n" + r.lines + algo.setup + "set [h]:" + algo.expr + "\n"
 	if swapped {
 		text += "set [h]:endian_swap\n"
 	}
@@ -145,6 +151,7 @@ func (a *App) cheatsFindSum(c *savesEditCopy, file string, others []*savesEditCo
 		return ""
 	}
 	title, _ := c.manifest["title_id"].(string)
+	dir, _ := c.manifest["dir_name"].(string)
 	// the same file of the other copies, to tell the fields that change from save to save
 	var twins [][]byte
 	var twinCopies []*savesEditCopy
@@ -155,17 +162,15 @@ func (a *App) cheatsFindSum(c *savesEditCopy, file string, others []*savesEditCo
 			}
 		}
 	}
-	budget := sumBudget
-	places := func(head, tail, n int64) []int64 {
-		var out []int64
+	// where a field is tried, the likeliest first: the last bytes of the file, then near its start, then the rest
+	// of its end
+	places := func(head, n int64) []int64 {
+		out := []int64{size - n}
 		for p := int64(0); p < min(head, size-n); p += 4 {
 			out = append(out, p)
 		}
-		for p := max(min(head, size-n), size-tail) &^ 3; p+n <= size; p += 4 {
+		for p := max(min(head, size-n), size-sumTail) &^ 3; p+n < size; p += 4 {
 			out = append(out, p)
-		}
-		if size%4 != 0 && size-n >= head {
-			out = append(out, size-n)
 		}
 		return out
 	}
@@ -175,12 +180,20 @@ func (a *App) cheatsFindSum(c *savesEditCopy, file string, others []*savesEditCo
 		if !wide && len(twins) == 0 {
 			continue
 		}
-		head, tail := int64(sumHead), int64(sumTail)
+		head := int64(sumHead)
 		if !wide {
-			head, tail = sumHead32, sumTail32
+			head = sumHead32
 		}
-		for _, p := range places(head, tail, n) {
+		// each hash has its share of the work: one that finds nothing does not take the others' turn
+		budget := sumBudget / int64(len(sumAlgos))
+	next:
+		for _, p := range places(head, n) {
+			if !wide && p >= head && p < size-sumTail32 {
+				continue
+			}
 			field := data[p : p+n]
+			// the other copies' field at the same place (from the same end of the file)
+			var theirs []*savesEditCopy
 			if wide {
 				// a hash has no pattern: most of its bytes are of other values
 				distinct := map[byte]bool{}
@@ -191,23 +204,24 @@ func (a *App) cheatsFindSum(c *savesEditCopy, file string, others []*savesEditCo
 					continue
 				}
 			} else {
-				// a checksum changes with the save: the other copy has another one at the same place (from the
-				// same end of the file)
-				same := true
-				for _, t := range twins {
+				// a checksum changes with the save: a copy with other data has another one at the same place, and
+				// only such a copy can vouch for the lines
+				for k, t := range twins {
 					q := p
-					if p >= size-tail {
+					if p >= size-sumTail {
 						q = int64(len(t)) - (size - p)
 					}
-					same = same && q >= 0 && q+n <= int64(len(t)) && bytes.Equal(t[q:q+n], field)
+					if q >= 0 && q+n <= int64(len(t)) && !bytes.Equal(t[q:q+n], field) {
+						theirs = append(theirs, twinCopies[k])
+					}
 				}
-				if same {
+				if len(theirs) == 0 {
 					continue
 				}
 			}
 			for _, r := range sumRanges(data, p, n) {
 				if budget -= r.hi - r.lo + 1; budget < 0 {
-					return ""
+					break next
 				}
 				got := algo.sum(data[r.lo : r.hi+1])
 				swapped := false
@@ -217,14 +231,14 @@ func (a *App) cheatsFindSum(c *savesEditCopy, file string, others []*savesEditCo
 					}
 					swapped = true
 				}
-				lines := sumRecipe(file, algo, p, size, r, swapped)
+				lines := sumRecipe(dir, file, algo, p, size, r, swapped)
 				if !a.sumHolds(c, title, file, lines) {
 					continue
 				}
 				if wide {
 					return lines
 				}
-				for _, o := range twinCopies {
+				for _, o := range theirs {
 					if a.sumHolds(o, title, file, lines) {
 						return lines
 					}
@@ -233,6 +247,14 @@ func (a *App) cheatsFindSum(c *savesEditCopy, file string, others []*savesEditCo
 		}
 	}
 	return ""
+}
+
+// cheatsOthersCount is how many copies for another user of the same save are beside a copy, itself among them.
+func cheatsOthersCount(c *savesEditCopy) int {
+	title, _ := c.manifest["title_id"].(string)
+	dir, _ := c.manifest["dir_name"].(string)
+	names, _ := filepath.Glob(filepath.Join(filepath.Dir(c.path), title+"_"+dir+"_*_o.mpsave"))
+	return len(names)
 }
 
 // cheatsOthers opens the other copies for another user of the same save that are beside a copy (the same game and
@@ -277,7 +299,10 @@ func (a *App) cheatsSumChanged(id string, c *savesEditCopy, patches []SavesPatch
 			files = append(files, p.File)
 		}
 	}
-	if len(files) == 0 || !a.cheatsEnsureSum(c, files) {
+	if len(files) == 0 {
+		return
+	}
+	if files = a.cheatsEnsureSum(c, files); len(files) == 0 {
 		return
 	}
 	title, _ := c.manifest["title_id"].(string)
@@ -297,15 +322,16 @@ func (a *App) cheatsSumChanged(id string, c *savesEditCopy, patches []SavesPatch
 
 // cheatsEnsureSum makes sure the files about to be changed have their checksum's lines when MaxPack can find them:
 // for each file with no "(Required)" lines in the game's cheats file, it looks for the checksum and adds the lines
-// found to that file. It tells whether it added any.
-func (a *App) cheatsEnsureSum(c *savesEditCopy, files []string) bool {
+// found to that file. It gives the files it added lines for.
+func (a *App) cheatsEnsureSum(c *savesEditCopy, files []string) []string {
 	title, _ := c.manifest["title_id"].(string)
 	p, err := a.cheatsRead(title)
 	if err != nil {
-		return false
+		return nil
 	}
 	var others []*savesEditCopy
-	opened, added := false, false
+	var added []string
+	opened := false
 	for _, file := range files {
 		if e, ok := c.files[file]; !ok || e.readOnly {
 			continue
@@ -314,7 +340,8 @@ func (a *App) cheatsEnsureSum(c *savesEditCopy, files []string) bool {
 		if !ok || len(opening) > 0 || len(closing) > 0 {
 			continue
 		}
-		key := c.path + "\x00" + file
+		// (another copy of the save beside this one may vouch for a checksum one copy alone could not)
+		key := fmt.Sprintf("%s\x00%s\x00%d", c.path, file, cheatsOthersCount(c))
 		sumLooked.Lock()
 		none := sumLooked.none[key]
 		sumLooked.Unlock()
@@ -332,7 +359,7 @@ func (a *App) cheatsEnsureSum(c *savesEditCopy, files []string) bool {
 		}
 		if lines != "" {
 			if _, err := a.cheatsImportData([]byte(";"+title+"\n;The checksum of this save, found by MaxPack in a copy of it\n"+lines), title+".savepatch"); err == nil {
-				added = true
+				added = append(added, file)
 			}
 		}
 	}

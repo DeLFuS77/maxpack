@@ -148,8 +148,11 @@ func savesAlign(a, b []byte) []alignSeg {
 	sum, before := make([]int64, len(found)), make([]int, len(found))
 	last := top2{seg: -1}
 	for i, s := range found {
-		// the stretches that end in a at or before this one begins
-		prev := most(sort.Search(len(ends), func(k int) bool { return ends[k] > s.a }))
+		// the stretches that end in a at or before this one begins, or a little into it: a stretch grown as far
+		// as the bytes are the same takes the first bytes of the next when they happen to be those of what came
+		// between the two in b (a record that begins or ends as its neighbour does). What they both took is cut
+		// from the later one below
+		prev := most(sort.Search(len(ends), func(k int) bool { return ends[k] > s.a+alignPiece-1 }))
 		sum[i], before[i] = prev.sum+s.n, prev.seg
 		if sum[i] > last.sum {
 			last = top2{sum[i], i}
@@ -167,7 +170,19 @@ func savesAlign(a, b []byte) []alignSeg {
 	for i, j := 0, len(segs)-1; i < j; i, j = i+1, j-1 {
 		segs[i], segs[j] = segs[j], segs[i]
 	}
-	return segs
+	// what two stretches both took of a is the earlier one's
+	out := segs[:0]
+	var endA int64
+	for _, s := range segs {
+		if over := endA - s.a; over > 0 {
+			s.a, s.b, s.n = s.a+over, s.b+over, s.n-over
+		}
+		if s.n > 0 {
+			out = append(out, s)
+			endA = s.a + s.n
+		}
+	}
+	return out
 }
 
 // alignGap is what two files do not share between two stretches they do: n bytes at a in the first where the
@@ -251,8 +266,18 @@ func savesDiffAligned(c, other *savesEditCopy, file string) ([]SavesRange, bool)
 		if alignPadding(a[g.a:g.a+g.n], b[g.b:g.b+g.m]) {
 			continue
 		}
-		// what is told of it is its data in this copy: long runs of zeros inside it are padding between the data
-		// (a save keeps its parts apart, each padded), and count for nothing
+		// the same length on both sides is data changed in place: the bytes that differ, each as it is
+		if g.n == g.m {
+			for i := int64(0); i < g.n; i++ {
+				if a[g.a+i] != b[g.b+i] {
+					add(g.a+i, 1)
+					left++
+				}
+			}
+			continue
+		}
+		// what is told of the rest is its data in this copy: long runs of zeros inside it are padding between
+		// the data (a save keeps its parts apart, each padded), and count for nothing
 		told := false
 		for at := g.a; at < g.a+g.n; {
 			zeros := at
@@ -283,7 +308,7 @@ func savesDiffAligned(c, other *savesEditCopy, file string) ([]SavesRange, bool)
 			}
 			at = max(end, at+1)
 		}
-		// data that came into the other copy and has no byte here is told at the byte it would follow
+		// data that came into the other copy and has no byte here is told at the byte it comes before
 		if !told {
 			add(min(g.a, sa-1), 1)
 			for _, c := range b[g.b : g.b+g.m] {

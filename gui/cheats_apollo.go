@@ -190,6 +190,7 @@ const apolloRetry = 5 * time.Minute
 func apolloForget() {
 	apolloMu.Lock()
 	apolloListFailed, apolloDown, apolloDownErr = time.Time{}, time.Time{}, nil
+	communityDown, communityDownErr = time.Time{}, nil
 	apolloMu.Unlock()
 }
 
@@ -578,7 +579,8 @@ func (a *App) apolloFor(c *savesEditCopy, titleID string) (title string, other b
 		// regions are tried against the copy, as a PS5 game's PS4 versions are
 		title, err = a.SavesCheatApollo(titleID)
 		if err == nil || !strings.Contains(err.Error(), "cheat:apollo_none:") {
-			return title, false, err
+			// (with the collection out of reach it is not known what its file says of the save: other)
+			return title, err != nil && strings.Contains(err.Error(), "cheat:apollo_net:"), err
 		}
 		candidates = apolloRegions(titleID)
 	}
@@ -647,7 +649,8 @@ func (a *App) apolloFor(c *savesEditCopy, titleID string) (title string, other b
 		return title, false, err
 	}
 	if unreached != nil {
-		return "", false, unreached
+		// a file of the game that could not be read may be the one that says how its saves are protected
+		return "", true, unreached
 	}
 	return "", false, cheatError("apollo_none", titleID)
 }

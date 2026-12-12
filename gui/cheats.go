@@ -647,7 +647,9 @@ func (a *App) SavesCheatApply(copyPath string, chosen []int) (string, error) {
 		}
 		// a PS5 game's lines may be those of its PS4 version (cheats_apollo.go): a checksum they compute must be the
 		// one the save came with, or the save is laid out otherwise and the cheats are not for it
-		if _, fits := a.cheatsSummed(view.ID, c, &p, f); !fits && strings.HasPrefix(title, "PPSA") {
+		// (and so must a checksum MaxPack found itself, for any game: its lines are of one save, and another
+		// version of the game may keep it otherwise)
+		if _, fits := a.cheatsSummed(view.ID, c, &p, f); !fits && (strings.HasPrefix(title, "PPSA") || cheatsHasFound(c, &p, f)) {
 			return "", cheatError("required", cheatTargetName(f))
 		}
 	}
@@ -974,6 +976,18 @@ func (a *App) cheatsSummed(id string, c *savesEditCopy, p *SavePatch, file strin
 		}
 	}
 	return summed, true
+}
+
+// cheatsHasFound tells whether a file of the copy has, among the game's "(Required)" lines, the ones MaxPack wrote
+// for a checksum it found (savessum.go).
+func cheatsHasFound(c *savesEditCopy, p *SavePatch, file string) bool {
+	_, closing, _ := cheatsRequired(c, p, file)
+	for _, ch := range closing {
+		if ch.Name == sumName {
+			return true
+		}
+	}
+	return false
 }
 
 // cheatsDecode lays the plain bytes of each file the game's cheats file decrypts over the copy opened, so it reads

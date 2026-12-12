@@ -96,3 +96,63 @@ func TestSavesEditDiffOfMovedData(t *testing.T) {
 		t.Fatalf("%+v %v", ranges, err)
 	}
 }
+
+// Data that came between two stretches and begins as what follows it does, or ends as what is before it does (a
+// record with the tag or the zero of its neighbours): both stretches are kept, and what is told is where it came.
+func TestSavesAlignSharedBoundaryByte(t *testing.T) {
+	a := alignSample()
+	for name, edge := range map[string]func(r []byte){
+		"begins as what follows": func(r []byte) { r[0] = a[0x3000] },
+		"ends as what is before": func(r []byte) { r[len(r)-1] = a[0x2fff] },
+	} {
+		record := bytes.Repeat([]byte{0xAB, 0xCD, 0x12, 0x34}, 8)
+		edge(record)
+		b := append(append(append([]byte(nil), a[:0x3000]...), record...), a[0x3000:len(a)-len(record)]...)
+		var shared int64
+		for _, s := range savesAlign(a, b) {
+			if !bytes.Equal(a[s.a:s.a+s.n], b[s.b:s.b+s.n]) {
+				t.Fatalf("%s: stretch %+v is not the same bytes", name, s)
+			}
+			shared += s.n
+		}
+		if shared < 0x4000-2 {
+			t.Fatalf("%s: only %#x bytes shared", name, shared)
+		}
+	}
+}
+
+// Bytes that are zero in this copy and data in the other, changed in place among data that moved, are all told.
+func TestSavesEditDiffTellsAnEmptiedSlot(t *testing.T) {
+	a := alignSample()
+	record := bytes.Repeat([]byte{0xAB, 0xCD, 0x12, 0x34}, 4)
+	b := append(append(append([]byte(nil), a[:0x1000]...), record...), a[0x1000:len(a)-len(record)]...)
+	// a slot of 40 bytes emptied in this copy: the other copy has its data
+	slot := append([]byte(nil), a[0x3000:0x3028]...)
+	copy(a[0x3000:], make([]byte, 40))
+	dir := t.TempDir()
+	make1 := func(name string, data []byte) string {
+		files := map[string][]byte{"files/memory.dat": data, "files/sce_sys/param.sfo": make([]byte, 64)}
+		return editFixtureDir(t, dir, name, "decrypted", "SAVE", files, []string{"files/memory.dat", "files/sce_sys/param.sfo"})
+	}
+	first := make1("PPSA08576_SAVE_11dcf0c6_20120116-210804_o.mpsave", a)
+	moved := make1("PPSA08576_SAVE_11dcf0c6_20120116-210805_o.mpsave", b)
+	app := &App{}
+	app.savesFolder = func() string { return dir }
+	view, _ := app.SavesEditOpen(first)
+	ranges, err := app.SavesEditDiff(view.ID, "files/memory.dat", moved)
+	told := int64(0)
+	for _, r := range ranges {
+		if r.Offset >= 0x3000 && r.Offset+r.Length <= 0x3028 {
+			told += r.Length
+		}
+	}
+	nonzero := int64(0)
+	for _, c := range slot {
+		if c != 0 {
+			nonzero++
+		}
+	}
+	if err != nil || told < nonzero {
+		t.Fatalf("%d of %d bytes of the slot told: %+v %v", told, nonzero, ranges, err)
+	}
+}

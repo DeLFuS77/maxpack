@@ -85,6 +85,13 @@ vm.runInContext(` + "`" + `(async () => {
   r = await run("PPSA01970", true, [], theirs, "PPSA01970");
   same("PS5, the community's codes", [r.said, r.hiddenAfter, r.listed], [[t("savesCheatCommunityDone") + " PPSA01970"], true, 1]);
   if (!t("savesCheatCommunityDone")) problems.push("no text for the community's codes");
+  // a PS5 game whose only lines are the checksum MaxPack found: Apollo's cheats are still offered
+  const found = [cheat(0, "Checksum found by MaxPack (Required)", true)];
+  r = await run("PPSA01970", true, found, found.concat([cheat(1, "Gold (PS4, not confirmed)")]), "PPSA01970");
+  same("PS5 with the checksum MaxPack found alone", [r.asked, r.shownAtOpen, r.calls.length, r.listed], [1, true, 1, 2]);
+  // and with a cheat the person made beside it
+  r = await run("PPSA01970", true, found.concat([cheat(1, "My gold")]), found.concat([cheat(1, "My gold")]), "");
+  same("PS5 with the found checksum and its own cheat", [r.asked, r.shownAtOpen], [1, true]);
   // with only the required lines there is nothing to tick, and no dialog
   r = await run("PPSA07642", true, required, required, "");
   same("PS5 with only required lines", [r.asked, r.said], [0, [t("savesCheatsNone")]]);

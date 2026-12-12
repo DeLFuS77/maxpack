@@ -6794,20 +6794,24 @@ async function savesCheatsFor(f, slot) {
   // it has them there is no more to fetch, and with those lines alone it has no cheats to tick yet
   const ps5 = !slot.tid.startsWith("CUSA");
   if (ps5 && list.length && list.every(c => c.required)) { toast(t("savesCheatsNone")); return; }
-  $("saves-cheats-apollo").hidden = !ps4 || (ps5 && list.length > 0);
+  // (cheats the person made for the game in the editor do not count: Apollo's are still to be asked for)
+  const fromApollo = cheats => cheats.some(c => c.required || /\(PS4[,)]/.test(c.name));
+  $("saves-cheats-apollo").hidden = !ps4 || (ps5 && fromApollo(list));
   $("saves-cheats-apollo").onclick = async () => {
     $("saves-cheats-apollo").disabled = true;
     const title = await go.call("SavesCheatApolloFor", slot.tid, f.path).catch(error => { toast(cheatText(message(error))); return ""; });
     $("saves-cheats-apollo").disabled = false;
     if (!title) return;
-    const got = await go.call("SavesCheats", slot.tid).catch(() => []);
+    const got = await go.call("SavesCheats", slot.tid).catch(() => null);
+    // they were added, and the list could not be read again: it is said, and the dialog stays as it was
+    if (!got) { toast(t("savesCheatApolloDone") + " " + title); return; }
     if (ps5 && got.every(c => c.required)) {
       // nothing to tick came: the editor now shows the save plain, and cheats are made there
       $("saves-cheats-dialog").close("cancel");
       toast(t("savesCheatsNone"));
       return;
     }
-    if (ps5) $("saves-cheats-apollo").hidden = true;
+    if (ps5) $("saves-cheats-apollo").hidden = fromApollo(got);
     toast(t("savesCheatApolloDone") + " " + title);
     savesCheatsPaint(got);
   };

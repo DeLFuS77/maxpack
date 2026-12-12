@@ -143,6 +143,13 @@ func TestSavesPackedEditor(t *testing.T) {
 	if got, _ := a.SavesEditRead(view.ID, "files/checkpoint.dat", 0x500, 4); got != b64([]byte("GOLD")) {
 		t.Fatalf("read %q", got)
 	}
+	// saved with nothing changed in it, the file is the one that was kept, byte for byte (packed again it would
+	// be other bytes: the sample is packed at another level than MaxPack packs at)
+	same, err := a.SavesEditSave(view.ID, nil)
+	if err != nil || !bytes.Equal(fileOf(t, same, "files/checkpoint.dat"), fileOf(t, path, "files/checkpoint.dat")) {
+		t.Fatalf("an unchanged packed file was written otherwise (%v)", err)
+	}
+	os.Remove(same)
 	// with no cheats file the bytes are saved as changed, and the MD5 is left
 	saved, err := a.SavesEditSave(view.ID, []SavesPatch{{File: "files/checkpoint.dat", Offset: 0x504, Bytes: b64([]byte{7})}})
 	if err != nil {
@@ -198,6 +205,7 @@ func TestCheatsApolloSameGameForPS5(t *testing.T) {
 	defer server.Close()
 	old := apolloPatchesURL
 	apolloPatchesURL = server.URL
+	apolloForget()
 	defer func() { apolloPatchesURL = old }()
 	// the sample copy's game, as one whose PS4 version is known
 	if apolloSameGame["PPSA01970"] != "CUSA11260" {
@@ -311,5 +319,31 @@ func TestSavesPackedReal(t *testing.T) {
 		if applied == 0 {
 			t.Fatalf("%s: no cheat applied", src)
 		}
+	}
+}
+
+// A cheat for every file of the save (":*") is for the game's own files: the ones the console keeps of the save
+// (sce_sys) are not among them, so the cheat applies.
+func TestCheatsEveryFileIsTheGamesOwn(t *testing.T) {
+	a, path := packedSample(t, packedPlain())
+	dir := filepath.Dir(path)
+	os.MkdirAll(filepath.Join(dir, "Cheats"), 0o755)
+	os.WriteFile(filepath.Join(dir, "Cheats", "PPSA08576.savepatch"), []byte(";PPSA08576\n:*\n[Gold]\n80010004 474F4C44\n28000004 0001869F\n:sce_sys\\param.sfo\n[Sfo]\nwrite at 0x0: 0xFF\n"), 0o644)
+	c, err := savesOpenCopy(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cheatFiles(c, "*"); len(got) != 1 || got[0] != "files/checkpoint.dat" {
+		t.Fatalf("every file: %v", got)
+	}
+	if got := cheatFiles(c, "*.sfo"); len(got) != 0 {
+		t.Fatalf("a pattern took a file of the console: %v", got)
+	}
+	if _, err := a.SavesCheatApply(path, []int{0}); err != nil {
+		t.Fatal(err)
+	}
+	// named whole, such a file is found, and the cheat is refused for what it is
+	if _, err := a.SavesCheatApply(path, []int{1}); err == nil || !strings.Contains(err.Error(), "cheat:read_only:") {
+		t.Fatalf("%v", err)
 	}
 }

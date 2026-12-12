@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/DeLFuS77/maxpack/gui/apollo"
@@ -173,6 +174,25 @@ const (
 	apolloIndexAge = 24 * time.Hour
 )
 
+// When the collection could not be reached, it is not asked again for a while: a search for a PS5 game's PS4
+// versions would otherwise wait for each of them in turn. apolloListFailed is for the listing (GitHub answers it a
+// limited number of times an hour), apolloDown for the files.
+var (
+	apolloMu         sync.Mutex
+	apolloListFailed time.Time
+	apolloDown       time.Time
+	apolloDownErr    error
+)
+
+const apolloRetry = 5 * time.Minute
+
+// apolloForget makes the collection be asked again at once (tests).
+func apolloForget() {
+	apolloMu.Lock()
+	apolloListFailed, apolloDown, apolloDownErr = time.Time{}, time.Time{}, nil
+	apolloMu.Unlock()
+}
+
 // apolloFolder is where the files fetched and the listing are kept: Cheats/Apollo in the saves folder.
 func (a *App) apolloFolder() string {
 	return filepath.Join(a.SavesFolder(), "Cheats", "Apollo")
@@ -201,6 +221,12 @@ func (a *App) apolloIndex() map[string]string {
 		}
 	}
 	if kept.Files != nil && time.Since(time.Unix(kept.At, 0)) < apolloIndexAge && time.Unix(kept.At, 0).Before(time.Now().Add(time.Minute)) {
+		return kept.Files
+	}
+	apolloMu.Lock()
+	failed := time.Since(apolloListFailed) < apolloRetry
+	apolloMu.Unlock()
+	if failed {
 		return kept.Files
 	}
 	fresh := func() map[string]string {
@@ -243,6 +269,9 @@ func (a *App) apolloIndex() map[string]string {
 		return out
 	}()
 	if fresh == nil {
+		apolloMu.Lock()
+		apolloListFailed = time.Now()
+		apolloMu.Unlock()
 		return kept.Files
 	}
 	kept.At, kept.From, kept.Files = time.Now().Unix(), url, fresh
@@ -266,16 +295,27 @@ func (a *App) apolloGet(id string) ([]byte, error) {
 	} else if text, b, ok := apollo.File(id); ok {
 		local, blob = text, b
 	}
+	want := ""
 	if index := a.apolloIndex(); index != nil {
-		want, ok := index[id]
-		if !ok {
+		var ok bool
+		if want, ok = index[id]; !ok {
 			return nil, nil
 		}
 		if local != nil && blob == want {
 			return local, nil
 		}
 	}
-	data, err := apolloFetch(id)
+	apolloMu.Lock()
+	down, err := time.Since(apolloDown) < apolloRetry, apolloDownErr
+	apolloMu.Unlock()
+	var data []byte
+	if !down {
+		if data, err = apolloFetch(id); err != nil {
+			apolloMu.Lock()
+			apolloDown, apolloDownErr = time.Now(), err
+			apolloMu.Unlock()
+		}
+	}
 	if err != nil {
 		if local != nil {
 			return local, nil
@@ -285,11 +325,21 @@ func (a *App) apolloGet(id string) ([]byte, error) {
 	if data == nil {
 		return nil, nil
 	}
-	// kept for the next time, unless it is the file that comes with MaxPack
-	if _, b, ok := apollo.File(id); ok && b == apollo.Blob(data) {
+	// what came must be a cheats file to be used at all; and to be kept for the next time it must be the very
+	// file the listing names, when there is a listing (it is not kept when it is the one that comes with MaxPack)
+	if p, err := parseSavePatch(string(data)); err != nil || len(p.Cheats) == 0 || bytes.IndexByte(data, 0) >= 0 {
+		if local != nil {
+			return local, nil
+		}
+		return nil, cheatError("apollo_net", "what came is not a cheats file")
+	}
+	got := apollo.Blob(data)
+	if _, b, ok := apollo.File(id); ok && b == got {
 		os.Remove(file)
-	} else if !bytes.Equal(data, local) && os.MkdirAll(a.apolloFolder(), 0o755) == nil {
-		os.WriteFile(file, data, 0o644)
+	} else if want == "" || want == got {
+		if !bytes.Equal(data, local) && os.MkdirAll(a.apolloFolder(), 0o755) == nil {
+			os.WriteFile(file, data, 0o644)
+		}
 	}
 	return data, nil
 }
@@ -351,8 +401,8 @@ const (
 	apolloBlocked = "blocked"
 )
 
-// apolloVerdict tells which of them a file read is for a copy: every file of the copy its cheats name must take the
-// lines that open it or sum it, and one at least must have such lines.
+// apolloVerdict tells which of them a file read is for a copy: every file of the copy its cheats name must have
+// lines that open it or sum it, and take them.
 func (a *App) apolloVerdict(c *savesEditCopy, p *SavePatch) string {
 	id := savesEditRegister(c)
 	defer a.SavesEditClose(id)
@@ -362,12 +412,12 @@ func (a *App) apolloVerdict(c *savesEditCopy, p *SavePatch) string {
 			named[f] = !c.files[f].readOnly
 		}
 	}
-	verified, any := false, false
+	files, unverified := 0, 0
 	for _, file := range c.order {
 		if !named[file] {
 			continue
 		}
-		any = true
+		files++
 		if _, _, ok := cheatsRequired(c, p, file); !ok {
 			return apolloBlocked
 		}
@@ -376,21 +426,24 @@ func (a *App) apolloVerdict(c *savesEditCopy, p *SavePatch) string {
 			if !fits {
 				return apolloUnfit
 			}
-			verified = true
 			continue
 		}
 		summed, fits := a.cheatsSummed(id, c, p, file)
 		if !fits {
 			return apolloUnfit
 		}
-		verified = verified || summed
+		if !summed {
+			unverified++
+		}
 	}
 	switch {
-	case !any:
+	case files == 0:
 		return apolloUnfit
-	case verified:
+	case unverified == 0:
 		return apolloFits
 	}
+	// a file of the save with nothing to check it by: the cheats for it are not known to be for this save, though
+	// another file's lines fit
 	return apolloUnsure
 }
 

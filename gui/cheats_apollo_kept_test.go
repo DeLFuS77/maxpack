@@ -26,6 +26,8 @@ type apolloCollection struct {
 func apolloCollectionServe(t *testing.T, files map[string]string) (*apolloCollection, *httptest.Server) {
 	t.Helper()
 	c := &apolloCollection{files: files}
+	apolloForget()
+	t.Cleanup(apolloForget)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/tree" {
 			c.listed++
@@ -122,23 +124,39 @@ func TestCheatsApolloKept(t *testing.T) {
 // connection's error.
 func TestCheatsApolloOffline(t *testing.T) {
 	keyed := "; CUSA07820\n:USR-DATA\n[Decrypt (Required)]\nset range:0x10,EOF\nDECRYPT blowfish_ecb(\"made-up\")\n"
-	_, server := apolloCollectionServe(t, map[string]string{"CUSA07820": keyed})
+	with, _, _ := apollo.File("CUSA11260")
+	_, server := apolloCollectionServe(t, map[string]string{"CUSA07820": keyed, "CUSA11260": string(with)})
 	a, dir := apolloApp(t)
 	if got, err := a.apolloGet("CUSA07820"); err != nil || string(got) != keyed {
 		t.Fatalf("%q %v", got, err)
 	}
 	server.Close()
-	// the listing kept is old, and there is no asking for another
-	os.Remove(filepath.Join(dir, "Cheats", "Apollo", "index.json"))
-	with, _, _ := apollo.File("CUSA11260")
+	// the listing kept is old, and there is no asking for another: it still serves
+	index := filepath.Join(dir, "Cheats", "Apollo", "index.json")
+	data, _ := os.ReadFile(index)
+	var listing map[string]any
+	json.Unmarshal(data, &listing)
+	listing["at"] = 1
+	data, _ = json.Marshal(listing)
+	os.WriteFile(index, data, 0o644)
 	if got, err := a.apolloGet("CUSA11260"); err != nil || string(got) != string(with) {
 		t.Fatalf("the file that comes with MaxPack: %d bytes %v", len(got), err)
 	}
 	if got, err := a.apolloGet("CUSA07820"); err != nil || string(got) != keyed {
 		t.Fatalf("the file fetched before: %q %v", got, err)
 	}
+	// a file the old listing does not name is none; with no listing at all, one MaxPack has not gives the
+	// connection's error
+	if got, err := a.apolloGet("CUSA99999"); err != nil || got != nil {
+		t.Fatalf("a file the listing does not name: %q %v", got, err)
+	}
+	os.Remove(index)
+	apolloForget()
 	if got, err := a.apolloGet("CUSA99999"); err == nil || !strings.Contains(err.Error(), "cheat:apollo_net:") {
 		t.Fatalf("a file MaxPack has not: %q %v", got, err)
+	}
+	if got, err := a.apolloGet("CUSA11260"); err != nil || string(got) != string(with) {
+		t.Fatalf("the file that comes with MaxPack, with no listing: %d bytes %v", len(got), err)
 	}
 	// a PS4 game's cheats are added with no connection
 	if title, err := a.SavesCheatApollo("CUSA11260"); err != nil || title != "CUSA11260" {
@@ -146,5 +164,64 @@ func TestCheatsApolloOffline(t *testing.T) {
 	}
 	if list, _ := a.SavesCheats("CUSA11260"); len(list) < 20 {
 		t.Fatalf("%d cheats", len(list))
+	}
+}
+
+// What comes from the collection is used and kept only when it is a cheats file, and kept only when it is the file
+// the listing names: an error page, or a file other than the listed one, is never kept.
+func TestCheatsApolloFetchedIsChecked(t *testing.T) {
+	good := "; CUSA00002\n:*.dat\n[Gold]\n80010004 474F4C44\n28000004 0001869F\n"
+	c, _ := apolloCollectionServe(t, map[string]string{"CUSA00002": good, "CUSA00003": "<html>Not what was asked for</html>"})
+	a, dir := apolloApp(t)
+	kept := func(id string) bool {
+		_, err := os.Stat(filepath.Join(dir, "Cheats", "Apollo", id+".savepatch"))
+		return err == nil
+	}
+	if got, err := a.apolloGet("CUSA00003"); err == nil || got != nil || !strings.Contains(err.Error(), "cheat:apollo_net:") || kept("CUSA00003") {
+		t.Fatalf("an error page: %q %v, kept %v", got, err, kept("CUSA00003"))
+	}
+	// the collection now gives another file than the one its listing named: used, not kept
+	if _, err := a.apolloGet("CUSA00002"); err != nil || !kept("CUSA00002") {
+		t.Fatalf("%v, kept %v", err, kept("CUSA00002"))
+	}
+	os.Remove(filepath.Join(dir, "Cheats", "Apollo", "CUSA00002.savepatch"))
+	c.files["CUSA00002"] = good + "[More]\nwrite at 0x10: 0xFF\n"
+	if got, err := a.apolloGet("CUSA00002"); err != nil || !strings.Contains(string(got), "[More]") || kept("CUSA00002") {
+		t.Fatalf("a file other than the listed one: %v, kept %v", err, kept("CUSA00002"))
+	}
+}
+
+// When the collection cannot be reached it is asked once, not once for every PS4 version of the game: neither its
+// listing (which GitHub answers a limited number of times) nor its files.
+func TestCheatsApolloAsksOnceWhenDown(t *testing.T) {
+	listed, files := 0, 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/tree" {
+			listed++
+		} else {
+			files++
+		}
+		http.Error(w, "rate limit", http.StatusForbidden)
+	}))
+	defer server.Close()
+	oldURL, oldIndex := apolloPatchesURL, apolloIndexURL
+	apolloPatchesURL, apolloIndexURL = server.URL, server.URL+"/tree"
+	apolloForget()
+	defer func() {
+		apolloPatchesURL, apolloIndexURL = oldURL, oldIndex
+		apolloForget()
+	}()
+	a, _ := apolloApp(t)
+	for _, id := range []string{"CUSA90001", "CUSA90002", "CUSA90003", "CUSA90004"} {
+		if got, err := a.apolloGet(id); err == nil || got != nil {
+			t.Fatalf("%s: %q %v", id, got, err)
+		}
+	}
+	// the file that comes with MaxPack still serves
+	if got, err := a.apolloGet("CUSA11260"); err != nil || len(got) == 0 {
+		t.Fatalf("%d bytes %v", len(got), err)
+	}
+	if listed != 1 || files != 1 {
+		t.Fatalf("the listing was asked for %d times and a file %d times", listed, files)
 	}
 }

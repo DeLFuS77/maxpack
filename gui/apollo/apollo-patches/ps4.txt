@@ -601,139 +601,6 @@ A0200913 0F270000
 [Sun Energy Gain Multiplier]
 
 00001174 00000009
-@@ CUSA00203 553bc6fb8e6213425108e7c1047f014e72ab5173
-;CUSA00203
-;PS4 The Evil Within
-;source: discord
-;Credits: Xx-GIPPI-xX
-;Automated & simplified file by @officialahmed0
-;unpack & checksum by Bucanero
-
-
-:inventory.zwei
-
-; Note: codes are also valid on file mapstart.zwei
-
-; --- Max Upgrades ---
-
-[Energy]
-80010004 73746F72
-080001DF 00000005
-
-[Stamina]
-80010004 73746F72
-080001E7 00000005
-
-[Power Attack]
-80010004 73746F72
-080001F7 00000005
-
-[Syringe Restore]
-80010004 73746F72
-080001FB 00000005
-
-[Bomb]
-80010004 73746F72
-080001FF 00000005
-
-[Syringe]
-80010004 73746F72
-08000203 00000005
-
-; --- Max Revolver Upgrade ---
-
-[Damage Multiplier]
-80010004 652F6861
-0800002B 00000005
-
-[Shoot Speed]
-80010004 652F6861
-0800002F 00000005
-
-[Reload Speed]
-80010004 652F6861
-08000037 00000005
-
-[Slot Ammo]
-80010004 652F6861
-0800003B 00000005
-
-[Accuracy]
-80010004 652F6861
-0800003F 00000005
-
-[Critical Damage]
-80010004 652F6861
-08000043 00000005
-
-[Stock Ammo]
-80010004 652F6861
-08000047 00000005
-
-; --- Max Ammo ---
-
-[Pistol]
-80010004 6D6F2F70
-18000014 00000F27
-80020004 6D6F2F70
-18000014 00000F27
-80020004 6D6F2F70
-1800001C 00000F27
-
-[Magnum]
-80010004 6D6F2F6D
-18000014 00000F27
-80020004 6D6F2F6D
-18000014 00000F27
-80020004 6D6F2F6D
-1800001C 00000F27
-
-[MachineGun]
-8001000C 6D6F2F6D
-61636869 6E656775
-18000018 00000F27
-8002000C 6D6F2F6D
-61636869 6E656775
-18000018 00000F27
-8002000C 6D6F2F6D
-61636869 6E656775
-18000020 00000F27
-
-
-[Group:\]
-
-[Update inventory.zwei checksum (Required)]
-set range:0x0004,EOF+1
-set [hash]:md5_xor
-write at 0x00:[hash]
-
-
-:instance*.zwei
-
-[Decompress instance*.zwei]
-decompress(0, -15)
-
-
-:~extracted\00000000.dat
-
-; instance*.zwei cheats go here (decompressed data)
-
-
-:instance*.zwei
-
-[Compress instance*.zwei]
-; trim the file, so it only holds the new deflate stream
-delete at 4:EOF
-compress(0)
-
-[Update instance*.zwei checksum]
-; tail = MD5_XOR of the last 0x20000-byte block of the deflate stream
-set [start]:eof
-set [start]:and:0xFFFE0000
-set range:[start],EOF+1
-set [tail]:md5_xor
-set [tail]:endian_swap
-insert at 7FFFFFFF:[tail]
 @@ CUSA00206 d2c3cbf286d31b037fdf1b47682a6984201aca87
 ;CUSA00206
 ;PS4 Assassins Creed Black Flag
@@ -1209,42 +1076,6 @@ D8000000 0100C0FF
 [Karma Reset]
 5000000C 00000004
 50000004 00000000
-@@ CUSA00362 78d3c8680f4d5f4f5c068ee9c17b03d3178725a3
-; CUSA00362
-; PS4 Alien: Isolation
-; by bucanero
-
-:THEFILE
-
-; cheat codes go here
-
-[Update SHA1 XOR64 for THEFILE (Required)]
-set [off1]:read(0x18, 4)
-set [off1]:endian_swap
-set [off2]:read(0x1C, 4)
-set [off2]:endian_swap
-set pointer:[off1]+[off2]-1
-set range:0x20,pointer
-set [csum]:sha1_xor64
-write at 0x08:[csum]
-@@ CUSA00363 53c37a8b1738d33fc20126e8e5832ae32a6ff494
-; CUSA00363
-; PS4 Alien: Isolation
-; by bucanero
-
-:THEFILE
-
-; cheat codes go here
-
-[Update SHA1 XOR64 for THEFILE (Required)]
-set [off1]:read(0x18, 4)
-set [off1]:endian_swap
-set [off2]:read(0x1C, 4)
-set [off2]:endian_swap
-set pointer:[off1]+[off2]-1
-set range:0x20,pointer
-set [csum]:sha1_xor64
-write at 0x08:[csum]
 @@ CUSA00375 f74038cbb16ff8273cb5da365a0f742a2fe6260a
 ;CUSA00375
 ;PS4 The Evil Within
@@ -7105,35 +6936,6 @@ write at 0x0000:[csum]
 88010004 0041DBB7
 2800000a 0098967F
 
-@@ CUSA03604 4e3e7458253409b24e8180bee00f8f87cdb6e857
-; CUSA03604
-; Dishonored 2
-; script by Bucanero
-
-:CHECKPT
-
-[python:Decompress CHECKPT (Required)]
-import dishonored2
-
-dishonored2.dishonored2_decompress(savedata)
-
-
-;
-; [example]
-; cheats go here
-;
-
-[python:Compress CHECKPT (Required)]
-import dishonored2
-
-dishonored2.dishonored2_compress(savedata)
-
-
-[Update MD5-XOR checksum (Required)]
-set range:0x0004,EOF+1
-set [hash]:MD5_XOR
-set [hash]:endian_swap
-write at 0x00:[hash]
 @@ CUSA03613 6192fef49228a30d06bad9f5d88d0d6383784277
 ;CUSA03613
 ;PS4 Fallout 4
@@ -8734,6 +8536,55 @@ CA092600 00000000
 set pointer:eof+1
 set range:0x0000,pointer
 set [csum]:deadrising_checksum
+@@ CUSA04893 629b437391e0ff843932991ebc1fb5f306364938
+;CUSA04893
+;Assassins Creed II
+;source: TLH offsets from https://steamcommunity.com/sharedfiles/filedetails/?id=2841221628
+
+:AC2OPTIONS.SAV
+[INFO:Untested - Make sure to backup your save data first]
+
+[Palazzo Medici Templar Lair (Deluxe Edition)]
+0000040C 00000001
+
+[Santa Maria dei Frari Templar Lair (Deluxe Edition)]
+0000041E 00000001
+
+[Arsenale di Venezia Templar Lair (Deluxe Edition)]
+00000430 00000001
+
+[Bonus outfit dye (Deluxe Edition)]
+00000454 00000001
+
+[Wallpaper?]
+0000049C 00000001
+
+[Throwing knives capacity upgrade (Ubisoft Connect)]
+000004AE 00000001
+
+[Altair's outfit (Ubisoft Connect)]
+000004C0 00000001
+
+[Auditore Family Crypt (Ubisoft Connect)]
+000004D2 00000001
+
+[Maria Thorpe's Longsword (Bloodlines)]
+000005AD 00000001
+
+[Fredrick's Hammer (Bloodlines)]
+000005AE 00000001
+
+[Mace of the Bull (Bloodlines)]
+000005AF 00000001
+
+[Dark Oracle's Bone Dagger (Bloodlines)]
+000005B0 00000001
+
+[Twins' Rapier (Bloodlines)]
+000005B1 00000001
+
+[Bouchart's Blade (Bloodlines)]
+000005B2 00000001
 @@ CUSA05070 6403894db8e84e9806c9678ae35406843af8adee
 ;CUSA05070
 ;PS4 Yakuza 0
@@ -13824,6 +13675,20 @@ print("New checksum: {:08X} {:08X}".format(data_csum, size_csum))
 8001000C 49445F53
 70696B65 6453746F
 18000036 00000001
+@@ CUSA09152 d28762387159b82bc37aad8feab3c8b6cdc368ff
+;CUSA09152
+;Sword Art Online Fatal Bullet
+;checksum by bucanero
+
+:ue4savegame.ps4.sav
+
+[python:Update HMAC-SHA1 Hash (Required)]
+import sao_fb
+
+if sao_fb.sao_fb_checksum(savedata):
+    print("Hash updated OK")
+else:
+    print("Hash not updated")
 @@ CUSA09171 6c7a97b4e8a2e22aa066508534e3cf5986b512ba
 ;CUSA09171
 ;PS4 Resident evil 2 remake

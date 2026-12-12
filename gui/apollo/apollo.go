@@ -74,13 +74,19 @@ func IDs() []string {
 	return out
 }
 
-var protects = regexp.MustCompile(`(?i)crypt|hmac|rijndael|pbkdf2|password|\baes|blowfish|camellia|\b(?:key|iv|salt)\s*=`)
+var protects = regexp.MustCompile(`(?i)crypt|hmac|rijndael|pbkdf2|password|secret|hashlib|rc4|xor|\baes|blowfish|camellia|\w*(?:key|iv|salt)\w*\s*[:=]`)
 
 // Protects tells whether a .savepatch has a line that decrypts, encrypts or signs a save, in Apollo's own commands
-// or in a script: one that may carry a key. It errs on the side of yes. Comment lines do not count.
+// or in a script: one that may carry a key. It errs on the side of yes (any mention of a cipher, a key, a salt, a
+// secret or an exclusive-or counts). Comment lines, the names of the cheats ("[...]") and the lists of options
+// ("{...}") do not count: they are text for the person, and run nothing.
 func Protects(text []byte) bool {
 	for _, line := range strings.Split(string(text), "\n") {
-		if t := strings.TrimSpace(line); t != "" && !strings.HasPrefix(t, ";") && protects.MatchString(t) {
+		t := strings.TrimSpace(line)
+		if t == "" || strings.HasPrefix(t, ";") || strings.HasPrefix(t, "[") || strings.HasPrefix(t, "{") {
+			continue
+		}
+		if protects.MatchString(t) {
 			return true
 		}
 	}

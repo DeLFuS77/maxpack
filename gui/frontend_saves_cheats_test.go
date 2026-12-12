@@ -35,6 +35,7 @@ vm.runInContext(` + "`" + `(async () => {
   const cheat = (index, name, required) => ({ index, name, required: !!required, default: false, applicable: true, why: "", detail: "" });
   const required = [cheat(0, "Decrypt (Required)", true), cheat(1, "Encrypt (Required)", true)];
   const some = [cheat(0, "Gold (PS4, not confirmed)"), cheat(1, "Update MD5 Hash (Required)", true)];
+  const own = [cheat(0, "My gold")];
   const f = { path: "C:/saves/copy_o.mpsave" };
   // one opening of the dialog: what the Go side has before and after the fetch, and what the fetch answers; the
   // dialog is left open until the button was pressed, then cancelled
@@ -43,7 +44,7 @@ vm.runInContext(` + "`" + `(async () => {
     let list = before, pressed = null;
     window.go = { main: { App: {
       SavesCheatApolloHas: id => has,
-      SavesCheats: id => list,
+      SavesCheats: id => { if (list instanceof Error) throw list; return list; },
       SavesCheatApolloFor: (id, copy) => { calls.push([id, copy]); if (fetched instanceof Error) throw fetched; list = after; return fetched; },
       SavesCheatApply: () => { calls.push("apply"); return ""; },
     } } };
@@ -73,6 +74,12 @@ vm.runInContext(` + "`" + `(async () => {
   // a PS5 game that has its cheats: nothing more to fetch
   r = await run("PPSA01970", true, some, some, "PPSA01970");
   same("PS5 with cheats", [r.asked, r.shownAtOpen, r.calls, r.listed], [1, false, [], 2]);
+  // a PS5 game with only cheats the person made: Apollo's are still offered, and come beside them
+  r = await run("PPSA01970", true, own, own.concat(some.map((c, i) => Object.assign({}, c, { index: i + 1 }))), "PPSA01970");
+  same("PS5 with its own cheats only", [r.shownAtOpen, r.calls.length, r.hiddenAfter, r.listed], [true, 1, true, 3]);
+  // the cheats were added but the list cannot be read again: it is said, and nothing is closed nor emptied
+  r = await run("PPSA01970", true, [], new Error("the list cannot be read"), "PPSA01970");
+  same("PS5, added but not listed again", [r.said, r.closed, r.hiddenAfter], [[t("savesCheatApolloDone") + " PPSA01970"], "", false]);
   // with only the required lines there is nothing to tick, and no dialog
   r = await run("PPSA07642", true, required, required, "");
   same("PS5 with only required lines", [r.asked, r.said], [0, [t("savesCheatsNone")]]);

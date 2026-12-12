@@ -3,6 +3,7 @@
 package main
 
 import (
+	"crypto/md5"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -16,6 +17,8 @@ import (
 func apolloServe(t *testing.T, files map[string]string) *[]string {
 	t.Helper()
 	asked := &[]string{}
+	apolloForget()
+	t.Cleanup(apolloForget)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/PS4/"), ".savepatch")
 		*asked = append(*asked, id)
@@ -142,5 +145,40 @@ func TestCheatsApolloForPS4(t *testing.T) {
 	a, path := packedSample(t, packedPlain())
 	if title, err := a.SavesCheatApolloFor("CUSA00001", path); err != nil || title != "CUSA11260" || strings.Join(*asked, " ") != "CUSA00001" {
 		t.Fatalf("%q %v %v", title, err, *asked)
+	}
+}
+
+// Every file of the save the cheats name must have lines that check it: lines that fit one file do not make the
+// cheats for another, which nothing checks, taken as they come. Of those only the ones that find their place are.
+func TestCheatsApolloForEveryFileChecked(t *testing.T) {
+	a := []byte("0123456789abcdef0123456789abcdef")
+	sum := md5.Sum(a[0x10:])
+	a = append(sum[:], a[0x10:]...)
+	b := make([]byte, 64)
+	copy(b[0x20:], "GOLD")
+	recipe := "; CUSA00001\n:a.dat\n[Sum (Required)]\nset range:0x10,0x1F\nset [h]:md5\nwrite at 0x0:[h]\n" +
+		":b.dat\n[Fixed]\nwrite at 0x30: 0xFF\n[Gold]\nsearch \"GOLD\"\nwrite next 0x4: 0x0F27\n"
+	apolloServe(t, map[string]string{"CUSA00001": recipe})
+	dir := t.TempDir()
+	files := map[string][]byte{"files/a.dat": a, "files/b.dat": b, "files/sce_sys/param.sfo": make([]byte, 64)}
+	path := editFixtureDir(t, dir, "PPSA08576_SAVE_11dcf0c6_20120116-210804_o.mpsave", "decrypted", "SAVE", files, []string{"files/a.dat", "files/b.dat", "files/sce_sys/param.sfo"})
+	app := &App{}
+	app.savesFolder = func() string { return dir }
+	c, _ := savesOpenCopy(path)
+	p, _ := parseSavePatch(recipe)
+	if got := app.apolloVerdict(c, &p); got != apolloUnsure {
+		t.Fatalf("verdict %q", got)
+	}
+	if _, err := app.SavesCheatApolloFor("PPSA08576", path); err != nil {
+		t.Fatal(err)
+	}
+	list, _ := app.SavesCheats("PPSA08576")
+	if len(list) != 2 || !list[0].Required || list[1].Name != "Gold (PS4, unchecked)" {
+		t.Fatalf("%+v", list)
+	}
+	// with the cheats of the checked file alone, it fits
+	only, _ := parseSavePatch(strings.SplitN(recipe, ":b.dat", 2)[0] + "[Money]\nwrite at 0x18: 0xFF\n")
+	if got := app.apolloVerdict(c, &only); got != apolloFits {
+		t.Fatalf("verdict of the checked file alone %q", got)
 	}
 }

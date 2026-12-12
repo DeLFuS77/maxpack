@@ -7,8 +7,8 @@ https://github.com/bucanero/apollo-patches, and records where they came from:
     python tools/refresh_apollo.py <checkout>   takes a clone you already have, as it is
 
 It runs gui/apollo/gen over the clone's PS4 folder, then writes the clone's commit and the number of files in
-gui/apollo/apollo-patches/SOURCE and the commit in THIRD_PARTY_NOTICES. Run `go test ./apollo/` in gui afterwards:
-it fails if a file that may carry keys got in.
+gui/apollo/apollo-patches/SOURCE and the commit in THIRD_PARTY_NOTICES. A list much shorter than the one before,
+or one that does not pass `go test ./apollo/` (no file that may carry keys), is not kept: the old one stays.
 """
 import os
 import re
@@ -40,6 +40,9 @@ def rewrite(path, change):
 def main():
     if len(sys.argv) > 2:
         raise SystemExit(__doc__)
+    with open(LIST, encoding="utf-8", newline="") as f:
+        before = f.read()
+    had = sum(1 for line in before.splitlines() if line.startswith("@@ "))
     with tempfile.TemporaryDirectory() as tmp:
         clone = sys.argv[1] if len(sys.argv) == 2 else os.path.join(tmp, "apollo-patches")
         if len(sys.argv) != 2:
@@ -47,6 +50,8 @@ def main():
         commit = run(["git", "rev-parse", "HEAD"], clone)[:12]
         date = run(["git", "show", "-s", "--format=%cs", "HEAD"], clone)
         branch = run(["git", "rev-parse", "--abbrev-ref", "HEAD"], clone)
+        if branch == "HEAD":
+            branch = "no branch"
         # the files as the commit has them, byte for byte, read from git itself: a clone's own files, and what
         # `git archive` writes, may have other line ends (core.autocrlf), and the list names each file by the id git
         # gives the committed one
@@ -62,6 +67,18 @@ def main():
         said = run(["go", "run", "./apollo/gen", files, LIST], GUI)
     with open(LIST, encoding="utf-8", newline="") as f:
         count = sum(1 for line in f if line.startswith("@@ "))
+    # a list much shorter than the one before is the collection moved or renamed, not its news: the old list stays
+    if count < 100 or count < had * 8 // 10:
+        with open(LIST, "w", encoding="utf-8", newline="") as f:
+            f.write(before)
+        raise SystemExit("only %d files came (there were %d): the list was left as it was" % (count, had))
+    # no file that may carry keys, and the list reads back whole
+    try:
+        run(["go", "test", "./apollo/"], GUI)
+    except subprocess.CalledProcessError as error:
+        with open(LIST, "w", encoding="utf-8", newline="") as f:
+            f.write(before)
+        raise SystemExit("the new list does not pass its tests, and was left as it was:\n" + (error.stdout or "") + (error.stderr or ""))
     where = "%s (%s, %s)" % (commit, branch, date)
 
     def source(text):
@@ -83,7 +100,7 @@ def main():
     rewrite(NOTICES, notices)
     print(said)
     print("commit: " + where)
-    print("Now: cd gui && go test ./apollo/   (and look at `git diff --stat`)")
+    print("Its tests pass. Now look at `git diff --stat` and commit what changed.")
 
 
 if __name__ == "__main__":

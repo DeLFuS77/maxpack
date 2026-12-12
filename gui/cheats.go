@@ -132,8 +132,13 @@ func cheatExprOK(expr string, vars map[string]bool) bool {
 	case "endian_swap", "md5", "sha1", "sha256", "crc", "crc32":
 		return true
 	}
-	if cheatHMAC.MatchString(e) || cheatMurmur.MatchString(e) {
+	if cheatHMAC.MatchString(e) {
 		return true
+	}
+	if m := cheatMurmur.FindStringSubmatch(e); m != nil {
+		// a seed is 32 bits
+		seed, err := cheatNumber(m[1])
+		return m[1] == "" || (err == nil && seed >= 0 && seed <= 0xFFFFFFFF)
 	}
 	if m := cheatRead.FindStringSubmatch(e); m != nil {
 		n, e2 := cheatNumber(m[2])
@@ -574,6 +579,11 @@ func cheatMatch(c *savesEditCopy, want string) []string {
 		if !ok && !strings.Contains(want, "/") {
 			ok, _ = path.Match(want, path.Base(rel))
 		}
+		// a pattern (":*", "*.dat") names the game's own files: not the ones the console keeps of the save
+		// (sce_sys), which no cheat may change. A file named whole is still found, to say it cannot be changed
+		if ok && c.files[name].readOnly && strings.ContainsAny(want, "*?[") {
+			ok = false
+		}
 		if ok {
 			out = append(out, name)
 		}
@@ -689,6 +699,29 @@ func (a *App) SavesCheatApply(copyPath string, chosen []int) (string, error) {
 
 // cheatRun applies a cheat's lines to a file of the copy and gives the changes so far with its own after them.
 func (a *App) cheatRun(id string, c *savesEditCopy, ch *SaveCheat, file string, patches []SavesPatch) ([]SavesPatch, error) {
+	return a.cheatRunTraced(id, c, ch, file, patches, nil)
+}
+
+// cheatTrace is what a cheat's lines took of a file while they ran: the stretches they decrypted or encrypted, and
+// the stretches they computed a hash or a checksum of (both ends inside).
+type cheatTrace struct {
+	crypts, sums [][2]int64
+}
+
+// meets tells whether a stretch of one list shares a byte with one of the other.
+func cheatMeets(a, b [][2]int64) bool {
+	for _, x := range a {
+		for _, y := range b {
+			if x[0] <= y[1] && y[0] <= x[1] {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// cheatRunTraced is cheatRun, and notes in trace (when not nil) what the lines took of the file.
+func (a *App) cheatRunTraced(id string, c *savesEditCopy, ch *SaveCheat, file string, patches []SavesPatch, trace *cheatTrace) ([]SavesPatch, error) {
 	var err error
 	if len(ch.sw) > 0 {
 		return a.saveWizardRun(id, c, file, ch, patches)
@@ -704,6 +737,9 @@ func (a *App) cheatRun(id string, c *savesEditCopy, ch *SaveCheat, file string, 
 				return nil, cheatError("outside", ch.Name+": "+err.Error())
 			}
 			vars[op.name] = v
+			if trace != nil && cheatIsSum(op.expr) {
+				trace.sums = append(trace.sums, [2]int64{st.lo, st.hi})
+			}
 			continue
 		case "range":
 			l, e1 := st.pos(op.expr, false)
@@ -764,6 +800,9 @@ func (a *App) cheatRun(id string, c *savesEditCopy, ch *SaveCheat, file string, 
 				}
 			}
 			patches = append(patches, SavesPatch{File: file, Offset: st.lo, Bytes: base64.StdEncoding.EncodeToString(buf)})
+			if trace != nil && len(buf) > 0 {
+				trace.crypts = append(trace.crypts, [2]int64{st.lo, st.lo + int64(len(buf)) - 1})
+			}
 			continue
 		case "writevar", "writenext":
 			v, at := vars[op.name], op.at
@@ -833,14 +872,19 @@ func cheatsRequired(c *savesEditCopy, p *SavePatch, file string) (opening, closi
 	return opening, closing, true
 }
 
+// cheatIsSum tells whether a "set [var]:" expression computes a hash or a checksum of the range.
+func cheatIsSum(expr string) bool {
+	switch e := strings.ToLower(expr); {
+	case e == "md5", e == "sha1", e == "sha256", e == "crc", e == "crc32", cheatHMAC.MatchString(expr), cheatMurmur.MatchString(expr):
+		return true
+	}
+	return false
+}
+
 // checks tells whether a cheat computes a hash or a checksum of the save.
 func (c *SaveCheat) checks() bool {
 	for _, op := range c.ops {
-		if op.kind != "set" {
-			continue
-		}
-		switch e := strings.ToLower(op.expr); {
-		case e == "md5", e == "sha1", e == "sha256", e == "crc", e == "crc32", cheatHMAC.MatchString(op.expr), cheatMurmur.MatchString(op.expr):
+		if op.kind == "set" && cheatIsSum(op.expr) {
 			return true
 		}
 	}
@@ -848,8 +892,8 @@ func (c *SaveCheat) checks() bool {
 }
 
 // cheatsFit tells whether the required lines of a game's file are this file's: decrypted by them, then signed and
-// encrypted again, it must come back byte for byte, and one of them must compute a checksum of the plain save,
-// before it is encrypted again (a cipher alone undoes
+// encrypted again, it must come back byte for byte, and one of them must compute a checksum of bytes they decrypted,
+// while those are plain (a cipher alone undoes
 // itself with any key, so it would prove nothing). decrypts is whether the file has lines that decrypt at all; plain
 // is what decrypts it. The copy must be read as it is (no layer yet).
 func (a *App) cheatsFit(id string, c *savesEditCopy, p *SavePatch, file string) (plain []SavesPatch, decrypts, fits bool) {
@@ -857,30 +901,35 @@ func (a *App) cheatsFit(id string, c *savesEditCopy, p *SavePatch, file string) 
 	if len(opening) == 0 && ok {
 		return nil, false, true
 	}
-	// the checksum must be of the plain save: one computed after the lines that encrypt it again is of the cipher
-	// text, which any cipher gives back, so it would tell nothing of the key
-	checked := false
-	for _, ch := range closing {
-		if ch.encrypts() {
-			break
-		}
-		checked = checked || ch.checks()
-	}
-	if !ok || !checked {
+	if !ok {
 		return nil, true, false
 	}
 	var patches []SavesPatch
 	var err error
+	var opened cheatTrace
 	for _, ch := range opening {
-		if patches, err = a.cheatRun(id, c, ch, file, patches); err != nil {
+		if patches, err = a.cheatRunTraced(id, c, ch, file, patches, &opened); err != nil {
 			return nil, true, false
 		}
 	}
 	plain = patches[:len(patches):len(patches)]
+	// the checksum that makes the lines this save's must be of bytes they decrypted, computed while those are plain
+	// (one computed after the lines that encrypt the save again is of the cipher text, and one of another stretch
+	// never saw the cipher: both are right with any key), and it must be written into the save
+	checked, plainStill := false, true
 	for _, ch := range closing {
-		if patches, err = a.cheatRun(id, c, ch, file, patches); err != nil {
+		plainStill = plainStill && !ch.encrypts()
+		var took cheatTrace
+		before := len(patches)
+		if patches, err = a.cheatRunTraced(id, c, ch, file, patches, &took); err != nil {
 			return nil, true, false
 		}
+		if plainStill && len(patches) > before && cheatMeets(took.sums, opened.crypts) {
+			checked = true
+		}
+	}
+	if !checked {
+		return nil, true, false
 	}
 	size := c.files[file].size
 	for at := int64(0); at < size; at += savesEditChunk {
@@ -910,10 +959,12 @@ func (a *App) cheatsSummed(id string, c *savesEditCopy, p *SavePatch, file strin
 		if !ch.checks() {
 			continue
 		}
-		summed = true
+		before := len(patches)
 		if patches, err = a.cheatRun(id, c, ch, file, patches); err != nil {
 			return true, false
 		}
+		// a checksum computed and written nowhere tells nothing
+		summed = summed || len(patches) > before
 	}
 	for _, patch := range patches {
 		want, _ := base64.StdEncoding.DecodeString(patch.Bytes)

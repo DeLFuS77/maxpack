@@ -18,6 +18,8 @@ import (
 type savesPacked struct {
 	plain []byte
 	pack  func(plain []byte) ([]byte, error)
+	// its length as it is kept in the copy
+	stored int64
 }
 
 const (
@@ -116,6 +118,7 @@ func zlibPiecesOpen(raw []byte) *savesPacked {
 			}
 			binary.LittleEndian.PutUint32(lengths[4*i:], uint32(body.Len()-before))
 		}
-		return append(append(append(start, lengths...), kept...), body.Bytes()...), nil
+		out := make([]byte, 0, len(start)+len(lengths)+len(kept)+body.Len())
+		return append(append(append(append(out, start...), lengths...), kept...), body.Bytes()...), nil
 	}}
 }

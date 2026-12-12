@@ -5,4 +5,4 @@ commit: 18046bd4e4a0 (main, 2026-12-09)
 files: the PS4 folder's .savepatch files with no line that decrypts, encrypts or signs a save
 made: python tools/refresh_apollo.py, which runs go run ./apollo/gen <the PS4 folder> apollo/apollo-patches/ps4.txt
       (each file after a line "@@ <title id> <git blob id>", sorted by title id)
-patches: 220
+patches: 218

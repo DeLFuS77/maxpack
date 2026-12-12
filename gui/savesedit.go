@@ -226,6 +226,7 @@ func savesOpenCopy(p string) (*savesEditCopy, error) {
 				c.packed = map[string]*savesPacked{}
 			}
 			c.packed[name] = p
+			p.stored = e.size
 			e.size = int64(len(p.plain))
 			c.files[name] = e
 		}
@@ -545,6 +546,21 @@ func (a *App) SavesEditSave(id string, patches []SavesPatch) (string, error) {
 			return "", err
 		}
 		sum := sha256.New()
+		if p := c.packed[name]; p != nil && len(all[name]) == 0 {
+			// nothing of it changed: it is written as it was kept, byte for byte (packing it again would give
+			// other bytes for the same file)
+			f, err := os.Open(c.path)
+			if err != nil {
+				return "", err
+			}
+			_, err = io.Copy(io.MultiWriter(sum, zw), io.NewSectionReader(f, e.offset, p.stored))
+			f.Close()
+			if err != nil {
+				return "", err
+			}
+			sums[name] = hex.EncodeToString(sum.Sum(nil))
+			continue
+		}
 		if p := c.packed[name]; p != nil {
 			// the file whole, changed, and packed again: it must unpack to the same bytes before it is written
 			plain, err := c.readAt(name, 0, e.size)
@@ -556,7 +572,7 @@ func (a *App) SavesEditSave(id string, patches []SavesPatch) (string, error) {
 			if err != nil {
 				return "", err
 			}
-			if back := savesUnpack(stored); back == nil || !bytes.Equal(back.plain, plain) {
+			if back := savesUnpack(stored); back == nil || !bytes.Equal(back.plain, plain) || len(stored) > savesPackedMaxRaw {
 				return "", fmt.Errorf("%s does not pack again as it was", name)
 			}
 			sum.Write(stored)

@@ -284,6 +284,7 @@ func TestCheatsApolloRecipeForPS5(t *testing.T) {
 	defer srv.Close()
 	was := apolloPatchesURL
 	apolloPatchesURL = srv.URL
+	apolloForget()
 	defer func() { apolloPatchesURL = was }()
 	dir := t.TempDir()
 	a := &App{}
@@ -357,5 +358,39 @@ func TestCheatsRecipeSumOfCipherText(t *testing.T) {
 	a.SavesEditClose(id)
 	if saved, err := a.SavesCheatApply(path, []int{1}); err == nil || !strings.Contains(err.Error(), "cheat:required:") {
 		t.Fatalf("applied (%q, %v)", saved, err)
+	}
+}
+
+// A checksum of a stretch the lines never decrypted is right with any key too: the save comes with a CRC of its
+// header, the lines decrypt its body with a key that is not its own, and no cheat is applied through them. Nor
+// through lines whose checksum is computed and written nowhere.
+func TestCheatsRecipeSumOfAnotherStretch(t *testing.T) {
+	_, first, _ := cryptSample(t)
+	data := fileOf(t, first, "files/USR-DATA")
+	binary.BigEndian.PutUint32(data[0x10:], crc32.ChecksumIEEE(data[:0x10]))
+	for name, sum := range map[string]string{
+		"of the header":    "[Sum (Required)]\nset range:0x00,0x0F\nset [h]:crc32\nwrite at 0x10:[h]\n",
+		"written nowhere":  "[Sum (Required)]\nset range:0x20,0xFF\nset [h]:crc32\n",
+		"of a file's tail": "[Sum (Required)]\nset range:0x300,0x3EF\nset [h]:crc32\nwrite at 0x3F0:[h]\n",
+	} {
+		recipe := ";PPSA08576\n:USR-DATA\n[Decrypt (Required)]\nset range:0x20,0xFF\nDECRYPT blowfish_ecb(\"any-wrong-key\")\n" +
+			"[Coins]\nwrite at 0x40: 0x0F270000\n" + sum + "[Encrypt (Required)]\nset range:0x20,0xFF\nENCRYPT blowfish_ecb(\"any-wrong-key\")\n"
+		sample := append([]byte(nil), data...)
+		if name == "of a file's tail" {
+			binary.BigEndian.PutUint32(sample[0x3f0:], crc32.ChecksumIEEE(sample[0x300:0x3f0]))
+		}
+		dir := t.TempDir()
+		files := map[string][]byte{"files/USR-DATA": sample, "files/sce_sys/param.sfo": make([]byte, 64)}
+		path := editFixtureDir(t, dir, "PPSA08576_SAVEFILE00_11dcf0c6_20120116-210804_o.mpsave", "decrypted", "SAVEFILE00", files, []string{"files/USR-DATA", "files/sce_sys/param.sfo"})
+		a := &App{}
+		a.savesFolder = func() string { return dir }
+		cheatsWrite(t, dir, recipe)
+		if saved, err := a.SavesCheatApply(path, []int{1}); err == nil || !strings.Contains(err.Error(), "cheat:required:") {
+			t.Fatalf("%s: applied (%q, %v)", name, saved, err)
+		}
+		view, _ := a.SavesEditOpen(path)
+		if got, _ := a.SavesEditRead(view.ID, "files/USR-DATA", 0, 0x400); got != b64(sample) {
+			t.Fatalf("%s: the editor does not show the copy as it is", name)
+		}
 	}
 }

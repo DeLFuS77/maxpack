@@ -17,8 +17,9 @@ The **Saves** section of the MaxPack window works with the saves of a PS5 that r
 8. [Pass your save to another user](#8-pass-your-save-to-another-user)
 9. [The same game of another region](#9-the-same-game-of-another-region)
 10. [Send a save to another console](#10-send-a-save-to-another-console)
-11. [What has been tried](#11-what-has-been-tried)
-12. [Common problems](#12-common-problems)
+11. [Cheats and the editor](#11-cheats-and-the-editor)
+12. [What has been tried](#12-what-has-been-tried)
+13. [Common problems](#13-common-problems)
 
 ## 1. What you need
 
@@ -150,7 +151,42 @@ MaxPack can send a game's saves to a second PS5, also one with **no jailbreak**:
 
 **To another console** sends exact backups. To send a save you restored from a copy for another user, or changed with the editor, restore it on the console with the jailbreak first, then make a new exact backup of it and send that one. Sending a save rebuilt that way was tried on a console.
 
-## 11. What has been tried
+## 11. Cheats and the editor
+
+Both work on **a copy for another user** that is on this PC (what **Keep a copy** makes, downloaded and unzipped). They never change the copy you open: each writes **a new copy** beside it, which you then upload and restore as any other. Keep the copy you started from. *None of this has been tried on a console yet.*
+
+### Cheats
+
+On the copy's row, **⋯** › **Cheats** lists the cheats MaxPack has for that game. Tick the ones you want and press **Apply and save as a new copy**.
+
+- **Find Apollo's cheats** brings the game's cheats from the [Apollo collection](https://github.com/bucanero/apollo-patches) (GPL-3.0). The files of PS4 games that carry no keys come with MaxPack, so this works with no connection. With one, MaxPack asks the collection what it has now, at most once a day, and fetches only a file that is new or changed, or one that carries a game's keys (those never come with MaxPack). What it fetches is kept in `Cheats\Apollo` in the saves folder.
+- **Import cheats…** adds a `.savepatch` file you have. **Open the cheats folder** opens `Cheats` in the saves folder, with one file for each game.
+
+The collection is of PS4 games. For a **PS5 game**, MaxPack looks for the game's PS4 versions in it and tries each file against your copy before adding anything:
+
+| What MaxPack finds | What it does | How the cheats are named |
+|---|---|---|
+| The file's lines open your copy, or compute the checksum it came with. | Adds its cheats. | `(PS4, not confirmed)` |
+| The file has nothing to check by (no checksum, no cipher). | Adds only the cheats that search for some bytes and find them in your copy. Cheats that write at a fixed place are left out. | `(PS4, unchecked)` |
+| The file's lines do not fit your copy, or need something MaxPack does not run. | Adds nothing, and says which. | |
+
+Those names mean what they say. A checksum that fits tells that the save is of the PS4 kind, and bytes that are found tell that the save has that stretch; neither tells that every cheat is right for the PS5 game. In Death Stranding Director's Cut, three of the PS4 game's twenty-nine cheats would have written over the wrong data though the checksum fit, and MaxPack leaves those three out. A cheat marked `(PS4)` alone is one of a game looked at that closely.
+
+When a cheat is applied, the lines that sign the save again (its checksum, its cipher) are applied with it. For a PS5 game, a copy whose checksum is not the one those lines compute takes no cheat.
+
+### The editor
+
+**⋯** › **Edit** opens the copy's files as bytes, with a search, **Compare with another copy…** and undo. **Save as a new copy** writes the changed copy; **Save as a cheat** keeps your changes as a cheat of the game, to apply to another copy later.
+
+When the game's cheats file has the lines for it, the editor shows the save as the game reads it, and puts it back as it was kept when you save:
+
+- a save kept **encrypted** is shown decrypted, and is signed and encrypted again;
+- a save kept **packed** (Death Stranding's `checkpoint.dat`) is shown unpacked, and is packed again;
+- a save with a **checksum** gets it computed again.
+
+For The Last of Us Part I, **Find Apollo's cheats** brings only those lines (they are the ones of The Last of Us Part II): there are no cheats for it yet, but the editor then shows its save decrypted.
+
+## 12. What has been tried
 
 On one PS5 on firmware 13.60 with kstuff-ng 1.04, with a second PS5 with no jailbreak on the latest system software:
 
@@ -170,10 +206,11 @@ On one PS5 on firmware 13.60 with kstuff-ng 1.04, with a second PS5 with no jail
 - A PS4 save moved to another region's game.
 - Sending to a console that uses another PlayStation account.
 - The fix for the hang after playing a game installed from a `.pkg`, on 1.6.0-beta.1 itself (it was tried on the build that made it).
+- A save changed with a cheat or with the editor, restored and loaded by its game. On real saves of The Last of Us Part I and of Death Stranding Director's Cut the changed copy reads back right on the PC (its checksum, its cipher, its packing); no game has loaded one yet.
 
 If you try one of these, say how it went in an issue: [PC](https://github.com/DeLFuS77/maxpack/issues) or [console](https://github.com/DeLFuS77/maxpack-ps5/issues), in English or Spanish.
 
-## 12. Common problems
+## 13. Common problems
 
 **"Connect to the console first, in the Console section."** Pair the PC with the console in **Console** ([how](guide.md#console-details)) and check that MaxPack for the console is open.
 

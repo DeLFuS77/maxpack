@@ -151,6 +151,22 @@ MaxPack can send a game's saves to a second PS5, also one with **no jailbreak**:
 
 **To another console** sends exact backups. To send a save you restored from a copy for another user, or changed with the editor, restore it on the console with the jailbreak first, then make a new exact backup of it and send that one. Sending a save rebuilt that way was tried on a console.
 
+### Bring saves from another console
+
+The other way round: the saves of a PS5 **without** the jailbreak, brought to this PC. The window poses as the console that receives; the other console sends, and nothing is written to it. **This has only been tried against MaxPack's own stand-in for a console, not yet with two real consoles.**
+
+You need the same things as for **To another console**: both consoles on your network with the same PlayStation account, and MaxPack running on the console with the jailbreak (it gives the session keys). MaxPack also needs to know your account: keep one copy of any save on your console with MaxPack first.
+
+1. Leave the other console on, at its home screen.
+2. In **Saves**, under the folder of this PC, press **Bring from another console**. MaxPack looks for consoles on your network; choose yours, or write its address.
+3. The other console asks for its power button. Press it for **one second** and let go when it beeps. Held longer, the console turns off.
+4. Tick the games whose saves you want and press **Bring to this PC**.
+5. When it ends, the other console restarts by itself.
+
+Each save comes as a **backup copy of the other console**: the save sealed as that console keeps it. Such a copy can go back to that console as it is, with **To another console**. The console with the jailbreak does not restore another console's backup copy, so cheats and the editor cannot open it yet.
+
+If you leave the screen, or close MaxPack, while a transfer is open, MaxPack tells the other console that it is over. A console left waiting goes back to normal when you restart it.
+
 ## 11. Cheats and the editor
 
 Both work on **a copy for another user** that is on this PC (what **Keep a copy** makes, downloaded and unzipped). They never change the copy you open: each writes **a new copy** beside it, which you then upload and restore as any other. Keep the copy you started from. *None of this has been tried on a console yet.*

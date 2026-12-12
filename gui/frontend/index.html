@@ -463,6 +463,33 @@
         <span class="muted" id="saves-ed-changed"></span>
       </div>
     </section>
+    <!-- Bring from another console: the saves of a PS5 that is not modified, over its Data Transfer (savespull.go);
+         in place of the lists while it is open -->
+    <section class="console-card saves-pull" id="saves-pull" aria-labelledby="saves-pull-title" hidden>
+      <div class="col-head"><h2 id="saves-pull-title" data-t="savesPull"></h2><button id="saves-pull-back" class="quiet" data-t="savesEdBack"></button></div>
+      <p class="hint" data-t="savesPullText"></p>
+      <ol class="saves-pull-steps">
+        <li id="saves-pull-step1">
+          <b data-t="savesPullStep1"></b>
+          <span class="muted" id="saves-pull-step1-sub"></span>
+          <ul class="saves-pull-consoles" id="saves-pull-consoles"></ul>
+          <p class="saves-pull-find" id="saves-pull-find"><button type="button" id="saves-pull-again" class="quiet" data-t="savesPullAgain"></button>
+            <label><span data-t="savesPullAddress"></span> <input type="text" id="saves-pull-ip" inputmode="decimal" autocomplete="off" placeholder="192.168.1.20"></label>
+            <button type="button" id="saves-pull-connect" data-t="savesPullConnect"></button></p>
+        </li>
+        <li id="saves-pull-step2">
+          <b data-t="savesPullStep2"></b>
+          <span class="muted" id="saves-pull-step2-sub"></span>
+        </li>
+        <li id="saves-pull-step3">
+          <b data-t="savesPullStep3"></b>
+          <span class="muted" id="saves-pull-step3-sub"></span>
+          <ul class="saves-pull-games" id="saves-pull-games"></ul>
+        </li>
+      </ol>
+      <p class="muted" data-t="savesPullEnd"></p>
+      <div class="dialog-actions"><button type="button" id="saves-pull-cancel" class="quiet" data-t="cancel"></button><button type="button" id="saves-pull-fetch" class="primary" data-t="savesPullFetch"></button></div>
+    </section>
     <!-- Find a value: a number that changed between copies of a save, and a new one put there (savesvalue.go); in
          place of the lists while it is open -->
     <section class="console-card saves-value" id="saves-value" aria-labelledby="saves-value-title" hidden>
@@ -509,7 +536,7 @@
         <div id="saves-pc-tools" class="saves-pc-tools">
           <div class="col-head"><h3 data-t="savesFolderTitle"></h3><button id="saves-open" class="quiet" data-t="savesOpenFolder"></button></div>
           <div class="path"><span id="saves-folder"></span><button id="saves-folder-choose" data-t="choose"></button></div>
-          <div class="console-buttons"><button id="saves-upload-other" data-t="savesUploadOther"></button><button id="saves-cheat-import" class="quiet" data-t="savesCheatImport"></button><button id="saves-cheat-open" class="quiet" data-t="savesCheatOpen"></button></div>
+          <div class="console-buttons"><button id="saves-pull-open" data-t="savesPull"></button><button id="saves-upload-other" data-t="savesUploadOther"></button><button id="saves-cheat-import" class="quiet" data-t="savesCheatImport"></button><button id="saves-cheat-open" class="quiet" data-t="savesCheatOpen"></button></div>
           <p class="hint" data-t="savesPcHint"></p>
         </div>
       </section>

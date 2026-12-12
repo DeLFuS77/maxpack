@@ -5890,6 +5890,7 @@ function paintSavesJob() {
 }
 
 function onSavesProgress(p) {
+  if (p && p.kind === "pull") { savesPullProgress(p); return; }
   const arrows = document.querySelector(".saves-arrows");
   if (arrows && p && saves.transfer) {
     arrows.classList.toggle("to-pc", p.kind === "download");
@@ -6877,6 +6878,153 @@ function savesCheatsPaint(list) {
   }));
 }
 
+// ---- Bring from another console: the saves of a PS5 that is not modified (savespull.go) ---------------------------
+
+// the transfer at work: its stage ("find" looking for consoles, "choose" one to pick, "ask" asked and not answered
+// yet, "press" the console waits for its button, "read" pressed and the list not here yet, "list" the games to tick,
+// "fetch" bringing them), the consoles found, the games and the ids ticked, and the bytes of the game at work
+let sp = null;
+
+const SAVES_PULL_ERRORS = { no_console: "savesErrNoConsole", no_account: "savesPE_no_account", not_found: "savesPE_not_found",
+  other_account: "savesPE_other_account", firmware: "savesPE_firmware", refused: "savesPE_refused", not_pressed: "savesPE_not_pressed",
+  transfer: "savesErrTransfer", busy: "savesErrBusy", no_network: "savesPE_no_network", io: "savesErrIo", bad_request: "savesPE_not_found" };
+// why a transfer did not go on, in words (the detail of what the other console said only where it helps)
+function savesPullWhy(r) {
+  const key = SAVES_PULL_ERRORS[r.error];
+  const text = key ? t(key) : t("savesErrOther");
+  return r.message && (!key || r.error === "io" || r.error === "transfer" || r.error === "refused") ? text + " (" + r.message + ")" : text;
+}
+
+function savesPullOpen() {
+  if (saves.busy) { toast(t("savesErrBusy")); return; }
+  sp = { stage: "find", consoles: [], games: [], picked: new Set(), progress: null };
+  $("saves-lists").hidden = true;
+  $("saves-pull").hidden = false;
+  $("saves-pull-ip").value = "";
+  savesPullFind();
+}
+
+async function savesPullLeave() {
+  if (!sp) return;
+  const was = sp;
+  sp = null;
+  $("saves-pull").hidden = true;
+  $("saves-lists").hidden = false;
+  // a transfer asked for or open is ended, so that the other console goes back to normal
+  if (was.stage !== "find" && was.stage !== "choose") {
+    await go.call("SavesStop").catch(() => {});
+    await go.call("SavesPullClose").catch(() => {});
+  }
+  loadSaves();
+}
+
+async function savesPullFind() {
+  if (!sp) return;
+  sp.stage = "find";
+  savesPullPaint();
+  const found = await go.call("SavesPullFind").catch(error => ({ error: "io", message: message(error), consoles: [] }));
+  if (!sp || sp.stage !== "find") return;
+  sp.consoles = found.consoles || [];
+  sp.stage = "choose";
+  savesPullPaint();
+}
+
+// the console chosen is asked for the transfer; the answer comes once its button was pressed and its list read
+async function savesPullAsk(ip) {
+  if (!sp || sp.stage !== "choose" || !ip) return;
+  sp.stage = "ask";
+  savesPullPaint();
+  const list = await go.call("SavesPullOpen", ip).catch(error => ({ error: "io", message: message(error), games: [] }));
+  if (!sp) { if (!list.error) go.call("SavesPullClose").catch(() => {}); return; }
+  if (list.error) {
+    if (list.error !== "stopped") toast(savesPullWhy(list));
+    sp.stage = "choose";
+    savesPullPaint();
+    return;
+  }
+  sp.games = list.games || [];
+  sp.picked = new Set();
+  sp.stage = "list";
+  savesPullPaint();
+}
+
+// what the Go side says while it asks (the console waits for its button, the button was pressed) and brings
+function savesPullProgress(p) {
+  if (!sp) return;
+  if (p.name === "power" && sp.stage === "ask") sp.stage = "press";
+  else if (p.name === "approved" && (sp.stage === "ask" || sp.stage === "press")) sp.stage = "read";
+  else if (sp.stage === "fetch") sp.progress = p;
+  else return;
+  savesPullPaint();
+}
+
+async function savesPullFetch() {
+  if (!sp || sp.stage !== "list") return;
+  const ids = sp.games.filter(g => sp.picked.has(g.id)).map(g => g.id);
+  if (!ids.length) { toast(t("savesPullPick")); return; }
+  sp.stage = "fetch";
+  sp.progress = null;
+  savesPullPaint();
+  const r = await go.call("SavesPullFetch", ids).catch(error => ({ error: "io", message: message(error), names: [] }));
+  if (!sp) return;
+  const brought = (r.names || []).length;
+  sp = null;
+  $("saves-pull").hidden = true;
+  $("saves-lists").hidden = false;
+  loadSaves();
+  if (r.error && r.error !== "stopped") toast(savesPullWhy(r));
+  else if (brought) toast(t("savesPullDone") + " " + brought);
+}
+
+// the three steps, the one at work lit; no address and no id of a console or of a game's save is said but the
+// console's own name and the game's code when its name is not known
+function savesPullPaint() {
+  if (!sp) return;
+  const stage = sp.stage, at = { find: 1, choose: 1, ask: 1, press: 2, read: 2, list: 3, fetch: 3 }[stage];
+  [1, 2, 3].forEach(n => {
+    const li = $("saves-pull-step" + n);
+    li.classList.toggle("now", n === at);
+    li.classList.toggle("done", n < at);
+  });
+  $("saves-pull-step1-sub").textContent = stage === "find" ? t("savesPullLooking") : stage === "ask" ? t("savesPullAsking")
+    : stage === "choose" ? (sp.consoles.length ? t("savesPullStep1Sub") : t("savesPullNone")) : "";
+  $("saves-pull-consoles").replaceChildren(...(stage === "choose" ? sp.consoles.map(c => {
+    const li = document.createElement("li");
+    li.append(savesButton((c.name || "PS5") + (c.firmware ? " · " + c.firmware : ""), false, () => savesPullAsk(c.ip)));
+    return li;
+  }) : []));
+  $("saves-pull-find").hidden = stage !== "choose";
+  $("saves-pull-step2-sub").textContent = stage === "press" ? t("savesPullStep2Sub") : stage === "read" ? t("savesPullPressed") : at < 2 ? t("savesPullStep2Sub") : "";
+  const bytes = sp.progress && sp.progress.total ? " · " + size(sp.progress.done) + " / " + size(sp.progress.total) : "";
+  $("saves-pull-step3-sub").textContent = stage === "fetch" ? t("savesPullBringing") + bytes : stage === "list" && !sp.games.length ? t("savesPullNoGames") : "";
+  $("saves-pull-games").replaceChildren(...(at === 3 ? sp.games.map(g => {
+    const li = document.createElement("li"), label = document.createElement("label"), box = document.createElement("input"), name = document.createElement("span"), more = document.createElement("span");
+    label.className = "check";
+    box.type = "checkbox";
+    box.checked = sp.picked.has(g.id);
+    box.disabled = stage === "fetch";
+    box.addEventListener("change", () => { if (box.checked) sp.picked.add(g.id); else sp.picked.delete(g.id); });
+    name.textContent = g.name || g.title_id;
+    more.className = "muted";
+    more.textContent = [g.user, size(g.size)].filter(Boolean).join(" · ");
+    label.append(box, name, more);
+    li.append(label);
+    return li;
+  }) : []));
+  $("saves-pull-fetch").hidden = at !== 3 || !sp.games.length;
+  $("saves-pull-fetch").disabled = stage === "fetch";
+}
+
+function setupSavesPull() {
+  $("saves-pull-open").addEventListener("click", savesPullOpen);
+  $("saves-pull-back").addEventListener("click", savesPullLeave);
+  $("saves-pull-cancel").addEventListener("click", savesPullLeave);
+  $("saves-pull-again").addEventListener("click", savesPullFind);
+  $("saves-pull-connect").addEventListener("click", () => savesPullAsk($("saves-pull-ip").value.trim()));
+  $("saves-pull-ip").addEventListener("keydown", event => { if (event.key === "Enter") savesPullAsk($("saves-pull-ip").value.trim()); });
+  $("saves-pull-fetch").addEventListener("click", savesPullFetch);
+}
+
 // ---- Find a value: a number that changed between copies of a save, and a new one put there (savesvalue.go) ------
 
 // the search open: the copies to choose among, a row for each copy chosen with what the number was in it (in the
@@ -7079,6 +7227,7 @@ function setupSavesEditor() {
 
 function setupSaves() {
   setupSavesEditor();
+  setupSavesPull();
   go.on("saves:progress", onSavesProgress);
   $("saves-user").addEventListener("change", event => { saves.user = event.target.value; paintSaves(); });
   $("saves-search").addEventListener("input", event => { saves.query = event.target.value; paintSavesSide(); });

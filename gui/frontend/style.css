@@ -809,6 +809,20 @@ img.saves-cover { animation: saves-fade .3s ease-out; }
 .saves-ed-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 8px 0; }
 .saves-ed-tools label { display: flex; align-items: center; gap: 6px; }
 /* Find a value: a row for each copy and its number, then the places that fit, each with the number to put there */
+/* Bring from another console: three steps, each lit when its turn comes */
+.saves-pull-steps { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 8px; }
+.saves-pull-steps > li { display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; opacity: .55; }
+.saves-pull-steps > li.now, .saves-pull-steps > li.done { opacity: 1; }
+.saves-pull-steps > li.now { border-color: var(--accent); }
+.saves-pull-steps > li.done > b::after { content: " ✓"; color: var(--ok, var(--accent)); }
+.saves-pull-consoles, .saves-pull-games { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 6px; }
+.saves-pull-consoles:empty, .saves-pull-games:empty { display: none; }
+.saves-pull-consoles button { width: 100%; text-align: start; }
+.saves-pull-games label { display: flex; align-items: center; gap: 8px; }
+.saves-pull-games .muted { font-size: 12px; }
+.saves-pull-find { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 6px 0 0; }
+.saves-pull-find label { display: flex; align-items: center; gap: 6px; }
+.saves-pull-find input { width: 10em; }
 .saves-find { list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; }
 .saves-find span { flex: 1 1 200px; font-size: 13px; }
 .saves-value h3 { font-size: 13px; margin: 16px 0 8px; }

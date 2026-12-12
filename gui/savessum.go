@@ -186,8 +186,27 @@ func (a *App) cheatsFindSum(c *savesEditCopy, file string, others []*savesEditCo
 		}
 		// each hash has its share of the work: one that finds nothing does not take the others' turn
 		budget := sumBudget / int64(len(sumAlgos))
-	next:
-		for _, p := range places(head, n) {
+		// a stretch bounded by a length kept beside the field is tried first, at every place: it says the most,
+		// and in a long file the stretches that run to its end would take the whole share before the field's
+		// place came (a save of 12 MiB whose MD5 is at 0x1EC)
+		for _, bounded := range []bool{true, false} {
+			if lines := a.sumTry(c, title, dir, file, data, algo, places(head, n), head, bounded, &budget, twins, twinCopies); lines != "" {
+				return lines
+			}
+		}
+	}
+	return ""
+}
+
+// sumTry looks at each place for a field of algo that is the hash of one of its stretches: those bounded by a
+// length beside the field, or the others. It gives the lines of the first that holds, and takes what it hashed
+// from budget.
+func (a *App) sumTry(c *savesEditCopy, title, dir, file string, data []byte, algo sumAlgo, places []int64, head int64, bounded bool, budget *int64,
+	twins [][]byte, twinCopies []*savesEditCopy) string {
+	size, n := int64(len(data)), int64(algo.n)
+	wide := n >= 16
+	{
+		for _, p := range places {
 			if !wide && p >= head && p < size-sumTail32 {
 				continue
 			}
@@ -220,8 +239,11 @@ func (a *App) cheatsFindSum(c *savesEditCopy, file string, others []*savesEditCo
 				}
 			}
 			for _, r := range sumRanges(data, p, n) {
-				if budget -= r.hi - r.lo + 1; budget < 0 {
-					break next
+				if strings.HasPrefix(r.lines, "set [n]:read") != bounded {
+					continue
+				}
+				if *budget -= r.hi - r.lo + 1; *budget < 0 {
+					return ""
 				}
 				got := algo.sum(data[r.lo : r.hi+1])
 				swapped := false

@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/md5"
 	"crypto/sha1"
 	"encoding/binary"
 	"hash/crc32"
@@ -209,5 +210,32 @@ func TestSumLookedAgainWithAnotherCopy(t *testing.T) {
 	view, _ = a.SavesEditOpen(path)
 	if saved, err = a.SavesEditSave(view.ID, change); err != nil || !right(saved) {
 		t.Fatalf("with another copy beside: %v", err)
+	}
+}
+
+// A long save whose MD5 is some way into its header, of a stretch whose length is kept beside it (Death Stranding's
+// unpacked checkpoint.dat): the stretches that run to the end of the file, tried at each place before it, must not
+// take the whole share of the work before that place comes.
+func TestSumFoundInALongFile(t *testing.T) {
+	r := rand.New(rand.NewSource(7))
+	data := make([]byte, 1<<20)
+	r.Read(data)
+	binary.LittleEndian.PutUint32(data[0x1FC:], 0x80000)
+	sum := md5.Sum(data[0x200 : 0x200+0x80000])
+	copy(data[0x1EC:], sum[:])
+	dir := t.TempDir()
+	path := sumCopy(t, dir, "20120116-210804", data)
+	a := &App{}
+	a.savesFolder = func() string { return dir }
+	// the share of each hash: a few times the file, as 512 MiB is of a save of 12 MiB
+	defer func(was int64) { sumBudget = was }(sumBudget)
+	sumBudget = int64(len(sumAlgos)) * 6 << 20
+	c, err := savesOpenCopy(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := a.cheatsFindSum(c, "files/memory.dat", nil)
+	if !strings.Contains(lines, "set [n]:read(0x1FC, 4)") || !strings.Contains(lines, "set [h]:md5") || !strings.Contains(lines, "write at 0x1EC:[h]") {
+		t.Fatalf("%q", lines)
 	}
 }

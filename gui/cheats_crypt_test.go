@@ -325,3 +325,37 @@ func TestCheatsRecipeMustFit(t *testing.T) {
 		}
 	}
 }
+
+// A checksum computed after the lines that encrypt the save again is of the cipher text: it is right with any key,
+// so it does not make those lines this save's. Here the save does come with that checksum, and still no cheat is
+// applied through a key that is not its own.
+func TestCheatsRecipeSumOfCipherText(t *testing.T) {
+	recipe := ";PPSA08576\n:USR-DATA\n[Decrypt (Required)]\nset range:0x10,0x3EF\nDECRYPT blowfish_ecb(\"any-other-key\")\n" +
+		"[Coins]\nwrite at 0x100: 0x0F270000\n[Encrypt (Required)]\nset range:0x10,0x3EF\nENCRYPT blowfish_ecb(\"any-other-key\")\n" +
+		"[Sum (Required)]\nset range:0x10,0x3EF\nset [h]:crc32\nwrite at 0x3F0:[h]\n"
+	_, first, _ := cryptSample(t)
+	data := fileOf(t, first, "files/USR-DATA")
+	binary.BigEndian.PutUint32(data[0x3f0:], crc32.ChecksumIEEE(data[0x10:0x3f0]))
+	dir := t.TempDir()
+	files := map[string][]byte{"files/USR-DATA": data, "files/sce_sys/param.sfo": make([]byte, 64)}
+	path := editFixtureDir(t, dir, "PPSA08576_SAVEFILE00_11dcf0c6_20120116-210804_o.mpsave", "decrypted", "SAVEFILE00", files, []string{"files/USR-DATA", "files/sce_sys/param.sfo"})
+	a := &App{}
+	a.savesFolder = func() string { return dir }
+	cheatsWrite(t, dir, recipe)
+	// the checksum itself is the one the save has
+	c, _ := savesOpenCopy(path)
+	p, _ := a.cheatsRead("PPSA08576")
+	id := savesEditRegister(c)
+	sum := []*SaveCheat{&p.Cheats[3]}
+	patches, err := a.cheatRun(id, c, sum[0], "files/USR-DATA", nil)
+	if err != nil || len(patches) != 1 || patches[0].Bytes != b64(data[0x3f0:0x3f4]) {
+		t.Fatalf("the sample's checksum is not the one the lines compute: %+v %v", patches, err)
+	}
+	if _, decrypts, fits := a.cheatsFit(id, c, &p, "files/USR-DATA"); !decrypts || fits {
+		t.Fatalf("decrypts %v, fits %v", decrypts, fits)
+	}
+	a.SavesEditClose(id)
+	if saved, err := a.SavesCheatApply(path, []int{1}); err == nil || !strings.Contains(err.Error(), "cheat:required:") {
+		t.Fatalf("applied (%q, %v)", saved, err)
+	}
+}

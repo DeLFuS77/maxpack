@@ -848,7 +848,8 @@ func (c *SaveCheat) checks() bool {
 }
 
 // cheatsFit tells whether the required lines of a game's file are this file's: decrypted by them, then signed and
-// encrypted again, it must come back byte for byte, and one of them must compute a checksum (a cipher alone undoes
+// encrypted again, it must come back byte for byte, and one of them must compute a checksum of the plain save,
+// before it is encrypted again (a cipher alone undoes
 // itself with any key, so it would prove nothing). decrypts is whether the file has lines that decrypt at all; plain
 // is what decrypts it. The copy must be read as it is (no layer yet).
 func (a *App) cheatsFit(id string, c *savesEditCopy, p *SavePatch, file string) (plain []SavesPatch, decrypts, fits bool) {
@@ -856,8 +857,13 @@ func (a *App) cheatsFit(id string, c *savesEditCopy, p *SavePatch, file string) 
 	if len(opening) == 0 && ok {
 		return nil, false, true
 	}
+	// the checksum must be of the plain save: one computed after the lines that encrypt it again is of the cipher
+	// text, which any cipher gives back, so it would tell nothing of the key
 	checked := false
 	for _, ch := range closing {
+		if ch.encrypts() {
+			break
+		}
 		checked = checked || ch.checks()
 	}
 	if !ok || !checked {
@@ -1084,6 +1090,16 @@ type cheatState struct {
 	// (so "set pointer:EOF-0x1F" and "set range:0x10,pointer" stop right before the pointer)
 	fromEnd bool
 	crc     map[string]uint64
+}
+
+// encrypts tells whether a cheat has an ENCRYPT line.
+func (c *SaveCheat) encrypts() bool {
+	for _, op := range c.ops {
+		if op.kind == "crypt" && op.name == "encrypt" {
+			return true
+		}
+	}
+	return false
 }
 
 // decrypts tells whether a cheat has a DECRYPT line.

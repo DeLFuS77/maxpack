@@ -226,10 +226,13 @@ ampr-emu-ng v0.5.1-maxpack.2 - https://github.com/DeLFuS77/ampr-emu-ng (gui/bund
   release, the commit and the CI run that built it.
   Corresponding Source: https://github.com/DeLFuS77/ampr-emu-ng/tree/v0.5.1-maxpack.2
 
-apollo-patches - https://github.com/bucanero/apollo-patches (Damian Parrino and contributors)
-  License: GPL-3.0, the same family as MaxPack's (the text is in LICENSE). Nothing of it is inside
-  the window: its Saves section fetches a PS4 game's .savepatch from it only when the person asks
-  (Find Apollo's cheats), and reads it as Apollo's SavePatch format (https://bucanero.github.io/apollo-lib/).
+apollo-patches - https://github.com/bucanero/apollo-patches (Damian Parrino and contributors; gui/apollo/apollo-patches)
+  License: GPL-3.0, the same family as MaxPack's (the text is in LICENSE). The .savepatch files of its PS4
+  folder that have no line that decrypts, encrypts or signs a save are inside the window, as published (made
+  into one list by gui/apollo/gen). The Saves section fetches the others, and any that changed since, from it
+  when the person asks (Find Apollo's cheats), and reads them all as Apollo's SavePatch format
+  (https://bucanero.github.io/apollo-lib/).
+  Commit: 18046bd4e4a0 (main, 2026-12-09)
 
 Go (go1.26.7) - https://go.dev  License: BSD-3-Clause. Go's standard library is inside
 the window.

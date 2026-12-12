@@ -3,21 +3,29 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/DeLFuS77/maxpack/gui/apollo"
 	"github.com/DeLFuS77/maxpack/gui/titles"
 )
 
 // Apollo's cheats: the .savepatch of a game from the apollo-patches repository (https://github.com/bucanero/apollo-patches,
-// GPL-3.0; THIRD_PARTY_NOTICES), fetched only when the person asks, and added to the game's cheats as an import is.
+// GPL-3.0; THIRD_PARTY_NOTICES), added to the game's cheats as an import is when the person asks. The files with no
+// keys come with MaxPack (gui/apollo), so they are there with no connection; with one, MaxPack asks the collection
+// what it has now and fetches only a file that is new or changed (or that carries keys, which never come with
+// MaxPack), and keeps it in the saves folder (Cheats/Apollo) for the next time.
 
 // apolloPatchesURL is where a game's file is: <base>/PS4/<title id>.savepatch (PS5 games have none there; see
 // apolloRecipes).
-var apolloPatchesURL = "https://raw.githubusercontent.com/bucanero/apollo-patches/main"
+var apolloPatchesURL = apolloPatchesMain
 
 var apolloClient = &http.Client{Timeout: 30 * time.Second}
 
@@ -139,7 +147,7 @@ func (a *App) SavesCheatApollo(titleID string) (string, error) {
 			return "", cheatError("apollo_none", titleID)
 		}
 	}
-	data, err := apolloFetch(from)
+	data, err := a.apolloGet(from)
 	if err != nil {
 		return "", err
 	}
@@ -154,7 +162,139 @@ func (a *App) SavesCheatApollo(titleID string) (string, error) {
 	return a.cheatsImportData(data, titleID+".savepatch")
 }
 
-// apolloFetch gives Apollo's file of a PS4 game; nil when the collection has none.
+// apolloIndexURL is where the collection lists its files with the git blob id of each (GitHub's tree of the branch).
+// Empty, it is GitHub's for the collection itself, and none when apolloPatchesURL is another place.
+var apolloIndexURL = ""
+
+const (
+	apolloPatchesMain = "https://raw.githubusercontent.com/bucanero/apollo-patches/main"
+	apolloIndexMain   = "https://api.github.com/repos/bucanero/apollo-patches/git/trees/main?recursive=1"
+	// how long a listing is good for before the collection is asked again
+	apolloIndexAge = 24 * time.Hour
+)
+
+// apolloFolder is where the files fetched and the listing are kept: Cheats/Apollo in the saves folder.
+func (a *App) apolloFolder() string {
+	return filepath.Join(a.SavesFolder(), "Cheats", "Apollo")
+}
+
+// apolloIndex gives the collection's PS4 files as it has them now, each title id with its file's blob id: the
+// listing kept when it is a day old at most, else a new one (kept for the next time), else the old one; nil when
+// there is none to be had.
+func (a *App) apolloIndex() map[string]string {
+	url := apolloIndexURL
+	if url == "" && apolloPatchesURL == apolloPatchesMain {
+		url = apolloIndexMain
+	}
+	if url == "" {
+		return nil
+	}
+	file := filepath.Join(a.apolloFolder(), "index.json")
+	var kept struct {
+		At    int64             `json:"at"`
+		From  string            `json:"from"`
+		Files map[string]string `json:"files"`
+	}
+	if data, err := os.ReadFile(file); err == nil {
+		if json.Unmarshal(data, &kept) != nil || kept.From != url {
+			kept.Files = nil
+		}
+	}
+	if kept.Files != nil && time.Since(time.Unix(kept.At, 0)) < apolloIndexAge && time.Unix(kept.At, 0).Before(time.Now().Add(time.Minute)) {
+		return kept.Files
+	}
+	fresh := func() map[string]string {
+		req, err := http.NewRequest(http.MethodGet, url, nil)
+		if err != nil {
+			return nil
+		}
+		req.Header.Set("Accept", "application/vnd.github+json")
+		req.Header.Set("User-Agent", "MaxPack")
+		resp, err := apolloClient.Do(req)
+		if err != nil {
+			return nil
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return nil
+		}
+		var tree struct {
+			Truncated bool `json:"truncated"`
+			Tree      []struct {
+				Path string `json:"path"`
+				Type string `json:"type"`
+				SHA  string `json:"sha"`
+			} `json:"tree"`
+		}
+		data, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+		if err != nil || json.Unmarshal(data, &tree) != nil || tree.Truncated {
+			return nil
+		}
+		out := map[string]string{}
+		for _, e := range tree.Tree {
+			id := strings.TrimSuffix(strings.TrimPrefix(e.Path, "PS4/"), ".savepatch")
+			if e.Type == "blob" && e.Path == "PS4/"+id+".savepatch" && savesTitlePattern.MatchString(id) && len(e.SHA) == 40 {
+				out[id] = e.SHA
+			}
+		}
+		if len(out) == 0 {
+			return nil
+		}
+		return out
+	}()
+	if fresh == nil {
+		return kept.Files
+	}
+	kept.At, kept.From, kept.Files = time.Now().Unix(), url, fresh
+	if data, err := json.Marshal(kept); err == nil && os.MkdirAll(a.apolloFolder(), 0o755) == nil {
+		os.WriteFile(file, data, 0o644)
+	}
+	return fresh
+}
+
+// apolloGet gives Apollo's file of a PS4 game, nil when the collection has none: the one MaxPack has (fetched
+// before, or come with it) when the collection's listing names that very file; else it is fetched, and kept. With no
+// connection the one MaxPack has serves; with none of it either, the error is the connection's.
+func (a *App) apolloGet(id string) ([]byte, error) {
+	if !savesTitlePattern.MatchString(id) {
+		return nil, nil
+	}
+	file := filepath.Join(a.apolloFolder(), id+".savepatch")
+	local, blob := []byte(nil), ""
+	if data, err := os.ReadFile(file); err == nil && len(data) > 0 && len(data) <= 4<<20 {
+		local, blob = data, apollo.Blob(data)
+	} else if text, b, ok := apollo.File(id); ok {
+		local, blob = text, b
+	}
+	if index := a.apolloIndex(); index != nil {
+		want, ok := index[id]
+		if !ok {
+			return nil, nil
+		}
+		if local != nil && blob == want {
+			return local, nil
+		}
+	}
+	data, err := apolloFetch(id)
+	if err != nil {
+		if local != nil {
+			return local, nil
+		}
+		return nil, err
+	}
+	if data == nil {
+		return nil, nil
+	}
+	// kept for the next time, unless it is the file that comes with MaxPack
+	if _, b, ok := apollo.File(id); ok && b == apollo.Blob(data) {
+		os.Remove(file)
+	} else if !bytes.Equal(data, local) && os.MkdirAll(a.apolloFolder(), 0o755) == nil {
+		os.WriteFile(file, data, 0o644)
+	}
+	return data, nil
+}
+
+// apolloFetch gives Apollo's file of a PS4 game from the collection; nil when it has none.
 func apolloFetch(id string) ([]byte, error) {
 	resp, err := apolloClient.Get(apolloPatchesURL + "/PS4/" + id + ".savepatch")
 	if err != nil {
@@ -272,10 +412,13 @@ func (a *App) SavesCheatApolloFor(titleID, copyPath string) (string, error) {
 		return "", cheatError("no_title", titleID)
 	}
 	worst := ""
+	var unreached error
 	for _, from := range candidates {
-		raw, err := apolloFetch(from)
+		raw, err := a.apolloGet(from)
 		if err != nil {
-			return "", err
+			// with no connection the files MaxPack has are still tried
+			unreached = err
+			continue
 		}
 		if raw == nil {
 			continue
@@ -309,6 +452,9 @@ func (a *App) SavesCheatApolloFor(titleID, copyPath string) (string, error) {
 	// nothing of its own in the collection: the lines of another game that protect its saves the same way, if any
 	if apolloRecipes[titleID] != "" {
 		return a.SavesCheatApollo(titleID)
+	}
+	if unreached != nil {
+		return "", unreached
 	}
 	return "", cheatError("apollo_none", titleID)
 }

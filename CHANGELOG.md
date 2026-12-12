@@ -17,6 +17,7 @@ All notable changes to MaxPack are listed here. The format follows
 - **The editor keeps a checksum right**: when those lines compute the checksum a copy came with, **Save** computes it again for the changed save.
 - **A PS5 game's PS4 cheats, found and checked by MaxPack**: **Find Apollo's cheats** on a copy of a PS5 game's save now looks in Apollo's collection for the game's PS4 versions (the table of titles that comes with MaxPack pairs them) and adds a file only when its lines open that copy or compute the checksum it came with. Its cheats come marked `(PS4, not confirmed)`: the check says the save is of the PS4 kind, not that each cheat is right. When the files found do not fit, or have nothing to check by, none is added and MaxPack says which.
 - **More of Apollo's lines**: `murmur3_32:seed` (the checksum of the Resident Evil saves and of Monster Hunter Rise) and `DECRYPT`/`ENCRYPT aes_ecb("key")`; a range may end one past the file's last byte (`EOF+1`), as some files write it.
+- **Apollo's cheats come with MaxPack**: the 220 files of Apollo's PS4 collection that carry no keys are inside MaxPack, so **Find Apollo's cheats** works with no connection. With one, MaxPack asks the collection what it has now and fetches only a file that is new or changed; a file that carries a game's keys never comes with MaxPack and is fetched the first time it is needed. What is fetched is kept in `Cheats/Apollo` in the saves folder.
 
 ## [1.7.0-beta.2] - 2026-12-09
 

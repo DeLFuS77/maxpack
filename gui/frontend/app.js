@@ -6790,8 +6790,8 @@ async function savesCheatsFor(f, slot) {
   if (!list) return;
   // such a game can take Apollo's lines: the dialog opens with its button even when there are none yet
   if (!list.length && !ps4) { toast(t("savesCheatsNone")); return; }
-  // a PS5 game takes from Apollo only the lines that open and sign its saves: once it has them there is no more to
-  // fetch, and with nothing else it has no cheats to tick yet
+  // a PS5 game takes from Apollo the cheats of its PS4 version, or only the lines that open and sign its saves: once
+  // it has them there is no more to fetch, and with those lines alone it has no cheats to tick yet
   const ps5 = !slot.tid.startsWith("CUSA");
   if (ps5 && list.length && list.every(c => c.required)) { toast(t("savesCheatsNone")); return; }
   $("saves-cheats-apollo").hidden = !ps4 || (ps5 && list.length > 0);
@@ -6800,14 +6800,16 @@ async function savesCheatsFor(f, slot) {
     const title = await go.call("SavesCheatApollo", slot.tid).catch(error => { toast(cheatText(message(error))); return ""; });
     $("saves-cheats-apollo").disabled = false;
     if (!title) return;
-    if (ps5) {
+    const got = await go.call("SavesCheats", slot.tid).catch(() => []);
+    if (ps5 && got.every(c => c.required)) {
       // nothing to tick came: the editor now shows the save plain, and cheats are made there
       $("saves-cheats-dialog").close("cancel");
       toast(t("savesCheatsNone"));
       return;
     }
+    if (ps5) $("saves-cheats-apollo").hidden = true;
     toast(t("savesCheatApolloDone") + " " + title);
-    savesCheatsPaint(await go.call("SavesCheats", slot.tid).catch(() => []));
+    savesCheatsPaint(got);
   };
   savesCheatsPaint(list);
   if (await ask($("saves-cheats-dialog")) !== "go") return;

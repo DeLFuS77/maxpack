@@ -630,6 +630,11 @@ func (a *App) SavesCheatApply(copyPath string, chosen []int) (string, error) {
 		if _, decrypts, fits := a.cheatsFit(view.ID, c, &p, f); decrypts && !fits {
 			return "", cheatError("required", cheatTargetName(f))
 		}
+		// a PS5 game's lines may be those of its PS4 version (cheats_apollo.go): a checksum they compute must be the
+		// one the save came with, or the save is laid out otherwise and the cheats are not for it
+		if _, fits := a.cheatsSummed(view.ID, c, &p, f); !fits && strings.HasPrefix(title, "PPSA") {
+			return "", cheatError("required", cheatTargetName(f))
+		}
 	}
 	// a required cheat that decrypts opens the file for the others: those go first, the rest (checksums, encrypting
 	// again) after the changes, each group in the file's order
@@ -861,6 +866,38 @@ func (a *App) cheatsFit(id string, c *savesEditCopy, p *SavePatch, file string) 
 	return plain, true, true
 }
 
+// cheatsSummed tells, of a file no line decrypts, whether the required lines of the game's file compute a checksum
+// of it (summed) and whether, run on the file as it came, they change nothing (fits): the checksum it has is the one
+// they compute, so they are this file's. With no checksum line there is nothing to tell by, and it fits.
+func (a *App) cheatsSummed(id string, c *savesEditCopy, p *SavePatch, file string) (summed, fits bool) {
+	opening, closing, ok := cheatsRequired(c, p, file)
+	if !ok {
+		return false, false
+	}
+	if len(opening) > 0 {
+		return false, true
+	}
+	var patches []SavesPatch
+	var err error
+	for _, ch := range closing {
+		if !ch.checks() {
+			continue
+		}
+		summed = true
+		if patches, err = a.cheatRun(id, c, ch, file, patches); err != nil {
+			return true, false
+		}
+	}
+	for _, patch := range patches {
+		want, _ := base64.StdEncoding.DecodeString(patch.Bytes)
+		got, err := c.readAt(patch.File, patch.Offset, int64(len(want)))
+		if err != nil || !bytes.Equal(got, want) {
+			return true, false
+		}
+	}
+	return summed, true
+}
+
 // cheatsDecode lays the plain bytes of each file the game's cheats file decrypts over the copy opened, so it reads
 // plain from then on. A file is taken only when those lines are this file's (cheatsFit); any other stays as it is.
 func (a *App) cheatsDecode(id string, c *savesEditCopy) {
@@ -875,7 +912,17 @@ func (a *App) cheatsDecode(id string, c *savesEditCopy) {
 			continue
 		}
 		plain, decrypts, fits := a.cheatsFit(id, c, &p, file)
-		if !decrypts || !fits {
+		if !decrypts {
+			// a checksum the lines compute right for the file as it came is computed again when it is saved
+			if summed, fits := a.cheatsSummed(id, c, &p, file); summed && fits {
+				if c.summed == nil {
+					c.summed = map[string]bool{}
+				}
+				c.summed[file] = true
+			}
+			continue
+		}
+		if !fits {
 			continue
 		}
 		if changes, err := c.changes(plain, file); err == nil {
@@ -889,7 +936,7 @@ func (a *App) cheatsDecode(id string, c *savesEditCopy) {
 
 // cheatsSeal adds to the changes what signs and encrypts again each file the copy shows plain.
 func (a *App) cheatsSeal(id string, c *savesEditCopy, patches []SavesPatch) ([]SavesPatch, error) {
-	if len(c.layer) == 0 {
+	if len(c.layer) == 0 && len(c.summed) == 0 {
 		return patches, nil
 	}
 	title, _ := c.manifest["title_id"].(string)
@@ -898,7 +945,7 @@ func (a *App) cheatsSeal(id string, c *savesEditCopy, patches []SavesPatch) ([]S
 		return nil, err
 	}
 	for _, file := range c.order {
-		if len(c.layer[file]) == 0 {
+		if len(c.layer[file]) == 0 && !c.summed[file] {
 			continue
 		}
 		// with nothing to close it (the cheats file changed meanwhile) the save would be written plain

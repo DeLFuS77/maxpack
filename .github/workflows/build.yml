@@ -256,15 +256,7 @@ jobs:
         working-directory: third_party/par2cmdline-turbo
         run: |
           if [ "${RUNNER_OS}" = "macOS" ]; then
-            # on the Intel runner Homebrew has no built automake and downloads its source: a download that timed
-            # out failed the whole job, so it is tried three times
-            if ! brew list automake >/dev/null 2>&1; then
-              for try in 1 2 3; do
-                brew install automake && break
-                if [ "${try}" = 3 ]; then echo "automake could not be installed" >&2; exit 1; fi
-                sleep 30
-              done
-            fi
+            brew list automake >/dev/null 2>&1 || brew install automake
             jobs=$(sysctl -n hw.ncpu)
             # setting CFLAGS takes away autoconf's -O2: -O3, as par2cmdline-turbo's releases
             export CFLAGS="-O3" CXXFLAGS="-O3"

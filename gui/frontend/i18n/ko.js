@@ -1124,4 +1124,11 @@ texts.ko = {
   savesCE_apollo_unfit: "Apollo에 이 게임의 PS4 버전 치트가 있지만 이 세이브와 맞지 않아 추가하지 않았습니다.",
   savesCE_apollo_unsure: "Apollo에 이 게임의 PS4 버전 치트가 있지만 이 세이브와 맞는지 MaxPack이 확인할 수 없어 추가하지 않았습니다.",
   savesCE_apollo_net: "Apollo 치트를 가져오지 못했습니다(PC가 인터넷에 연결되어 있나요?)",
+  savesMark_ps4: "PS4 버전",
+  savesMark_ps4_unconfirmed: "PS4 버전, 미확인",
+  savesMark_ps4_unchecked: "PS4 버전, 미검증",
+  savesMark_region_unconfirmed: "다른 지역, 미확인",
+  savesMark_region_unchecked: "다른 지역, 미검증",
+  savesMark_community: "커뮤니티, 미검증",
+  savesCheatFoundSum: "MaxPack이 찾은 체크섬",
 };

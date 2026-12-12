@@ -1127,4 +1127,11 @@ texts.ar = {
   savesCE_apollo_unfit: "لدى Apollo غش لنسخة PS4 من هذه اللعبة، لكنه لا يطابق هذا الحفظ، لذلك لم يُضف شيء.",
   savesCE_apollo_unsure: "لدى Apollo غش لنسخة PS4 من هذه اللعبة، لكن MaxPack لا يستطيع التحقق من أنه يطابق هذا الحفظ، لذلك لم يُضف شيء.",
   savesCE_apollo_net: "تعذر جلب غش Apollo (هل الكمبيوتر متصل بالإنترنت؟)",
+  savesMark_ps4: "نسخة PS4",
+  savesMark_ps4_unconfirmed: "نسخة PS4، غير مؤكَّد",
+  savesMark_ps4_unchecked: "نسخة PS4، غير مفحوص",
+  savesMark_region_unconfirmed: "منطقة أخرى، غير مؤكَّد",
+  savesMark_region_unchecked: "منطقة أخرى، غير مفحوص",
+  savesMark_community: "المجتمع، غير مفحوص",
+  savesCheatFoundSum: "مجموع اختباري عثر عليه MaxPack",
 };

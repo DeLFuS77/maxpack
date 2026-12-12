@@ -1124,4 +1124,11 @@ texts.zh = {
   savesCE_apollo_unfit: "Apollo 有此游戏 PS4 版的作弊，但与此存档不符，因此未添加。",
   savesCE_apollo_unsure: "Apollo 有此游戏 PS4 版的作弊，但 MaxPack 无法确认它们是否适用于此存档，因此未添加。",
   savesCE_apollo_net: "无法获取 Apollo 作弊（电脑联网了吗？）",
+  savesMark_ps4: "PS4 版",
+  savesMark_ps4_unconfirmed: "PS4 版，未确认",
+  savesMark_ps4_unchecked: "PS4 版，未检查",
+  savesMark_region_unconfirmed: "其他区域，未确认",
+  savesMark_region_unchecked: "其他区域，未检查",
+  savesMark_community: "社区，未检查",
+  savesCheatFoundSum: "MaxPack 找到的校验和",
 };

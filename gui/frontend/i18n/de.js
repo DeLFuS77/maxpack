@@ -1124,4 +1124,11 @@ texts.de = {
   savesCE_apollo_unfit: "Apollo hat Cheats für die PS4-Version dieses Spiels, aber sie passen nicht zu diesem Spielstand; es wurde keiner hinzugefügt.",
   savesCE_apollo_unsure: "Apollo hat Cheats für die PS4-Version dieses Spiels, aber MaxPack kann nicht prüfen, ob sie zu diesem Spielstand passen; es wurde keiner hinzugefügt.",
   savesCE_apollo_net: "Die Apollo-Cheats konnten nicht geladen werden (ist der PC online?)",
+  savesMark_ps4: "PS4-Version",
+  savesMark_ps4_unconfirmed: "PS4-Version, nicht bestätigt",
+  savesMark_ps4_unchecked: "PS4-Version, ungeprüft",
+  savesMark_region_unconfirmed: "andere Region, nicht bestätigt",
+  savesMark_region_unchecked: "andere Region, ungeprüft",
+  savesMark_community: "Community, ungeprüft",
+  savesCheatFoundSum: "Von MaxPack gefundene Prüfsumme",
 };

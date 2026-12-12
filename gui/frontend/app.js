@@ -2353,6 +2353,11 @@ let toastTimer = 0;
 function toast(text) {
   if (!text) return;
   clearTimeout(toastTimer);
+  // a dialog is drawn over the whole page, its dimmed backdrop included: what is said while one is open goes inside
+  // it, to be over the backdrop too, and back to the page when the dialog closes
+  const over = [...document.querySelectorAll("dialog[open]")].filter(dialog => dialog.matches(":modal")).pop();
+  if ($("toast").parentNode !== (over || document.body)) (over || document.body).append($("toast"));
+  if (over) over.addEventListener("close", () => { if (over.contains($("toast"))) document.body.append($("toast")); }, { once: true });
   $("toast").textContent = text;
   $("toast").hidden = false;
   toastTimer = setTimeout(() => { $("toast").hidden = true; }, 4000);
@@ -6829,6 +6834,19 @@ async function savesCheatsFor(f, slot) {
     path => t("savesCheatApplied") + " " + ltr(baseName(path)));
 }
 
+// the name of a cheat as the dialog says it. What MaxPack wrote in it is said in the person's language: where a cheat
+// it fetched is from, and the lines for a checksum it found. A cheat that is always applied says so after its name,
+// so the "(Required)" of its name is left out
+const CHEAT_MARKS = { "PS4": "savesMark_ps4", "PS4, not confirmed": "savesMark_ps4_unconfirmed", "PS4, unchecked": "savesMark_ps4_unchecked",
+  "another region, not confirmed": "savesMark_region_unconfirmed", "another region, unchecked": "savesMark_region_unchecked",
+  "community, unchecked": "savesMark_community" };
+function cheatName(c) {
+  if (c.name === "Checksum found by MaxPack (Required)") return t("savesCheatFoundSum");
+  const name = c.required ? c.name.replace(/\s*\(Required\)\s*$/i, "") || c.name : c.name;
+  const mark = /\s*\(([^()]+)\)$/.exec(name);
+  return mark && CHEAT_MARKS[mark[1]] ? name.slice(0, mark.index) + " (" + t(CHEAT_MARKS[mark[1]]) + ")" : name;
+}
+
 // the cheats of the dialog, a box each (those that cannot be applied say why)
 function savesCheatsPaint(list) {
   $("saves-cheats-none").hidden = list.length > 0;
@@ -6841,7 +6859,7 @@ function savesCheatsPaint(list) {
     box.checked = c.applicable && c.default;
     box.disabled = !c.applicable;
     const text = document.createElement("span");
-    text.textContent = c.name + (c.required ? " · " + t("savesCheatRequired") : "") + (c.applicable ? "" : " — " + t("savesCheatOff") + " " + cheatWhy(c));
+    text.textContent = cheatName(c) + (c.required ? " · " + t("savesCheatRequired") : "") + (c.applicable ? "" : " — " + t("savesCheatOff") + " " + cheatWhy(c));
     label.append(box, text);
     item.append(label);
     return item;

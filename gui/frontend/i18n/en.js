@@ -1124,4 +1124,13 @@ texts.en = {
   savesCE_apollo_unfit: "Apollo has cheats for the PS4 version of this game, but they do not fit this save, so none was added.",
   savesCE_apollo_unsure: "Apollo has cheats for the PS4 version of this game, but MaxPack cannot check that they fit this save, so none was added.",
   savesCE_apollo_net: "Apollo's cheats could not be fetched (is the PC online?)",
+  // what MaxPack wrote after the name of a cheat it fetched, to say where it is from, and the name of the lines it
+  // wrote for a checksum it found: said in the person's language
+  savesMark_ps4: "PS4 version",
+  savesMark_ps4_unconfirmed: "PS4 version, not confirmed",
+  savesMark_ps4_unchecked: "PS4 version, not checked",
+  savesMark_region_unconfirmed: "another region, not confirmed",
+  savesMark_region_unchecked: "another region, not checked",
+  savesMark_community: "community, not checked",
+  savesCheatFoundSum: "Checksum found by MaxPack",
 };

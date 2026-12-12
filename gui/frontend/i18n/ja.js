@@ -1124,4 +1124,11 @@ texts.ja = {
   savesCE_apollo_unfit: "Apollo にはこのゲームの PS4 版のチートがありますが、このセーブデータには合わないため、追加されませんでした。",
   savesCE_apollo_unsure: "Apollo にはこのゲームの PS4 版のチートがありますが、このセーブデータに合うかどうかを MaxPack が確認できないため、追加されませんでした。",
   savesCE_apollo_net: "Apollo のチートを取得できませんでした（PC はオンラインですか？）",
+  savesMark_ps4: "PS4版",
+  savesMark_ps4_unconfirmed: "PS4版・未確認",
+  savesMark_ps4_unchecked: "PS4版・未検証",
+  savesMark_region_unconfirmed: "他リージョン・未確認",
+  savesMark_region_unchecked: "他リージョン・未検証",
+  savesMark_community: "コミュニティ・未検証",
+  savesCheatFoundSum: "MaxPackが見つけたチェックサム",
 };

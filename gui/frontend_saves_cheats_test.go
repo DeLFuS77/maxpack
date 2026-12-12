@@ -20,7 +20,7 @@ const element = id => ({ id, hidden: false, disabled: false, children: [], close
   replaceChildren(...c) { this.children = c; }, append(...c) { this.children.push(...c); }, close(v) { this.closed = v; },
   addEventListener() {}, querySelector: () => element(""), content: { firstElementChild: { cloneNode: () => element("") } } });
 const byId = id => made[id] || (made[id] = element(id));
-const context = { navigator: {}, console, Promise, setTimeout };
+const context = { navigator: {}, console, Promise, setTimeout: () => 0, clearTimeout() {} };
 context.window = context;
 context.document = { readyState: "loading", addEventListener() {}, getElementById: byId, querySelectorAll: () => [], querySelector: () => element(""),
   createElement: () => element("") };
@@ -37,6 +37,19 @@ vm.runInContext(` + "`" + `(async () => {
   const some = [cheat(0, "Gold (PS4, not confirmed)"), cheat(1, "Update MD5 Hash (Required)", true)];
   const own = [cheat(0, "My gold")];
   const f = { path: "C:/saves/copy_o.mpsave" };
+  // what is said while a dialog is open goes inside it (a dialog covers the page, its backdrop included), else in the page
+  const dialog = Object.assign(byId("some-dialog"), { matches: () => true, contains: () => false });
+  document.body = byId("body");
+  document.querySelectorAll = () => [dialog];
+  toast("said");
+  same("said over a dialog", [dialog.children.map(c => c.id), byId("body").children.length], [["toast"], 0]);
+  document.querySelectorAll = () => [];
+  toast("said");
+  same("said in the page", byId("body").children.map(c => c.id), ["toast"]);
+  // names as the dialog says them: what MaxPack wrote in them is in the person's language, the rest is the cheat's own
+  same("names", [cheat(0, "Gold (PS4, not confirmed)"), cheat(0, "Gold (community, unchecked)"), cheat(0, "Update MD5 Hash (Required)", true),
+    cheat(0, "Checksum found by MaxPack (Required)", true), cheat(0, "Gold (x2)"), cheat(0, "(Required)", true), cheat(0, "Gold (Required)")].map(cheatName),
+    ["Gold (" + t("savesMark_ps4_unconfirmed") + ")", "Gold (" + t("savesMark_community") + ")", "Update MD5 Hash", t("savesCheatFoundSum"), "Gold (x2)", "(Required)", "Gold (Required)"]);
   // one opening of the dialog: what the Go side has before and after the fetch, and what the fetch answers; the
   // dialog is left open until the button was pressed, then cancelled
   const run = async (tid, has, before, after, fetched) => {

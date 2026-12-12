@@ -170,6 +170,8 @@ The collection is of PS4 games. For a **PS5 game**, MaxPack looks for the game's
 | The file has nothing to check by (no checksum, no cipher). | Adds only the cheats that search for some bytes and find them in your copy. Cheats that write at a fixed place are left out. | `(PS4, unchecked)` |
 | The file's lines do not fit your copy, or need something MaxPack does not run. | Adds nothing, and says which. | |
 
+These marks are written in English in the cheats file. The cheats dialog says them in the window's language.
+
 When Apollo's collection has nothing new for the game, the same button looks at a second source: the Save Wizard quick codes the community gathers in [SaveWizard-Resources](https://github.com/sterben-Dev10/SaveWizard-Resources) (about thirty games). These are fetched when you ask, never bundled, and kept in `Cheats\Community`. They were written for people and say neither the game's version nor the save's file, so MaxPack adds only the ones that search for some bytes and find them in your copy, marked `(community, unchecked)`, and none at all when Apollo's file says your save is laid out otherwise or is protected in a way MaxPack does not run. Press the button again after Apollo's cheats came to get the community's beside them.
 
 Those names mean what they say. A checksum that fits tells that the save is of the PS4 kind, and bytes that are found tell that the save has that stretch; neither tells that every cheat is right for the PS5 game. In Death Stranding Director's Cut, three of the PS4 game's twenty-nine cheats would have written over the wrong data though the checksum fit, and MaxPack leaves those three out. A cheat marked `(PS4)` alone is one of a game looked at that closely.

@@ -1124,4 +1124,11 @@ texts.pt = {
   savesCE_apollo_unfit: "O Apollo tem truques para a versão PS4 deste jogo, mas não se ajustam a este save, por isso nenhum foi adicionado.",
   savesCE_apollo_unsure: "O Apollo tem truques para a versão PS4 deste jogo, mas o MaxPack não consegue verificar se se ajustam a este save, por isso nenhum foi adicionado.",
   savesCE_apollo_net: "Não foi possível baixar os truques do Apollo (o PC tem internet?)",
+  savesMark_ps4: "versão de PS4",
+  savesMark_ps4_unconfirmed: "versão de PS4, não confirmado",
+  savesMark_ps4_unchecked: "versão de PS4, não verificado",
+  savesMark_region_unconfirmed: "outra região, não confirmado",
+  savesMark_region_unchecked: "outra região, não verificado",
+  savesMark_community: "comunidade, não verificado",
+  savesCheatFoundSum: "Soma de verificação encontrada pelo MaxPack",
 };

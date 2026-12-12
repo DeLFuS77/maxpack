@@ -1124,4 +1124,11 @@ texts.fr = {
   savesCE_apollo_unfit: "Apollo a des astuces pour la version PS4 de ce jeu, mais elles ne correspondent pas à cette sauvegarde : aucune n'a été ajoutée.",
   savesCE_apollo_unsure: "Apollo a des astuces pour la version PS4 de ce jeu, mais MaxPack ne peut pas vérifier qu'elles correspondent à cette sauvegarde : aucune n'a été ajoutée.",
   savesCE_apollo_net: "Impossible de récupérer les astuces d'Apollo (le PC est-il connecté ?)",
+  savesMark_ps4: "version PS4",
+  savesMark_ps4_unconfirmed: "version PS4, non confirmé",
+  savesMark_ps4_unchecked: "version PS4, non vérifié",
+  savesMark_region_unconfirmed: "autre région, non confirmé",
+  savesMark_region_unchecked: "autre région, non vérifié",
+  savesMark_community: "communauté, non vérifié",
+  savesCheatFoundSum: "Somme de contrôle trouvée par MaxPack",
 };

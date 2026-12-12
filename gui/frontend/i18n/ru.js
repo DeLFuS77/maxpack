@@ -1127,4 +1127,11 @@ texts.ru = {
   savesCE_apollo_unfit: "У Apollo есть читы для версии этой игры для PS4, но они не подходят к этому сохранению, поэтому ни один не добавлен.",
   savesCE_apollo_unsure: "У Apollo есть читы для версии этой игры для PS4, но MaxPack не может проверить, подходят ли они к этому сохранению, поэтому ни один не добавлен.",
   savesCE_apollo_net: "Не удалось загрузить читы Apollo (есть ли у ПК интернет?)",
+  savesMark_ps4: "версия для PS4",
+  savesMark_ps4_unconfirmed: "версия для PS4, не подтверждено",
+  savesMark_ps4_unchecked: "версия для PS4, не проверено",
+  savesMark_region_unconfirmed: "другой регион, не подтверждено",
+  savesMark_region_unchecked: "другой регион, не проверено",
+  savesMark_community: "сообщество, не проверено",
+  savesCheatFoundSum: "Контрольная сумма, найденная MaxPack",
 };

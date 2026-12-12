@@ -167,7 +167,7 @@ Each save comes as a **backup copy of the other console**: the save sealed as th
 
 To use the editor or the cheats on it, the copy has to be opened first: **⋯** › **Open for cheats** sends it to the console with the jailbreak, which mounts the save and gives back a copy for another user, with **Edit** and **Cheats**. It needs MaxPack for the console from the branch that has this (not in a release yet). **Not yet tried on a console:** a console may not be able to open a save sealed by a console with newer system software; when it cannot, MaxPack says so and nothing is changed.
 
-From there the way back is the usual one: restore the changed copy into the same game's save on the console with the jailbreak (play and save once there, so the save exists), keep a new backup copy of it, and send that with **To another console**.
+**The way back is not complete yet.** Today a changed copy only goes back through a save of the same game on the console with the jailbreak: the game has to be installed there and saved once, then the changed copy is restored into that save, a new backup copy of it is kept, and that one is sent with **To another console**. Without the game on that console there is no way back yet.
 
 If you leave the screen, or close MaxPack, while a transfer is open, MaxPack tells the other console that it is over. A console left waiting may need a restart to go back to normal.
 

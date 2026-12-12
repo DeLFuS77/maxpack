@@ -30,6 +30,9 @@ type openConsole struct {
 	seq      int
 	open     []byte
 	noRoute  bool // a console that does not have /api/saves/open
+	made     string
+	hangs    bool // the job never ends
+	stopped  bool // the console was told to cancel
 }
 
 const openMade = "PPSA08329_SAVE0_1a2b3c4d_20261212-190000_o.mpsave"
@@ -40,15 +43,19 @@ func (c *openConsole) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	switch {
 	case r.Method == "GET" && r.URL.Path == "/api/saves":
-		st := `{"users":[],"backups":[],"drives":["internal"],"errors":[],"job":null,"last":{"end":"done","name":"old_o.mpsave","size":1,"seq":4}}`
+		backups := "[]"
+		if c.exists {
+			backups = `[{"drive":"internal","name":"PPSA08329_SAVE0_1a2b3c4d_20261212-180000_x.mpsave","size":3000}]`
+		}
+		st := `{"users":[],"backups":` + backups + `,"drives":["internal"],"errors":[],"job":null,"last":{"end":"done","name":"old_o.mpsave","size":1,"seq":4}}`
 		if c.asked != nil {
 			c.polls++
-			if c.polls == 1 {
+			if c.polls == 1 || c.hangs {
 				st = `{"job":{"kind":"decrypted","stage":"mount"},"last":{"end":"done","name":"old_o.mpsave","size":1,"seq":4}}`
 			} else {
 				last := map[string]any{"end": c.end, "seq": 5}
 				if c.end == "done" {
-					last["name"], last["size"] = openMade, len(c.open)
+					last["name"], last["size"] = c.made, len(c.open)
 				} else if c.end == "failed" {
 					last["detail"] = "this console cannot open the other console's save (mount 0x8002001c)"
 				}
@@ -58,17 +65,15 @@ func (c *openConsole) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		io.WriteString(w, st)
 	case r.Method == "PUT" && r.URL.Path == "/api/saves/upload":
-		if c.exists {
-			w.WriteHeader(409)
-			io.WriteString(w, `{"ok":false,"code":"exists","detail":"already on the console"}`)
-			return
-		}
 		c.uploaded.Write(body)
 		io.WriteString(w, `{"ok":true}`)
 	case r.Method == "POST" && r.URL.Path == "/api/saves/upload/finish":
 		var req struct{ Name string }
 		json.Unmarshal(body, &req)
 		c.finished = req.Name
+		io.WriteString(w, `{"ok":true}`)
+	case r.Method == "POST" && r.URL.Path == "/api/saves/cancel":
+		c.stopped = true
 		io.WriteString(w, `{"ok":true}`)
 	case r.Method == "POST" && r.URL.Path == "/api/saves/open" && !c.noRoute:
 		json.Unmarshal(body, &c.asked)
@@ -84,6 +89,9 @@ func (c *openConsole) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func openSetup(t *testing.T, c *openConsole) (*App, string, string) {
 	t.Helper()
+	if c.made == "" {
+		c.made = openMade
+	}
 	srv := httptest.NewServer(c)
 	t.Cleanup(srv.Close)
 	dir := t.TempDir()
@@ -142,6 +150,23 @@ func TestSavesOpenBroughtRefused(t *testing.T) {
 	a, _, name = openSetup(t, c)
 	if r := a.SavesOpenBrought(name); r.Error == "" {
 		t.Errorf("an older console: %+v", r)
+	}
+	// another job ended meanwhile, with a copy of another save: it is not taken for this one's
+	c = &openConsole{end: "done", open: []byte("other"), made: "PPSA08329_SAVE9_1a2b3c4d_20261212-190000_o.mpsave"}
+	a, dir, name = openSetup(t, c)
+	if r := a.SavesOpenBrought(name); r.Error != "open_failed" {
+		t.Errorf("a copy of another save: %+v", r)
+	}
+	if left, _ := filepath.Glob(filepath.Join(dir, "*_o.mpsave")); len(left) != 0 {
+		t.Errorf("another save's copy was brought: %v", left)
+	}
+	// stopped while the console works: the wait ends and the console is told to cancel
+	c = &openConsole{hangs: true}
+	a, _, name = openSetup(t, c)
+	time.AfterFunc(150*time.Millisecond, a.SavesStop)
+	start := time.Now()
+	if r := a.SavesOpenBrought(name); r.Error != "cancelled" || !c.stopped || time.Since(start) > 5*time.Second {
+		t.Errorf("stopped: %+v, console told %v, after %v", r, c.stopped, time.Since(start))
 	}
 	for _, bad := range []string{"PPSA08329_SAVE0_1a2b3c4d_20261212-180000_o.mpsave", "../x_x.mpsave", ""} {
 		if r := a.SavesOpenBrought(bad); r.Error != "bad_name" {

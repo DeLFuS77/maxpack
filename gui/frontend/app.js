@@ -6317,8 +6317,9 @@ async function savesUploadOther() {
 // the file had that was left (a save still sealed by its console; one that could not be read)
 function savesImportText(res) {
   if (res.error === "nothing") return t("savesImportNothing");
-  if (res.error) return savesErrorText(res.error, "", res.message);
   const skipped = res.skipped || [], said = [];
+  // an error part of the way: what was made before it is said too
+  if (res.error) return (res.made ? t("savesImported") + " " + res.made + ". " : "") + savesErrorText(res.error, "", res.message);
   if (res.made) said.push(t("savesImported") + " " + res.made);
   else if ((res.names || []).length) said.push(t("savesImportThere"));
   if (skipped.some(s => s.why === "encrypted")) said.push(t("savesImportSealed"));
@@ -6328,8 +6329,13 @@ function savesImportText(res) {
 // a save somebody else made (a zip, or a copy): into the saves folder of this PC, and the list opens on its game
 async function savesImport() {
   const path = await go.call("SavesChooseImport").catch(error => { toast(message(error)); return ""; });
-  if (!path) return;
+  // one at a time: a second one beside it could make the same copy twice
+  if (!path || saves.importing) return;
+  saves.importing = true;
+  $("saves-import").disabled = true;
   const res = await go.call("SavesImport", path).catch(error => ({ error: "io", message: message(error) }));
+  saves.importing = false;
+  $("saves-import").disabled = false;
   toast(savesImportText(res));
   const slot = savesSlotOf((res.names || [])[0]);
   if (slot) saves.selected = slot.tid;

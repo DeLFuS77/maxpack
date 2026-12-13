@@ -19,6 +19,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
@@ -62,7 +63,11 @@ const (
 	savesImportMaxSize    = 8 << 30 // the bytes of one save
 	savesImportMaxSFO     = 1 << 20
 	savesImportMaxSkipped = 64
+	savesImportMaxSaves   = 2000 // the saves in the open of one file
 )
+
+// the most one file may put in the saves folder, all its saves together (a test lowers it)
+var savesImportMaxTotal uint64 = 32 << 30
 
 var (
 	// a save's directory name as the console takes it (maxpack_logic::saves::valid_dir)
@@ -71,18 +76,19 @@ var (
 	savesImportCopyName = regexp.MustCompile(`^([A-Z]{4}[0-9]{5})_(.+)_([0-9a-f]{8})_[0-9]{8}-[0-9]{6}_([xo])\.mpsave$`)
 	// Apollo Save Tool's folder for a save it copied out: <user>_<title id>_<dir>
 	savesImportApollo = regexp.MustCompile(`^([0-9a-fA-F]{8})_([A-Z]{4}[0-9]{5})_(.+)$`)
-	savesImportTitle  = regexp.MustCompile(`[A-Z]{4}[0-9]{5}`)
+	// a title id in a folder's name, with nothing of a longer word around it
+	savesImportTitle = regexp.MustCompile(`(?:^|[^A-Za-z0-9])([A-Z]{4}[0-9]{5})(?:$|[^A-Za-z0-9])`)
 )
 
 func savesImportValidDir(dir string) bool {
 	return savesImportDir.MatchString(dir) && !strings.Contains(dir, "..")
 }
 
-// what a desktop leaves in a zip that is no file of a save
+// what macOS adds to a zip it makes, which is no file of a save (anything else inside a save's folder is the save's:
+// a restore puts back exactly the copy's files)
 func savesImportJunk(name string) bool {
 	base := path.Base(name)
-	return strings.HasPrefix(name, "__MACOSX/") || strings.Contains(name, "/__MACOSX/") || base == ".DS_Store" || base == "Thumbs.db" ||
-		base == "desktop.ini" || strings.HasPrefix(base, "._")
+	return strings.HasPrefix(name, "__MACOSX/") || strings.Contains(name, "/__MACOSX/") || base == ".DS_Store" || strings.HasPrefix(base, "._")
 }
 
 // savesSFO is the fields of a param.sfo ("\0PSF") by key: a text as a string, anything else as its bytes. nil when it
@@ -91,8 +97,10 @@ func savesSFO(b []byte) map[string]any {
 	if len(b) < 20 || string(b[:4]) != "\x00PSF" {
 		return nil
 	}
-	keys, data, count := int(binary.LittleEndian.Uint32(b[8:])), int(binary.LittleEndian.Uint32(b[12:])), int(binary.LittleEndian.Uint32(b[16:]))
-	if count > 256 || keys < 0 || data < 0 {
+	// as 64-bit numbers: an offset of a hostile file never wraps around
+	keys, data, count := int64(binary.LittleEndian.Uint32(b[8:])), int64(binary.LittleEndian.Uint32(b[12:])), int(binary.LittleEndian.Uint32(b[16:]))
+	size := int64(len(b))
+	if count > 256 {
 		return nil
 	}
 	out := map[string]any{}
@@ -101,24 +109,26 @@ func savesSFO(b []byte) map[string]any {
 		if e+16 > len(b) {
 			return nil
 		}
-		koff, format := int(binary.LittleEndian.Uint16(b[e:])), binary.LittleEndian.Uint16(b[e+2:])
-		length, doff := int(binary.LittleEndian.Uint32(b[e+4:])), int(binary.LittleEndian.Uint32(b[e+12:]))
+		koff, format := int64(binary.LittleEndian.Uint16(b[e:])), binary.LittleEndian.Uint16(b[e+2:])
+		length, doff := int64(binary.LittleEndian.Uint32(b[e+4:])), int64(binary.LittleEndian.Uint32(b[e+12:]))
 		kstart, vstart := keys+koff, data+doff
-		if length < 0 || doff < 0 || kstart >= len(b) || vstart > len(b) || length > len(b)-vstart {
+		if kstart >= size || vstart > size || length > size-vstart {
 			return nil
 		}
-		kend := bytes.IndexByte(b[kstart:], 0)
+		key := b[kstart:]
+		kend := bytes.IndexByte(key, 0)
 		if kend < 0 {
 			return nil
 		}
+		key = key[:kend]
 		value := b[vstart : vstart+length]
 		if format == 0x0204 {
 			if end := bytes.IndexByte(value, 0); end >= 0 {
 				value = value[:end]
 			}
-			out[string(b[kstart:kstart+kend])] = string(value)
+			out[string(key)] = string(value)
 		} else {
-			out[string(b[kstart:kstart+kend])] = append([]byte(nil), value...)
+			out[string(key)] = append([]byte(nil), value...)
 		}
 	}
 	return out
@@ -155,7 +165,9 @@ func savesImportSlot(sfo map[string]any, root string) (title, dir, uid, account 
 	}
 	if !savesTitlePattern.MatchString(title) {
 		for i := len(parts) - 1; i >= 0 && !savesTitlePattern.MatchString(title); i-- {
-			title = savesImportTitle.FindString(parts[i])
+			if m := savesImportTitle.FindStringSubmatch(parts[i]); m != nil {
+				title = m[1]
+			}
 		}
 	}
 	if !savesImportValidDir(dir) {
@@ -190,10 +202,17 @@ func (a *App) SavesImport(p string) SavesImportResult {
 		return res
 	}
 	skip := func(name, why string) {
-		if len(res.Skipped) < savesImportMaxSkipped {
+		// past the most it lists, a kind of reason not told yet is still told (the page says each kind once)
+		told := false
+		for _, s := range res.Skipped {
+			told = told || s.Why == why
+		}
+		if len(res.Skipped) < savesImportMaxSkipped || !told {
 			res.Skipped = append(res.Skipped, SavesImportSkip{Name: name, Why: why})
 		}
 	}
+	// what the file may still put in the saves folder
+	left := savesImportMaxTotal
 	took := func(name string, made bool) {
 		for _, have := range res.Names {
 			if have == name {
@@ -278,16 +297,21 @@ func (a *App) SavesImport(p string) SavesImportResult {
 		}
 		return false
 	}
+	if len(outer) > savesImportMaxSaves {
+		res.Error, res.Message = "bad_backup", "too many saves in the zip"
+		return res
+	}
 	stamp := time.Now().UTC()
 	// the copies MaxPack made
 	for _, e := range entries {
 		if within(e.name) || !strings.HasSuffix(strings.ToLower(e.name), ".mpsave") {
 			continue
 		}
-		if e.file.UncompressedSize64 > savesImportMaxSize {
+		if e.file.UncompressedSize64 > savesImportMaxSize || e.file.UncompressedSize64 > left {
 			skip(e.name, "too_big")
 			continue
 		}
+		left -= e.file.UncompressedSize64
 		in, err := e.file.Open()
 		if err != nil {
 			skip(e.name, "bad_backup")
@@ -313,6 +337,15 @@ func (a *App) SavesImport(p string) SavesImportResult {
 		if shown == "" {
 			shown = filepath.Base(p)
 		}
+		var total uint64
+		for _, e := range files {
+			total += e.file.UncompressedSize64
+		}
+		if total > left {
+			skip(shown, "too_big")
+			continue
+		}
+		left -= total
 		name, made, why, err := savesImportFolder(folder, filepath.Base(p), root, files, stamp)
 		if err != nil {
 			res.Error, res.Message = "io", err.Error()
@@ -383,12 +416,55 @@ func savesImportCopy(folder, was string, in io.Reader, size int64) (name string,
 			when = time.Now().UTC()
 		}
 		name = fmt.Sprintf("%s_%s_%s_%s_%s.mpsave", m.title, m.dir, m.uid, when.UTC().Format("20060102-150405"), letter)
+		// a date no name can carry (a year of five digits): now
+		if !savesImportCopyName.MatchString(name) {
+			name = fmt.Sprintf("%s_%s_%s_%s_%s.mpsave", m.title, m.dir, m.uid, time.Now().UTC().Format("20060102-150405"), letter)
+		}
 	}
-	if !savesValidName(name) {
+	// a copy of that name is there: the same one (nothing to do), or another (this one is named a second later; the
+	// time in a copy's name is free, the rest is its manifest's)
+	got := savesImportCopyName.FindStringSubmatch(name)
+	if !savesValidName(name) || got == nil {
 		return "", false, errors.New("the copy's manifest gives no name MaxPack takes")
 	}
-	made, err = savesImportPlace(part, filepath.Join(folder, name))
-	return name, made, err
+	when, perr := time.Parse("20060102-150405", name[len(name)-len("20060102-150405_o.mpsave"):len(name)-len("_o.mpsave")])
+	if perr != nil {
+		return "", false, errors.New("the copy's manifest gives no name MaxPack takes")
+	}
+	for i := 0; i < 100; i++ {
+		if i > 0 {
+			name = fmt.Sprintf("%s_%s_%s_%s_%s.mpsave", m.title, m.dir, m.uid, when.Add(time.Duration(i)*time.Second).Format("20060102-150405"), letter)
+		}
+		to := filepath.Join(folder, name)
+		made, err = savesImportPlace(part, to)
+		if err != nil || made || savesImportSameFile(part, to) {
+			return name, made, err
+		}
+	}
+	return "", false, errors.New("no free name for the copy")
+}
+
+// savesImportSameFile tells whether two files hold the same bytes.
+func savesImportSameFile(a, b string) bool {
+	sum := func(p string) (string, int64) {
+		f, err := os.Open(p)
+		if err != nil {
+			return "", -1
+		}
+		defer f.Close()
+		info, err := f.Stat()
+		if err != nil || !info.Mode().IsRegular() {
+			return "", -1
+		}
+		h := sha256.New()
+		if _, err := io.Copy(h, f); err != nil {
+			return "", -1
+		}
+		return hex.EncodeToString(h.Sum(nil)), info.Size()
+	}
+	sa, na := sum(a)
+	sb, nb := sum(b)
+	return na >= 0 && na == nb && sa == sb
 }
 
 // savesImportPlace gives part the name to, unless a file is there: made false then.
@@ -409,6 +485,7 @@ func savesImportPlace(part, to string) (made bool, err error) {
 
 type savesImportedManifest struct {
 	kind, title, dir, uid, created, digest string
+	edited                                 bool
 }
 
 // savesImportManifest reads what a copy says it is: a zip of stored entries with a manifest.json of format 1 that
@@ -420,6 +497,9 @@ func savesImportManifest(p string) (savesImportedManifest, error) {
 		return m, err
 	}
 	defer z.Close()
+	if len(z.File) > savesEditMaxFiles {
+		return m, errors.New("too many files in the copy")
+	}
 	sizes := map[string]uint64{}
 	var mf *zip.File
 	for _, f := range z.File {
@@ -451,6 +531,7 @@ func savesImportManifest(p string) (savesImportedManifest, error) {
 		UID     string      `json:"uid"`
 		Created string      `json:"created"`
 		Digest  string      `json:"imported_digest"`
+		Edited  bool        `json:"edited"`
 		Files   []struct {
 			Path string      `json:"path"`
 			Size json.Number `json:"size"`
@@ -474,7 +555,7 @@ func savesImportManifest(p string) (savesImportedManifest, error) {
 			return m, fmt.Errorf("%q is missing from the copy or of another size", f.Path)
 		}
 	}
-	return savesImportedManifest{kind: manifest.Kind, title: manifest.TitleID, dir: manifest.DirName, uid: manifest.UID, created: manifest.Created, digest: manifest.Digest}, nil
+	return savesImportedManifest{kind: manifest.Kind, title: manifest.TitleID, dir: manifest.DirName, uid: manifest.UID, created: manifest.Created, digest: manifest.Digest, edited: manifest.Edited}, nil
 }
 
 // savesImportFolder makes a copy for another user of a save's own files (files: the zip's entries under root, a
@@ -489,7 +570,8 @@ func savesImportFolder(folder, from, root string, files []savesImportEntry, stam
 	seen := map[string]bool{}
 	for _, e := range files {
 		rel := e.name[len(root):]
-		if !savesCleanPath("files/"+rel) || len(rel) > 1000 || seen[rel] {
+		// a name the console reads as it is written: UTF-8, as its copies' names are
+		if !savesCleanPath("files/"+rel) || len(rel) > 1000 || seen[rel] || !utf8.ValidString(rel) {
 			return "", false, "bad_files", nil
 		}
 		for _, part := range strings.Split(rel, "/") {
@@ -525,6 +607,12 @@ func savesImportFolder(folder, from, root string, files []savesImportEntry, stam
 	game := false
 	for rel := range seen {
 		game = game || !strings.HasPrefix(rel, "sce_sys/")
+		// a name that is a file and also a folder of another file: no save has both
+		for at := strings.LastIndexByte(rel, '/'); at > 0; at = strings.LastIndexByte(rel[:at], '/') {
+			if seen[rel[:at]] {
+				return "", false, "bad_files", nil
+			}
+		}
 	}
 	if !game {
 		return "", false, "bad_files", nil
@@ -627,7 +715,8 @@ func savesImportFolder(folder, from, root string, files []savesImportEntry, stam
 			return name, true, "", nil
 		}
 	}
-	return "", false, "", errors.New("no free name for the new copy")
+	// a hundred other saves of the same name and second: this one is left, the rest of the file goes on
+	return "", false, "too_big", nil
 }
 
 // an error of reading the zip that came (its data, not this PC's disk)
@@ -636,7 +725,8 @@ func savesImportReadError(err error) bool {
 		strings.Contains(err.Error(), "flate") || strings.Contains(err.Error(), "zip:")
 }
 
-// savesImportSame is the copy in folder, of the same save, that SavesImport made of the same files; "" for none.
+// savesImportSame is the copy in folder, of the same save, that SavesImport made of the same files; "" for none. One
+// the editor changed since is not it (it keeps the mark of where it came from, with other bytes).
 func savesImportSame(folder, title, dir, uid, digest string) string {
 	entries, err := os.ReadDir(folder)
 	if err != nil {
@@ -648,7 +738,7 @@ func savesImportSame(folder, title, dir, uid, digest string) string {
 		if e.IsDir() || !strings.HasPrefix(name, head) || !strings.HasSuffix(name, "_o.mpsave") || !savesValidName(name) {
 			continue
 		}
-		if m, err := savesImportManifest(filepath.Join(folder, name)); err == nil && m.digest == digest && m.title == title && m.dir == dir && m.uid == uid {
+		if m, err := savesImportManifest(filepath.Join(folder, name)); err == nil && !m.edited && m.digest == digest && m.title == title && m.dir == dir && m.uid == uid {
 			return name
 		}
 	}

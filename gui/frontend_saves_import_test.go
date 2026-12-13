@@ -40,6 +40,9 @@ console.log(vm.runInContext(` + "`" + `(() => {
   same("sealed and unread", savesImportText({ error: "", names: [], made: 0, skipped: [{ name: "x", why: "encrypted" }, { name: "y", why: "unknown_game" }] }), sealed + " " + left);
   same("no zip", savesImportText({ error: "bad_backup", message: "zip: not a valid zip file" }), savesErrorText("bad_backup", "", "zip: not a valid zip file"));
   if (!savesImportText({ error: "io", message: "disk" }).includes("disk")) problems.push("an error of the disk does not say what it was");
+  // an error part of the way: what was made before it is said too
+  const part = savesImportText({ error: "io", message: "disk", names: ["a"], made: 1, skipped: [] });
+  if (!part.startsWith("Saves added: 1. ") || !part.includes("disk")) problems.push("an error after one copy says " + JSON.stringify(part));
 
   // the copies of an import are of a user this console does not have: they are listed under their game all the
   // same, as one copy of this PC (they are named at one time)

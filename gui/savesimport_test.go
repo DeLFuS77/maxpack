@@ -260,8 +260,9 @@ func TestSavesImportTellsTheSave(t *testing.T) {
 }
 
 // TestSavesImportCopies: the copies MaxPack made that a zip holds, at any depth and whatever the zip is called, go to
-// the saves folder as they are, under the name their manifest gives them (a renamed one too); one there already is
-// kept, and a file that only looks like a copy is left and told.
+// the saves folder as they are, under the name their manifest gives them (a renamed one too); a file there already
+// is never written over (another copy of that name goes beside it, a second later), and a file that only looks like
+// a copy is left and told.
 func TestSavesImportCopies(t *testing.T) {
 	a, dir := newSavesApp(t, &fakeSavesConsole{})
 	good := fakeCopy(t, "decrypted", "PPSA00001", "Auto", "10000001")
@@ -279,10 +280,10 @@ func TestSavesImportCopies(t *testing.T) {
 		zipFile{"saves/PPSA00009_Other_10000001_20261130-080000_o.mpsave", fakeCopy(t, "decrypted", "PPSA00007", "Real", "30000003")},
 		zipFile{"saves/PPSA00001_Fake_10000001_20261130-080000_o.mpsave", []byte("not a zip")})
 	res := a.SavesImport(src)
-	if res.Error != "" || res.Made != 3 || len(res.Names) != 4 {
+	if res.Error != "" || res.Made != 4 || len(res.Names) != 4 {
 		t.Fatalf("result = %+v", res)
 	}
-	want := map[string]bool{goodName: true, exactName: true, "CUSA00002_Slot_20000002_20261201-102030_o.mpsave": true, "PPSA00007_Real_30000003_20261201-102030_o.mpsave": true}
+	want := map[string]bool{goodName: true, "PPSA00001_Auto_10000001_20261130-080002_x.mpsave": true, "CUSA00002_Slot_20000002_20261201-102030_o.mpsave": true, "PPSA00007_Real_30000003_20261201-102030_o.mpsave": true}
 	for _, name := range res.Names {
 		if !want[name] {
 			t.Errorf("took %q", name)
@@ -297,7 +298,7 @@ func TestSavesImportCopies(t *testing.T) {
 	if len(res.Skipped) != 1 || res.Skipped[0].Why != "bad_backup" || !strings.HasSuffix(res.Skipped[0].Name, "PPSA00001_Fake_10000001_20261130-080000_o.mpsave") {
 		t.Fatalf("skipped = %+v", res.Skipped)
 	}
-	if got := folderNames(t, dir); len(got) != 4 {
+	if got := folderNames(t, dir); len(got) != 5 {
 		t.Fatalf("the saves folder has %v: nothing but the copies may be left", got)
 	}
 
@@ -397,5 +398,151 @@ func TestSavesSFO(t *testing.T) {
 	}
 	if savesSFO([]byte("not a param.sfo at all")) != nil || savesSFO(nil) != nil {
 		t.Fatal("fields of what is no param.sfo")
+	}
+}
+
+// TestSavesImportOddNames: a save with a file name that is not UTF-8 (the console reads none), or with a name that is
+// a file and a folder at once, is left and told, and the other saves of the zip are still taken.
+func TestSavesImportOddNames(t *testing.T) {
+	a, dir := newSavesApp(t, &fakeSavesConsole{})
+	src := filepath.Join(t.TempDir(), "odd names.zip")
+	writeZip(t, src,
+		zipFile{"a/sce_sys/param.sfo", fakeSaveSFO("PPSA00001", "Auto", 1)}, zipFile{"a/\xff.dat", []byte("x")},
+		zipFile{"b/sce_sys/param.sfo", fakeSaveSFO("PPSA00002", "Auto", 1)}, zipFile{"b/data", []byte("x")}, zipFile{"b/data/inside", []byte("y")},
+		zipFile{"c/sce_sys/param.sfo", fakeSaveSFO("PPSA00003", "Auto", 1)}, zipFile{"c/data", []byte("x")}, zipFile{"c/desktop.ini", []byte("the game's own")})
+	res := a.SavesImport(src)
+	why := map[string]string{}
+	for _, s := range res.Skipped {
+		why[s.Name] = s.Why
+	}
+	if res.Error != "" || res.Made != 1 || why["a"] != "bad_files" || why["b"] != "bad_files" || !strings.HasPrefix(res.Names[0], "PPSA00003_Auto_00000001_") {
+		t.Fatalf("result = %+v", res)
+	}
+	// a file of the save is the save's whatever it is called: a restore puts back exactly the copy's files
+	if string(zipEntries(t, filepath.Join(dir, res.Names[0]))["files/desktop.ini"]) != "the game's own" {
+		t.Error("a file of the save was left out of its copy")
+	}
+	if got := folderNames(t, dir); len(got) != 1 {
+		t.Fatalf("the saves folder has %v", got)
+	}
+}
+
+// TestSavesImportMost: a file may put only so much in the saves folder, all its saves together; what is past it is
+// left and told.
+func TestSavesImportMost(t *testing.T) {
+	a, dir := newSavesApp(t, &fakeSavesConsole{})
+	was := savesImportMaxTotal
+	savesImportMaxTotal = 6000
+	defer func() { savesImportMaxTotal = was }()
+	src := filepath.Join(t.TempDir(), "bomb.zip")
+	var files []zipFile
+	for _, title := range []string{"PPSA00001", "PPSA00002", "PPSA00003"} {
+		files = append(files, zipFile{title + "/sce_sys/param.sfo", fakeSaveSFO(title, "Auto", 1)}, zipFile{title + "/data", make([]byte, 1500)})
+	}
+	writeZip(t, src, files...)
+	res := a.SavesImport(src)
+	if res.Error != "" || res.Made != 2 || len(res.Skipped) != 1 || res.Skipped[0].Why != "too_big" {
+		t.Fatalf("result = %+v", res)
+	}
+	if got := folderNames(t, dir); len(got) != 2 {
+		t.Fatalf("the saves folder has %v", got)
+	}
+}
+
+// TestSavesImportSameName: a copy whose name is taken by another copy (other bytes) is kept beside it, a second
+// later; the same copy again is the one there. A date no name can carry gives a name of now, not one nothing reads.
+func TestSavesImportSameName(t *testing.T) {
+	a, dir := newSavesApp(t, &fakeSavesConsole{})
+	mine := fakeCopy(t, "decrypted", "PPSA00001", "Auto", "10000001")
+	const name = "PPSA00001_Auto_10000001_20261130-080000_o.mpsave"
+	theirs := append(append([]byte(nil), mine...), 0) // other bytes (a zip may carry a tail), the same manifest
+	if err := os.WriteFile(filepath.Join(dir, name), mine, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	src := filepath.Join(t.TempDir(), "same name.zip")
+	writeZip(t, src, zipFile{"one/" + name, theirs}, zipFile{"two/" + name, mine})
+	res := a.SavesImport(src)
+	const next = "PPSA00001_Auto_10000001_20261130-080001_o.mpsave"
+	if res.Error != "" || res.Made != 1 || len(res.Names) != 2 || len(res.Skipped) != 0 {
+		t.Fatalf("result = %+v", res)
+	}
+	if data, _ := os.ReadFile(filepath.Join(dir, name)); !bytes.Equal(data, mine) {
+		t.Error("the copy that was there changed")
+	}
+	if data, _ := os.ReadFile(filepath.Join(dir, next)); !bytes.Equal(data, theirs) {
+		t.Errorf("the other copy is not beside it as %s: %v", next, folderNames(t, dir))
+	}
+
+	// "created" of a year a name cannot say
+	var buf bytes.Buffer
+	w := zip.NewWriter(&buf)
+	zw, _ := w.CreateHeader(&zip.FileHeader{Name: "files/DATA", Method: zip.Store})
+	zw.Write([]byte("x"))
+	zw, _ = w.CreateHeader(&zip.FileHeader{Name: "manifest.json", Method: zip.Store})
+	zw.Write([]byte(`{"format":1,"kind":"decrypted","title_id":"PPSA00005","dir_name":"Auto","uid":"10000001","created":"9999-12-31T23:59:59-23:59","files":[{"path":"files/DATA","size":1,"sha256":"` + strings.Repeat("0", 64) + `"}]}`))
+	w.Close()
+	lone := filepath.Join(t.TempDir(), "far.mpsave")
+	os.WriteFile(lone, buf.Bytes(), 0o644)
+	far := a.SavesImport(lone)
+	if far.Error != "" || far.Made != 1 || !savesImportCopyName.MatchString(far.Names[0]) {
+		t.Fatalf("a copy of a far year = %+v", far)
+	}
+
+	// a compressed .mpsave is not a copy MaxPack made
+	var packed bytes.Buffer
+	w = zip.NewWriter(&packed)
+	zw, _ = w.CreateHeader(&zip.FileHeader{Name: "manifest.json", Method: zip.Deflate})
+	zw.Write([]byte(`{"format":1}`))
+	w.Close()
+	os.WriteFile(lone, packed.Bytes(), 0o644)
+	if res := a.SavesImport(lone); res.Error != "bad_backup" {
+		t.Fatalf("a compressed copy = %+v", res)
+	}
+	for _, left := range folderNames(t, dir) {
+		if strings.HasSuffix(left, ".part") {
+			t.Errorf("%s was left in the saves folder", left)
+		}
+	}
+}
+
+// TestSavesImportAfterAnEdit: the same save taken again is the copy made the first time, but never one the editor
+// changed since (it keeps the mark of where it came from, with other bytes): the friend's own comes back.
+func TestSavesImportAfterAnEdit(t *testing.T) {
+	a, dir := newSavesApp(t, &fakeSavesConsole{})
+	src := filepath.Join(t.TempDir(), "friend.zip")
+	writeZip(t, src, zipFile{"s/sce_sys/param.sfo", fakeSaveSFO("PPSA00001", "Auto", 1)}, zipFile{"s/data", []byte("0123456789")})
+	first := a.SavesImport(src)
+	if first.Made != 1 {
+		t.Fatalf("result = %+v", first)
+	}
+	id, err := a.SavesEditOpen(filepath.Join(dir, first.Names[0]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited, err := a.SavesEditSave(id.ID, []SavesPatch{{File: "files/data", Offset: 0, Bytes: "/w=="}})
+	a.SavesEditClose(id.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(dir, first.Names[0])); err != nil {
+		t.Fatal(err)
+	}
+	again := a.SavesImport(src)
+	if again.Error != "" || again.Made != 1 || again.Names[0] == filepath.Base(edited) {
+		t.Fatalf("after an edit = %+v (the edited copy is %s)", again, edited)
+	}
+	if string(zipEntries(t, filepath.Join(dir, again.Names[0]))["files/data"]) != "0123456789" {
+		t.Error("the copy made again is not the friend's")
+	}
+}
+
+// TestSavesImportTitleInAFolder: a title id is taken from a folder's name only when it stands alone there.
+func TestSavesImportTitleInAFolder(t *testing.T) {
+	bare := savesSFO(fakeSFO([2]any{"MAINTITLE", "A Game"}))
+	if _, _, _, _, ok := savesImportSlot(bare, "XABCD12345678/Slot/"); ok {
+		t.Error("a title id was read out of the middle of a longer word")
+	}
+	if title, dir, _, _, ok := savesImportSlot(bare, "saves (CUSA00002)/Slot/"); !ok || title != "CUSA00002" || dir != "Slot" {
+		t.Errorf("a title id alone in a folder's name = %s %s %v", title, dir, ok)
 	}
 }

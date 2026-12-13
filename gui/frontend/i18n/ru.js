@@ -1111,4 +1111,10 @@ texts.ru = {
   savesWhy_mixed: "коды Save Wizard вперемешку с другими командами",
   savesCE_apollo_none: "У Apollo нет читов для этой игры.",
   savesCE_apollo_net: "Не удалось загрузить читы Apollo (есть ли у ПК интернет?)",
+  savesImport: "Добавить сохранение другого человека…",
+  savesImported: "Добавлено сохранений:",
+  savesImportThere: "Это сохранение уже было здесь.",
+  savesImportSealed: "Некоторые сохранения в файле всё ещё закрыты консолью, которая их создала: MaxPack пока не может их открыть.",
+  savesImportLeft: "Некоторые сохранения в файле не удалось прочитать.",
+  savesImportNothing: "В этом файле нет сохранений.",
 };

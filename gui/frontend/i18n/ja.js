@@ -1108,4 +1108,10 @@ texts.ja = {
   savesWhy_mixed: "他の命令と混在した Save Wizard コード",
   savesCE_apollo_none: "Apollo にはこのゲームのチートがありません。",
   savesCE_apollo_net: "Apollo のチートを取得できませんでした（PC はオンラインですか？）",
+  savesImport: "ほかの人のセーブデータを追加…",
+  savesImported: "追加したセーブデータ:",
+  savesImportThere: "このセーブデータはすでにあります。",
+  savesImportSealed: "ファイル内の一部のセーブデータは、作成した本体によってまだロックされています。MaxPack ではまだ開けません。",
+  savesImportLeft: "ファイル内の一部のセーブデータを読み取れませんでした。",
+  savesImportNothing: "このファイルにセーブデータはありません。",
 };

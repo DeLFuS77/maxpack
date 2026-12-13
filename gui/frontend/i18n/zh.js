@@ -1108,4 +1108,10 @@ texts.zh = {
   savesWhy_mixed: "Save Wizard 代码与其他命令混用",
   savesCE_apollo_none: "Apollo 没有此游戏的作弊。",
   savesCE_apollo_net: "无法获取 Apollo 作弊（电脑联网了吗？）",
+  savesImport: "添加别人的存档…",
+  savesImported: "已添加的存档:",
+  savesImportThere: "这个存档已经在这里了。",
+  savesImportSealed: "文件里的部分存档仍被制作它的主机锁着:MaxPack 暂时无法打开。",
+  savesImportLeft: "文件里的部分存档无法读取。",
+  savesImportNothing: "这个文件里没有存档。",
 };

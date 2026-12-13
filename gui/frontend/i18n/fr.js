@@ -1108,4 +1108,10 @@ texts.fr = {
   savesWhy_mixed: "codes Save Wizard mêlés à d'autres commandes",
   savesCE_apollo_none: "Apollo n'a pas d'astuces pour ce jeu.",
   savesCE_apollo_net: "Impossible de récupérer les astuces d'Apollo (le PC est-il connecté ?)",
+  savesImport: "Ajouter la sauvegarde de quelqu'un d'autre…",
+  savesImported: "Sauvegardes ajoutées :",
+  savesImportThere: "Cette sauvegarde était déjà ici.",
+  savesImportSealed: "Certaines sauvegardes du fichier sont encore verrouillées par la console qui les a créées : MaxPack ne peut pas encore les ouvrir.",
+  savesImportLeft: "Certaines sauvegardes du fichier n'ont pas pu être lues.",
+  savesImportNothing: "Ce fichier ne contient aucune sauvegarde.",
 };

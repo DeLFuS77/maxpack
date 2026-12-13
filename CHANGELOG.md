@@ -6,6 +6,14 @@ All notable changes to MaxPack are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Add a save from someone else** (Saves, with this PC's folder): takes a zip, or a copy, that another person made. A copy MaxPack made goes to the saves folder under the name its manifest gives it, wherever it is in the zip and whatever it was renamed to. A save's own files in the open (a folder with `sce_sys/param.sfo`, as Apollo Save Tool and the save dumpers leave it) become a copy for another user, listed under its game: restore it into your own save of that game, or of the same game of another region. A save still sealed by the console that made it (a console's USB export, Save Wizard) is told and left: MaxPack cannot open those yet. Not tried on a console yet, nor with a zip from another tool: the copies it writes were checked against the console's own reader of copies.
+
+### Fixed
+
+- The editor opens a copy of a save whose name has a dot (`GriffinSave.6`).
+
 ## [1.7.0-beta.2] - 2026-12-09
 
 The tag 1.7.0-beta.1 built no packages (the engine still said 1.6.0); this is the same, with the engine's version raised. A pre-release: parts of it have not been tried on a console yet (they are named at the end of this paragraph), so it is a beta. It needs MaxPack for the console 1.6.0-beta.1. The window has a **Saves** section, for the saves of a PS5 that runs MaxPack for the console: copies of a game's saves, on the console and on this PC, a save put back, passed to the same game of another region, to another user or to another console, an editor and cheats. Tried on a PS5 on firmware 13.60: copies of a game and their restore, a game's saves into the same game of another region (PPSA07642 into PPSA03396, which then loaded them), a game's copies down to the PC as one zip, the games' names, regions and covers, and a save sent to a second PS5 that has no jailbreak. Not tried on a console yet: the one-button chain to another console, a backup converted to another title id sent to that second console, a copy uploaded from the PC, and a save passed to another user.

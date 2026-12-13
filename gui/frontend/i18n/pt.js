@@ -1108,4 +1108,10 @@ texts.pt = {
   savesWhy_mixed: "códigos Save Wizard misturados com outros comandos",
   savesCE_apollo_none: "O Apollo não tem truques para este jogo.",
   savesCE_apollo_net: "Não foi possível baixar os truques do Apollo (o PC tem internet?)",
+  savesImport: "Adicionar o save de outra pessoa…",
+  savesImported: "Saves adicionados:",
+  savesImportThere: "Esse save já estava aqui.",
+  savesImportSealed: "Alguns saves do arquivo ainda estão trancados pelo console que os criou: o MaxPack ainda não consegue abri-los.",
+  savesImportLeft: "Alguns saves do arquivo não puderam ser lidos.",
+  savesImportNothing: "Não há nenhum save nesse arquivo.",
 };

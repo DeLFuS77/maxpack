@@ -1108,4 +1108,10 @@ texts.it = {
   savesWhy_mixed: "codici Save Wizard mescolati ad altri comandi",
   savesCE_apollo_none: "Apollo non ha trucchi per questo gioco.",
   savesCE_apollo_net: "Impossibile scaricare i trucchi di Apollo (il PC è online?)",
+  savesImport: "Aggiungi il salvataggio di un'altra persona…",
+  savesImported: "Salvataggi aggiunti:",
+  savesImportThere: "Questo salvataggio era già qui.",
+  savesImportSealed: "Alcuni salvataggi del file sono ancora bloccati dalla console che li ha creati: MaxPack non può ancora aprirli.",
+  savesImportLeft: "Alcuni salvataggi del file non sono stati letti.",
+  savesImportNothing: "In questo file non c'è nessun salvataggio.",
 };

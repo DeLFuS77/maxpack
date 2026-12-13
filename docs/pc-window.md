@@ -1182,6 +1182,23 @@ file that is there is never written over. **Upload to console** on such a zip ta
 saves folder and uploads each one; **Unzip** only takes them out. A copy downloaded from Advanced options comes
 down as its own `.mpsave`.
 
+**Add a save from someone else** (`gui/savesimport.go`) reads a `.zip`, or a `.mpsave`, and tells what is in it
+by what it is, never by the folders around it. A `.mpsave` at any depth must be a zip of stored entries with a
+`manifest.json` of format 1 that lists files that are there: it goes to the saves folder under the name the
+manifest gives it (its own when that agrees), never over a file that is there. A folder with
+`sce_sys/param.sfo` (the outermost, when one is inside another) is a save's own files: they are read one by one
+into a new copy for another user (`files/<path>` stored, then `manifest.json` with each file's size and SHA-256,
+`skipped` empty, `imported`, `imported_from` and `imported_digest`), written beside its place, read back, and
+only then named `<title id>_<dir>_<user>_<date>-<time>_o.mpsave`. The game is the param.sfo's `TITLE_ID`, the
+save its `SAVEDATA_DIRECTORY`, the user the one in `PARAMS` (`00000000` when it says none); what the param.sfo
+does not say is taken from the folder (`<user>_<title id>_<dir>`, as Apollo Save Tool names it, or a title id
+above and the folder's own name). The saves of one file get one time, so the list shows them as one copy, and
+the same files taken again give the copy made before. Left and told: a save with a file name no copy can have
+or the same file twice (a copy that left files out would lose them on the console), one that names no game,
+one with nothing but its `sce_sys`, and a save still sealed (`sdimg_<dir>`, or a file with its 96-byte key
+`<name>.bin` beside it): only a console opens those, and no console job does it yet. Nothing in the zip is ever
+written out under the name it has there.
+
 **To another console** needs an exact copy on this PC. The one button makes it (every save of the game),
 downloads the files and opens the transfer with the first; the transfer sends the game's exact copies together.
 The account and the user it sends them as are read from the copy, which is right when both consoles use the same

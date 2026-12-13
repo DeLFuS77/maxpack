@@ -6313,6 +6313,29 @@ async function savesUploadOther() {
   if (path) await savesUpload(path);
 }
 
+// what SavesImport did (savesimport.go), in the language: the copies made, or that they were here already, and what
+// the file had that was left (a save still sealed by its console; one that could not be read)
+function savesImportText(res) {
+  if (res.error === "nothing") return t("savesImportNothing");
+  if (res.error) return savesErrorText(res.error, "", res.message);
+  const skipped = res.skipped || [], said = [];
+  if (res.made) said.push(t("savesImported") + " " + res.made);
+  else if ((res.names || []).length) said.push(t("savesImportThere"));
+  if (skipped.some(s => s.why === "encrypted")) said.push(t("savesImportSealed"));
+  if (skipped.some(s => s.why !== "encrypted")) said.push(t("savesImportLeft"));
+  return said.join(" ");
+}
+// a save somebody else made (a zip, or a copy): into the saves folder of this PC, and the list opens on its game
+async function savesImport() {
+  const path = await go.call("SavesChooseImport").catch(error => { toast(message(error)); return ""; });
+  if (!path) return;
+  const res = await go.call("SavesImport", path).catch(error => ({ error: "io", message: message(error) }));
+  toast(savesImportText(res));
+  const slot = savesSlotOf((res.names || [])[0]);
+  if (slot) saves.selected = slot.tid;
+  await loadSaves();
+}
+
 // the saves of the game tid of the user uid that the backup of slot may be restored into: one with its image, not
 // broken, never the system's spare; an exact backup only its own save
 function savesRestoreTargets(users, slot, tid, uid) {
@@ -6871,6 +6894,7 @@ function setupSaves() {
     if (folder) { state.settings.SavesFolder = folder; loadSaves(); }
   });
   $("saves-upload-other").addEventListener("click", savesUploadOther);
+  $("saves-import").addEventListener("click", savesImport);
   $("saves-connect").addEventListener("click", () => setSection("console"));
   $("saves-job-cancel").addEventListener("click", () => {
     if (saves.transfer) go.call("SavesStop").catch(() => {});

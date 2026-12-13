@@ -572,6 +572,14 @@ buttons under it leave **All**, the ones **With backups**, or those of **PS5** o
 no longer has installed come under **Not installed**. **User** chooses whose saves are shown, and **Keep backups
 on** the drive of the console the copies go to.
 
+**A save somebody else gave you** comes as a `.zip`. Under the list, with this PC's folder, **Add a save from
+someone else…** asks for that file and takes the saves in it into your saves folder; the list then opens on
+their game, where they show as a copy tagged **On this PC** and **Another user's**. Put it on the console and
+**Restore** it into your own save of that game (play and save once first, so the console has a save to put it
+in); for the same game of another region, choose that game when Restore asks. A save that is still locked by
+the console that made it (a console's own USB export, or Save Wizard's files) cannot be opened yet: MaxPack
+says so and leaves it.
+
 **The page of a game** is on the right, in this order:
 - **On the console** and **On this PC**, side by side: what each has. **Keep a copy** copies the whole game at
   once (its save, its autosave and its profile, whatever the game has), one after another, and they show as one
@@ -2257,7 +2265,9 @@ console repository, which identifies games only by these numbers.
 
 ### Not tested on a console yet
 
-- **Saves**: **To another console** as one button (its three steps were tried one by one); a copy made under
+- **Saves**: **Add a save from someone else** (the copies it makes were only checked against the console's reader
+  of copies on a PC: none was restored on a console, and no zip from another tool was tried);
+  **To another console** as one button (its three steps were tried one by one); a copy made under
   another title id (Advanced options > **Other region**) sent to a second console; **Undo**; a copy uploaded
   from the PC, also from a `.zip`; and a save passed to another user.
 - **The console installer** (the Install tab): it has not been tested on a real PS5.

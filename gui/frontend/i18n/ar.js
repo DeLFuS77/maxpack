@@ -1111,4 +1111,10 @@ texts.ar = {
   savesWhy_mixed: "رموز Save Wizard مختلطة بأوامر أخرى",
   savesCE_apollo_none: "لا يوجد غش من Apollo لهذه اللعبة.",
   savesCE_apollo_net: "تعذر جلب غش Apollo (هل الكمبيوتر متصل بالإنترنت؟)",
+  savesImport: "إضافة حفظ من شخص آخر…",
+  savesImported: "الحفظات المضافة:",
+  savesImportThere: "هذا الحفظ موجود هنا مسبقًا.",
+  savesImportSealed: "بعض الحفظات في الملف ما زالت مقفلة من الجهاز الذي أنشأها: لا يستطيع MaxPack فتحها بعد.",
+  savesImportLeft: "تعذّرت قراءة بعض الحفظات في الملف.",
+  savesImportNothing: "لا يوجد أي حفظ في هذا الملف.",
 };

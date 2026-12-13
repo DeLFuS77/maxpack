@@ -1108,4 +1108,10 @@ texts.ko = {
   savesWhy_mixed: "다른 명령과 섞인 Save Wizard 코드",
   savesCE_apollo_none: "Apollo에는 이 게임의 치트가 없습니다.",
   savesCE_apollo_net: "Apollo 치트를 가져오지 못했습니다(PC가 인터넷에 연결되어 있나요?)",
+  savesImport: "다른 사람의 세이브 추가…",
+  savesImported: "추가한 세이브:",
+  savesImportThere: "이 세이브는 이미 여기에 있습니다.",
+  savesImportSealed: "파일의 일부 세이브는 만든 콘솔에 의해 아직 잠겨 있습니다. MaxPack은 아직 열 수 없습니다.",
+  savesImportLeft: "파일의 일부 세이브를 읽을 수 없습니다.",
+  savesImportNothing: "이 파일에는 세이브가 없습니다.",
 };

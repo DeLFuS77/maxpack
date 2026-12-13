@@ -1108,4 +1108,10 @@ texts.de = {
   savesWhy_mixed: "Save-Wizard-Codes mit anderen Befehlen gemischt",
   savesCE_apollo_none: "Apollo hat keine Cheats für dieses Spiel.",
   savesCE_apollo_net: "Die Apollo-Cheats konnten nicht geladen werden (ist der PC online?)",
+  savesImport: "Spielstand von jemand anderem hinzufügen…",
+  savesImported: "Hinzugefügte Spielstände:",
+  savesImportThere: "Dieser Spielstand war schon hier.",
+  savesImportSealed: "Einige Spielstände in der Datei sind noch von der Konsole gesperrt, die sie erstellt hat: MaxPack kann sie noch nicht öffnen.",
+  savesImportLeft: "Einige Spielstände in der Datei konnten nicht gelesen werden.",
+  savesImportNothing: "In dieser Datei ist kein Spielstand.",
 };

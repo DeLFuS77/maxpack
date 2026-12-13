@@ -1011,7 +1011,7 @@ texts.es = {
   savesRestoreStarted: "La consola está restaurando la copia.",
   savesDownloaded: "Bajada a",
   savesUploaded: "Subida: está con las copias de la consola.",
-  savesDropOnly: "Aquí solo se pueden soltar copias (.mpsave).",
+  savesDropOnly: "Aquí solo se pueden soltar copias (.mpsave) y zips con partidas.",
   savesDriveConsole: "Consola",
   savesDriveAuto: "Automática",
   savesDownloading: "Bajando",

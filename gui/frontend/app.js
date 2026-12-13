@@ -418,11 +418,13 @@ function takeTo(row, section) {
 // images (sendable) go under Other files, marked, and nothing else goes anywhere
 async function dropped(paths) {
   showDrop(false);
-  // the Saves section uploads the backups dropped on it, one after another
+  // the Saves section uploads the backups dropped on it, one after another, and takes in the saves of a zip
+  // somebody else made (as its button does)
   if (state.section === "saves") {
-    const taken = (paths || []).filter(p => /\.mpsave$/.test(p));
-    if (taken.length < (paths || []).length) toast(t("savesDropOnly"));
-    for (const p of taken) await savesUpload(p);
+    const plan = savesDropPlan(paths);
+    if (plan.other) toast(t("savesDropOnly"));
+    for (const p of plan.upload) await savesUpload(p);
+    for (const p of plan.take) await savesImportFile(p);
     return;
   }
   if (state.section === "console") {
@@ -5562,7 +5564,7 @@ function paintSavesSide() {
   const shown = saves.shown;
   if (!shown) return;
   const items = savesSideShown(shown.items, saves.query, saves.filter);
-  saves.selected = savesPick(items, saves.selected);
+  saves.selected = savesPick(items, savesWanted(items));
   for (const button of $("saves-filters").querySelectorAll("button")) button.classList.toggle("on", button.dataset.filter === saves.filter);
   $("saves-none").hidden = shown.failed || items.length > 0;
   $("saves-none").textContent = t(shown.items.length ? "savesNoMatch" : "savesNone");
@@ -6315,6 +6317,12 @@ async function savesUploadOther() {
   if (path) await savesUpload(path);
 }
 
+// the game the list is on: the one asked for (saves.wanted: the game of a save just added) once the list has it,
+// which is then asked no more; else the one chosen
+function savesWanted(items) {
+  if (saves.wanted && items.some(item => item.tid === saves.wanted)) { saves.selected = saves.wanted; saves.wanted = ""; }
+  return saves.selected;
+}
 // what SavesImport did (savesimport.go), in the language: the copies made, or that they were here already, and what
 // the file had that was left (a save still sealed by its console; one that could not be read)
 function savesImportText(res) {
@@ -6323,25 +6331,42 @@ function savesImportText(res) {
   // an error part of the way: what was made before it is said too
   if (res.error) return (res.made ? t("savesImported") + " " + res.made + ". " : "") + savesErrorText(res.error, "", res.message);
   if (res.made) said.push(t("savesImported") + " " + res.made);
-  else if ((res.names || []).length) said.push(t("savesImportThere"));
+  // the ones that were here already are said too, alone or beside the new ones
+  if ((res.names || []).length > (res.made || 0)) said.push(t("savesImportThere"));
   if (skipped.some(s => s.why === "encrypted")) said.push(t("savesImportSealed"));
   if (skipped.some(s => s.why !== "encrypted")) said.push(t("savesImportLeft"));
   return said.join(" ");
 }
+// what the files dropped on the Saves section are for: a backup goes up to the console (upload), a zip is taken in
+// as the button "Add a save from someone else" does (take); other: how many are neither
+function savesDropPlan(paths) {
+  const plan = { upload: [], take: [], other: 0 };
+  for (const p of paths || []) {
+    if (/\.mpsave$/i.test(p)) plan.upload.push(p);
+    else if (/\.zip$/i.test(p)) plan.take.push(p);
+    else plan.other++;
+  }
+  return plan;
+}
 // a save somebody else made (a zip, or a copy): into the saves folder of this PC, and the list opens on its game
 async function savesImport() {
   const path = await go.call("SavesChooseImport").catch(error => { toast(message(error)); return ""; });
+  if (path) await savesImportFile(path);
+}
+async function savesImportFile(path) {
   // one at a time: a second one beside it could make the same copy twice
-  if (!path || saves.importing) return;
+  if (saves.importing) return;
   saves.importing = true;
   $("saves-import").disabled = true;
   const res = await go.call("SavesImport", path).catch(error => ({ error: "io", message: message(error) }));
   saves.importing = false;
   $("saves-import").disabled = false;
   toast(savesImportText(res));
+  // the list opens on the game of what came, as soon as it has it (a list asked before the copy was there does not)
   const slot = savesSlotOf((res.names || [])[0]);
-  if (slot) saves.selected = slot.tid;
+  if (slot) saves.wanted = slot.tid;
   await loadSaves();
+  if (state.section === "saves" && saves.view) paintSaves();
 }
 
 // the saves of the game tid of the user uid that the backup of slot may be restored into: one with its image, not

@@ -1011,7 +1011,7 @@ texts.zh = {
   savesRestoreStarted: "主机正在还原备份。",
   savesDownloaded: "已下载到",
   savesUploaded: "已上传：在主机的备份中。",
-  savesDropOnly: "这里只能拖入备份（.mpsave）。",
+  savesDropOnly: "这里只能拖入备份 (.mpsave) 和含存档的 zip。",
   savesDriveConsole: "主机",
   savesDriveAuto: "自动",
   savesDownloading: "正在下载",

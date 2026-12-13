@@ -1011,7 +1011,7 @@ texts.ja = {
   savesRestoreStarted: "コンソールがバックアップを復元中です。",
   savesDownloaded: "ダウンロード先",
   savesUploaded: "アップロードしました：コンソールのバックアップにあります。",
-  savesDropOnly: "ここにはバックアップ（.mpsave）のみドロップできます。",
+  savesDropOnly: "ここにドロップできるのはバックアップ (.mpsave) とセーブデータの zip だけです。",
   savesDriveConsole: "コンソール",
   savesDriveAuto: "自動",
   savesDownloading: "ダウンロード中",

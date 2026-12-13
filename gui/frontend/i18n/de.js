@@ -1011,7 +1011,7 @@ texts.de = {
   savesRestoreStarted: "Die Konsole stellt die Sicherung wieder her.",
   savesDownloaded: "Gespeichert in",
   savesUploaded: "Hochgeladen: Sie liegt bei den Sicherungen der Konsole.",
-  savesDropOnly: "Hier können nur Sicherungen (.mpsave) abgelegt werden.",
+  savesDropOnly: "Hier können nur Sicherungen (.mpsave) und Zips mit Spielständen abgelegt werden.",
   savesDriveConsole: "Konsole",
   savesDriveAuto: "Automatisch",
   savesDownloading: "Herunterladen",

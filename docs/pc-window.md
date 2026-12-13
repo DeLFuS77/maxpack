@@ -1182,11 +1182,13 @@ file that is there is never written over. **Upload to console** on such a zip ta
 saves folder and uploads each one; **Unzip** only takes them out. A copy downloaded from Advanced options comes
 down as its own `.mpsave`.
 
-**Add a save from someone else** (`gui/savesimport.go`) reads a `.zip`, or a `.mpsave`, and tells what is in it
+**Add a save from someone else** (`gui/savesimport.go`; a `.zip` dropped on the section does the same, while a
+`.mpsave` dropped there goes up to the console) reads a `.zip`, or a `.mpsave`, and tells what is in it
 by what it is, never by the folders around it. A `.mpsave` at any depth must be a zip of stored entries with a
 `manifest.json` of format 1 that lists files that are there: it goes to the saves folder under the name the
 manifest gives it (its own when that agrees), never over a file that is there: the same copy again is that one,
-another copy of the same name goes beside it, named a second later. A folder with
+another copy of the same name goes beside it, named a second later; a copy that says no date takes the one its
+name had. A folder with
 `sce_sys/param.sfo` (the outermost, when one is inside another) is a save's own files: they are read one by one
 into a new copy for another user (`files/<path>` stored, then `manifest.json` with each file's size and SHA-256,
 `skipped` empty, `imported`, `imported_from` and `imported_digest`), written beside its place, read back, and

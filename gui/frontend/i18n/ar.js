@@ -1014,7 +1014,7 @@ texts.ar = {
   savesRestoreStarted: "الجهاز يستعيد النسخة.",
   savesDownloaded: "نُزّلت إلى",
   savesUploaded: "رُفعت: هي مع نسخ الجهاز.",
-  savesDropOnly: "لا يمكن إفلات سوى النسخ (.mpsave) هنا.",
+  savesDropOnly: "يمكن إفلات النسخ (.mpsave) وملفات zip التي تحتوي حفظات فقط هنا.",
   savesDriveConsole: "الجهاز",
   savesDriveAuto: "تلقائية",
   savesDownloading: "جارٍ التنزيل",

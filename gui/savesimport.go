@@ -77,7 +77,8 @@ var (
 	// Apollo Save Tool's folder for a save it copied out: <user>_<title id>_<dir>
 	savesImportApollo = regexp.MustCompile(`^([0-9a-fA-F]{8})_([A-Z]{4}[0-9]{5})_(.+)$`)
 	// a title id in a folder's name, with nothing of a longer word around it
-	savesImportTitle = regexp.MustCompile(`(?:^|[^A-Za-z0-9])([A-Z]{4}[0-9]{5})(?:$|[^A-Za-z0-9])`)
+	savesImportNameDate = regexp.MustCompile(`_([0-9]{8}-[0-9]{6})_[xo]\.mpsave$`)
+	savesImportTitle    = regexp.MustCompile(`(?:^|[^A-Za-z0-9])([A-Z]{4}[0-9]{5})(?:$|[^A-Za-z0-9])`)
 )
 
 func savesImportValidDir(dir string) bool {
@@ -240,6 +241,9 @@ func (a *App) SavesImport(p string) SavesImportResult {
 		name, made, err := savesImportCopy(folder, filepath.Base(p), in, info.Size())
 		if err != nil {
 			res.Error, res.Message = "bad_backup", err.Error()
+			if !errors.Is(err, errSavesImportBad) {
+				res.Error = "io"
+			}
 			return res
 		}
 		took(name, made)
@@ -279,23 +283,36 @@ func (a *App) SavesImport(p string) SavesImportResult {
 	sort.Slice(roots, func(i, j int) bool {
 		return len(roots[i]) < len(roots[j]) || (len(roots[i]) == len(roots[j]) && roots[i] < roots[j])
 	})
+	// the outermost folder of those that a name is in ("/"-ended, or "" for the zip itself), found by the name's own
+	// folders: a zip of many saves is read once, not once for each of them
+	isOuter := map[string]bool{}
+	rootOf := func(name string) (string, bool) {
+		if isOuter[""] {
+			return "", true
+		}
+		for i := 0; i < len(name); i++ {
+			if name[i] == '/' && isOuter[name[:i+1]] {
+				return name[:i+1], true
+			}
+		}
+		return "", false
+	}
 	var outer []string
 	for _, root := range roots {
-		inside := false
-		for _, o := range outer {
-			inside = inside || strings.HasPrefix(root, o)
-		}
-		if !inside {
+		if _, inside := rootOf(root); !inside {
 			outer = append(outer, root)
+			isOuter[root] = true
 		}
 	}
 	within := func(name string) bool {
-		for _, o := range outer {
-			if strings.HasPrefix(name, o) {
-				return true
-			}
+		_, in := rootOf(name)
+		return in
+	}
+	filesOf := map[string][]savesImportEntry{}
+	for _, e := range entries {
+		if r, in := rootOf(e.name); in {
+			filesOf[r] = append(filesOf[r], e)
 		}
-		return false
 	}
 	if len(outer) > savesImportMaxSaves {
 		res.Error, res.Message = "bad_backup", "too many saves in the zip"
@@ -319,6 +336,11 @@ func (a *App) SavesImport(p string) SavesImportResult {
 		}
 		name, made, err := savesImportCopy(folder, path.Base(e.name), in, int64(e.file.UncompressedSize64))
 		in.Close()
+		if err != nil && !errors.Is(err, errSavesImportBad) {
+			// the saves folder failed, not the copy: nothing after it would go either
+			res.Error, res.Message = "io", err.Error()
+			return res
+		}
 		if err != nil {
 			skip(e.name, "bad_backup")
 			continue
@@ -327,12 +349,7 @@ func (a *App) SavesImport(p string) SavesImportResult {
 	}
 	// the saves in the open
 	for _, root := range outer {
-		var files []savesImportEntry
-		for _, e := range entries {
-			if strings.HasPrefix(e.name, root) {
-				files = append(files, e)
-			}
-		}
+		files := filesOf[root]
 		shown := strings.TrimSuffix(root, "/")
 		if shown == "" {
 			shown = filepath.Base(p)
@@ -378,6 +395,9 @@ func (a *App) SavesImport(p string) SavesImportResult {
 	return res
 }
 
+// errSavesImportBad marks what is wrong with the copy that came (not with the saves folder of this PC).
+var errSavesImportBad = errors.New("not a copy MaxPack made")
+
 // savesImportCopy puts a copy MaxPack made (in, of size bytes, called was) in folder under the name its manifest
 // gives it: the one it has when that is a copy's name of the same save, else one made of the manifest and its date.
 // made false when a file of that name is there already (it is never written over).
@@ -389,8 +409,11 @@ func savesImportCopy(folder, was string, in io.Reader, size int64) (name string,
 	part := tmp.Name()
 	defer os.Remove(part)
 	n, err := io.Copy(tmp, io.LimitReader(in, size+1))
+	if err != nil && savesImportReadError(err) {
+		err = fmt.Errorf("%w: %v", errSavesImportBad, err)
+	}
 	if err == nil && n != size {
-		err = errors.New("the file is not the size the zip says")
+		err = fmt.Errorf("%w: the file is not the size the zip says", errSavesImportBad)
 	}
 	if err == nil {
 		err = tmp.Sync()
@@ -403,7 +426,7 @@ func savesImportCopy(folder, was string, in io.Reader, size int64) (name string,
 	}
 	m, err := savesImportManifest(part)
 	if err != nil {
-		return "", false, err
+		return "", false, fmt.Errorf("%w: %v", errSavesImportBad, err)
 	}
 	letter := "o"
 	if m.kind == "encrypted" {
@@ -413,7 +436,13 @@ func savesImportCopy(folder, was string, in io.Reader, size int64) (name string,
 	if got := savesImportCopyName.FindStringSubmatch(was); !savesValidName(was) || got == nil || got[1] != m.title || got[2] != m.dir || got[3] != m.uid || got[4] != letter {
 		when, perr := time.Parse(time.RFC3339, m.created)
 		if perr != nil {
+			// no date of its own: the one its name had, else now
 			when = time.Now().UTC()
+			if at := savesImportNameDate.FindStringSubmatch(was); at != nil {
+				if named, nerr := time.Parse("20060102-150405", at[1]); nerr == nil {
+					when = named
+				}
+			}
 		}
 		name = fmt.Sprintf("%s_%s_%s_%s_%s.mpsave", m.title, m.dir, m.uid, when.UTC().Format("20060102-150405"), letter)
 		// a date no name can carry (a year of five digits): now
@@ -425,11 +454,22 @@ func savesImportCopy(folder, was string, in io.Reader, size int64) (name string,
 	// time in a copy's name is free, the rest is its manifest's)
 	got := savesImportCopyName.FindStringSubmatch(name)
 	if !savesValidName(name) || got == nil {
-		return "", false, errors.New("the copy's manifest gives no name MaxPack takes")
+		return "", false, fmt.Errorf("%w: its manifest gives no name MaxPack takes", errSavesImportBad)
 	}
 	when, perr := time.Parse("20060102-150405", name[len(name)-len("20060102-150405_o.mpsave"):len(name)-len("_o.mpsave")])
 	if perr != nil {
-		return "", false, errors.New("the copy's manifest gives no name MaxPack takes")
+		return "", false, fmt.Errorf("%w: its manifest gives no name MaxPack takes", errSavesImportBad)
+	}
+	// the same copy is there under another time (taken before, when it said none): that one
+	head, tail := m.title+"_"+m.dir+"_"+m.uid+"_", "_"+letter+".mpsave"
+	if there, rerr := os.ReadDir(folder); rerr == nil {
+		for _, e := range there {
+			other := e.Name()
+			if !e.IsDir() && other != name && strings.HasPrefix(other, head) && strings.HasSuffix(other, tail) && savesValidName(other) &&
+				savesImportSameFile(part, filepath.Join(folder, other)) {
+				return other, false, nil
+			}
+		}
 	}
 	for i := 0; i < 100; i++ {
 		if i > 0 {
@@ -467,16 +507,41 @@ func savesImportSameFile(a, b string) bool {
 	return na >= 0 && na == nb && sa == sb
 }
 
+// a hard link (a test stands in for a disk that has none)
+var savesImportLink = os.Link
+
 // savesImportPlace gives part the name to, unless a file is there: made false then.
 func savesImportPlace(part, to string) (made bool, err error) {
 	if _, err := os.Lstat(to); err == nil {
 		return false, nil
 	}
-	if err := os.Link(part, to); err != nil {
+	if err := savesImportLink(part, to); err != nil {
 		if _, serr := os.Lstat(to); serr == nil {
 			return false, nil
 		}
-		if err := os.Rename(part, to); err != nil {
+		// a disk with no links (FAT, exFAT): a new file of that name, made only if none is there, never a rename
+		// that could take the place of one that came meanwhile
+		in, err := os.Open(part)
+		if err != nil {
+			return false, err
+		}
+		defer in.Close()
+		out, err := os.OpenFile(to, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+		if errors.Is(err, os.ErrExist) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		_, err = io.Copy(out, in)
+		if err == nil {
+			err = out.Sync()
+		}
+		if cerr := out.Close(); err == nil {
+			err = cerr
+		}
+		if err != nil {
+			os.Remove(to)
 			return false, err
 		}
 	}

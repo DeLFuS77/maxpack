@@ -388,12 +388,15 @@ func TestSavesSFO(t *testing.T) {
 	if title, dir, uid, account, ok := savesImportSlot(fields, ""); !ok || title != "PPSA00001" || dir != "Auto" || uid != "11dcf0c6" || account != "0102030405060708" {
 		t.Fatalf("slot = %s %s %s %s %v", title, dir, uid, account, ok)
 	}
-	for i := range sfo[:40] {
-		cut := append([]byte(nil), sfo...)
-		cut[i] ^= 0xff
-		savesSFO(cut) // must not panic
+	// its head, its index and its keys, a byte at a time, and every length of it: fields or none, never a panic
+	for i := range sfo[:200] {
+		for _, with := range []byte{0x00, 0x7f, 0x80, 0xff} {
+			cut := append([]byte(nil), sfo...)
+			cut[i] = with
+			savesImportSlot(savesSFO(cut), "a/")
+		}
 	}
-	for n := 0; n < len(sfo); n += 7 {
+	for n := 0; n < len(sfo); n++ {
 		savesSFO(sfo[:n])
 	}
 	if savesSFO([]byte("not a param.sfo at all")) != nil || savesSFO(nil) != nil {
@@ -544,5 +547,101 @@ func TestSavesImportTitleInAFolder(t *testing.T) {
 	}
 	if title, dir, _, _, ok := savesImportSlot(bare, "saves (CUSA00002)/Slot/"); !ok || title != "CUSA00002" || dir != "Slot" {
 		t.Errorf("a title id alone in a folder's name = %s %s %v", title, dir, ok)
+	}
+}
+
+// TestSavesImportRoots: which folders are saves. A zip that is itself a save's folder (sce_sys at its top) is one
+// save, with everything in it; a save's folder inside another's is that one's files; and a folder is only of the
+// save whose folder it is in, not of one whose name it begins with.
+func TestSavesImportRoots(t *testing.T) {
+	a, dir := newSavesApp(t, &fakeSavesConsole{})
+	top := filepath.Join(t.TempDir(), "PPSA00001 my save.zip")
+	writeZip(t, top, zipFile{"sce_sys/param.sfo", fakeSaveSFO("PPSA00001", "Auto", 1)}, zipFile{"data", []byte("d")},
+		zipFile{"inner/sce_sys/param.sfo", fakeSaveSFO("PPSA00009", "Other", 1)}, zipFile{"inner/data", []byte("i")})
+	res := a.SavesImport(top)
+	if res.Error != "" || res.Made != 1 || !strings.HasPrefix(res.Names[0], "PPSA00001_Auto_00000001_") {
+		t.Fatalf("a zip that is a save's folder = %+v", res)
+	}
+	got := zipEntries(t, filepath.Join(dir, res.Names[0]))
+	if string(got["files/data"]) != "d" || string(got["files/inner/data"]) != "i" || got["files/inner/sce_sys/param.sfo"] == nil {
+		t.Errorf("the save's files are not all in its copy")
+	}
+
+	a2, dir2 := newSavesApp(t, &fakeSavesConsole{})
+	beside := filepath.Join(t.TempDir(), "two.zip")
+	writeZip(t, beside, zipFile{"a/sce_sys/param.sfo", fakeSaveSFO("PPSA00002", "One", 1)}, zipFile{"a/data", []byte("a")},
+		zipFile{"ab/sce_sys/param.sfo", fakeSaveSFO("PPSA00003", "Two", 1)}, zipFile{"ab/data", []byte("ab")},
+		zipFile{"abc/loose.txt", []byte("of no save")})
+	res = a2.SavesImport(beside)
+	if res.Error != "" || res.Made != 2 || len(res.Skipped) != 0 {
+		t.Fatalf("two saves side by side = %+v", res)
+	}
+	for _, name := range res.Names {
+		files := zipEntries(t, filepath.Join(dir2, name))
+		want := map[bool]string{true: "a", false: "ab"}[strings.HasPrefix(name, "PPSA00002_")]
+		if len(files) != 3 || string(files["files/data"]) != want {
+			t.Errorf("%s has %d entries and data %q, want 3 and %q", name, len(files), files["files/data"], want)
+		}
+	}
+}
+
+// TestSavesImportNoDate: a copy that says no date of its own takes the one its name had, and taken again (whatever
+// it is called then) it is the copy there, not another.
+func TestSavesImportNoDate(t *testing.T) {
+	a, dir := newSavesApp(t, &fakeSavesConsole{})
+	var buf bytes.Buffer
+	w := zip.NewWriter(&buf)
+	zw, _ := w.CreateHeader(&zip.FileHeader{Name: "files/DATA", Method: zip.Store})
+	zw.Write([]byte("x"))
+	zw, _ = w.CreateHeader(&zip.FileHeader{Name: "manifest.json", Method: zip.Store})
+	zw.Write([]byte(`{"format":1,"kind":"decrypted","title_id":"PPSA00005","dir_name":"Auto","uid":"10000001","files":[{"path":"files/DATA","size":1,"sha256":"` + strings.Repeat("0", 64) + `"}]}`))
+	w.Close()
+	from := t.TempDir()
+	// a name of another save than its manifest says, with a date
+	named := filepath.Join(from, "PPSA00009_Wrong_10000001_20261105-121314_o.mpsave")
+	os.WriteFile(named, buf.Bytes(), 0o644)
+	first := a.SavesImport(named)
+	if first.Error != "" || first.Made != 1 || first.Names[0] != "PPSA00005_Auto_10000001_20261105-121314_o.mpsave" {
+		t.Fatalf("a copy with no date = %+v", first)
+	}
+	plain := filepath.Join(from, "save.mpsave")
+	os.WriteFile(plain, buf.Bytes(), 0o644)
+	again := a.SavesImport(plain)
+	if again.Error != "" || again.Made != 0 || again.Names[0] != first.Names[0] {
+		t.Fatalf("the same copy again = %+v", again)
+	}
+	if got := folderNames(t, dir); len(got) != 1 {
+		t.Fatalf("the saves folder has %v", got)
+	}
+}
+
+// TestSavesImportNoLinks: on a disk with no hard links (FAT, exFAT) a copy still takes its name, and never the place
+// of a file that is there.
+func TestSavesImportNoLinks(t *testing.T) {
+	was := savesImportLink
+	savesImportLink = func(string, string) error { return os.ErrInvalid }
+	defer func() { savesImportLink = was }()
+	a, dir := newSavesApp(t, &fakeSavesConsole{})
+	src := filepath.Join(t.TempDir(), "friend.zip")
+	writeZip(t, src, zipFile{"s/sce_sys/param.sfo", fakeSaveSFO("PPSA00001", "Auto", 1)}, zipFile{"s/data", []byte("0123456789")})
+	res := a.SavesImport(src)
+	if res.Error != "" || res.Made != 1 {
+		t.Fatalf("result = %+v", res)
+	}
+	if _, err := savesOpenCopy(filepath.Join(dir, res.Names[0])); err != nil {
+		t.Fatalf("the copy does not open: %v", err)
+	}
+	if got := folderNames(t, dir); len(got) != 1 {
+		t.Fatalf("the saves folder has %v", got)
+	}
+	part := filepath.Join(dir, "new.part")
+	os.WriteFile(part, []byte("new"), 0o644)
+	there := filepath.Join(dir, "there.mpsave")
+	os.WriteFile(there, []byte("old"), 0o644)
+	if made, err := savesImportPlace(part, there); made || err != nil {
+		t.Fatalf("placing over a file = %v, %v", made, err)
+	}
+	if data, _ := os.ReadFile(there); string(data) != "old" {
+		t.Error("a file that was there was written over")
 	}
 }

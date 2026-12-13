@@ -1011,7 +1011,7 @@ texts.en = {
   savesRestoreStarted: "The console is restoring the backup.",
   savesDownloaded: "Downloaded to",
   savesUploaded: "Uploaded: it is with the console's backups.",
-  savesDropOnly: "Only backups (.mpsave) can be dropped here.",
+  savesDropOnly: "Only backups (.mpsave) and zips with saves can be dropped here.",
   savesDriveConsole: "Console",
   savesDriveAuto: "Automatic",
   savesDownloading: "Downloading",

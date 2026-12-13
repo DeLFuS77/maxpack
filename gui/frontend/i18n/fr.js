@@ -1011,7 +1011,7 @@ texts.fr = {
   savesRestoreStarted: "La console restaure la copie.",
   savesDownloaded: "Téléchargée dans",
   savesUploaded: "Envoyée : elle est avec les copies de la console.",
-  savesDropOnly: "Seules les copies (.mpsave) peuvent être déposées ici.",
+  savesDropOnly: "Seules les copies (.mpsave) et les zips de sauvegardes peuvent être déposés ici.",
   savesDriveConsole: "Console",
   savesDriveAuto: "Automatique",
   savesDownloading: "Téléchargement",

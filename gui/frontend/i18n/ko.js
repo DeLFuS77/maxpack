@@ -1011,7 +1011,7 @@ texts.ko = {
   savesRestoreStarted: "콘솔이 백업을 복원하는 중입니다.",
   savesDownloaded: "다운로드 위치",
   savesUploaded: "업로드됨: 콘솔의 백업에 있습니다.",
-  savesDropOnly: "여기에는 백업(.mpsave)만 놓을 수 있습니다.",
+  savesDropOnly: "여기에는 백업(.mpsave)과 세이브가 든 zip만 놓을 수 있습니다.",
   savesDriveConsole: "콘솔",
   savesDriveAuto: "자동",
   savesDownloading: "다운로드 중",

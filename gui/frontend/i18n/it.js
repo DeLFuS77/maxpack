@@ -1011,7 +1011,7 @@ texts.it = {
   savesRestoreStarted: "La console sta ripristinando la copia.",
   savesDownloaded: "Scaricata in",
   savesUploaded: "Caricata: è con le copie della console.",
-  savesDropOnly: "Qui si possono rilasciare solo copie (.mpsave).",
+  savesDropOnly: "Qui si possono rilasciare solo copie (.mpsave) e zip con salvataggi.",
   savesDriveConsole: "Console",
   savesDriveAuto: "Automatica",
   savesDownloading: "Download",

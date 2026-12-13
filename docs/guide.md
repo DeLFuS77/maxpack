@@ -573,7 +573,8 @@ no longer has installed come under **Not installed**. **User** chooses whose sav
 on** the drive of the console the copies go to.
 
 **A save somebody else gave you** comes as a `.zip`. Under the list, with this PC's folder, **Add a save from
-someone else…** asks for that file and takes the saves in it into your saves folder; the list then opens on
+someone else…** asks for that file (or drop the `.zip` on the Saves section) and takes the saves in it into
+your saves folder; the list then opens on
 their game, where they show as a copy tagged **On this PC** and **Another user's**. Put it on the console (the
 arrow on its line) and **Restore** it, which puts it into your own save of that game (play and save once first,
 so the console has a save to put it in). When it is of the same game of another region, which you have no save

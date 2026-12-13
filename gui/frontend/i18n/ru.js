@@ -1014,7 +1014,7 @@ texts.ru = {
   savesRestoreStarted: "Консоль восстанавливает копию.",
   savesDownloaded: "Скачано в",
   savesUploaded: "Загружено: копия среди копий консоли.",
-  savesDropOnly: "Сюда можно перетаскивать только копии (.mpsave).",
+  savesDropOnly: "Сюда можно перетаскивать только копии (.mpsave) и zip-архивы с сохранениями.",
   savesDriveConsole: "Консоль",
   savesDriveAuto: "Автоматическая",
   savesDownloading: "Скачивание",

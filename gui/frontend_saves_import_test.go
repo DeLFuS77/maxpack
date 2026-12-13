@@ -33,6 +33,16 @@ console.log(vm.runInContext(` + "`" + `(() => {
   const left = "Some saves in it could not be read.";
   same("two made", savesImportText({ error: "", names: ["a", "b"], made: 2, skipped: [] }), made);
   same("already here", savesImportText({ error: "", names: ["a"], made: 0, skipped: [] }), there);
+  same("one made, one already here", savesImportText({ error: "", names: ["a", "b"], made: 1, skipped: [] }), "Saves added: 1 " + there);
+  // what is dropped on the section: a backup goes up to the console, a zip is taken in, the rest is told
+  same("dropped", savesDropPlan(["C:/a/x.mpsave", "C:/a/friend.ZIP", "C:/a/photo.jpg", "C:/a/y.zip"]), { upload: ["C:/a/x.mpsave"], take: ["C:/a/friend.ZIP", "C:/a/y.zip"], other: 1 });
+  same("nothing dropped", savesDropPlan(null), { upload: [], take: [], other: 0 });
+  // the list opens on the game of a save just added once it has it, and then stays where the user goes
+  saves.selected = "PPSA00001"; saves.wanted = "PPSA00002";
+  same("not in the list yet", [savesWanted([{ tid: "PPSA00001" }]), saves.wanted], ["PPSA00001", "PPSA00002"]);
+  same("in the list", [savesWanted([{ tid: "PPSA00001" }, { tid: "PPSA00002" }]), saves.wanted], ["PPSA00002", ""]);
+  saves.selected = "PPSA00001";
+  same("asked no more", savesWanted([{ tid: "PPSA00001" }, { tid: "PPSA00002" }]), "PPSA00001");
   same("no save", savesImportText({ error: "nothing", names: [], made: 0, skipped: [] }), nothing);
   // a sealed save is never dropped without a word, with others made or alone
   same("made and sealed", savesImportText({ error: "", names: ["a", "b"], made: 2, skipped: [{ name: "x", why: "encrypted" }] }), made + " " + sealed);

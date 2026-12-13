@@ -56,6 +56,21 @@ console.log(vm.runInContext(` + "`" + `(() => {
   // and the console's saves of that game, of her own user, may take it
   const users = [{ uid: "10000001", saves: [{ title_id: "PPSA07642", dir: "SAVEFILE00", size: 100 }, { title_id: "PPSA03396", dir: "SAVEFILE00", size: 100 }] }];
   same("games it may go into", savesRestoreGames(users, savesSlotOf(files[0].name)).map(g => g[0]), ["PPSA07642", "PPSA03396"]);
+  // put on the console, the friend's copy is still under her game: her save of the same name can take it, so the
+  // game's page offers Restore, into her own save; an exact copy of another user stays apart (it goes nowhere here)
+  const mine = [{ title_id: "PPSA07642", dir: "SAVEFILE00", size: 100, main_title: "Game" }, { title_id: "PPSA07642", dir: "PROFILE", size: 100, main_title: "Game" }];
+  const up = [{ name: files[0].name, size: 10, mtime: 500, drive: "internal" }, { name: files[1].name, size: 10, mtime: 500, drive: "internal" },
+    { name: "PPSA07642_SAVEFILE00_10000001_20261213-101400_o.mpsave", size: 10, mtime: 480, drive: "internal" },
+    { name: "PPSA07642_SAVEFILE00_0a0b0c0d_20261213-101500_x.mpsave", size: 10, mtime: 500, drive: "internal" }];
+  const groups = savesGroups(mine, up, "10000001", new Map());
+  const game = groups.games.find(g => g.tid === "PPSA07642");
+  same("an exact copy of another user is apart", groups.loose.map(b => b.name), [up[3].name]);
+  const onBoth = savesAllCopies(game, pc.games.find(g => g.tid === "PPSA07642"));
+  // her own copy made a minute before is another copy, never one with the friend's
+  same("the copies of the game", onBoth.map(c => [c.uid, c.console, c.pc, c.items.map(i => i.dir).sort()]),
+    [["0a0b0c0d", true, true, ["PROFILE", "SAVEFILE00"]], ["10000001", true, false, ["SAVEFILE00"]]]);
+  const hers = [{ uid: "10000001", saves: mine }];
+  same("Restore puts it into her own saves", savesPlanFor(onBoth[0].backups, hers, "PPSA07642", "10000001").map(x => x.dir).sort(), ["PROFILE", "SAVEFILE00"]);
   return problems.join("\\n");
 })()` + "`" + `, context));
 `

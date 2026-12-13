@@ -574,9 +574,11 @@ on** the drive of the console the copies go to.
 
 **A save somebody else gave you** comes as a `.zip`. Under the list, with this PC's folder, **Add a save from
 someone else…** asks for that file and takes the saves in it into your saves folder; the list then opens on
-their game, where they show as a copy tagged **On this PC** and **Another user's**. Put it on the console and
-**Restore** it into your own save of that game (play and save once first, so the console has a save to put it
-in); for the same game of another region, choose that game when Restore asks. A save that is still locked by
+their game, where they show as a copy tagged **On this PC** and **Another user's**. Put it on the console (the
+arrow on its line) and **Restore** it, which puts it into your own save of that game (play and save once first,
+so the console has a save to put it in). When it is of the same game of another region, which you have no save
+of, the copy is listed on the console under **Backups with no save** at the end of the list: Restore there and
+choose your game. A save that is still locked by
 the console that made it (a console's own USB export, or Save Wizard's files) cannot be opened yet: MaxPack
 says so and leaves it.
 

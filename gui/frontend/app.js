@@ -5271,7 +5271,9 @@ function savesGroups(list, backups, uid, known) {
     game.saves.push({ save: s, label: savesSaveName(s, game.name), backups: [] });
   }
   for (const b of [...backups].sort((x, y) => (y.mtime || 0) - (x.mtime || 0))) {
-    const slot = savesSlotOf(b.name), game = slot && slot.uid === uid ? games.get(slot.tid) : null;
+    // the user's own, and a copy for another user whoever made it (a friend's, added from a file): it goes into
+    // this user's save of the same name
+    const slot = savesSlotOf(b.name), game = slot && (slot.uid === uid || slot.kind === "o") ? games.get(slot.tid) : null;
     const entry = game ? game.saves.find(e => e.save.dir === slot.dir) : null;
     if (!entry) { loose.push(b); continue; }
     entry.backups.push(b);
@@ -5309,8 +5311,8 @@ function savesSets(game) {
   let last = null;
   for (const item of all) {
     const set = sets[sets.length - 1];
-    if (!set || set.kind !== item.slot.kind || (last.backup.mtime || 0) - (item.backup.mtime || 0) > savesSetGap || set.items.some(i => i.dir === item.dir)) {
-      sets.push({ kind: item.slot.kind, mtime: item.backup.mtime || 0, size: 0, items: [] });
+    if (!set || set.kind !== item.slot.kind || set.uid !== item.slot.uid || (last.backup.mtime || 0) - (item.backup.mtime || 0) > savesSetGap || set.items.some(i => i.dir === item.dir)) {
+      sets.push({ kind: item.slot.kind, uid: item.slot.uid, mtime: item.backup.mtime || 0, size: 0, items: [] });
     }
     const into = sets[sets.length - 1];
     into.items.push(item);

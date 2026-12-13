@@ -1193,7 +1193,9 @@ into a new copy for another user (`files/<path>` stored, then `manifest.json` wi
 only then named `<title id>_<dir>_<user>_<date>-<time>_o.mpsave`. The game is the param.sfo's `TITLE_ID`, the
 save its `SAVEDATA_DIRECTORY`, the user the one in `PARAMS` (`00000000` when it says none); what the param.sfo
 does not say is taken from the folder (`<user>_<title id>_<dir>`, as Apollo Save Tool names it, or a title id
-above and the folder's own name). The saves of one file get one time, so the list shows them as one copy, and
+above and the folder's own name). On the console, a copy for another user is listed under the save of its
+name of the user shown, whoever made it (it restores into that save); an exact one only under its own user's.
+The saves of one file get one time, so the list shows them as one copy, and
 the same files taken again give the copy made before (unless the editor changed it since). One file may put
 at most 32 GiB in the saves folder, 8 GiB a save. Left and told: a save with a file name no copy can have
 that is not UTF-8, the same file twice, or a name that is a file and a folder at once (a copy that left files out

@@ -391,6 +391,26 @@ See [Repair data](#repair-data). Under a game made from a dump that carried the 
 package's files it also says whether that dump was complete ("Complete: all 1234 files of the original
 package", or how many are missing); without it, from the list the dump tool wrote, whether the copy
 had every file it wrote ("All 95 files the dump tool wrote are here", or "Damaged copy: ...").
+Once checked, each row says what it found in a few words: **All good**; **Good, but incomplete** (the file
+is whole, but the game it was made from lacked some files); **Damaged — it can be repaired** (it has
+repair data of its own, and **Repair** is under it); **Damaged — it cannot be repaired** (no repair data,
+or too much damage for them: make it again from the original game); or **It cannot be checked** (an image
+MaxPack did not make). The lines about completeness and repair data are folded under **Advanced
+options** on the row.
+
+### Compare
+
+Takes two `.p5z` of the same game, **Before** and **After**, and says what changed between them: "Version
+1.05 changes 132 files", with how many files are new, changed and removed, how much the files that
+differ take, and the DLC one has and the other does not. It reads only the two indexes: it takes
+seconds and changes neither file. Drop the two `.p5z` on the window, or choose each one; whatever the
+order, the older version goes Before. Two `.p5z` of different games are not compared ("They are
+different games"). One the engine cannot read, damaged or left half updated, is named, with **Verify
+it**. **Advanced options**, folded, has the list of the files that differ, with a filter (all, new,
+changed, removed), a search and **Copy the list**. The card of a `.p5z` in Details has **Compare with
+another version…**, which opens Compare with that `.p5z` Before. The section shows when the engine
+compares (`maxpack --capabilities` says `"compare":true`). The command line's `maxpack compare` does the
+same (see [compare](#compare-two-versions-of-a-game)).
 
 ### Details
 
@@ -855,6 +875,7 @@ maxpack unpack <game.p5z|game.exfat|game.ffpkg|game.ffpfs|game.ffpfsc> --folder|
 maxpack add <game.p5z> --dlc <DLC> [--dlc ...] [options]
 maxpack update <game.p5z> <new dump> [options]
 maxpack compact <in.p5z> -o <out.p5z> [--threads N]
+maxpack compare <before.p5z> <after.p5z> [--json]
 maxpack info <game.p5z|game.exfat|game.ffpkg|game.ffpfs|game.ffpfsc>
 maxpack info --json <folder|image|package|game.p5z>
 maxpack info --play <game.p5z>
@@ -1449,6 +1470,30 @@ is still 0. An image without `maxpack.sums` was not made by MaxPack: it stops wi
 was not made by MaxPack (it has no maxpack.sums)", the code `not_maxpack` and exit code 1, and nothing is
 written. One whose `maxpack.sums` is damaged (or that cannot be read as an exFAT, UFS2 or PFS image) stops
 the same way with what is wrong and the code `invalid`, as `verify --quick` says it.
+
+### `compare`: two versions of a game
+
+```
+maxpack compare "D:\games\MyGame v1.02.p5z" "D:\games\MyGame v1.05.p5z"
+maxpack compare "D:\games\MyGame v1.02.p5z" "D:\games\MyGame v1.05.p5z" --json
+```
+
+Says which files of the game two `.p5z` of it differ in: new (only in the second), changed (in both,
+with another size or SHA-256) and removed (only in the first), from their indexes alone. Nothing is
+decompressed and nothing is written, so it takes seconds whatever the size. A file's date is not
+compared. It prints the title and the two versions, the counts, what an update would store (the
+files new and changed, before compressing; when that is more than half of the game, it says that
+compressing the new version whole gives a smaller `.p5z`), the DLC folders (`addcont0/`...) only one of
+the two has, then a line per file that differs.
+
+With `--json` it prints one object: `ok`, `title_id`, `name`, `old_version`, `new_version`,
+`same_files`, `new_files`, `changed_files`, `removed_files`, `new_bytes`, `changed_bytes`,
+`removed_bytes`, `update_bytes`, `total_bytes`, `mostly_changed`, `dlc` (`added` and `removed`) and
+`files` (each with `path`, `status`: `new`, `changed` or `removed`, `old_size` and `new_size`). When
+it cannot compare them it prints `ok: false`, `error`, `which` (1 or 2, the file it is about, 0 for
+both) and `message`, and exits with 1: `other_game` (two different games), `not_p5z`, `unreadable`
+(a damaged index), or `interrupted_append` (a `.p5z` whose update was cut: open it with MaxPack
+first, `verify --quick` for one, and it is undone). A wrong use exits with 2.
 
 ### `verify`: check
 

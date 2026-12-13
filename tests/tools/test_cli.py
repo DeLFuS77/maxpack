@@ -1396,6 +1396,28 @@ check("update_cli", rc == 0 and res.get("ok") is True and res.get("new_files") =
       and res.get("added_bytes") == os.path.getsize(gp) - before and res.get("unused_bytes", 0) > 0
       and res.get("nothing") is False and res.get("par2") is False, str(res) + err[-300:])
 check("update_cli_comparing", any(e.get("event") == "progress" and e.get("phase") == "comparing" for e in evs), so[-500:])
+# compare: the .p5z of version 1 against the one that grew into version 2, from their indexes alone
+g1 = fresh(os.path.join(TMP, "grow_v1.p5z"))
+rc, so, err = run("pack", GAME, "-o", g1, "--p5z", "--threads", "2")
+check("compare_pack", rc == 0, err[-300:])
+g1_bytes = open(g1, "rb").read()
+rc, so, err = run("compare", g1, gp, "--json")
+d = json.loads(so or "{}") if rc == 0 else {}
+check("compare_json", rc == 0 and d.get("ok") is True and d.get("new_files") == 1 and d.get("changed_files") == 1
+      and d.get("removed_files") == 0 and d.get("new_version") == "01.001.000" and d.get("same_files", 0) > 0
+      and [f.get("path") for f in d.get("files", []) if f.get("status") == "new"] == ["data/new_cli.bin"]
+      and d.get("update_bytes") == d.get("new_bytes", -1) + d.get("changed_bytes", -1)
+      and d.get("dlc") == {"added": [], "removed": []}, so[-500:] + err[-300:])
+check("compare_writes_nothing", open(g1, "rb").read() == g1_bytes)
+rc, so, err = run("compare", g1, g1)
+check("compare_text_same", rc == 0 and "The same" in so, so + err)
+rc, so, err = run("compare", g1, GAME, "--json")
+d = json.loads(so or "{}") if so.strip() else {}
+check("compare_not_p5z", rc == 1 and d.get("ok") is False and d.get("error") == "not_p5z" and d.get("which") == 2, so + err)
+rc, so, err = run("compare", g1)
+check("compare_usage", rc == 2, err[-200:])
+rc, so, _ = run("--capabilities")
+check("capabilities_compare", rc == 0 and json.loads(so).get("compare") is True, so)
 rc, so, err = run("info", "--json", gp)
 d = json.loads(so or "{}") if rc == 0 else {}
 check("info_json_grown", rc == 0 and d.get("grown") == 1 and d.get("unused_bytes", 0) > 0 and d.get("recovered") is False

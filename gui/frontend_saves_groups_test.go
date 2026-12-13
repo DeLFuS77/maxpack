@@ -255,6 +255,8 @@ console.log(vm.runInContext(` + "`" + `(() => {
     pf("PPSA07642_2a2b2c2d_20261201-101500.zip", ["PPSA07642_SAVEFILE00_2a2b2c2d_20111231-100000_x.mpsave"]),                     // a zip only here
   ], new Map()).games[0];
   const copies = savesAllCopies(setGame, acFiles);
+  // a copy the console has is shown by the time in its files' names, not by when the console got them
+  same("when a copy was made", copies.filter(c => c.console).every(c => c.named === Math.max(...c.backups.map(b => savesSlotOf(b.name).secs))), true);
   // when: the console's own time of a copy it has (its clock, as its saves' times), the time in the names for one only here
   same("the copies of a game", copies.map(c => [c.kind, c.uid, c.console, c.pc, c.items.map(i => i.dir).join("+"), c.loose.length, c.zips.length, c.secs]), [
     ["o", "2a2b2c2d", false, true, "SAVEFILE00+SAVEFILE0P", 2, 0, Date.UTC(2012, 0, 1, 10, 0, 5) / 1000],

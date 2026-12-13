@@ -76,7 +76,7 @@ var metadataSchema = []string{
 const SavedataRoot = "savedata_prospero"
 
 // savePath is the console path of a title's save folder for a given user, e.g.
-// "/user/home/11dcf0c6/savedata_prospero/PPSA01325".
+// "/user/home/1a2b3c4d/savedata_prospero/PPSA01325".
 func savePath(destUserID uint64, titleID string) string {
 	return fmt.Sprintf("/user/home/%08x/%s/%s", destUserID, SavedataRoot, titleID)
 }

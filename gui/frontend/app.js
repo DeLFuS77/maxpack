@@ -2353,6 +2353,11 @@ let toastTimer = 0;
 function toast(text) {
   if (!text) return;
   clearTimeout(toastTimer);
+  // a dialog is drawn over the whole page, its dimmed backdrop included: what is said while one is open goes inside
+  // it, to be over the backdrop too, and back to the page when the dialog closes
+  const over = [...document.querySelectorAll("dialog[open]")].filter(dialog => dialog.matches(":modal")).pop();
+  if ($("toast").parentNode !== (over || document.body)) (over || document.body).append($("toast"));
+  if (over) over.addEventListener("close", () => { if (over.contains($("toast"))) document.body.append($("toast")); }, { once: true });
   $("toast").textContent = text;
   $("toast").hidden = false;
   toastTimer = setTimeout(() => { $("toast").hidden = true; }, 4000);
@@ -5332,7 +5337,10 @@ function savesSets(game) {
 // and pc (where it is), backups (the console's), loose and zips (this PC's). The newest first.
 function savesAllCopies(game, files) {
   const labels = new Map((game ? game.saves : []).map(entry => [entry.save.dir, entry.label]));
+  // (named: when the copy was made by its files' names. The console's own time of a file is when it got there, which
+  // for a copy sent from this PC, one changed here, is another day by a clock that may be years off)
   const copies = (game ? savesSets(game) : []).map(set => ({ kind: set.kind, uid: set.items[0].slot.uid, secs: set.mtime, size: set.size,
+    named: Math.max(...set.items.map(i => i.slot.secs || 0)),
     items: set.items.map(i => ({ name: i.backup.name, dir: i.dir, label: i.label })), backups: set.items.map(i => i.backup), loose: [], zips: [] }));
   const owner = new Map();
   for (const copy of copies) for (const item of copy.items) owner.set(item.name, copy);
@@ -5441,7 +5449,7 @@ function savesFileGroups(files, names) {
 function savesErrorText(error, code, detail) {
   const byError = { no_console: "savesErrNoConsole", unreachable: "consoleUnreachable", bad_code: "savesErrCode", locked: "savesErrLocked",
     receive_off: "consoleReceiveOff", old_console: "savesErrOld", bad_name: "savesErrName", exists: "savesErrExists", io: "savesErrIo",
-    cancelled: "savesErrCancelled", stopped: "savesErrCancelled", busy: "savesErrBusy", cheat: "savesCheatFailed",
+    cancelled: "savesErrCancelled", stopped: "savesErrCancelled", busy: "savesErrBusy", cheat: "savesCheatFailed", open_failed: "savesErrOpenFailed", seal_failed: "savesErrSealFailed", no_base: "savesErrNoBase",
     bad_account: "savesErrAccount", bad_user: "savesErrUser", bad_backup: "savesErrBackup", no_network: "savesErrNetwork",
     transfer: "savesErrTransfer", bad_title: "savesErrTitle", same_game: "savesErrSameGame", other_platform: "savesErrPlatform",
     ps4_convert: "savesErrPs4Convert" };
@@ -5453,7 +5461,7 @@ function savesErrorText(error, code, detail) {
   const key = error === "console" ? byCode[code] : byError[error];
   const text = key ? t(key) : t("savesErrOther");
   if (error === "cheat" && detail) return text + " " + detail;
-  return detail && (!key || error === "io" || error === "console") ? text + " (" + detail + ")" : text;
+  return detail && (!key || error === "io" || error === "console" || error === "open_failed" || error === "seal_failed") ? text + " (" + detail + ")" : text;
 }
 
 // a save's backups: the ones the user made apart from the automatic ones (what a restore wrote over)
@@ -5526,10 +5534,18 @@ async function loadSaves() {
   if (["bad_code", "locked", "receive_off", "no_console", "old_console"].includes(view.error)) leaveSaves();
   else if (state.section === "saves" && !saves.timer) enterSavesTimer();
   // painted again only when something changed: a repaint loses the focus of a button
+  // (the backup copies brought from another console: what Open for cheats and Prepare to send back are for)
+  view.brought = await go.call("SavesBrought").catch(() => []) || [];
   const changed = JSON.stringify(view) !== JSON.stringify(saves.view);
   saves.view = view;
   if (state.section === "saves" && changed) paintSaves();
 }
+
+// a backup copy brought from another console (the Go side reads it in the copy), and a copy for another user of a
+// save that has one: the same game, save and user in their names
+const savesSameSave = name => String(name).slice(0, -"20120116-220000_x.mpsave".length);
+const savesIsBrought = name => ((saves.view && saves.view.brought) || []).includes(name);
+const savesBroughtBase = name => /_o\.mpsave$/.test(name) && ((saves.view && saves.view.brought) || []).some(b => savesSameSave(b) === savesSameSave(name));
 
 function savesData() {
   return (saves.view && saves.view.data) || { users: [], backups: [], drives: [], job: null, last: null, games: {} };
@@ -5732,9 +5748,17 @@ function paintSavesDetail() {
     lines.push(li);
   }
 
+  // a number of the game (its money, an item's count) looked for between two copies kept on this PC
+  if (savesValueCopies(copies).length >= 2) {
+    const li = el("li", "saves-find");
+    li.append(el("span", "", t("savesValueHint")), savesButton(t("savesValue"), saves.busy, () => savesValueOpen(copies)));
+    lines.push(li);
+  }
+
   // 2. its copies, in one list: where each one is, and what can be done with it
   const copyLine = copy => {
-    const line = savesItem(savesDate(copy.secs), "");
+    // (a copy of one save alone says which: the copy of a save changed here is told from the game's whole copies)
+    const line = savesItem(savesDate(copy.named || copy.secs) + (copy.items.length === 1 && copy.items[0].label ? " · " + copy.items[0].label : ""), "");
     line.classList.add("saves-copyline");
     line.prepend(savesIcon("clock", "soft"));
     line.title = copy.items.map(i => i.label + ": " + i.name).join("\n");
@@ -5765,6 +5789,20 @@ function paintSavesDetail() {
     }
     const exact = copy.loose.find(f => savesSlotOf(f.name).kind === "x");
     if (exact) more.push(savesButton(t("savesTransfer"), saves.busy || failed, () => savesTransfer(exact)));
+    // the way back of that: a copy for another user of a save that has a backup copy here (one brought from another
+    // console) is put back into that save by the console, as a new backup copy to send
+    for (const f of copy.loose) {
+      if (!savesBroughtBase(f.name)) continue;
+      const label = (copy.items.find(i => i.name === f.name) || {}).label || savesSlotOf(f.name).dir;
+      more.push(savesButton(t("savesSealBack") + " · " + label, saves.busy || failed, () => savesRun(() => go.call("SavesSealBack", f.name), () => t("savesSealBackDone")), t("savesSealBackTip")));
+    }
+    // a backup copy is the save sealed (one brought from another console is only that): the console opens it into a
+    // copy the editor and the cheats take
+    for (const f of copy.loose) {
+      if (!savesIsBrought(f.name)) continue;
+      const label = (copy.items.find(i => i.name === f.name) || {}).label || savesSlotOf(f.name).dir;
+      more.push(savesButton(t("savesOpenBrought") + " · " + label, saves.busy || failed, () => savesRun(() => go.call("SavesOpenBrought", f.name), () => t("savesOpenBroughtDone")), t("savesOpenBroughtTip")));
+    }
     if (copy.zips.length && !copy.loose.length) more.push(savesButton(t("savesUnzip"), saves.busy, () => savesUnzip(copy.zips[0], false), t("savesUnzipTip")));
     if (copy.console && copy.pc) more.push(savesButton(t("savesSetDownload"), saves.busy || failed, () => savesDownloadAll(game, copy.backups), t("savesAllDownloadTip")));
     if (more.length) {
@@ -5878,6 +5916,7 @@ function paintSavesJob() {
 }
 
 function onSavesProgress(p) {
+  if (p && p.kind === "pull") { savesPullProgress(p); return; }
   const arrows = document.querySelector(".saves-arrows");
   if (arrows && p && saves.transfer) {
     arrows.classList.toggle("to-pc", p.kind === "download");
@@ -6755,10 +6794,14 @@ const CHEAT_WHY = { python: "savesWhy_python", savewizard: "savesWhy_savewizard"
 const CHEAT_ERRORS = { name: "savesCE_name", no_changes: "savesCE_no_changes", files: "savesCE_files", no_title: "savesCE_no_title",
   dup: "savesCE_dup", none: "savesCE_none", off: "savesCE_off", no_target: "savesCE_no_target", read_only: "savesCE_read_only",
   required: "savesCE_required", not_found: "savesCE_not_found", outside: "savesCE_outside", empty: "savesCE_empty", already: "savesCE_already",
-  apollo_none: "savesCE_apollo_none", apollo_net: "savesCE_apollo_net" };
+  apollo_none: "savesCE_apollo_none", apollo_net: "savesCE_apollo_net", apollo_unfit: "savesCE_apollo_unfit", apollo_unsure: "savesCE_apollo_unsure",
+  value_number: "savesCE_value_number", value_same: "savesCE_value_same", value_copies: "savesCE_value_copies", value_other: "savesCE_value_other",
+  value_many: "savesValueMany", value_gone: "savesCE_value_gone", value_fit: "savesCE_value_fit", value_moved: "savesCE_value_moved" };
 function cheatText(text) {
   const m = /^cheat:([a-z_]+):([\s\S]*)$/.exec(String(text || ""));
   if (!m || !CHEAT_ERRORS[m[1]]) return String(text || "");
+  // (the most a place holds ends its sentence)
+  if (m[1] === "value_fit") return t(CHEAT_ERRORS[m[1]]) + " " + m[2];
   return t(CHEAT_ERRORS[m[1]]) + (m[2] ? " (" + m[2] + ")" : "");
 }
 function cheatWhy(c) {
@@ -6784,19 +6827,42 @@ async function edCheat() {
 
 // the cheats of a copy's game, with a box each; those chosen are applied to a new copy
 async function savesCheatsFor(f, slot) {
-  const ps4 = slot.tid.startsWith("CUSA");
+  // Apollo's collection may have something: any PS4 game, and the PS5 games whose saves a PS4 game's lines open
+  const ps4 = await go.call("SavesCheatApolloHas", slot.tid).catch(() => slot.tid.startsWith("CUSA"));
   const list = await go.call("SavesCheats", slot.tid).catch(error => { toast(cheatText(message(error))); return null; });
   if (!list) return;
-  // a PS4 game can take Apollo's cheats: the dialog opens with its button even when there are none yet
+  // such a game can take Apollo's lines: the dialog opens with its button even when there are none yet
   if (!list.length && !ps4) { toast(t("savesCheatsNone")); return; }
-  $("saves-cheats-apollo").hidden = !ps4;
+  // a PS5 game takes from Apollo the cheats of its PS4 version, or only the lines that open and sign its saves: once
+  // it has them there is no more to fetch, and with those lines alone it has no cheats to tick yet
+  const ps5 = !slot.tid.startsWith("CUSA");
+  // (the lines MaxPack wrote for a checksum it found are the game's own, not Apollo's: they do not count here)
+  const fetched = cheats => cheats.filter(c => c.name !== "Checksum found by MaxPack (Required)");
+  if (ps5 && fetched(list).length && fetched(list).every(c => c.required)) { toast(t("savesCheatsNone")); return; }
+  if (!fetched(list).length && !ps4) { toast(t("savesCheatsNone")); return; }
+  // (cheats the person made for the game in the editor do not count: Apollo's are still to be asked for)
+  const fromApollo = cheats => fetched(cheats).some(c => c.required || /\((PS4|community|another region)[,)]/.test(c.name));
+  $("saves-cheats-apollo").hidden = !ps4 || (ps5 && fromApollo(list));
   $("saves-cheats-apollo").onclick = async () => {
     $("saves-cheats-apollo").disabled = true;
-    const title = await go.call("SavesCheatApollo", slot.tid).catch(error => { toast(cheatText(message(error))); return ""; });
+    const title = await go.call("SavesCheatApolloFor", slot.tid, f.path).catch(error => { toast(cheatText(message(error))); return ""; });
     $("saves-cheats-apollo").disabled = false;
     if (!title) return;
-    toast(t("savesCheatApolloDone") + " " + title);
-    savesCheatsPaint(await go.call("SavesCheats", slot.tid).catch(() => []));
+    const got = await go.call("SavesCheats", slot.tid).catch(() => null);
+    // they were added, and the list could not be read again: it is said, and the dialog stays as it was
+    if (!got) { toast(t("savesCheatApolloDone") + " " + title); return; }
+    if (ps5 && fetched(got).every(c => c.required)) {
+      // nothing to tick came: the editor now shows the save plain, and cheats are made there
+      $("saves-cheats-dialog").close("cancel");
+      toast(t("savesCheatsNone"));
+      return;
+    }
+    if (ps5) $("saves-cheats-apollo").hidden = fromApollo(got);
+    // what came is Apollo's, or (when Apollo had nothing new) the community's quick codes: said as what it is
+    const before = new Set(list.map(c => c.name));
+    const community = got.some(c => !before.has(c.name) && /\(community[,)]/.test(c.name));
+    toast(t(community ? "savesCheatCommunityDone" : "savesCheatApolloDone") + " " + title);
+    savesCheatsPaint(got);
   };
   savesCheatsPaint(list);
   if (await ask($("saves-cheats-dialog")) !== "go") return;
@@ -6804,6 +6870,19 @@ async function savesCheatsFor(f, slot) {
   if (!chosen.length) return;
   await savesRun(() => go.call("SavesCheatApply", f.path, chosen).catch(error => ({ error: "cheat", message: cheatText(message(error)) })),
     path => t("savesCheatApplied") + " " + ltr(baseName(path)));
+}
+
+// the name of a cheat as the dialog says it. What MaxPack wrote in it is said in the person's language: where a cheat
+// it fetched is from, and the lines for a checksum it found. A cheat that is always applied says so after its name,
+// so the "(Required)" of its name is left out
+const CHEAT_MARKS = { "PS4": "savesMark_ps4", "PS4, not confirmed": "savesMark_ps4_unconfirmed", "PS4, unchecked": "savesMark_ps4_unchecked",
+  "another region, not confirmed": "savesMark_region_unconfirmed", "another region, unchecked": "savesMark_region_unchecked",
+  "community, unchecked": "savesMark_community" };
+function cheatName(c) {
+  if (c.name === "Checksum found by MaxPack (Required)") return t("savesCheatFoundSum");
+  const name = c.required ? c.name.replace(/\s*\(Required\)\s*$/i, "") || c.name : c.name;
+  const mark = /\s*\(([^()]+)\)$/.exec(name);
+  return mark && CHEAT_MARKS[mark[1]] ? name.slice(0, mark.index) + " (" + t(CHEAT_MARKS[mark[1]]) + ")" : name;
 }
 
 // the cheats of the dialog, a box each (those that cannot be applied say why)
@@ -6818,14 +6897,347 @@ function savesCheatsPaint(list) {
     box.checked = c.applicable && c.default;
     box.disabled = !c.applicable;
     const text = document.createElement("span");
-    text.textContent = c.name + (c.required ? " · " + t("savesCheatRequired") : "") + (c.applicable ? "" : " — " + t("savesCheatOff") + " " + cheatWhy(c));
+    text.textContent = cheatName(c) + (c.required ? " · " + t("savesCheatRequired") : "") + (c.applicable ? "" : " — " + t("savesCheatOff") + " " + cheatWhy(c));
     label.append(box, text);
     item.append(label);
     return item;
   }));
 }
 
+// ---- Bring from another console: the saves of a PS5 that is not modified (savespull.go) ---------------------------
+
+// the transfer at work: its stage ("find" looking for consoles, "choose" one to pick, "ask" asked and not answered
+// yet, "press" the console waits for its button, "read" pressed and the list not here yet, "list" the games to tick,
+// "fetch" bringing them), the consoles found, the games and the ids ticked, and the bytes of the game at work
+let sp = null;
+
+const SAVES_PULL_ERRORS = { no_console: "savesErrNoConsole", no_account: "savesPE_no_account", not_found: "savesPE_not_found",
+  other_account: "savesPE_other_account", firmware: "savesPE_firmware", refused: "savesPE_refused", not_pressed: "savesPE_not_pressed",
+  transfer: "savesErrTransfer", busy: "savesErrBusy", no_network: "savesPE_no_network", io: "savesErrIo", bad_request: "savesPE_not_found",
+  no_transfer: "savesPE_no_transfer" };
+// why a transfer did not go on, in words (the detail of what the other console said only where it helps)
+function savesPullWhy(r) {
+  const key = SAVES_PULL_ERRORS[r.error];
+  const text = key ? t(key) : t("savesErrOther");
+  return r.message && (!key || r.error === "io" || r.error === "transfer" || r.error === "refused") ? text + " (" + r.message + ")" : text;
+}
+
+function savesPullOpen() {
+  if (saves.busy) { toast(t("savesErrBusy")); return; }
+  sp = { stage: "find", consoles: [], games: [], picked: new Set(), progress: null };
+  $("saves-lists").hidden = true;
+  $("saves-pull").hidden = false;
+  $("saves-pull-ip").value = "";
+  savesPullFind();
+}
+
+async function savesPullLeave() {
+  if (!sp) return;
+  const was = sp;
+  sp = null;
+  $("saves-pull").hidden = true;
+  $("saves-lists").hidden = false;
+  // a transfer asked for or open is ended, so that the other console goes back to normal
+  if (was.stage !== "find" && was.stage !== "choose") {
+    await go.call("SavesStop").catch(() => {});
+    await go.call("SavesPullClose").catch(() => {});
+  }
+  loadSaves();
+}
+
+async function savesPullFind() {
+  if (!sp) return;
+  sp.stage = "find";
+  savesPullPaint();
+  const found = await go.call("SavesPullFind").catch(error => ({ error: "io", message: message(error), consoles: [] }));
+  if (!sp || sp.stage !== "find") return;
+  sp.consoles = found.consoles || [];
+  sp.stage = "choose";
+  savesPullPaint();
+}
+
+// the console chosen is asked for the transfer; the answer comes once its button was pressed and its list read
+async function savesPullAsk(ip) {
+  if (!sp || sp.stage !== "choose" || !ip) return;
+  sp.stage = "ask";
+  savesPullPaint();
+  const list = await go.call("SavesPullOpen", ip).catch(error => ({ error: "io", message: message(error), games: [] }));
+  if (!sp) { if (!list.error) go.call("SavesPullClose").catch(() => {}); return; }
+  if (list.error) {
+    if (list.error !== "stopped") toast(savesPullWhy(list));
+    sp.stage = "choose";
+    savesPullPaint();
+    return;
+  }
+  sp.games = list.games || [];
+  sp.picked = new Set();
+  sp.stage = "list";
+  savesPullPaint();
+}
+
+// what the Go side says while it asks (the console waits for its button, the button was pressed) and brings
+function savesPullProgress(p) {
+  if (!sp) return;
+  if (p.name === "power" && sp.stage === "ask") sp.stage = "press";
+  else if (p.name === "approved" && (sp.stage === "ask" || sp.stage === "press")) sp.stage = "read";
+  else if (sp.stage === "fetch") sp.progress = p;
+  else return;
+  savesPullPaint();
+}
+
+async function savesPullFetch() {
+  if (!sp || sp.stage !== "list") return;
+  const ids = sp.games.filter(g => sp.picked.has(g.id)).map(g => g.id);
+  if (!ids.length) { toast(t("savesPullPick")); return; }
+  sp.stage = "fetch";
+  sp.progress = null;
+  savesPullPaint();
+  const r = await go.call("SavesPullFetch", ids).catch(error => ({ error: "io", message: message(error), names: [] }));
+  if (!sp) return;
+  const brought = (r.names || []).length;
+  sp = null;
+  $("saves-pull").hidden = true;
+  $("saves-lists").hidden = false;
+  loadSaves();
+  if (r.error && r.error !== "stopped") toast(savesPullWhy(r));
+  // (what such a copy is good for is said with it: it is no copy the editor or the cheats open)
+  else if (brought) toast(t("savesPullDone") + " " + brought + ". " + t("savesPullDoneNote"));
+}
+
+// the three steps, the one at work lit; no address and no id of a console or of a game's save is said but the
+// console's own name and the game's code when its name is not known
+function savesPullPaint() {
+  if (!sp) return;
+  const stage = sp.stage, at = { find: 1, choose: 1, ask: 1, press: 2, read: 2, list: 3, fetch: 3 }[stage];
+  [1, 2, 3].forEach(n => {
+    const li = $("saves-pull-step" + n);
+    li.classList.toggle("now", n === at);
+    li.classList.toggle("done", n < at);
+  });
+  $("saves-pull-step1-sub").textContent = stage === "find" ? t("savesPullLooking") : stage === "ask" ? t("savesPullAsking")
+    : stage === "choose" ? (sp.consoles.length ? t("savesPullStep1Sub") : t("savesPullNone")) : "";
+  $("saves-pull-consoles").replaceChildren(...(stage === "choose" ? sp.consoles.map(c => {
+    const li = document.createElement("li");
+    li.append(savesButton((c.name || "PS5") + (c.firmware ? " · " + c.firmware : ""), false, () => savesPullAsk(c.ip)));
+    return li;
+  }) : []));
+  $("saves-pull-find").hidden = stage !== "choose";
+  $("saves-pull-step2-sub").textContent = stage === "press" ? t("savesPullStep2Sub") : stage === "read" ? t("savesPullPressed") : at < 2 ? t("savesPullStep2Sub") : "";
+  const bytes = sp.progress && sp.progress.total ? " · " + size(sp.progress.done) + " / " + size(sp.progress.total) : "";
+  $("saves-pull-step3-sub").textContent = stage === "fetch" ? t("savesPullBringing") + bytes : stage === "list" && !sp.games.length ? t("savesPullNoGames") : "";
+  $("saves-pull-games").replaceChildren(...(at === 3 ? sp.games.map(g => {
+    const li = document.createElement("li"), label = document.createElement("label"), box = document.createElement("input"), name = document.createElement("span"), more = document.createElement("span");
+    label.className = "check";
+    box.type = "checkbox";
+    box.checked = sp.picked.has(g.id);
+    box.disabled = stage === "fetch";
+    box.addEventListener("change", () => { if (box.checked) sp.picked.add(g.id); else sp.picked.delete(g.id); });
+    name.textContent = g.name || g.title_id;
+    more.className = "muted";
+    more.textContent = [g.user, size(g.size)].filter(Boolean).join(" · ");
+    label.append(box, name, more);
+    li.append(label);
+    return li;
+  }) : []));
+  $("saves-pull-fetch").hidden = at !== 3 || !sp.games.length;
+  $("saves-pull-fetch").disabled = stage === "fetch";
+}
+
+function setupSavesPull() {
+  $("saves-pull-open").addEventListener("click", savesPullOpen);
+  $("saves-pull-back").addEventListener("click", savesPullLeave);
+  $("saves-pull-cancel").addEventListener("click", savesPullLeave);
+  $("saves-pull-again").addEventListener("click", savesPullFind);
+  $("saves-pull-connect").addEventListener("click", () => savesPullAsk($("saves-pull-ip").value.trim()));
+  $("saves-pull-ip").addEventListener("keydown", event => { if (event.key === "Enter") savesPullAsk($("saves-pull-ip").value.trim()); });
+  $("saves-pull-fetch").addEventListener("click", savesPullFetch);
+}
+
+// ---- Find a value: a number that changed between copies of a save, and a new one put there (savesvalue.go) ------
+
+// the search open: the copies to choose among, a row for each copy chosen with what the number was in it (in the
+// order the copies were made), and what the last search gave with the numbers to put
+let sv = null;
+// more places than this is no answer: the person is told to add a copy
+const SAVES_VALUE_SHOWN = 30;
+
+// the copies for another user of a game on this PC, the newest first, each told by its time and its save
+function savesValueCopies(copies) {
+  const out = [];
+  for (const copy of copies) for (const f of copy.loose) {
+    const slot = savesSlotOf(f.name);
+    if (!slot || slot.kind !== "o") continue;
+    const label = (copy.items.find(i => i.name === f.name) || {}).label || slot.dir;
+    out.push({ path: f.path, secs: slot.secs, dir: slot.dir, text: savesDate(slot.secs) + " · " + label });
+  }
+  return out.sort((a, b) => b.secs - a.secs);
+}
+
+function savesValueOpen(copies) {
+  const list = savesValueCopies(copies);
+  if (list.length < 2) { toast(t("savesValueNeedTwo")); return; }
+  // the two newest copies of one save, the older first; of two saves of the game when it has no such pair (a game
+  // may keep the same data in each: Autosave 1, Autosave 2)
+  let before = list[1], after = list[0];
+  pair: for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+    if (list[i].dir === list[j].dir) { after = list[i]; before = list[j]; break pair; }
+  }
+  sv = { copies: list, rows: [{ path: before.path, value: "" }, { path: after.path, value: "" }], found: null, busy: false };
+  $("saves-lists").hidden = true;
+  $("saves-value").hidden = false;
+  savesValuePaint();
+}
+
+function savesValueLeave() {
+  sv = null;
+  $("saves-value").hidden = true;
+  $("saves-lists").hidden = false;
+  loadSaves();
+}
+
+// a row changed: what was found was of the rows as they were
+function savesValueChanged() {
+  sv.found = null;
+  savesValuePaintFound();
+}
+
+// the rows: Before, After (and After 2, 3… of the copies added), each with its copy and its number
+function savesValuePaint() {
+  $("saves-value-steps").replaceChildren(...sv.rows.map((row, i) => {
+    const li = document.createElement("li"), name = document.createElement("b"), pick = document.createElement("select");
+    name.textContent = i === 0 ? t("savesValueBefore") : t("savesValueAfter") + (sv.rows.length > 2 ? " " + i : "");
+    savesFill(pick, sv.copies.map(c => [c.path, c.text]), row.path);
+    pick.setAttribute("aria-label", name.textContent);
+    pick.addEventListener("change", () => { row.path = pick.value; savesValueChanged(); });
+    const label = document.createElement("label"), said = document.createElement("span"), input = document.createElement("input");
+    said.textContent = t(i === 0 ? "savesValueHad" : "savesValueHave");
+    input.type = "text";
+    input.inputMode = "decimal";
+    input.autocomplete = "off";
+    input.value = row.value;
+    input.addEventListener("input", () => { row.value = input.value; savesValueChanged(); });
+    input.addEventListener("keydown", event => { if (event.key === "Enter") savesValueFind(); });
+    label.append(said, input);
+    li.append(name, pick, label);
+    if (i >= 2) li.append(savesButton(t("savesValueDrop"), false, () => { sv.rows.splice(i, 1); sv.found = null; savesValuePaint(); }));
+    return li;
+  }));
+  $("saves-value-more").hidden = sv.rows.length >= Math.min(8, sv.copies.length);
+  savesValuePaintFound();
+}
+
+// what the search gave: the places that fit, each with a box for the number to put there. No file and no position
+// is said: a place is "Place 1". Too many places are not listed
+function savesValuePaintFound() {
+  const found = sv.found;
+  $("saves-value-find").disabled = sv.busy;
+  $("saves-value-save").disabled = $("saves-value-cheat").disabled = sv.busy;
+  $("saves-value-found").hidden = !found;
+  if (!found) return;
+  const many = found.total > SAVES_VALUE_SHOWN;
+  $("saves-value-status").textContent = !found.total ? t("savesValueNone") : many ? t("savesValueMany") : t("savesValueCount") + " " + found.total;
+  $("saves-value-tip").hidden = many || found.total < 2;
+  $("saves-value-actions").hidden = many || !found.total;
+  // a cheat writes at a fixed place: none is made of a number that is not at the same place in every copy
+  $("saves-value-cheat").hidden = found.sites.some(site => site.moved);
+  $("saves-value-sites").replaceChildren(...(many ? [] : found.sites.map((site, i) => {
+    const li = document.createElement("li"), name = document.createElement("span"), label = document.createElement("label");
+    const said = document.createElement("span"), input = document.createElement("input");
+    name.textContent = t("savesValueSite") + " " + (i + 1) + " · " + found.from + " → " + found.value;
+    said.textContent = t("savesValuePut");
+    input.type = "text";
+    input.inputMode = "decimal";
+    input.autocomplete = "off";
+    input.placeholder = t("savesValueKeep");
+    input.value = found.put[i] || "";
+    input.addEventListener("input", () => { found.put[i] = input.value; });
+    label.append(said, input);
+    li.append(name, label);
+    // how much the place holds, when it is little: a place of one byte is often a chance match
+    const most = savesValueMost(site);
+    if (most !== null && most <= 65535) {
+      const limit = document.createElement("span");
+      limit.className = "muted";
+      limit.textContent = t("savesValueUpTo") + " " + most;
+      li.append(limit);
+    }
+    return li;
+  })));
+}
+
+async function savesValueFind() {
+  if (!sv || sv.busy) return;
+  const steps = sv.rows.map(row => ({ path: row.path, value: row.value.trim() }));
+  // (a box left empty is said as that, not as a number MaxPack cannot read)
+  if (steps.some(step => !step.value)) { toast(t("savesValueEmpty")); return; }
+  sv.busy = true;
+  savesValuePaintFound();
+  const found = await go.call("SavesValueFind", steps).catch(error => { toast(cheatText(message(error))); return null; });
+  if (!sv) return;
+  sv.busy = false;
+  sv.found = found && { sites: found.sites || [], total: found.total || 0, put: [], from: steps[0].value, path: steps[steps.length - 1].path, value: steps[steps.length - 1].value };
+  savesValuePaintFound();
+}
+
+// the most a place holds, as a whole number (a place of one byte: 255); null for a float or eight bytes, which hold
+// any number a person writes
+const savesValueMost = site => (site.float || site.width >= 8 ? null : 2 ** (8 * site.width) - 1);
+// the first place whose number does not fit it, said with the place's own name; "" when every number fits
+function savesValueTooBig() {
+  for (const [i, site] of sv.found.sites.entries()) {
+    const put = (sv.found.put[i] || "").trim(), most = savesValueMost(site);
+    if (most !== null && /^[0-9]+$/.test(put) && Number(put) > most) return t("savesValueSite") + " " + (i + 1) + ": " + t("savesCE_value_fit") + " " + most;
+  }
+  return "";
+}
+
+// the places with a number to put, as the Go side takes them
+const savesValueSets = () => sv.found.sites.map((site, i) => ({ site, value: (sv.found.put[i] || "").trim() })).filter(set => set.value);
+
+// the numbers put, written in a new copy of the last copy of the rows
+async function savesValueSave() {
+  if (!sv || !sv.found || sv.busy) return;
+  const sets = savesValueSets();
+  if (!sets.length) { toast(t("savesValuePick")); return; }
+  if (savesValueTooBig()) { toast(savesValueTooBig()); return; }
+  sv.busy = true;
+  savesValuePaintFound();
+  const path = await go.call("SavesValueSave", sv.found.path, sv.found.value, sets).catch(error => { toast(cheatText(message(error))); return ""; });
+  if (!sv) return;
+  sv.busy = false;
+  if (!path) { savesValuePaintFound(); return; }
+  savesValueLeave();
+  toast(t("savesEdSaved") + " " + ltr(baseName(path)));
+}
+
+// or kept as a cheat of the game, with a name
+async function savesValueCheat() {
+  if (!sv || !sv.found || sv.busy) return;
+  const sets = savesValueSets();
+  if (!sets.length) { toast(t("savesValuePick")); return; }
+  if (savesValueTooBig()) { toast(savesValueTooBig()); return; }
+  $("saves-cheat-name").value = "";
+  setTimeout(() => $("saves-cheat-name").focus(), 0);
+  if (await ask($("saves-cheat-name-dialog")) !== "go" || !sv || !sv.found) return;
+  const name = $("saves-cheat-name").value.trim();
+  if (!name) return;
+  try {
+    await go.call("SavesValueCheat", sv.found.path, sv.found.value, name, sets);
+    toast(t("savesCheatSaved") + " " + name);
+  } catch (error) { toast(cheatText(message(error))); }
+}
+
 function setupSavesEditor() {
+  $("saves-value-back").addEventListener("click", savesValueLeave);
+  $("saves-value-find").addEventListener("click", savesValueFind);
+  $("saves-value-save").addEventListener("click", savesValueSave);
+  $("saves-value-cheat").addEventListener("click", savesValueCheat);
+  $("saves-value-more").addEventListener("click", () => {
+    const free = sv.copies.find(c => !sv.rows.some(row => row.path === c.path)) || sv.copies[0];
+    sv.rows.push({ path: free.path, value: "" });
+    sv.found = null;
+    savesValuePaint();
+  });
   $("saves-ed-cheat").addEventListener("click", edCheat);
   $("saves-cheat-name").addEventListener("keydown", event => {
     if (event.key === "Enter") { event.preventDefault(); $("saves-cheat-name-dialog").close("go"); }
@@ -6867,6 +7279,7 @@ function setupSavesEditor() {
 
 function setupSaves() {
   setupSavesEditor();
+  setupSavesPull();
   go.on("saves:progress", onSavesProgress);
   $("saves-user").addEventListener("change", event => { saves.user = event.target.value; paintSaves(); });
   $("saves-search").addEventListener("input", event => { saves.query = event.target.value; paintSavesSide(); });

@@ -1771,7 +1771,7 @@ for those, or rename the file back first.
 The phrases in quotes are the ones you see on screen: in the window, on the command line, on the
 MaxPack page or on the console.
 
-The messages of the Saves section, and what to do with each one, are in [saves.md](saves.md#12-common-problems).
+The messages of the Saves section, and what to do with each one, are in [saves.md](saves.md#13-common-problems).
 
 ### The console hangs when MaxPack starts after playing a game
 

@@ -1198,4 +1198,5 @@ texts.pt = {
   savesErrSealFailed: "Seu console não conseguiu colocar as alterações nesse save.",
   savesErrNoBase: "Esta cópia não vem de um save trazido de outro console.",
   savesValueUpTo: "até",
+  savesValueEmpty: "Escreva o número em todas as caixas.",
 };

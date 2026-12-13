@@ -57,6 +57,11 @@ vm.runInContext(` + "`" + `(async () => {
   same("the search", calls.splice(0), [["find", [{ path: "C:/saves/20261201-100000_o.mpsave", value: "100" }, { path: "C:/saves/20261202-100000_o.mpsave", value: "250" }]]]);
   same("what fits", [byId("saves-value-found").hidden, byId("saves-value-sites").children.length, byId("saves-value-status").textContent, byId("saves-value-tip").hidden,
     byId("saves-value-actions").hidden, byId("saves-value-cheat").hidden], [false, 2, t("savesValueCount") + " 2", false, false, false]);
+  // a box of the rows left empty: said as that, and nothing is asked
+  sv.rows[1].value = " ";
+  await savesValueFind();
+  same("an empty box", [said.splice(0), calls.splice(0)], [[t("savesValueEmpty")], []]);
+  sv.rows[1].value = "250";
   // no number put: said, nothing saved
   await savesValueSave();
   same("nothing put", [said.splice(0), calls.splice(0)], [[t("savesValuePick")], []]);

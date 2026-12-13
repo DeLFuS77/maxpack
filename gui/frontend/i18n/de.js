@@ -1198,4 +1198,5 @@ texts.de = {
   savesErrSealFailed: "Deine Konsole konnte die Änderungen nicht in diesen Spielstand übertragen.",
   savesErrNoBase: "Diese Kopie stammt nicht von einem Spielstand, der von einer anderen Konsole geholt wurde.",
   savesValueUpTo: "bis",
+  savesValueEmpty: "Trage die Zahl in jedes Feld ein.",
 };

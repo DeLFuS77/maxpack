@@ -5337,7 +5337,10 @@ function savesSets(game) {
 // and pc (where it is), backups (the console's), loose and zips (this PC's). The newest first.
 function savesAllCopies(game, files) {
   const labels = new Map((game ? game.saves : []).map(entry => [entry.save.dir, entry.label]));
+  // (named: when the copy was made by its files' names. The console's own time of a file is when it got there, which
+  // for a copy sent from this PC, one changed here, is another day by a clock that may be years off)
   const copies = (game ? savesSets(game) : []).map(set => ({ kind: set.kind, uid: set.items[0].slot.uid, secs: set.mtime, size: set.size,
+    named: Math.max(...set.items.map(i => i.slot.secs || 0)),
     items: set.items.map(i => ({ name: i.backup.name, dir: i.dir, label: i.label })), backups: set.items.map(i => i.backup), loose: [], zips: [] }));
   const owner = new Map();
   for (const copy of copies) for (const item of copy.items) owner.set(item.name, copy);
@@ -5754,7 +5757,8 @@ function paintSavesDetail() {
 
   // 2. its copies, in one list: where each one is, and what can be done with it
   const copyLine = copy => {
-    const line = savesItem(savesDate(copy.secs), "");
+    // (a copy of one save alone says which: the copy of a save changed here is told from the game's whole copies)
+    const line = savesItem(savesDate(copy.named || copy.secs) + (copy.items.length === 1 && copy.items[0].label ? " · " + copy.items[0].label : ""), "");
     line.classList.add("saves-copyline");
     line.prepend(savesIcon("clock", "soft"));
     line.title = copy.items.map(i => i.label + ": " + i.name).join("\n");
@@ -7164,6 +7168,8 @@ function savesValuePaintFound() {
 async function savesValueFind() {
   if (!sv || sv.busy) return;
   const steps = sv.rows.map(row => ({ path: row.path, value: row.value.trim() }));
+  // (a box left empty is said as that, not as a number MaxPack cannot read)
+  if (steps.some(step => !step.value)) { toast(t("savesValueEmpty")); return; }
   sv.busy = true;
   savesValuePaintFound();
   const found = await go.call("SavesValueFind", steps).catch(error => { toast(cheatText(message(error))); return null; });

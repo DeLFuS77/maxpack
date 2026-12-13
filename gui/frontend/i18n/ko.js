@@ -1198,4 +1198,5 @@ texts.ko = {
   savesErrSealFailed: "내 콘솔이 변경 내용을 그 세이브에 넣지 못했습니다.",
   savesErrNoBase: "이 사본은 다른 콘솔에서 가져온 세이브의 것이 아닙니다.",
   savesValueUpTo: "최대",
+  savesValueEmpty: "모든 칸에 숫자를 입력하세요.",
 };

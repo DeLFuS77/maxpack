@@ -1198,4 +1198,5 @@ texts.fr = {
   savesErrSealFailed: "Votre console n'a pas pu mettre les changements dans cette sauvegarde.",
   savesErrNoBase: "Cette copie ne vient pas d'une sauvegarde récupérée d'une autre console.",
   savesValueUpTo: "jusqu'à",
+  savesValueEmpty: "Écrivez le nombre dans chaque case.",
 };

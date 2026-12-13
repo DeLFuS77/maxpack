@@ -1198,4 +1198,5 @@ texts.es = {
   savesErrSealFailed: "Tu consola no ha podido meter los cambios en esa partida.",
   savesErrNoBase: "Esta copia no viene de una partida traída de otra consola.",
   savesValueUpTo: "hasta",
+  savesValueEmpty: "Escribe el número en todas las casillas.",
 };

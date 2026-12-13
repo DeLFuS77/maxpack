@@ -1202,4 +1202,5 @@ texts.en = {
   savesErrSealFailed: "Your console could not put the changes into that save.",
   savesErrNoBase: "This copy does not come from a save brought from another console.",
   savesValueUpTo: "up to",
+  savesValueEmpty: "Write the number in every box.",
 };

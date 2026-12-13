@@ -1198,4 +1198,5 @@ texts.zh = {
   savesErrSealFailed: "你的主机无法把改动放进那个存档。",
   savesErrNoBase: "这个副本不是来自从另一台主机取回的存档。",
   savesValueUpTo: "最多",
+  savesValueEmpty: "请在每个框中填写数字。",
 };

@@ -1198,4 +1198,5 @@ texts.ja = {
   savesErrSealFailed: "あなたのコンソールは変更をそのセーブに入れられませんでした。",
   savesErrNoBase: "このコピーは別のコンソールから取り込んだセーブのものではありません。",
   savesValueUpTo: "最大",
+  savesValueEmpty: "すべての欄に数値を入力してください。",
 };

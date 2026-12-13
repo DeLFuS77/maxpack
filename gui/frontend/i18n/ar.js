@@ -1201,4 +1201,5 @@ texts.ar = {
   savesErrSealFailed: "لم يستطع جهازك وضع التغييرات في ذلك الحفظ.",
   savesErrNoBase: "هذه النسخة ليست من حفظ جُلب من جهاز آخر.",
   savesValueUpTo: "حتى",
+  savesValueEmpty: "اكتب الرقم في كل خانة.",
 };

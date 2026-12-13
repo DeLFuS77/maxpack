@@ -1198,4 +1198,5 @@ texts.it = {
   savesErrSealFailed: "La tua console non è riuscita a inserire le modifiche in quel salvataggio.",
   savesErrNoBase: "Questa copia non proviene da un salvataggio portato da un'altra console.",
   savesValueUpTo: "fino a",
+  savesValueEmpty: "Scrivi il numero in ogni casella.",
 };

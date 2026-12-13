@@ -50,6 +50,9 @@ console.log(vm.runInContext(` + "`" + `(() => {
   same("a save by its subtitle", savesSaveName(list[0], "Second Game"), "Save 1");
   same("a save by its title", savesSaveName(list[2], "FIRST GAME"), "Order 374 - 64:28");
   same("a save with nothing else", savesSaveName(save("PPSA1", "DIR", "", ""), ""), "DIR");
+  // a game that titles its unused saves "(empty)" says nothing by it: the next thing the save has
+  same("a save titled empty", [savesSaveName(save("PPSA1", "DIR", "(empty)", ""), "Game"), savesSaveName(save("PPSA1", "DIR", "(Empty)", "Slot 3"), "Game"),
+    savesSaveName(save("PPSA1", "DIR", "Game", " empty "), "Game"), savesSaveName(save("PPSA1", "DIR", "Empty Throne", ""), "Game")], ["DIR", "Slot 3", "DIR", "Empty Throne"]);
   // a title that is the game's name written a little differently (a space, the region's spelling) is the game's still
   same("a save whose title is the game's", [savesSaveName(save("PPSA1", "DIR", "The Game™ Part I ", "Save 1"), "The Game™ Parte I"),
     savesSaveName(save("PPSA1", "DIR", "the game", "Save 2"), "The Game")], ["Save 1", "Save 2"]);
@@ -70,15 +73,16 @@ console.log(vm.runInContext(` + "`" + `(() => {
   const groups = savesGroups(list, backups, "10000001", known);
   // a block for each game, by name (those with none last, by title id)
   same("the games", groups.games.map(g => [g.tid, g.name, g.saves.length, g.copies]),
-    [["CUSA11260", "FIRST GAME", 2, 0], ["PPSA07642", "Second Game", 2, 3], ["PPSA06732", "Third Game", 1, 0], ["PPSA50000", "", 2, 0]]);
+    [["CUSA11260", "FIRST GAME", 2, 0], ["PPSA07642", "Second Game", 2, 4], ["PPSA06732", "Third Game", 1, 0], ["PPSA50000", "", 2, 0]]);
   const second = groups.games[1];
   same("the saves of a game", second.saves.map(s => [s.save.dir, s.label]), [["SAVEFILE00", "Save 1"], ["SAVEFILE0P", "Profile"]]);
-  // each save has its own backups of this user, the newest first
+  // each save has its own backups of this user, the newest first, and the copies for another user that another
+  // user made of the save of that name (they go into this user's save too)
   same("the backups of a save", second.saves[0].backups.map(x => x.name),
-    ["PPSA07642_SAVEFILE00_10000001_20120118-091633_x.mpsave", "PPSA07642_SAVEFILE00_10000001_20120118-091240_o.mpsave"]);
+    ["PPSA07642_SAVEFILE00_10000001_20120118-091633_x.mpsave", "PPSA07642_SAVEFILE00_10000001_20120118-091240_o.mpsave", "PPSA07642_SAVEFILE00_10000002_20120118-080000_o.mpsave"]);
   same("the backups of another save", second.saves[1].backups.map(x => x.name), ["PPSA07642_SAVEFILE0P_10000001_20120118-091249_o.mpsave"]);
-  // the rest apart: another user's, a save that is gone, a game that is gone, a name that is no backup's
-  same("the backups of no save", groups.loose.map(x => x.name), ["PPSA07642_SAVEFILE00_10000002_20120118-080000_o.mpsave",
+  // the rest apart: a save that is gone, a game that is gone, a name that is no backup's
+  same("the backups of no save", groups.loose.map(x => x.name), [
     "PPSA07642_SAVEFILE09_10000001_20120118-070000_o.mpsave", "PPSA99999_GONE_10000001_20120118-060000_x.mpsave", "notes.txt"]);
   same("no saves and no backups", savesGroups([], [], "10000001", known), { games: [], loose: [] });
   // what the console says of its installed games (their name and region) comes before every other name
@@ -145,26 +149,9 @@ console.log(vm.runInContext(` + "`" + `(() => {
   same("the dialog's games", [first.items.map(g => g[0]), first.value], [["PPSA07642", "PPSA03396", "PPSA66666", "*"], "PPSA07642"]);
   // nothing left out: no "other games" line
   same("no other games line", savesRestoreChoice(allGames, open, allGames).items.map(g => g[0]), allGames.map(g => g[0]));
-  // a game's backups as one: the newest of each save that has one. Never an automatic one: that is what a restore
-  // wrote over, and taking it would undo the restore
-  same("the newest of each save", savesGroupNewest(second).map(x => x.name),
-    ["PPSA07642_SAVEFILE00_10000001_20120118-091240_o.mpsave", "PPSA07642_SAVEFILE0P_10000001_20120118-091249_o.mpsave"]);
-  const autoOnly = { tid: "PPSA1", saves: [{ save: { dir: "A" }, backups: [b("PPSA00001_A_10000001_20120118-091633_x.mpsave", 9, "auto")] }] };
-  same("no group of automatic backups", savesGroupNewest(autoOnly), []);
-  // restoring a whole game: for each save, its newest backup that may go into the save of the same name of the target.
-  // Into its own saves an exact backup goes; into another game's only one for another user, and only the saves it has.
+  // the saves of two games of one user, to restore into
   const gu = [{ uid: "10000001", saves: [save("PPSA07642", "SAVEFILE00", "Second Game", "Save 1"), save("PPSA07642", "SAVEFILE0P", "Second Game", "Profile"),
     save("PPSA03396", "SAVEFILE00", "Second Game US", "Save 1")] }];
-  same("a whole game into itself", savesRestoreAllPlan(second, gu, "PPSA07642", "10000001").map(x => [x.dir, x.backup.name.slice(-20)]),
-    [["SAVEFILE00", "0118-091240_o.mpsave"], ["SAVEFILE0P", "0118-091249_o.mpsave"]]);
-  // an exact backup the user made goes into its own save before an older one
-  const exact = { tid: "PPSA07642", saves: [{ save: { dir: "SAVEFILE00" }, backups: [b("PPSA07642_SAVEFILE00_10000001_20120118-091633_x.mpsave", 9, "auto"),
-    b("PPSA07642_SAVEFILE00_10000001_20120118-091500_x.mpsave", 8), b("PPSA07642_SAVEFILE00_10000001_20120118-091240_o.mpsave", 7)] }] };
-  same("the user's exact backup into its own save", savesRestoreAllPlan(exact, gu, "PPSA07642", "10000001").map(x => x.backup.name.slice(-20)), ["0118-091500_x.mpsave"]);
-  same("and the open one into another game", savesRestoreAllPlan(exact, gu, "PPSA03396", "10000001").map(x => x.backup.name.slice(-20)), ["0118-091240_o.mpsave"]);
-  same("a whole game into another", savesRestoreAllPlan(second, gu, "PPSA03396", "10000001").map(x => [x.dir, x.backup.name.slice(-20)]),
-    [["SAVEFILE00", "0118-091240_o.mpsave"]]);
-  same("a whole game into one with no save", savesRestoreAllPlan(second, gu, "PPSA44444", "10000001"), []);
 
   // a group's zip: its game, its user and when; and its name, by this PC's clock
   same("a zip's name", [savesZipSlot("PPSA07642_10000001_20261209-101500.zip").tid, savesZipSlot("PPSA07642_10000001_20261209-101500.zip").uid,
@@ -181,15 +168,15 @@ console.log(vm.runInContext(` + "`" + `(() => {
     f("PPSA99999_GONE_10000001_20120118-060000_x.mpsave"), f("other.bin")], new Map());
   const side = savesSideList(groups, sidePc, sideTold);
   same("the games beside", side.map(g => [g.tid, g.name, g.region, g.saves, g.copies, g.files, g.installed]), [
-    ["PPSA07642", "Second Game", "EU", 2, 3, 2, true], ["PPSA06732", "Third Game", "US", 1, 0, 0, true],
+    ["PPSA07642", "Second Game", "EU", 2, 4, 2, true], ["PPSA06732", "Third Game", "US", 1, 0, 0, true],
     ["CUSA11260", "FIRST GAME", "", 2, 0, 0, false], ["PPSA50000", "", "", 2, 0, 0, false], ["PPSA99999", "", "", 0, 0, 1, false],
-    ["*loose", "", "", 0, 4, 0, false], ["*other", "", "", 0, 0, 1, false]]);
+    ["*loose", "", "", 0, 3, 0, false], ["*other", "", "", 0, 0, 1, false]]);
   // a game the console does not tell of takes its region from the table of titles; it is still not installed
   const sideMore = savesSideList(groups, sidePc, sideTold, { PPSA50000: { name: "x", region: "JP" }, PPSA07642: { region: "US" } });
   same("regions from the table", sideMore.filter(g => g.tid === "PPSA50000" || g.tid === "PPSA07642").map(g => [g.tid, g.region, g.installed]),
     [["PPSA07642", "EU", true], ["PPSA50000", "JP", false]]);
   // how many copies a game has, as its page counts them (a copy of several files is one, the automatic ones are none)
-  same("the copies counted", side.map(g => g.all), [2, 0, 0, 0, 1, 4, 1]);
+  same("the copies counted", side.map(g => g.all), [3, 0, 0, 0, 1, 3, 1]);
   // the search: by name or by title id, whatever the capitals and the accents; what belongs to no game only with no search
   const tids = (q, kind) => savesSideShown(side, q, kind).map(g => g.tid);
   same("no search", tids("", "all"), side.map(g => g.tid));
@@ -206,7 +193,7 @@ console.log(vm.runInContext(` + "`" + `(() => {
   same("the game chosen", [savesPick(side, "PPSA06732"), savesPick(side, "PPSA00000"), savesPick([], "PPSA06732")], ["PPSA06732", "PPSA07642", ""]);
   // a save's backups: the user's own apart from the automatic ones
   const split = savesSplitBackups(second.saves[0].backups);
-  same("own and automatic backups", [split.own.map(x => x.name.slice(-20)), split.auto.map(x => x.name.slice(-20))], [["0118-091240_o.mpsave"], ["0118-091633_x.mpsave"]]);
+  same("own and automatic backups", [split.own.map(x => x.name.slice(-20)), split.auto.map(x => x.name.slice(-20))], [["0118-091240_o.mpsave", "0118-080000_o.mpsave"], ["0118-091633_x.mpsave"]]);
   // A game's backups as the user made them: the backups of its saves made one after another (a profile, a save, an
   // autosave) are one backup of the game. Same kind, each within a few minutes of the one before, each save once;
   // the newest first; never an automatic one.

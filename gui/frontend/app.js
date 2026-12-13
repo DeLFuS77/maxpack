@@ -418,11 +418,13 @@ function takeTo(row, section) {
 // images (sendable) go under Other files, marked, and nothing else goes anywhere
 async function dropped(paths) {
   showDrop(false);
-  // the Saves section uploads the backups dropped on it, one after another
+  // the Saves section uploads the backups dropped on it, one after another, and takes in the saves of a zip
+  // somebody else made (as its button does)
   if (state.section === "saves") {
-    const taken = (paths || []).filter(p => /\.mpsave$/.test(p));
-    if (taken.length < (paths || []).length) toast(t("savesDropOnly"));
-    for (const p of taken) await savesUpload(p);
+    const plan = savesDropPlan(paths);
+    if (plan.other) toast(t("savesDropOnly"));
+    for (const p of plan.upload) await savesUpload(p);
+    for (const p of plan.take) await savesImportFile(p);
     return;
   }
   if (state.section === "console") {
@@ -5250,7 +5252,10 @@ function savesGameName(tid, list, known) {
 }
 // the name of a save in its game's block: what tells it from the others (its title when that is not the game's)
 function savesSaveName(s, gameName) {
-  return (s.main_title && s.main_title !== gameName && !savesRelatedNames(s.main_title, gameName) ? s.main_title : s.sub_title) || s.dir;
+  // a title that only says the save is empty ("(empty)", as some games title their unused saves) says nothing
+  const said = text => (/^\s*\(?\s*empty\s*\)?\s*$/i.test(text || "") ? "" : (text || "").trim());
+  const main = said(s.main_title), sub = said(s.sub_title);
+  return (main && main !== gameName && !savesRelatedNames(main, gameName) ? main : sub) || s.dir;
 }
 const savesByName = (a, b) => (!a.name) - (!b.name) || a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) || (a.tid < b.tid ? -1 : a.tid > b.tid ? 1 : 0);
 // The saves of the user uid by game, each with its own backups under it (those of this user and that save, the
@@ -5273,7 +5278,9 @@ function savesGroups(list, backups, uid, known) {
     game.saves.push({ save: s, label: savesSaveName(s, game.name), backups: [] });
   }
   for (const b of [...backups].sort((x, y) => (y.mtime || 0) - (x.mtime || 0))) {
-    const slot = savesSlotOf(b.name), game = slot && slot.uid === uid ? games.get(slot.tid) : null;
+    // the user's own, and a copy for another user whoever made it (a friend's, added from a file): it goes into
+    // this user's save of the same name
+    const slot = savesSlotOf(b.name), game = slot && (slot.uid === uid || slot.kind === "o") ? games.get(slot.tid) : null;
     const entry = game ? game.saves.find(e => e.save.dir === slot.dir) : null;
     if (!entry) { loose.push(b); continue; }
     entry.backups.push(b);
@@ -5292,10 +5299,6 @@ function savesZipFileName(tid, uid, now) {
 }
 // a backup the user made: not the automatic one, which is what a restore wrote over (taking it would undo the restore)
 const savesOwnBackup = b => b.drive !== "auto";
-// a game's backups as one: the newest the user made of each of its saves that has one
-function savesGroupNewest(game) {
-  return game.saves.map(entry => entry.backups.find(savesOwnBackup)).filter(Boolean);
-}
 // How far apart two backups of a game's saves may be made and still be one backup of the game (seconds).
 const savesSetGap = 180;
 // A game's backups as the user made them: the backups of its saves made one after another (a profile, a save, an
@@ -5315,8 +5318,8 @@ function savesSets(game) {
   let last = null;
   for (const item of all) {
     const set = sets[sets.length - 1];
-    if (!set || set.kind !== item.slot.kind || (last.backup.mtime || 0) - (item.backup.mtime || 0) > savesSetGap || set.items.some(i => i.dir === item.dir)) {
-      sets.push({ kind: item.slot.kind, mtime: item.backup.mtime || 0, size: 0, items: [] });
+    if (!set || set.kind !== item.slot.kind || set.uid !== item.slot.uid || (last.backup.mtime || 0) - (item.backup.mtime || 0) > savesSetGap || set.items.some(i => i.dir === item.dir)) {
+      sets.push({ kind: item.slot.kind, uid: item.slot.uid, mtime: item.backup.mtime || 0, size: 0, items: [] });
     }
     const into = sets[sets.length - 1];
     into.items.push(item);
@@ -5402,20 +5405,6 @@ function savesPlanFor(backups, users, tid, uid) {
   for (const backup of backups) {
     const slot = savesSlotOf(backup.name);
     if (slot && savesRestoreTargets(users, slot, tid, uid).includes(slot.dir)) plan.push({ backup, slot, dir: slot.dir });
-  }
-  return plan;
-}
-// Restoring a whole game into the game tid of the user uid: for each save, its newest backup that may go into the
-// save of the same name there (savesRestoreTargets: an exact backup only into its own save); never an automatic one.
-function savesRestoreAllPlan(game, users, tid, uid) {
-  const plan = [];
-  for (const entry of game.saves) {
-    for (const backup of entry.backups.filter(savesOwnBackup)) {
-      const slot = savesSlotOf(backup.name);
-      if (!slot || !savesRestoreTargets(users, slot, tid, uid).includes(slot.dir)) continue;
-      plan.push({ backup, slot, dir: slot.dir });
-      break;
-    }
   }
   return plan;
 }
@@ -5591,7 +5580,7 @@ function paintSavesSide() {
   const shown = saves.shown;
   if (!shown) return;
   const items = savesSideShown(shown.items, saves.query, saves.filter);
-  saves.selected = savesPick(items, saves.selected);
+  saves.selected = savesPick(items, savesWanted(items));
   for (const button of $("saves-filters").querySelectorAll("button")) button.classList.toggle("on", button.dataset.filter === saves.filter);
   $("saves-none").hidden = shown.failed || items.length > 0;
   $("saves-none").textContent = t(shown.items.length ? "savesNoMatch" : "savesNone");
@@ -6297,11 +6286,11 @@ async function savesFresh() {
 // of the same name, one after another, and it stops at the first that fails (what went before stays restored: the
 // console kept its automatic backup of each).
 async function savesRestoreAll(game, only, prefer, preferUser) {
-  // only: the backups of one backup of the game; without it, the newest of each save
-  const planFor = (tid, uid) => (only ? savesPlanFor(only, savesData().users || [], tid, uid) : savesRestoreAllPlan(game, savesData().users || [], tid, uid));
+  // only: the backups to put back (one copy of the game, or what Undo puts back)
+  const planFor = (tid, uid) => savesPlanFor(only, savesData().users || [], tid, uid);
   const users = savesData().users || [], dialog = $("saves-restore-dialog");
   const gameSelect = $("saves-restore-game"), userSelect = $("saves-restore-user"), dirSelect = $("saves-restore-dir"), goButton = $("saves-restore-go");
-  const first = (only || savesGroupNewest(game)).map(b => savesSlotOf(b.name)).find(Boolean);
+  const first = only.map(b => savesSlotOf(b.name)).find(Boolean);
   if (!first) return;
   // the games any of its backups may go into: the related ones first, as for one backup
   const open = { tid: game.tid, dir: first.dir, uid: first.uid, kind: "o" };
@@ -6365,6 +6354,58 @@ function savesUpload(path) {
 async function savesUploadOther() {
   const path = await go.call("SavesChoose").catch(error => { toast(message(error)); return ""; });
   if (path) await savesUpload(path);
+}
+
+// the game the list is on: the one asked for (saves.wanted: the game of a save just added) once the list has it,
+// which is then asked no more; else the one chosen
+function savesWanted(items) {
+  if (saves.wanted && items.some(item => item.tid === saves.wanted)) { saves.selected = saves.wanted; saves.wanted = ""; }
+  return saves.selected;
+}
+// what SavesImport did (savesimport.go), in the language: the copies made, or that they were here already, and what
+// the file had that was left (a save still sealed by its console; one that could not be read)
+function savesImportText(res) {
+  if (res.error === "nothing") return t("savesImportNothing");
+  const skipped = res.skipped || [], said = [];
+  // an error part of the way: what was made before it is said too
+  if (res.error) return (res.made ? t("savesImported") + " " + res.made + ". " : "") + savesErrorText(res.error, "", res.message);
+  if (res.made) said.push(t("savesImported") + " " + res.made);
+  // the ones that were here already are said too, alone or beside the new ones
+  if ((res.names || []).length > (res.made || 0)) said.push(t("savesImportThere"));
+  if (skipped.some(s => s.why === "encrypted")) said.push(t("savesImportSealed"));
+  if (skipped.some(s => s.why !== "encrypted")) said.push(t("savesImportLeft"));
+  return said.join(" ");
+}
+// what the files dropped on the Saves section are for: a backup goes up to the console (upload), a zip is taken in
+// as the button "Add a save from someone else" does (take); other: how many are neither
+function savesDropPlan(paths) {
+  const plan = { upload: [], take: [], other: 0 };
+  for (const p of paths || []) {
+    if (/\.mpsave$/i.test(p)) plan.upload.push(p);
+    else if (/\.zip$/i.test(p)) plan.take.push(p);
+    else plan.other++;
+  }
+  return plan;
+}
+// a save somebody else made (a zip, or a copy): into the saves folder of this PC, and the list opens on its game
+async function savesImport() {
+  const path = await go.call("SavesChooseImport").catch(error => { toast(message(error)); return ""; });
+  if (path) await savesImportFile(path);
+}
+async function savesImportFile(path) {
+  // one at a time: a second one beside it could make the same copy twice
+  if (saves.importing) return;
+  saves.importing = true;
+  $("saves-import").disabled = true;
+  const res = await go.call("SavesImport", path).catch(error => ({ error: "io", message: message(error) }));
+  saves.importing = false;
+  $("saves-import").disabled = false;
+  toast(savesImportText(res));
+  // the list opens on the game of what came, as soon as it has it (a list asked before the copy was there does not)
+  const slot = savesSlotOf((res.names || [])[0]);
+  if (slot) saves.wanted = slot.tid;
+  await loadSaves();
+  if (state.section === "saves" && saves.view) paintSaves();
 }
 
 // the saves of the game tid of the user uid that the backup of slot may be restored into: one with its image, not
@@ -7299,6 +7340,7 @@ function setupSaves() {
     if (folder) { state.settings.SavesFolder = folder; loadSaves(); }
   });
   $("saves-upload-other").addEventListener("click", savesUploadOther);
+  $("saves-import").addEventListener("click", savesImport);
   $("saves-connect").addEventListener("click", () => setSection("console"));
   $("saves-job-cancel").addEventListener("click", () => {
     if (saves.transfer) go.call("SavesStop").catch(() => {});

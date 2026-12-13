@@ -6,7 +6,7 @@ name: build
 
 on:
   push:
-    branches: [main, "fase*", "interfaz-*", "consola-*", "motor-*", "ffpkg-*", "pfs-*", "pkg-*", "publicacion*"]
+    branches: [main, "fase*", "interfaz-*", "partidas-*", "consola-*", "motor-*", "ffpkg-*", "pfs-*", "pkg-*", "publicacion*"]
     tags: ["v*"]
     # tags always build; branch pushes skip docs-only changes
     paths-ignore: ["**/*.md", "docs/**", ".github/ISSUE_TEMPLATE/**"]

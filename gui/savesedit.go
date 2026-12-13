@@ -86,7 +86,7 @@ type savesEditEntry struct {
 
 var (
 	savesTitlePattern = regexp.MustCompile(`^[A-Z]{4}[0-9]{5}$`)
-	savesDirPattern   = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
+	savesDirPattern   = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,31}$`) // a dot may be inside (the console's valid_dir)
 	savesUIDPattern   = regexp.MustCompile(`^[0-9a-f]{8}$`)
 )
 

@@ -483,7 +483,7 @@ chooses which libraries go into it.
 
 ### Your saves (beta)
 
-In the pre-releases [MaxPack 1.7.0-beta.2](https://github.com/DeLFuS77/maxpack/releases/tag/v1.7.0-beta.2) and [MaxPack for the console 1.6.0-beta.1](https://github.com/DeLFuS77/maxpack-ps5/releases/tag/v1.6.0-beta.1), the window has a **Saves** section for the saves of your PS5:
+From [MaxPack 1.7.0](https://github.com/DeLFuS77/maxpack/releases/tag/v1.7.0), with the pre-release [MaxPack for the console 1.6.0-beta.1](https://github.com/DeLFuS77/maxpack-ps5/releases/tag/v1.6.0-beta.1), the window has a **Saves** section for the saves of your PS5:
 
 - **Keep a copy** of a whole game's saves, on the console and on your PC, and put one back; **Undo** puts back what a restore wrote over.
 - **Pass your save to** the same game of another region (another title id), to another user of the console, or to **another PS5, also one with no jailbreak**: the window poses as a PS5 in that console's own Data Transfer, and there is nothing to type when both use the same PlayStation account.
@@ -580,7 +580,7 @@ Nothing, from MaxPack itself, unless you ask for it:
   inside the program. The keys are the author's two release keys, a main one and a spare
   (`gui/internal/update/release.pub`): `64300306F44900F2` and `7090921881F567B0`, which sign NXPress's
   releases too; `minisign -Vm SHA256SUMS -P <key>` checks a release by hand with either.
-- **Saves** (the 1.7.0 betas) talks to MaxPack for the console on your network, and the other PS5 finds the window on your network during **To another console**; for **Bring from another console** the window looks for PS5 consoles on your network and connects to the one you choose. On the internet: with Settings › **Covers from the PlayStation Store** on (off by default), the cover of a game that has none is asked from the PlayStation Store by the game's code, once, and kept on this PC; and when you press the button that asks for a game's cheats, the list of the cheat files on GitHub (bucanero/apollo-patches) is asked for, at most once a day, and a file is fetched only when it is new, changed, or one that does not come with MaxPack; when Apollo has nothing new for the game, the game's file of quick codes is fetched from GitHub too (sterben-Dev10/SaveWizard-Resources).
+- **Saves** (from 1.7.0) talks to MaxPack for the console on your network, and the other PS5 finds the window on your network during **To another console**; for **Bring from another console** the window looks for PS5 consoles on your network and connects to the one you choose. On the internet: with Settings › **Covers from the PlayStation Store** on (off by default), the cover of a game that has none is asked from the PlayStation Store by the game's code, once, and kept on this PC; and when you press the button that asks for a game's cheats, the list of the cheat files on GitHub (bucanero/apollo-patches) is asked for, at most once a day, and a file is fetched only when it is new, changed, or one that does not come with MaxPack; when Apollo has nothing new for the game, the game's file of quick codes is fetched from GitHub too (sterben-Dev10/SaveWizard-Resources).
 - **The command line** (`maxpack`, the engine) never goes on the internet.
 - **The links** of the window (Settings > About: Report a bug, Report a game) open in your browser, and
   only when you click them.
@@ -728,7 +728,7 @@ MaxPack **1.0.0** is the first public release. Honestly, this is where it stands
 | Playing a `.p5z` without unpacking it | **Tested on a real PS5**: firmware 13.60, three games with 1, 9 and 19 volumes, from the internal SSD and an external M.2 SSD over USB-C ([results](#tested-on-a-real-ps5)). Still to do: a side-by-side timing against a packed folder, and more games, firmwares and drives. |
 | The console's library, Play, installer, hide, crash report, self-update | Done and tested on the PC; their pass through the console checklist is still under way. |
 | The Windows installer | Tested automatically, not yet by hand with the wizard. If it fails, use the portable zip. |
-| Saves (the 1.7.0 betas) | **Partly tried on a real PS5** (firmware 13.60): copies and their restore, a save moved to another region's game, copies downloaded as a zip, and a save sent to a second PS5 with no jailbreak. Not tried yet: **To another console** as one button, **Other region**, a copy uploaded from the PC, a save passed to another user and **Undo** ([details](docs/saves.md#12-what-has-been-tried)). |
+| Saves (from 1.7.0) | **Partly tried on a real PS5** (firmware 13.60): copies and their restore, a save moved to another region's game, copies downloaded as a zip, and a save sent to a second PS5 with no jailbreak. Not tried yet: **To another console** as one button, **Other region**, a copy uploaded from the PC, a save passed to another user and **Undo** ([details](docs/saves.md#12-what-has-been-tried)). |
 
 The console checklist still to go is in
 [docs/console-tests.md](https://github.com/DeLFuS77/maxpack-ps5/blob/main/docs/console-tests.md)

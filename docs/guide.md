@@ -242,7 +242,7 @@ for each system: [pc-window.md](pc-window.md#1-download-and-open).
 2. Download `maxpack.elf`.
 3. You do not need to download ampr-emu-ng: `maxpack.elf` has its own copy inside.
 
-The **Saves** section of the window is in the pre-releases MaxPack 1.7.0-beta.2 (PC) and MaxPack for the console 1.6.0-beta.1. Pre-releases are not the **Latest** download nor what the self-update offers: take them from their own release pages, as [saves.md](saves.md#2-get-the-betas) says.
+The **Saves** section of the window is in MaxPack 1.7.0 for the PC and needs MaxPack for the console 1.6.0-beta.1. That is a pre-release, so it is not the **Latest** download nor what the console's self-update offers: take it from its release page, as [saves.md](saves.md#2-get-what-it-needs) says.
 
 ### ampr-emu-ng (only for the command line)
 
@@ -254,7 +254,7 @@ line (`--runtime`), or to use another release in the window (**Settings**, **Cho
 
 ## 4. The PC window
 
-The sidebar has four work sections (Convert, Verify, Details and Rename), History and Settings. Everything is explained, with screenshots, in [pc-window.md](pc-window.md). Under **Console**, the 1.7.0 betas add **Saves**, for the saves of the console ([below](#saves-beta-details)).
+The sidebar has four work sections (Convert, Verify, Details and Rename), History and Settings. Everything is explained, with screenshots, in [pc-window.md](pc-window.md). Under **Console**, 1.7.0 adds **Saves**, for the saves of the console ([below](#saves-beta-details)).
 
 ### Convert ([details](pc-window.md#2-convert))
 
@@ -700,7 +700,7 @@ meanwhile is found when it opens.
 
 ### Saves (beta) ([details](saves.md))
 
-**Saves**, under **Console** in the sidebar, is for the saves of a PS5 that runs MaxPack for the console. It is in the pre-releases MaxPack 1.7.0-beta.2 and MaxPack for the console 1.6.0-beta.1, and needs both, with the PC paired as for **Console**. Choose a user of the console and a game: **Keep a copy** copies the whole game (its save, its autosave and its profile); **Backups of the game** lists its copies on the console and on this PC, with **Restore**, **Download to PC** and **Upload to console**; **Undo** puts back what the last restore wrote over; and **Pass your save to…** sends it to the same game of another region, to another user of the console, or to another PS5, also one with no jailbreak, through that console's own Data Transfer. Some of it has been tried on a real PS5 and some of it has not: [saves.md](saves.md) goes through it step by step and says which is which.
+**Saves**, under **Console** in the sidebar, is for the saves of a PS5 that runs MaxPack for the console. It is in MaxPack 1.7.0 and needs MaxPack for the console 1.6.0-beta.1 (a pre-release), with the PC paired as for **Console**. Choose a user of the console and a game: **Keep a copy** copies the whole game (its save, its autosave and its profile); **Backups of the game** lists its copies on the console and on this PC, with **Restore**, **Download to PC** and **Upload to console**; **Undo** puts back what the last restore wrote over; and **Pass your save to…** sends it to the same game of another region, to another user of the console, or to another PS5, also one with no jailbreak, through that console's own Data Transfer. Some of it has been tried on a real PS5 and some of it has not: [saves.md](saves.md) goes through it step by step and says which is which.
 
 ## 5. MaxPack on the console
 

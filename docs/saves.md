@@ -1,14 +1,14 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # Saves: back up, restore, change region and send to another console
 
-> **Beta.** The Saves section is in the pre-releases **MaxPack 1.7.0-beta.2** (PC) and **MaxPack for the console 1.6.0-beta.1**, and it needs both. Some of it has been tried on a real PS5 and some of it has not: every step below says which, and the full list is in [What has been tried](#12-what-has-been-tried). Before you send anything to a console, keep a cloud backup (PS Plus) or a USB copy of that console's saves.
+> **Partly tried.** The Saves section is in **MaxPack 1.7.0** (PC) and needs the pre-release **MaxPack for the console 1.6.0-beta.1**. Some of it has been tried on a real PS5 and some of it has not: every step below says which, and the full list is in [What has been tried](#12-what-has-been-tried). Before you send anything to a console, keep a cloud backup (PS Plus) or a USB copy of that console's saves.
 
 The **Saves** section of the MaxPack window works with the saves of a PS5 that runs MaxPack for the console. With it you can keep copies of a game's saves on the console and on your PC, put a copy back, undo a restore, pass a save to another user of the same console, move a save to the same game of another region, and send a save to another PS5, also one with no jailbreak, through that console's own Data Transfer.
 
 ## Contents
 
 1. [What you need](#1-what-you-need)
-2. [Get the betas](#2-get-the-betas)
+2. [Get what it needs](#2-get-what-it-needs)
 3. [Open Saves](#3-open-saves)
 4. [A game's page](#4-a-games-page)
 5. [Keep a copy](#5-keep-a-copy)
@@ -25,15 +25,15 @@ The **Saves** section of the MaxPack window works with the saves of a PS5 that r
 ## 1. What you need
 
 - A PS5 with a jailbreak that runs MaxPack for the console **1.6.0-beta.1**. It was tried on firmware 13.60 with kstuff-ng 1.04; other firmwares and kstuff versions have not been tried.
-- MaxPack for the PC **1.7.0-beta.2** on a PC on the same network as the console.
+- MaxPack for the PC **1.7.0** or newer on a PC on the same network as the console.
 - The PC paired with the console, as for sending games: the console's IP address and its 6-digit pairing code in the **Console** section of the window ([how](guide.md#console-details)). **Receive games from the PC** must be on in the Settings of MaxPack for the console.
 - To send a save to another console: a second PS5 on the same network, on the latest system software. It needs no jailbreak.
 
-## 2. Get the betas
+## 2. Get what it needs
 
-Both betas are pre-releases, so the self-update of MaxPack for the console and the **Latest** download links still give the stable versions (1.5.0 for the console, 1.6.0 for the PC). Take the betas by hand:
+MaxPack 1.7.0 for the PC is a stable version: the **Latest** download gives it. MaxPack for the console 1.6.0-beta.1 is a pre-release, so the console's self-update and its **Latest** download still give 1.5.0. Take it by hand:
 
-1. On the PC, open [MaxPack 1.7.0-beta.2](https://github.com/DeLFuS77/maxpack/releases/tag/v1.7.0-beta.2) and download the file for your system, as in [Download and install](guide.md#the-pc).
+1. On the PC, install [MaxPack 1.7.0](https://github.com/DeLFuS77/maxpack/releases/tag/v1.7.0) or newer, as in [Download and install](guide.md#the-pc).
 2. Open [MaxPack for the console 1.6.0-beta.1](https://github.com/DeLFuS77/maxpack-ps5/releases/tag/v1.6.0-beta.1) and download `maxpack.elf`.
 3. Send that `maxpack.elf` to the console's ELF loader as always ([how](guide.md#send-maxpackelf)), or put it in the folder of your payload manager in place of the old one.
 4. Open the MaxPack page on the console and check that its header says 1.6.0-beta.1.
@@ -257,7 +257,7 @@ If you try one of these, say how it went in an issue: [PC](https://github.com/De
 
 **"Connect to the console first, in the Console section."** Pair the PC with the console in **Console** ([how](guide.md#console-details)) and check that MaxPack for the console is open.
 
-**"MaxPack on the console is too old for saves: update it."** Send MaxPack for the console 1.6.0-beta.1, as in [section 2](#2-get-the-betas). Its self-update does not offer a beta.
+**"MaxPack on the console is too old for saves: update it."** Send MaxPack for the console 1.6.0-beta.1, as in [section 2](#2-get-what-it-needs). Its self-update does not offer a beta.
 
 **"Close the game on the console first."** Close the game completely (not only rest mode) and try again.
 
@@ -279,7 +279,7 @@ If you try one of these, say how it went in an issue: [PC](https://github.com/De
 
 ## 14. Several games at once, and the history
 
-This part is newer than the betas above and has not been tried on a console yet.
+This part is newer than the betas and has not been tried on a console yet.
 
 **Choose several**, over the list of games, puts a tick beside each game. Tick the ones you want (the search and the filters still work, and **Choose all** ticks the games shown). A bar under the list says how many are chosen and has one button for each thing it can do with all of them, one game after another:
 

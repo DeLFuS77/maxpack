@@ -19,6 +19,7 @@ The **Saves** section of the MaxPack window works with the saves of a PS5 that r
 10. [Send a save to another console](#10-send-a-save-to-another-console)
 11. [What has been tried](#11-what-has-been-tried)
 12. [Common problems](#12-common-problems)
+13. [Several games at once, and the history](#13-several-games-at-once-and-the-history)
 
 ## 1. What you need
 
@@ -196,3 +197,19 @@ If you try one of these, say how it went in an issue: [PC](https://github.com/De
 **"The transfer did not finish."** Sending only reads the saves of the console with the jailbreak, so nothing changes there. Let the other console finish what it is doing, then try again.
 
 **"The backup is damaged or incomplete."** Use another copy of the game; the console never restores a copy that does not pass its check.
+
+## 13. Several games at once, and the history
+
+This part is newer than the betas above and has not been tried on a console yet.
+
+**Choose several**, over the list of games, puts a tick beside each game. Tick the ones you want (the search and the filters still work, and **Choose all** ticks the games shown). A bar under the list says how many are chosen and has one button for each thing it can do with all of them, one game after another:
+
+- **Keep a copy**: a copy of each game, as the button of a game's page makes it.
+- **Download to this PC**: the newest copy of each game, as one zip for each.
+- **Restore the last copy**: the newest copy of each game back over its own save. It asks once, before it starts; the console keeps what each restore writes over, so **Undo** on the game's page still works.
+- **Pass to the other region**: for each game the console also has in one other region, its save goes over the save of that one. A game with two or more other regions is skipped: do it from the game's page, where you choose.
+- **Prepare for another console**: an exact copy of each game is made and brought to this PC. Sending is still done from each game's page (section 10), one game at a time.
+
+While it works, one window shows which game it is on and how many are done. **Stop** lets the game at work finish and leaves the rest. A game that fails does not stop the others, and a game that has nothing for that action (no save, or no copy) is skipped and says why. At the end the window lists how each game ended, and **Try the failed ones again** repeats only those.
+
+**History**, beside Choose several, lists what was done: the date, the game, what was asked and how it ended, with the reason when it did not go. Search it by game or title id, or show only what went well, what had a problem or what was skipped. It is kept on this PC only, and holds the newest 500 lines.

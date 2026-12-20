@@ -2231,7 +2231,7 @@ console repository, which identifies games only by these numbers.
   the console's routes (start, a connection cut in the middle, going on from what the console has, every
   refusal, a verify that fails), and the quick verify against copies with a byte changed in a volume, a
   volume header and a loose file; not yet against MaxPack for the console on a real PS5.
-- **Saves** (beta): **To another console** as one button, a backup made under another title id (**Other region**) and sent to another console, a copy uploaded from the PC, a save passed to another user, **Undo**, a PS4 save moved to another region's game, a console with another PlayStation account, and the fix for the hang after playing a game installed from a `.pkg` on MaxPack for the console 1.6.0-beta.1 itself ([saves.md](saves.md#11-what-has-been-tried)).
+- **Saves** (beta): the actions on several games at once and the History (tried only against a console that stands in), **To another console** as one button, a backup made under another title id (**Other region**) and sent to another console, a copy uploaded from the PC, a save passed to another user, **Undo**, a PS4 save moved to another region's game, a console with another PlayStation account, and the fix for the hang after playing a game installed from a `.pkg` on MaxPack for the console 1.6.0-beta.1 itself ([saves.md](saves.md#11-what-has-been-tried)).
 - A side-by-side timing of a `.p5z` against a packed folder, and more games, firmwares and drives.
 - The Windows installer with a double click and the on-screen wizard. If something does not work, use
   the portable zip and report it.

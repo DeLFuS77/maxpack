@@ -684,6 +684,28 @@ label .has-help, button.has-help { cursor: pointer; }
 .saves-covers-hint { margin: 8px 2px 0; font-size: 12px; }
 .saves-side-head { padding: 10px 6px 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
 .saves-side-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 8px; border: 1px solid transparent; border-radius: 8px; background: none; text-align: start; cursor: pointer; }
+.saves-batch-head { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.saves-batch-head button { padding: 3px 10px; font-size: 12px; }
+.saves-batch-head button.on { background: var(--accent, #7c6cff); color: #fff; border-color: transparent; }
+.saves-picking { display: flex; align-items: center; gap: 6px; }
+.saves-picking .saves-side-item { min-width: 0; flex: 1; }
+.saves-batch-tick { width: 18px; height: 18px; flex: none; accent-color: var(--accent, #7c6cff); cursor: pointer; }
+.saves-batch-bar { position: sticky; bottom: 0; margin-top: 10px; padding: 10px; border: 1px solid var(--accent, #7c6cff); border-radius: 10px; background: var(--panel); animation: fade-in .25s ease-out; }
+.saves-batch-chosen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.saves-batch-chosen button { padding: 2px 8px; font-size: 12px; }
+.saves-batch-dialog { max-width: 640px; }
+.saves-batch-progress { margin: 10px 0; }
+.saves-batch-list { list-style: none; margin: 10px 0; padding: 0; max-height: 46vh; overflow: auto; }
+.saves-batch-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; padding: 5px 2px; border-bottom: 1px solid var(--line); }
+.saves-batch-mark { width: 18px; text-align: center; font-weight: 700; }
+.saves-batch-line.ok .saves-batch-mark { color: var(--ok, #3fb950); }
+.saves-batch-line.fail .saves-batch-mark { color: var(--bad, #f85149); }
+.saves-batch-line.run .saves-batch-mark { color: var(--accent, #7c6cff); animation: saves-batch-turn 1.2s linear infinite; }
+@keyframes saves-batch-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .saves-batch-line.run .saves-batch-mark, .saves-batch-bar { animation: none; } }
+.saves-history-tools { display: flex; gap: 8px; margin: 8px 0; }
+.saves-history-tools input { flex: 1; min-width: 0; }
+.saves-history-when { font-variant-numeric: tabular-nums; }
 .saves-side-item:hover { background: rgba(127, 127, 127, .1); }
 .saves-side-item.selected { background: rgba(124, 108, 255, .16); border-color: var(--accent, #7c6cff); }
 .saves-side-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }

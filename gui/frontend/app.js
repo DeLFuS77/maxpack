@@ -5680,6 +5680,22 @@ function savesPlanFor(backups, users, tid, uid) {
   }
   return plan;
 }
+// Restoring a whole game into the game tid of the user uid (the batch's Restore the last copy): for each save, its
+// newest backup that may go into the save of the same name there (savesRestoreTargets: an exact backup only into its
+// own save); never an automatic one, nor a copy of another user's (a game's list also holds those since a save from
+// someone else can be added: they are restored one by one, on the game's own page).
+function savesRestoreAllPlan(game, users, tid, uid) {
+  const plan = [];
+  for (const entry of game.saves) {
+    for (const backup of entry.backups.filter(savesOwnBackup)) {
+      const slot = savesSlotOf(backup.name);
+      if (!slot || slot.uid !== uid || !savesRestoreTargets(users, slot, tid, uid).includes(slot.dir)) continue;
+      plan.push({ backup, slot, dir: slot.dir });
+      break;
+    }
+  }
+  return plan;
+}
 // This PC's backups by game and save (names: the games' names by title id), the newest first, each game's zips with
 // it; other files apart.
 function savesFileGroups(files, names) {

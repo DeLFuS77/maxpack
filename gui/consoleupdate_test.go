@@ -60,6 +60,12 @@ type pushConsole struct {
 	query   string
 	body    []byte
 	origin  string
+	// old: a console from before Settings › Updates: its state has no update_previous, and a PUT of more than
+	// 16 KiB is refused (413) before any route, as its read_request does
+	old bool
+	// lost: the answer to the push never comes (the console started the new version first): the connection is
+	// closed once the body is read, and the state says the new version from then on
+	lost bool
 }
 
 func (f *pushConsole) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -67,10 +73,22 @@ func (f *pushConsole) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer f.mutex.Unlock()
 	switch {
 	case r.Method == http.MethodGet && r.URL.Path == "/api/state":
-		json.NewEncoder(w).Encode(map[string]any{"version": f.version, "games": []any{}})
-	case r.Method == http.MethodPut && r.URL.Path == "/api/self_update/file" && f.status != http.StatusNotFound:
+		state := map[string]any{"version": f.version, "games": []any{}, "update_previous": false}
+		if f.old {
+			delete(state, "update_previous")
+		}
+		json.NewEncoder(w).Encode(state)
+	case r.Method == http.MethodPut && f.old: // every push is over 16 KiB; the test files are not
+		http.Error(w, "too large", http.StatusRequestEntityTooLarge)
+	case r.Method == http.MethodPut && r.URL.Path == "/api/self_update/file":
 		f.query, f.origin = r.URL.RawQuery, r.Header.Get("Origin")
 		f.body, _ = io.ReadAll(r.Body)
+		if f.lost {
+			f.version = "1.7.0"
+			conn, _, _ := w.(http.Hijacker).Hijack()
+			conn.Close()
+			return
+		}
 		if f.status != 0 {
 			w.WriteHeader(f.status)
 			io.WriteString(w, f.answer)
@@ -111,6 +129,15 @@ func TestUpdateConsole(t *testing.T) {
 	}
 }
 
+// The console starts the new version before its answer leaves it: what the console then says it runs tells.
+func TestUpdateConsoleAnswerLost(t *testing.T) {
+	_, c, _ := consoleGitHub(t, "v1.7.0", "MaxPack for the console 1.7.0")
+	f := &pushConsole{version: "1.6.0", lost: true}
+	if v := updateConsole(context.Background(), c, consoleAt(t, f), http.DefaultClient); v.Error != "" || v.Version != "1.7.0" {
+		t.Errorf("answer lost: %+v", v)
+	}
+}
+
 // What does not go: a console that has it already, one that is not there or too old to take it, a release that
 // is not signed for the console, and what the console refuses, with its code.
 func TestUpdateConsoleRefuses(t *testing.T) {
@@ -121,7 +148,7 @@ func TestUpdateConsoleRefuses(t *testing.T) {
 	}{
 		"up to date":             {&pushConsole{version: "1.7.0"}, "up_to_date"},
 		"newer than the release": {&pushConsole{version: "1.8.0"}, "up_to_date"},
-		"no push route":          {&pushConsole{version: "1.6.0", status: http.StatusNotFound}, "console_too_old"},
+		"too old to take a push": {&pushConsole{version: "1.6.0", old: true}, "console_too_old"},
 		"refused signature": {&pushConsole{version: "1.6.0", status: http.StatusBadGateway,
 			answer: `{"code":"signature","detail":"not signed"}`}, "console_signature"},
 		"a game running": {&pushConsole{version: "1.6.0", status: http.StatusConflict,
@@ -132,7 +159,7 @@ func TestUpdateConsoleRefuses(t *testing.T) {
 		if v.Error != x.want {
 			t.Errorf("%s: %+v, not %s", what, v, x.want)
 		}
-		if x.console.status == 0 && x.console.body != nil {
+		if (x.console.status == 0 || x.console.old) && x.console.body != nil {
 			t.Errorf("%s: something was pushed", what)
 		}
 	}

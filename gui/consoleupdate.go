@@ -27,7 +27,7 @@ const consoleUpdateTimeout = 5 * time.Minute
 
 // ConsoleUpdateView is what Update MaxPack for the console did: the version it sent (or the latest one) and the one
 // the console ran, or why nothing was sent. Error: "no_console", "busy", "unreachable" (the console did not answer),
-// "none" (no release to give), "up_to_date", "console_too_old" (it takes no pushed update: update it once from its
+// "none" (no release to give), "up_to_date", "console_too_old" (its state has no update_previous: it takes no pushed update; update it once from its
 // own page), a code of update.Error ("network", "unsigned", "bad_signature", "not_listed", "bad_download"),
 // "no_key", or "console_" and the console's own code ("console_signature", "console_game_running"...; Detail is
 // its English words), "console_failed" for an answer it does not explain.
@@ -64,10 +64,14 @@ func (a *App) UpdateConsole() ConsoleUpdateView {
 
 // updateConsole is UpdateConsole with GitHub (c), the console's address and the client that reaches it given.
 func updateConsole(ctx context.Context, c update.Config, address string, console *http.Client) ConsoleUpdateView {
-	// what the console runs: it is asked first, so a console that is not there costs GitHub nothing
-	running, ok := consoleVersion(ctx, console, address)
+	// what the console runs: it is asked first, so a console that is not there, or one too old to take a pushed
+	// update, costs GitHub nothing
+	running, pushable, ok := consoleVersion(ctx, console, address)
 	if !ok {
 		return ConsoleUpdateView{Error: "unreachable"}
+	}
+	if !pushable {
+		return ConsoleUpdateView{Running: running, Error: "console_too_old"}
 	}
 	release, err := update.LatestConsole(ctx, c)
 	var failed *update.Error
@@ -91,18 +95,21 @@ func updateConsole(ctx context.Context, c update.Config, address string, console
 		view.Error, view.Detail = "console_failed", err.Error()
 		return view
 	}
+	// never sent twice by the client on its own: a second push while the first installs is no use
+	req.GetBody = nil
 	resp, err := console.Do(req)
 	if err != nil {
+		// the console starts the new version as soon as it has checked it, and its answer may not leave it: what
+		// it then says it runs tells whether the update went
+		if consoleRuns(ctx, console, address, release.Version) {
+			return view
+		}
 		view.Error = "unreachable"
 		return view
 	}
 	defer resp.Body.Close()
 	answer, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 	if resp.StatusCode == http.StatusOK {
-		return view
-	}
-	if resp.StatusCode == http.StatusNotFound {
-		view.Error = "console_too_old"
 		return view
 	}
 	var refused struct {
@@ -117,24 +124,50 @@ func updateConsole(ctx context.Context, c update.Config, address string, console
 	return view
 }
 
-// consoleVersion is the version MaxPack for the console at address says it runs (its /api/state).
-func consoleVersion(ctx context.Context, client *http.Client, address string) (string, bool) {
+// consoleRunsWait is how long the window waits for a console to come back with the new version, and
+// consoleRunsEvery how often it asks; consoleRunsWait is a variable for the tests.
+var consoleRunsWait = time.Minute
+
+const consoleRunsEvery = 2 * time.Second
+
+// consoleRuns asks the console, for up to consoleRunsWait, until it says it runs version.
+func consoleRuns(ctx context.Context, client *http.Client, address, version string) bool {
+	deadline := time.Now().Add(consoleRunsWait)
+	for {
+		if running, _, ok := consoleVersion(ctx, client, address); ok && running == version {
+			return true
+		}
+		if time.Now().After(deadline) {
+			return false
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(consoleRunsEvery):
+		}
+	}
+}
+
+// consoleVersion is the version MaxPack for the console at address says it runs (its /api/state), and whether it
+// takes a pushed update: one that does says update_previous (Settings › Updates), an older one has no such key.
+func consoleVersion(ctx context.Context, client *http.Client, address string) (string, bool, bool) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, consoleURL(address, "/api/state"), nil)
 	if err != nil {
-		return "", false
+		return "", false, false
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return "", false
+		return "", false, false
 	}
 	defer resp.Body.Close()
 	var s struct {
-		Version string `json:"version"`
+		Version  string          `json:"version"`
+		Previous json.RawMessage `json:"update_previous"`
 	}
 	if resp.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(resp.Body, consoleMaxBody)).Decode(&s) != nil || s.Version == "" {
-		return "", false
+		return "", false, false
 	}
-	return s.Version, true
+	return s.Version, len(s.Previous) > 0, true
 }

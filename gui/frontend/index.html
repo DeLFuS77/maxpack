@@ -590,8 +590,22 @@
           <button type="button" class="quiet" data-filter="ps5">PS5</button>
           <button type="button" class="quiet" data-filter="ps4">PS4</button>
         </div>
+        <div class="saves-batch-head">
+          <button type="button" class="quiet" id="saves-batch-toggle" data-t="savesBatchPick"></button>
+          <button type="button" class="quiet" id="saves-history-open" data-t="savesHistory"></button>
+        </div>
         <p class="muted console-note" id="saves-none" hidden></p>
         <ul class="saves-games" id="saves-games"></ul>
+        <div class="saves-batch-bar" id="saves-batch-bar" hidden>
+          <div class="saves-batch-chosen"><b id="saves-batch-count"></b><button type="button" class="quiet" id="saves-batch-all" data-t="savesBatchAll"></button><button type="button" class="quiet" id="saves-batch-none" data-t="savesBatchNone"></button></div>
+          <div class="console-buttons">
+            <button type="button" id="saves-batch-backup" data-t="savesKeepCopy"></button>
+            <button type="button" id="saves-batch-download" data-t="savesBatchDownload"></button>
+            <button type="button" id="saves-batch-restore" data-t="savesBatchRestore"></button>
+            <button type="button" id="saves-batch-region" data-t="savesBatchRegion"></button>
+            <button type="button" id="saves-batch-console" data-t="savesBatchConsole" data-t-title="savesBatchConsoleTip"></button>
+          </div>
+        </div>
         <p class="hint saves-covers-hint" id="saves-covers-hint" hidden><span data-t="savesCoversMissing"></span> <button type="button" class="quiet" id="saves-covers-on" data-t="savesCoversOn" data-t-title="storeCoversHint"></button></p>
       </section>
       <section class="console-card saves-detail" aria-live="polite">
@@ -675,6 +689,36 @@
 <template id="seg-template"><div class="seg"><div></div></div></template>
 <!-- a game of a warning: its name, and what to know of it -->
 <template id="line-template"><li><b></b><span></span></li></template>
+
+<!-- An action on several games at once: how it goes, then how each game ended -->
+<dialog id="saves-batch-dialog" class="saves-batch-dialog" aria-labelledby="saves-batch-title">
+  <h2 id="saves-batch-title" aria-live="polite"></h2>
+  <div class="bar saves-batch-progress" id="saves-batch-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" data-t-label="savesBatchRunning"><div id="saves-batch-bar-fill"></div></div>
+  <ul class="saves-batch-list" id="saves-batch-list"></ul>
+  <div class="dialog-actions"><button type="button" class="quiet" id="saves-batch-stop" data-t="savesBatchStop"></button><button type="button" id="saves-batch-again" data-t="savesBatchAgain" hidden></button><button type="button" class="primary" id="saves-batch-close" data-t="close" hidden></button></div>
+</dialog>
+
+<!-- Restore, or the other region, on several games: asked once -->
+<dialog id="saves-batch-ask" class="warn-dialog" aria-labelledby="saves-batch-ask-title" aria-describedby="saves-batch-ask-text">
+  <h2 id="saves-batch-ask-title" data-t="savesRestoreTitle"></h2>
+  <p class="muted" id="saves-batch-ask-text"></p>
+  <ul class="saves-batch-list" id="saves-batch-ask-list"></ul>
+  <form method="dialog" class="dialog-actions"><button value="cancel" class="quiet" data-t="cancel" autofocus></button><button value="go" class="primary" data-t="savesRestore"></button></form>
+</dialog>
+
+<!-- What was done with the saves -->
+<dialog id="saves-history-dialog" class="saves-batch-dialog" aria-labelledby="saves-history-title">
+  <h2 id="saves-history-title" data-t="savesHistory"></h2>
+  <div class="saves-history-tools">
+    <input type="search" id="saves-history-search" class="list-find" spellcheck="false" autocomplete="off" data-t-placeholder="savesHistorySearch" data-t-label="savesHistorySearch">
+    <select id="saves-history-filter" data-t-label="savesHistory">
+      <option value="all" data-t="savesHistoryAll"></option><option value="ok" data-t="savesHistoryOk"></option><option value="fail" data-t="savesHistoryFail"></option><option value="skip" data-t="savesHistorySkip"></option>
+    </select>
+  </div>
+  <p class="muted" id="saves-history-none" data-t="savesHistoryNone" hidden></p>
+  <ul class="saves-batch-list" id="saves-history-list"></ul>
+  <form method="dialog" class="dialog-actions"><button value="cancel" class="primary" data-t="close" autofocus></button></form>
+</dialog>
 
 <!-- Restore a backup into a save of a user of the console: the console makes its automatic backup first -->
 <dialog id="saves-restore-dialog" class="warn-dialog" aria-labelledby="saves-restore-title" aria-describedby="saves-restore-text">

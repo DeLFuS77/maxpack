@@ -728,7 +728,7 @@ MaxPack **1.0.0** is the first public release. Honestly, this is where it stands
 | Playing a `.p5z` without unpacking it | **Tested on a real PS5**: firmware 13.60, three games with 1, 9 and 19 volumes, from the internal SSD and an external M.2 SSD over USB-C ([results](#tested-on-a-real-ps5)). Still to do: a side-by-side timing against a packed folder, and more games, firmwares and drives. |
 | The console's library, Play, installer, hide, crash report, self-update | Done and tested on the PC; their pass through the console checklist is still under way. |
 | The Windows installer | Tested automatically, not yet by hand with the wizard. If it fails, use the portable zip. |
-| Saves (the 1.7.0 betas) | **Partly tried on a real PS5** (firmware 13.60): copies and their restore, a save moved to another region's game, copies downloaded as a zip, and a save sent to a second PS5 with no jailbreak. Not tried yet: **To another console** as one button, **Other region**, a copy uploaded from the PC, a save passed to another user and **Undo** ([details](docs/saves.md#11-what-has-been-tried)). |
+| Saves (the 1.7.0 betas) | **Partly tried on a real PS5** (firmware 13.60): copies and their restore, a save moved to another region's game, copies downloaded as a zip, and a save sent to a second PS5 with no jailbreak. Not tried yet: **To another console** as one button, **Other region**, a copy uploaded from the PC, a save passed to another user and **Undo** ([details](docs/saves.md#12-what-has-been-tried)). |
 
 The console checklist still to go is in
 [docs/console-tests.md](https://github.com/DeLFuS77/maxpack-ps5/blob/main/docs/console-tests.md)

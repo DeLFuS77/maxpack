@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # Saves: back up, restore, change region and send to another console
 
-> **Beta.** The Saves section is in the pre-releases **MaxPack 1.7.0-beta.2** (PC) and **MaxPack for the console 1.6.0-beta.1**, and it needs both. Some of it has been tried on a real PS5 and some of it has not: every step below says which, and the full list is in [What has been tried](#11-what-has-been-tried). Before you send anything to a console, keep a cloud backup (PS Plus) or a USB copy of that console's saves.
+> **Beta.** The Saves section is in the pre-releases **MaxPack 1.7.0-beta.2** (PC) and **MaxPack for the console 1.6.0-beta.1**, and it needs both. Some of it has been tried on a real PS5 and some of it has not: every step below says which, and the full list is in [What has been tried](#12-what-has-been-tried). Before you send anything to a console, keep a cloud backup (PS Plus) or a USB copy of that console's saves.
 
 The **Saves** section of the MaxPack window works with the saves of a PS5 that runs MaxPack for the console. With it you can keep copies of a game's saves on the console and on your PC, put a copy back, undo a restore, pass a save to another user of the same console, move a save to the same game of another region, and send a save to another PS5, also one with no jailbreak, through that console's own Data Transfer.
 
@@ -20,6 +20,7 @@ The **Saves** section of the MaxPack window works with the saves of a PS5 that r
 11. [Cheats and the editor](#11-cheats-and-the-editor)
 12. [What has been tried](#12-what-has-been-tried)
 13. [Common problems](#13-common-problems)
+14. [Several games at once, and the history](#14-several-games-at-once-and-the-history)
 
 ## 1. What you need
 
@@ -275,3 +276,19 @@ If you try one of these, say how it went in an issue: [PC](https://github.com/De
 **"The transfer did not finish."** Sending only reads the saves of the console with the jailbreak, so nothing changes there. Let the other console finish what it is doing, then try again.
 
 **"The backup is damaged or incomplete."** Use another copy of the game; the console never restores a copy that does not pass its check.
+
+## 14. Several games at once, and the history
+
+This part is newer than the betas above and has not been tried on a console yet.
+
+**Choose several**, over the list of games, puts a tick beside each game. Tick the ones you want (the search and the filters still work, and **Choose all** ticks the games shown). A bar under the list says how many are chosen and has one button for each thing it can do with all of them, one game after another:
+
+- **Keep a copy**: a copy of each game, as the button of a game's page makes it.
+- **Download to this PC**: the newest copy of each game, as one zip for each.
+- **Restore the last copy**: the newest copy of each game back over its own save. It asks once, before it starts, naming the user and the games; the console keeps what each restore writes over, so **Undo** on the game's page still works.
+- **Pass to the other region**: for each game the console also has in one other region, its save goes over the save of that one. A game with two or more other regions, or one MaxPack is not sure is the same game, is skipped: do it from the game's page, where you choose. When both regions of a game are ticked, only the first in the list is passed.
+- **Prepare for another console**: an exact copy of each PS5 game is made and brought to this PC. Sending is still done from each game's page (section 10), one game at a time.
+
+While it works, one window shows which game it is on and how many are done. **Stop** lets the game at work finish and leaves the rest. A game that fails does not stop the others, and a game that has nothing for that action (no save, or no copy) is skipped and says why. At the end the window lists how each game ended, and **Try the failed ones again** repeats only those, and only what was left of each. All of it is done as the user and on the drive chosen when it started.
+
+**History**, beside Choose several, lists what was done: the date, the game, what was asked and how it ended, with the reason when it did not go. Search it by game or title id, or show only what went well, what had a problem or what was skipped. It is kept on this PC only, and holds the newest 500 lines.

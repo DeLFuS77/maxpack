@@ -5477,7 +5477,7 @@ async function offerLeftovers() {
 // makes and restores backups (its job comes in its list, asked every 2 s while the section is open); the window
 // downloads and uploads them (saves:progress).
 
-const saves = { view: null, user: "", drive: "internal", timer: 0, asking: false, transfer: null, busy: false, open: new Set(), icons: {}, iconAsked: new Set(),
+const saves = { picking: false, picked: new Set(), batch: null, history: [], view: null, user: "", drive: "internal", timer: 0, asking: false, transfer: null, busy: false, open: new Set(), icons: {}, iconAsked: new Set(),
   // the list of games: what is typed in its search, its filter, the game chosen and the tab of its detail
   query: "", filter: "all", selected: "", tab: "console", shown: null,
   // what the table of titles says of the games seen, by title id, and the title ids asked
@@ -5870,6 +5870,7 @@ function paintSavesSide() {
     lines.push(savesSideLine(item));
   }
   $("saves-games").replaceChildren(...lines);
+  paintSavesBatchBar(items);
   // games with no image while the store's covers are off: the way to turn them on, here
   const bare = shown.items.some(item => !item.tid.startsWith("*") && !consoleCover({ titleId: item.tid }, state.consoleIcons, state.lists.console) && !saves.icons[item.tid]);
   $("saves-covers-hint").hidden = !!state.settings.StoreCovers || !bare || shown.failed;
@@ -5904,6 +5905,8 @@ function savesSideLine(item) {
   text.append(b, small);
   button.append(savesCover(item.tid, "saves-cover"), text);
   button.addEventListener("click", () => { saves.selected = item.tid; paintSavesSide(); });
+  // choosing several: a tick before each game
+  if (saves.picking && !item.tid.startsWith("*")) { line.className = "saves-picking"; line.append(savesBatchTick(item)); }
   line.append(button);
   return line;
 }
@@ -6426,13 +6429,27 @@ async function savesUnzip(f, upload) {
 // the list then shows as one backup of the game. It stops at the first that fails.
 async function savesBackupAll(game, kind) {
   if (saves.busy) { toast(t("savesErrBusy")); return; }
-  const uid = saves.user, drive = saves.drive;
-  const todo = game.saves.map(entry => entry.save).filter(s => s.size != null && !s.broken);
-  if (!todo.length) return;
+  if (!savesBackupTodo(game).length) return;
   saves.busy = true;
   paintSaves();
+  const made = await savesBackupSteps(game, kind);
+  saves.busy = false;
+  toast(made.said || t("savesBackedUp") + " " + made.done + "/" + made.total);
+  saves.view = null;
+  await loadSaves();
+  // the names of the backups made, all of them or none: what a chain goes on with
+  return !made.said && made.names.length === made.total ? made.names : null;
+}
+// the saves of a game a backup can be made of: those with their image, not broken
+function savesBackupTodo(game) {
+  return game.saves.map(entry => entry.save).filter(s => s.size != null && !s.broken);
+}
+// The backups of a whole game, one after another, with nothing said on the page (savesBackupAll and a batch say it):
+// said "" when every one was made (names: theirs), else why it stopped; done of total.
+// uid and drive: the user and the drive of a batch, which keeps the ones it began with; else the ones shown.
+async function savesBackupSteps(game, kind, uid = saves.user, drive = saves.drive) {
+  const todo = savesBackupTodo(game), names = [];
   let said = "", done = 0;
-  const names = [];
   for (const s of todo) {
     const before = (savesData().last || {}).seq;
     const r = await go.call("SavesBackup", uid, s.title_id, s.dir, kind, drive).catch(error => ({ error: "io", message: message(error) }));
@@ -6442,12 +6459,7 @@ async function savesBackupAll(game, kind) {
     if (last.name) names.push(last.name);
     done++;
   }
-  saves.busy = false;
-  toast(said || t("savesBackedUp") + " " + done + "/" + todo.length);
-  saves.view = null;
-  await loadSaves();
-  // the names of the backups made, all of them or none: what a chain goes on with
-  return !said && done === todo.length && names.length === todo.length ? names : null;
+  return { said, done, total: todo.length, names };
 }
 
 // The game of the list as it is now (after a backup the list was asked again).
@@ -6604,6 +6616,15 @@ async function savesRestoreAll(game, only, prefer, preferUser) {
   const tid = gameSelect.value, uid = userSelect.value;
   saves.busy = true;
   paintSaves();
+  const put = await savesRestoreSteps(plan, tid, uid);
+  saves.busy = false;
+  toast(put.said || t("savesAllRestored") + " " + put.done + "/" + plan.length);
+  saves.view = null;
+  await loadSaves();
+}
+// A plan of restores into the game tid of the user uid, one after another, with nothing said on the page: said "" when
+// all of it went, else why it stopped (what went before stays restored); done of them.
+async function savesRestoreSteps(plan, tid, uid) {
   let said = "", done = 0;
   for (const step of plan) {
     const before = (savesData().last || {}).seq;
@@ -6613,10 +6634,299 @@ async function savesRestoreAll(game, only, prefer, preferUser) {
     if (!last || last.end !== "done") { said = step.dir + ": " + savesJobFailed(last); break; }
     done++;
   }
+  return { said, done };
+}
+
+// ---- Several games at once (the batch) and the history of what was done ----
+// The list of games takes ticks ("Choose several"); one action then runs on every game ticked, one after another,
+// with one view of how it goes, a short list of how each ended, and a record of each in the history (saveshistory.go).
+
+// the games ticked, with tid ticked or unticked: a game only, never what belongs to no game ("*loose", "*other")
+function savesBatchToggle(picked, tid) {
+  const next = new Set(picked);
+  if (!tid || tid.startsWith("*")) return next;
+  if (next.has(tid)) next.delete(tid); else next.add(tid);
+  return next;
+}
+// the games ticked that the list still has
+function savesBatchKept(picked, items) {
+  return new Set([...picked].filter(tid => items.some(item => item.tid === tid)));
+}
+// the games ticked, and every game shown (as the search and the filter leave the list)
+function savesBatchAll(picked, shown) {
+  return new Set([...picked, ...shown.map(item => item.tid).filter(tid => !tid.startsWith("*"))]);
+}
+// the games ticked in the order of the list
+function savesBatchOrder(picked, items) {
+  return items.map(item => item.tid).filter(tid => picked.has(tid));
+}
+// the backups of names into the game tid of the user uid: each into the save of the same name there, those that may
+function savesBatchInto(backups, users, tid, uid) {
+  const plan = [];
+  for (const backup of backups) {
+    const slot = savesSlotOf(backup.name);
+    if (slot && savesRestoreTargets(users, slot, tid, uid).includes(slot.dir)) plan.push({ backup, slot, dir: slot.dir });
+  }
+  return plan;
+}
+// What an action would do with the game tid, for the user uid: can (false with why, a text's key, when the game has
+// nothing for it) and what it needs. "backup" and "console" (an exact copy, down to this PC, ready for the transfer)
+// need a save with its image; "download" and "restore" the game's newest copy on the console (backups; plan: each
+// file into the user's own save of the same name); "region" one other game on the console that is the same game
+// (into): with two or more, which one is asked on the game's own page.
+function savesBatchStep(action, tid, groups, users, uid, names, known, titles) {
+  const game = groups.games.find(g => g.tid === tid);
+  const live = game ? game.saves.filter(entry => entry.save.size != null && !entry.save.broken && !entry.save.dir.startsWith("sce_bu_")) : [];
+  const no = why => ({ can: false, why });
+  // a PS4 save is not sent to another console (as the game's own page has it)
+  if (action === "console" && tid.startsWith("CUSA")) return no("savesErrPs4Convert");
+  if (action === "backup" || action === "console") return live.length ? { can: true, game } : no("savesBatchNoSaves");
+  if (action === "download") {
+    const sets = game ? savesSets(game) : [];
+    return sets.length ? { can: true, game, backups: sets[0].items.map(item => item.backup) } : no("savesBatchNoCopies");
+  }
+  if (action === "restore") {
+    // the newest copy of each save, as Restore on the game's own page (a copy of one save only is still the newest of that one)
+    const plan = game ? savesRestoreAllPlan(game, users, tid, uid) : [];
+    return plan.length ? { can: true, game, plan } : no("savesBatchNoCopies");
+  }
+  if (action === "region") {
+    if (!live.length) return no("savesBatchNoSaves");
+    const others = groups.games.filter(other => savesSameGame(tid, other.tid, names, known, titles));
+    if (!others.length) return no("savesBatchNoRegion");
+    // with nobody choosing the game it writes over, only a game the table of titles says is the same one (never one
+    // that is only named alike), and only when there is just one
+    const concept = id => (titles && titles[id] && titles[id].concept) || "";
+    if (others.length > 1 || !concept(tid) || concept(tid) !== concept(others[0].tid)) return no("savesBatchManyRegions");
+    return { can: true, game, into: others[0].tid };
+  }
+  return no("savesBatchNoSaves");
+}
+// how the games of a batch ended: ok, fail, skip, and left (not ended yet)
+function savesBatchCount(items) {
+  const n = { ok: 0, fail: 0, skip: 0, left: 0 };
+  for (const item of items) if (item.state in n) n[item.state]++; else n.left++;
+  return n;
+}
+function savesBatchSaid(items) {
+  const n = savesBatchCount(items), said = [n.ok + " " + t("savesBatchWell")];
+  if (n.fail) said.push(n.fail + " " + t("savesBatchBad"));
+  if (n.skip) said.push(n.skip + " " + t("savesBatchSkipped"));
+  return t("savesBatchDone") + " " + said.join(", ");
+}
+// the games to try again: those that failed (one skipped had nothing for the action)
+function savesBatchAgain(items) {
+  return items.filter(item => item.state === "fail").map(item => item.tid);
+}
+// the history's records of a batch: one for each game that ended
+function savesBatchRecords(batch) {
+  return batch.items.filter(item => ["ok", "fail", "skip"].includes(item.state)).map(item => ({ at: batch.at, action: batch.action, titleId: item.tid,
+    name: item.name || "", result: item.state, detail: item.state === "ok" ? "" : item.text || "" }));
+}
+// the history as its search (a name or a title id) and its filter ("all", "ok", "fail", "skip") leave it
+function savesHistoryShown(entries, query, result) {
+  const typed = String(query || "").trim(), key = savesNameKey(typed);
+  return (entries || []).filter(e => (result === "all" || !result || e.result === result) &&
+    (!typed || (!!key && (savesNameKey(e.name || "").includes(key) || savesNameKey(e.titleId || "").includes(key)))));
+}
+// a line of the history: when, the game, what was asked, and why it did not go
+function savesHistoryLine(e) {
+  return [savesDate(e.at), e.name || e.titleId, t("savesHistAct_" + e.action), e.detail || ""];
+}
+
+function savesEl(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text != null) node.textContent = text;
+  return node;
+}
+// the bar of the games ticked, under the list
+function paintSavesBatchBar(items) {
+  const on = !!saves.picking, shown = saves.shown;
+  $("saves-batch-toggle").textContent = t(on ? "savesBatchPickDone" : "savesBatchPick");
+  $("saves-batch-toggle").classList.toggle("on", on);
+  $("saves-batch-bar").hidden = !on;
+  if (!on || !shown) return;
+  // a list that could not be asked says nothing of which games are left
+  if (!shown.failed) saves.picked = savesBatchKept(saves.picked, shown.items);
+  const n = saves.picked.size, off = saves.busy || shown.failed || shown.blocked || !n;
+  $("saves-batch-count").textContent = t("savesBatchChosen") + " " + n;
+  $("saves-batch-all").disabled = !items.some(item => !item.tid.startsWith("*") && !saves.picked.has(item.tid));
+  $("saves-batch-none").disabled = !n;
+  for (const action of ["backup", "download", "restore", "region", "console"]) $("saves-batch-" + action).disabled = off;
+}
+// a game's tick in the list
+function savesBatchTick(item) {
+  const box = document.createElement("input");
+  box.type = "checkbox";
+  box.className = "saves-batch-tick";
+  box.checked = saves.picked.has(item.tid);
+  box.setAttribute("aria-label", savesSideName(item));
+  box.addEventListener("change", () => { saves.picked = savesBatchToggle(saves.picked, item.tid); paintSavesSide(); });
+  return box;
+}
+// the view of a batch: while it runs, which game it is on and how many are done; then how each ended
+function paintSavesBatch() {
+  const batch = saves.batch;
+  if (!batch) return;
+  const n = savesBatchCount(batch.items), ended = batch.items.length - n.left;
+  $("saves-batch-title").textContent = batch.over ? savesBatchSaid(batch.items) : t("savesHistAct_" + batch.action) + " · " + t("savesBatchRunning") + " " + ended + "/" + batch.items.length;
+  const part = batch.items.length ? ended / batch.items.length : 0;
+  $("saves-batch-bar-fill").style.transform = "scaleX(" + part + ")";
+  $("saves-batch-progress").setAttribute("aria-valuenow", String(Math.round(part * 100)));
+  const marks = { ok: "✔", fail: "✖", skip: "–", run: "⟳", wait: "·" };
+  $("saves-batch-list").replaceChildren(...batch.items.map(item => {
+    const line = savesEl("li", "saves-batch-line " + item.state);
+    line.append(savesEl("span", "saves-batch-mark", marks[item.state] || "·"), savesEl("b", "", item.name || item.tid), savesEl("span", "muted", item.text || ""));
+    return line;
+  }));
+  $("saves-batch-stop").hidden = batch.over;
+  $("saves-batch-stop").disabled = batch.stop;
+  $("saves-batch-again").hidden = !batch.over || !savesBatchAgain(batch.items).length;
+  $("saves-batch-close").hidden = !batch.over;
+}
+// One game of a batch: what it did, as { state: "ok" | "fail" | "skip", text }.
+// batch: its user and drive, the ones it began with (the page's own may change while it runs); skip: the saves of this
+// game an earlier try already wrote, which are not written again (the console's Undo keeps what was there first).
+async function savesBatchOne(action, tid, batch, skip) {
+  const fail = (text, dirs) => ({ state: "fail", text, dirs: dirs || [] });
+  const left = plan => plan.filter(step => !(skip || []).includes(step.dir));
+  // the console's list as it is now (the games before this one changed it), whatever section is shown
+  const view = await savesFresh();
+  if (!view) return fail(savesErrorText("unreachable"));
+  const users = view.data.users || [], known = savesKnownNames(), names = savesNames(users, known), uid = batch.uid;
+  if (!users.some(u => u.uid === uid)) return fail(savesErrorText("unreachable"));
+  const groups = savesGroups((users.find(u => u.uid === uid) || {}).saves || [], view.data.backups || [], uid, known);
+  const step = savesBatchStep(action, tid, groups, users, uid, names, known, saves.titles);
+  if (!step.can) return { state: "skip", text: t(step.why) };
+  const ok = { state: "ok", text: t("savesBatchOk_" + action) };
+  if (action === "backup") {
+    const made = await savesBackupSteps(step.game, "decrypted", uid, batch.drive);
+    return made.said ? fail(made.said) : ok;
+  }
+  if (action === "download") {
+    const name = savesZipFileName(tid, uid, new Date());
+    saves.transfer = { kind: "download", name, done: 0, total: 0, group: true };
+    const r = await go.call("SavesDownloadZip", name, step.backups.map(b => ({ drive: b.drive, name: b.name, size: b.size }))).catch(error => ({ error: "io", message: message(error) }));
+    saves.transfer = null;
+    return r && r.error ? fail(savesErrorText(r.error, r.code, r.message)) : ok;
+  }
+  if (action === "restore") {
+    const plan = left(step.plan), put = await savesRestoreSteps(plan, tid, uid);
+    return put.said ? fail(put.said, plan.slice(0, put.done).map(x => x.dir)) : ok;
+  }
+  // the two that begin with a copy made now: the files of the save for another region's game, the image for another console
+  const made = await savesBackupSteps(step.game, action === "region" ? "decrypted" : "encrypted", uid, batch.drive);
+  if (made.said || made.names.length !== made.total) return fail(made.said || savesErrorText("unreachable"));
+  const after = await savesFresh(), list = after ? savesMade(after.data.backups, made.names) : null;
+  if (!list) return fail(savesErrorText("unreachable"));
+  if (action === "region") {
+    const plan = left(savesBatchInto(list, after.data.users || [], step.into, uid));
+    if (!plan.length) return fail(t("savesNeedSlot"));
+    const put = await savesRestoreSteps(plan, step.into, uid);
+    return put.said ? fail(put.said, plan.slice(0, put.done).map(x => x.dir)) : { state: "ok", text: t("savesBatchOk_region") + " " + step.into, into: step.into };
+  }
+  for (const backup of list) {
+    saves.transfer = { kind: "download", name: backup.name, done: 0, total: 0 };
+    const r = await go.call("SavesDownload", backup.drive, backup.name, backup.size).catch(error => ({ error: "io", message: message(error) }));
+    saves.transfer = null;
+    if (r && r.error && r.error !== "exists") return fail(backup.name + ": " + savesErrorText(r.error, r.code, r.message));
+  }
+  return ok;
+}
+// An action on every game ticked (tids, in the list's order), one after another; a game that fails does not stop the
+// rest. Restore and the other region write over saves: asked once, before any of it (asked: already said yes).
+// prior: the batch tried again (its user and drive, and what it already wrote of each game).
+async function savesBatchRun(action, tids, asked, prior) {
+  if (saves.busy) { toast(t("savesErrBusy")); return; }
+  if (!tids.length || !saves.shown) return;
+  // the user, the drive and the games' names as they are when it is asked for: they stay through all of it
+  const uid = prior ? prior.uid : saves.user, drive = prior ? prior.drive : saves.drive, all = saves.shown.items;
+  const nameOf = tid => (all.find(item => item.tid === tid) || {}).name || "";
+  if (!uid) return;
+  if (!asked && (action === "restore" || action === "region")) {
+    // what it writes over is said: the user, how many games, and which
+    $("saves-batch-ask-text").textContent = t(action === "restore" ? "savesBatchAskRestore" : "savesBatchAskRegion") + " " + tids.length + " · " + t("savesUser") + " " + uid + ". " + t("savesAutoNote");
+    $("saves-batch-ask-list").replaceChildren(...tids.map(tid => savesEl("li", "", nameOf(tid) ? nameOf(tid) + " · " + tid : tid)));
+    if (await ask($("saves-batch-ask")) !== "go") return;
+    if (saves.busy) { toast(t("savesErrBusy")); return; }
+  }
+  const before = tid => (prior ? (prior.items.find(item => item.tid === tid) || {}).dirs : null) || [];
+  const batch = saves.batch = { action, uid, drive, at: Math.floor(Date.now() / 1000), stop: false, over: false,
+    items: tids.map(tid => ({ tid, name: nameOf(tid), state: "wait", text: "", dirs: before(tid) })) };
+  // the games this batch wrote over (the other region's): one of them is not then passed back over the first
+  const written = new Set();
+  saves.busy = true;
+  paintSaves();
+  paintSavesBatch();
+  const dialog = $("saves-batch-dialog");
+  if (!dialog.open) showModal(dialog);
+  for (const item of batch.items) {
+    let end;
+    if (batch.stop) end = { state: "skip", text: t("savesBatchStopped") };
+    else if (written.has(item.tid)) end = { state: "skip", text: t("savesBatchManyRegions") };
+    else {
+      item.state = "run";
+      paintSavesBatch();
+      end = await savesBatchOne(action, item.tid, batch, item.dirs).catch(error => ({ state: "fail", text: message(error) }));
+      saves.transfer = null;
+    }
+    item.state = end.state;
+    item.text = end.text;
+    item.dirs = [...item.dirs, ...(end.dirs || [])];
+    if (end.into) written.add(end.into);
+    // kept as each game ends: closing MaxPack part of the way loses none of what was done
+    await go.call("SavesHistoryAdd", savesBatchRecords({ action, at: batch.at, items: [item] })).catch(() => {});
+    paintSavesBatch();
+  }
   saves.busy = false;
-  toast(said || t("savesAllRestored") + " " + done + "/" + plan.length);
+  batch.over = true;
   saves.view = null;
   await loadSaves();
+  paintSavesBatch();
+}
+function savesBatchStart(action) {
+  if (!saves.shown) return;
+  return savesBatchRun(action, savesBatchOrder(saves.picked, saves.shown.items), false);
+}
+// the history: read when it opens, then as its search and filter leave it
+async function savesHistoryOpen() {
+  saves.history = await go.call("SavesHistory").catch(() => []) || [];
+  $("saves-history-search").value = "";
+  $("saves-history-filter").value = "all";
+  paintSavesHistory();
+  showModal($("saves-history-dialog"));
+}
+function paintSavesHistory() {
+  const shown = savesHistoryShown(saves.history || [], $("saves-history-search").value, $("saves-history-filter").value);
+  const marks = { ok: "✔", fail: "✖", skip: "–" };
+  $("saves-history-none").hidden = shown.length > 0;
+  $("saves-history-list").replaceChildren(...shown.map(e => {
+    const [when, game, what, why] = savesHistoryLine(e), line = savesEl("li", "saves-batch-line " + e.result);
+    line.append(savesEl("span", "saves-batch-mark", marks[e.result] || "·"), savesEl("span", "muted saves-history-when", when), savesEl("b", "", game),
+      savesEl("span", "", what), savesEl("span", "muted", why));
+    if (e.name) line.title = e.titleId;
+    return line;
+  }));
+}
+function wireSavesBatch() {
+  $("saves-batch-toggle").addEventListener("click", () => { saves.picking = !saves.picking; if (!saves.picking) saves.picked = new Set(); paintSavesSide(); });
+  $("saves-batch-all").addEventListener("click", () => {
+    if (saves.shown) saves.picked = savesBatchAll(saves.picked, savesSideShown(saves.shown.items, saves.query, saves.filter));
+    paintSavesSide();
+  });
+  $("saves-batch-none").addEventListener("click", () => { saves.picked = new Set(); paintSavesSide(); });
+  for (const action of ["backup", "download", "restore", "region", "console"]) $("saves-batch-" + action).addEventListener("click", () => savesBatchStart(action));
+  $("saves-batch-stop").addEventListener("click", () => { if (saves.batch) { saves.batch.stop = true; paintSavesBatch(); } });
+  $("saves-batch-again").addEventListener("click", () => { if (saves.batch && saves.batch.over) savesBatchRun(saves.batch.action, savesBatchAgain(saves.batch.items), true, saves.batch); });
+  $("saves-batch-close").addEventListener("click", () => $("saves-batch-dialog").close());
+  // while it runs the view stays: Escape does not put it away
+  $("saves-batch-dialog").addEventListener("cancel", event => { if (saves.batch && !saves.batch.over) event.preventDefault(); });
+  // and if it is put away all the same (a second Escape), it comes back: a batch at work is never out of sight
+  $("saves-batch-dialog").addEventListener("close", () => { if (saves.batch && !saves.batch.over) showModal($("saves-batch-dialog")); });
+  $("saves-history-open").addEventListener("click", savesHistoryOpen);
+  $("saves-history-search").addEventListener("input", paintSavesHistory);
+  $("saves-history-filter").addEventListener("change", paintSavesHistory);
 }
 
 function savesUpload(path) {
@@ -7596,6 +7906,7 @@ function setupSaves() {
   go.on("saves:progress", onSavesProgress);
   $("saves-user").addEventListener("change", event => { saves.user = event.target.value; paintSaves(); });
   $("saves-search").addEventListener("input", event => { saves.query = event.target.value; paintSavesSide(); });
+  wireSavesBatch();
   $("saves-covers-on").addEventListener("click", async () => {
     await keep({ StoreCovers: true });
     $("pref-store-covers").checked = true;

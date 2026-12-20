@@ -127,8 +127,12 @@ func P5zNameAs(it Item, template string) string {
 const ExfatStemMax = 63
 
 // imageNameAs is the name of an image (ext, ".exfat", ".ffpkg", ".ffpfs" or ".ffpfsc") of a game by a template: at
-// most ExfatStemMax bytes before ext, the title giving way first, so its TITLE_ID stays.
+// most ExfatStemMax bytes before ext, the title giving way first, so its TITLE_ID stays. A .pkg and an .ffpfsc
+// take no DLC, so their names do not say any.
 func imageNameAs(it Item, template, ext string) string {
+	if strings.EqualFold(ext, ".pkg") || strings.EqualFold(ext, ".ffpfsc") {
+		it = withoutDLC(it)
+	}
 	return nameIn(it, template, ExfatStemMax) + ext
 }
 
@@ -161,6 +165,12 @@ func IsPkgName(name string) bool { return strings.EqualFold(filepath.Ext(name), 
 
 // PkgNameAs is the name of the .pkg of a game by a template (imageNameAs, Ruling 3), as an .exfat's.
 func PkgNameAs(it Item, template string) string { return imageNameAs(it, template, ".pkg") }
+
+// withoutDLC is a game without its DLC, for the name of what takes none (a .pkg, an .ffpfsc).
+func withoutDLC(it Item) Item {
+	it.DLC, it.AddDLC = nil, nil
+	return it
+}
 
 // folderName is the name of the folder of an unpacked original by a template.
 func folderName(it Item, template string) string { return nameIn(it, template, maxName) }

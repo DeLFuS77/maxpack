@@ -269,3 +269,54 @@ func TestContentID(t *testing.T) {
 		t.Errorf("none: %+v", it)
 	}
 }
+
+// A game that carries DLC, or is compressed with them, says how many at the end of its name, whatever
+// the template; a .pkg and an .ffpfsc take no DLC, so they do not say it; a folder for the console is
+// its TITLE_ID still.
+func TestNameSaysItsDLC(t *testing.T) {
+	two := game("Starfall Odyssey", "PPSA10001", "01.000.021", "EP0001-PPSA10001_00-STARFALLODYSSEY0")
+	two.Kind = "p5z"
+	two.Path = filepath.Join("x", "Starfall Odyssey [PPSA10001].p5z")
+	two.DLC = []DLC{{ContentID: "EP0001-PPSA10001_00-STARFALLDLC00001", Data: true, Folder: "addcont0"}, {ContentID: "EP0001-PPSA10001_00-STARFALLDLC00002"}}
+	for _, c := range []struct{ template, want string }{
+		{DefaultTemplate, "Starfall Odyssey [PPSA10001] [+2 DLC]"},
+		{"{title} [{id}] [{region}] [v{version}]", "Starfall Odyssey [PPSA10001] [EUR] [v01.000.021] [+2 DLC]"},
+	} {
+		if got := NameOf(two, c.template); got != c.want {
+			t.Errorf("%q: %q, expected %q", c.template, got, c.want)
+		}
+	}
+	if got := newName(two, DefaultTemplate); got != "Starfall Odyssey [PPSA10001] [+2 DLC].p5z" {
+		t.Errorf("renamed: %q", got)
+	}
+
+	src := game("Starfall Odyssey", "PPSA10001", "", "")
+	src.AddDLC = []string{filepath.Join("x", "dlc.pkg")}
+	if got := P5zNameAs(src, DefaultTemplate); got != "Starfall Odyssey [PPSA10001] [+1 DLC].p5z" {
+		t.Errorf("compressed with one: %q", got)
+	}
+	if got := ExfatNameAs(src, DefaultTemplate); got != "Starfall Odyssey [PPSA10001] [+1 DLC].exfat" {
+		t.Errorf("image: %q", got)
+	}
+	if got := PkgNameAs(src, DefaultTemplate); got != "Starfall Odyssey [PPSA10001].pkg" {
+		t.Errorf(".pkg: %q", got)
+	}
+	if got := FfpfscNameAs(two, DefaultTemplate); got != "Starfall Odyssey [PPSA10001].ffpfsc" {
+		t.Errorf(".ffpfsc: %q", got)
+	}
+	// an image's name is short: the title gives way, the ID and the DLC stay
+	long := src
+	long.Name = strings.Repeat("Very Long Title ", 6)
+	if got := ExfatNameAs(long, DefaultTemplate); len(got)-len(".exfat") > ExfatStemMax || !strings.HasSuffix(got, " [PPSA10001] [+1 DLC].exfat") {
+		t.Errorf("long image: %q", got)
+	}
+	folder := two
+	folder.Kind, folder.Packed = "folder", true
+	if got := newName(folder, DefaultTemplate); got != "PPSA10001" {
+		t.Errorf("for the console: %q", got)
+	}
+	none := game("Starfall Odyssey", "PPSA10001", "", "")
+	if got := NameOf(none, DefaultTemplate); got != "Starfall Odyssey [PPSA10001]" {
+		t.Errorf("without DLC: %q", got)
+	}
+}

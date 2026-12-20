@@ -106,6 +106,10 @@ type App struct {
 	libraryCache map[string]libraryEntry
 	libraryIcons map[string]libraryIconEntry
 
+	// what the reviewer of Details read of the games and DLC next to a game (see review.go), by pathKey
+	reviewMutex sync.Mutex
+	reviewCache map[string]reviewEntry
+
 	// what the Console tab asked of the console (see consolestate.go): the back-off after a failure, and its icons
 	consoleMutex   sync.Mutex
 	consoleBackoff consoleBackoffState

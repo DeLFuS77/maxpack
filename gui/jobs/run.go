@@ -124,7 +124,8 @@ func parseBadNames(stderr string) (names []BadName, total int) {
 
 // Runner runs the plans one at a time. OnEvent gets the progress of the engine (and of par2) for the
 // game i of the plans; OnItem, each change of its state, and with an error or a skip, why; OnNames, the
-// names an .exfat of it cannot hold (the first maxBadNames), right before OnItem says the error bad_names.
+// names an .exfat of it cannot hold (the first maxBadNames), right before OnItem says the error bad_names;
+// OnRenamed, the new name of a .p5z that took one once DLC went into it, right before OnItem says it ended.
 // Journal, when there is one, is told what is written apart; Log gets a line for each original removed or
 // kept. Par2 is maxpack-par2, "" when there is none (then no repair data is made). Pause, when there is
 // one, is the pause of the queue: while it is on, the engine at work pauses, maxpack-par2 is suspended,
@@ -135,9 +136,11 @@ type Runner struct {
 	OnEvent func(i int, e core.Event)
 	OnItem  func(i int, state, detail string)
 	OnNames func(i int, names []BadName)
-	Journal Journal
-	Log     func(line string)
-	Pause   *core.Pause
+	// OnRenamed is told where a .p5z is now, once DLC went into it and it took the name that says them
+	OnRenamed func(i int, to string)
+	Journal   Journal
+	Log       func(line string)
+	Pause     *core.Pause
 	// Redo decides again, when its turn comes and right before the swap, whether a game the watched folder brought
 	// may be made again in place of its .p5z (Plan.ReplaceIf): "" yes, else why not (the window's record of what
 	// it made, see watch.go). Without it, no such game is ever replaced

@@ -664,7 +664,7 @@ func TestDetailsOfImages(t *testing.T) {
 	}
 }
 
-// Details grows a .p5z: Add DLC… and Update with a new dump… are queues of their own there, in the
+// Details grows a .p5z: Add DLC… and Update the game… are queues of their own there, in the
 // .p5z's place; it does nothing else.
 func TestDetailsGrowsAP5z(t *testing.T) {
 	dir := t.TempDir()
@@ -700,11 +700,54 @@ func TestDetailsGrowsAP5z(t *testing.T) {
 	if sum := events.wait(t); sum.Done != 1 || strings.Join(events.states(0), " ") != "waiting growing verifying ok" {
 		t.Fatalf("%+v %v", sum, events.items)
 	}
-	if last := events.last(0); last.Detail != "grown" || last.Out != "" {
+	// it is at the name that says its DLC now, and the page is told where
+	last := events.last(0)
+	if last.Detail != "grown" || last.Out != "" || filepath.Dir(last.Renamed) != filepath.Dir(out) || !strings.HasSuffix(last.Renamed, " [+1 DLC].p5z") {
 		t.Fatalf("%+v", last)
 	}
-	if game, err = (&App{core: engine}).Details(out); err != nil || game.Grown != 1 || len(game.DLC) != 1 {
+	if game, err = (&App{core: engine}).Details(last.Renamed); err != nil || game.Grown != 1 || len(game.DLC) != 1 {
 		t.Fatalf("%+v %v", game, err)
+	}
+}
+
+// Add DLC… in Details: the .p5z takes the name the template of Settings gives it now, with its DLC at the end, and
+// the page is told where it is (renamed, with its end); its other events say nothing of it.
+func TestDetailsAddDLCSaysNewName(t *testing.T) {
+	t.Setenv(fakecore.Env, "grows")
+	useSettings(t, t.TempDir())
+	saved := settings.Defaults()
+	saved.NameTemplate = "{title} [{id}] [v{version}]"
+	if err := settings.Save(saved); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	p5z := touch(t, dir, "Game [PPSA00001].p5z", 10)
+	info := filepath.Join(t.TempDir(), "info.json")
+	game := `{"kind":"p5z","name":"Game","title_id":"PPSA00001","version":"01.002.000","dlc":[{"content_id":"UP0001-PPSA00001_00-GAMEEXTRA0000001","data":true}]}`
+	if err := os.WriteFile(info, []byte(`{"Game [PPSA00001].p5z":`+game+`}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(fakecore.InfoEnv, info)
+	item := jobs.Item{Path: p5z, TitleID: "PPSA00001", Name: "Game", Kind: "p5z", OriginalSize: 1000, Grow: []string{filepath.Join(dir, "d.pkg")}}
+	events := newPageEvents()
+	a := pageApp(os.Args[0], events)
+	if err := a.Start("details", []jobs.Item{item}, Choices{Options: jobs.Options{Mode: jobs.ModeAddDLC}}); err != nil {
+		t.Fatal(err)
+	}
+	if sum := events.wait(t); sum.Done != 1 {
+		t.Fatalf("%+v %v", sum, events.items)
+	}
+	want := filepath.Join(dir, "Game [PPSA00001] [v01.002.000] [+1 DLC].p5z")
+	for _, e := range events.items {
+		if (e.State == jobs.StateOK) != (e.Renamed != "") {
+			t.Errorf("an event: %+v", e)
+		}
+	}
+	if last := events.last(0); last.State != jobs.StateOK || last.Detail != "grown" || last.Renamed != want {
+		t.Fatalf("%+v", last)
+	}
+	if _, err := os.Stat(want); err != nil {
+		t.Error(err)
 	}
 }
 

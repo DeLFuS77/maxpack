@@ -167,6 +167,15 @@ func PlanTo(items []Item, o Options, fs FS) []Plan {
 	var modes []Mode
 	groups := map[Mode][]int{}
 	for i, it := range items {
+		// a newer dump, image or package told to update its game's .p5z: that .p5z's update, as Details plans it,
+		// with the game itself as the plan's (its row's) item
+		if it.UpdateOf != "" && !it.IsDLC() && !isP5z(it) {
+			grow := Item{Path: it.UpdateOf, Kind: "p5z", Name: it.Name, TitleID: it.TitleID, Grow: []string{it.Path}}
+			p := PlanGrow([]Item{grow}, OptionsFor(o, ModeUpdate), fs)[0]
+			p.Item, p.Mode = it, ModeUpdate
+			plans[i] = p
+			continue
+		}
 		mode, block := PairMode(it, it.To)
 		if block != "" {
 			if it.IsDLC() {

@@ -64,8 +64,13 @@
 //   ?watch=1            Settings watches D:\incoming: two games of the list arrive in it a moment after the page
 //                       opens (one whole, one that lacks files of its list) and Convert takes the whole one
 //   ?grow=1             Details with a .p5z that grew twice (by DLC and an update) and one that never did:
-//                       Add DLC… ends well, and Update with a new dump… stops because most of the game
+//                       Add DLC… ends well, and Update the game… stops because most of the game
 //                       changed until Update anyway
+//   ?review=1           the reviewer of Details: a .p5z of Lost Signal with a newer dump, a DLC it does not carry and
+//                       three missing files next to it (each with its button: Update to 1.004 and Add the DLC start at
+//                       once), one with all in order, and a dump of Starfall Odyssey with two DLC and a newer dump next
+//                       to it (they go to Convert); Convert has the newer dump of Lost Signal, which offers to update its
+//                       .p5z in E:\ instead of compressing it whole
 //   ?update=found       Settings looks for new versions (on): MaxPack 1.1.0 is found a moment later, signed, with
 //                       its installer checked (Update); ?update=page: found, Update opens its page (macOS,
 //                       Linux, portable); ?update=none: this is the latest; ?update=bad: its signature is not
@@ -206,6 +211,19 @@ const mock = `
   games[p5zGrown] = { TitleID: "PPSA10004", Name: "Lost Signal", Version: "01.002.000", ContentID: "JP0004-PPSA10004_00-LOSTSIGNAL000000", Kind: "p5z", OriginalSize: 41200000000,
     HasZstdRuntime: true, Icon: "", Packed: true, InstallSize: 19400000000, P5zSize: 20100000000, Files: 3120, PackedFiles: 3075, Volumes: 6, HasRuntime: true,
     Grown: 2, UnusedBytes: 412000000, DLC: [{ ContentID: "JP0004-PPSA10004_00-LOSTSIGNALCHAP02", Data: true, Folder: "addcont0", Size: 3900000000 }] };
+  // the reviewer (?review=1): what the window finds next to each game of Details (jobs.Review), and the .p5z of Lost
+  // Signal a newer dump of it updates (jobs.UpdateTarget)
+  const reviewP5z = "E:\\\\Lost Signal [PPSA10004] [+1 DLC].p5z", reviewFine = "E:\\\\Copper Vale [PPSA01234].p5z", reviewDump = "D:\\\\dumps\\\\Starfall.Odyssey-PPSA10001";
+  const reviewNewer = "E:\\\\Lost Signal v1.004", reviewDumpNewer = "D:\\\\dumps\\\\Starfall.Odyssey-PPSA10001 v1.020";
+  games[reviewP5z] = Object.assign({}, games[p5zGrown], { Grown: 0, UnusedBytes: 0, Completeness: counts(3120, 3, 0, 0, 0, 0) });
+  games[reviewFine] = Object.assign({}, games[p5z], { TitleID: "PPSA01234", Name: "Copper Vale", Version: "01.000.000", ContentID: "UP0123-PPSA01234_00-COPPERVALE000000" });
+  games[reviewNewer] = { TitleID: "PPSA10004", Name: "Lost Signal", Version: "01.004.000", ContentID: "JP0004-PPSA10004_00-LOSTSIGNAL000000", Kind: "folder", OriginalSize: 41900000000,
+    HasZstdRuntime: true, Icon: "", Packed: false };
+  const reviews = {
+    [reviewP5z]: [{ code: "newer_version", paths: [reviewNewer], version: "01.004.000" }, { code: "missing_dlc", paths: [dlcChosen[1]], count: 1 },
+      { code: "missing_files", missing: 3, listed: 3120 }, { code: "carries_dlc", count: 1 }],
+    [reviewDump]: [{ code: "newer_version", paths: [reviewDumpNewer], version: "01.020.000" }, { code: "missing_dlc", paths: [dlcShown[0], dlcShown[1]], count: 2 }],
+  };
   const completeShown = ["D:\\\\dumps\\\\Starfall.Odyssey-PPSA10001", "D:\\\\dumps\\\\Iron.Harbor-PPSA10002.exfat", "D:\\\\dumps\\\\Neon Meridian-PPSA10003",
     "D:\\\\more\\\\Lost Signal-PPSA10004", "D:\\\\dumps\\\\Quiet Tide [PPSA10005].ffpfsc", "D:\\\\more\\\\Glass Orbit.ffpkg",
     "D:\\\\pkgs\\\\Copper Vale-PPSA10007.pkg", good, damaged, foreign];
@@ -253,6 +271,8 @@ const mock = `
   // convert_ffpkg to an .ffpkg, convert_ffpfs to an .ffpfs), a .p5z to a folder unpacks as the console's folder, to its
   // original unpacks; any other pair compresses
   const pairOf = item => {
+    // a newer dump that updates its game's .p5z (asked in Convert) goes as that update
+    if (item.UpdateOf) return "update";
     const game = games[item.Path] || item, to = item.To || destinationsOf(game)[0] || "";
     const converts = game.Kind === "p5z" || mpImage(game) && game.Kind !== "pfsc";
     return to === "folder" && game.Kind === "p5z" ? "console" : converts && { exfat: "convert", ffpkg: "convert_ffpkg", ffpfs: "convert_ffpfs" }[to] || to;
@@ -265,12 +285,12 @@ const mock = `
     const stem = nameOf(item, settings.NameTemplate), mode = opts.Mode === "per_row" ? pairOf(item) : opts.Mode;
     // a .p5z converted gives its .exfat in the destination, named after it; the folder goes to homebrew/<ID>; an
     // original dump is a folder named by the template
-    const out = mode === "folder" || mode === "console" ? "E:\\\\homebrew\\\\" + item.TitleID
+    const out = item.UpdateOf ? item.UpdateOf : mode === "folder" || mode === "console" ? "E:\\\\homebrew\\\\" + item.TitleID
       : mode.startsWith("convert") ? "E:\\\\" + item.Path.replace(/^.*[\\\\/]/, "").replace(/\\.(p5z|exfat|ffpkg|ffpfs)$/i, extOf[mode])
       : mode === "original" ? "E:\\\\" + stem : "E:\\\\" + stem + (extOf[mode] || ".exfat");
     // a .p5z made into an .ffpfsc keeps its original (Ruling 14)
     const del = opts.DeleteOriginals && packsMode(mode) && !(mode === "ffpfsc" && item.Kind === "p5z");
-    const block = opts.Mode === "per_row" && !destinationsOf(games[item.Path] || item).includes(item.To || pairOf(item)) ? "no_destination" : "";
+    const block = opts.Mode === "per_row" && !item.UpdateOf && !destinationsOf(games[item.Path] || item).includes(item.To || pairOf(item)) ? "no_destination" : "";
     return { Item: item, Mode: opts.Mode === "per_row" ? mode : "", Out: out, Tmp: out + ".maxpack-tmp", Replace: null, Warnings: [], Block: block, Args: [], ReplaceSize: 0,
       SourceSize: del ? item.OriginalSize : 0, NoBin: del && query.get("nobin") && !settings.DeletePermanently ? "too_big" : "" };
   };
@@ -290,7 +310,7 @@ const mock = `
         : imageMode(mode) ? (q.opts.Repair ? ["packing", "reading_back", "verifying", "protecting"] : ["packing", "reading_back", "verifying"])
         : mode === "p5z" && q.opts.Repair ? ["packing", "verifying", "protecting"] : ["packing", "verifying"];
       // an update of most of the game stops at once, until the user says to go on
-      if (mode === "update" && !item.Force) {
+      if (mode === "update" && !item.Force && !item.UpdateOf && !(item.Grow || []).includes(reviewNewer)) {
         emit("job:item", { i, state: "growing", detail: "" });
         setTimeout(() => { q.sum.Failed++; emit("job:item", { i, state: "error", detail: "mostly_changed" }); step(); }, 900);
         return;
@@ -321,10 +341,29 @@ const mock = `
           return;
         }
         if (grows) {
-          games[item.Path] = Object.assign({}, games[item.Path], { Grown: (games[item.Path] && games[item.Path].Grown || 0) + 1, UnusedBytes: 512000000 });
+          const grown = item.UpdateOf || item.Path;
+          games[grown] = Object.assign({}, games[grown], { Grown: (games[grown] && games[grown].Grown || 0) + 1, UnusedBytes: 512000000 });
+          // what the reviewer found of it is done: the newer dump is in it now, or its DLC
+          if (reviews[grown]) reviews[grown] = reviews[grown].filter(found => found.code !== (mode === "update" ? "newer_version" : "missing_dlc"));
+          if (mode === "update" && grown === reviewP5z) games[grown].Version = "01.004.000";
+          // DLC went in: it takes the name that says them, "[+2 DLC]", as the window renames it
+          let renamed = "";
+          if (mode === "add_dlc") {
+            const added = (item.Grow || []).map((path, n) => ({ ContentID: "UP0001-" + (games[grown].TitleID || "PPSA00000") + "_00-ADDEDDLC" + String(n).padStart(8, "0"), Data: true, Size: 900000000, Folder: "Image0" }));
+            games[grown].DLC = [...(games[grown].DLC || []), ...added];
+            // the reviewer counts the DLC it carries now
+            const carried = { code: "carries_dlc", count: games[grown].DLC.length };
+            reviews[grown] = [...(reviews[grown] || []).filter(found => found.code !== "carries_dlc"), carried];
+            const to = grown.replace(/( \\[\\+\\d+ DLC\\])?\\.p5z$/i, " [+" + games[grown].DLC.length + " DLC].p5z");
+            if (to !== grown) {
+              games[to] = Object.assign({}, games[grown], { Path: to });
+              reviews[to] = reviews[grown];
+              renamed = to;
+            }
+          }
           q.sum.Done++;
           if (q.opts.Repair) { q.sum.Protected++; q.sum.ProtectedSize += 40000000; }
-          emit("job:item", { i, state: "ok", detail: q.opts.Repair ? "grown; repair_redone" : "grown" });
+          emit("job:item", { i, state: "ok", detail: q.opts.Repair ? "grown; repair_redone" : "grown", renamed: renamed || undefined });
           step();
           return;
         }
@@ -489,6 +528,7 @@ const mock = `
       : query.get("images") ? { convert: first, verify: [], details: imagesShown, show: "details" }
       : query.get("dlc") ? { convert: [dlcShown[0], ...first, "D:\\\\more\\\\Lost Signal-PPSA10004", ...dlcShown.slice(1)], verify: [], details: [p5zDlc, dlcShown[0]], show: "convert" }
       : query.get("grow") ? { convert: [], verify: [], details: [p5zGrown, p5z], show: "details" }
+      : query.get("review") ? { convert: [reviewNewer], verify: [], details: [reviewP5z, reviewFine, reviewDump], show: "details" }
       : query.get("exfat") ? { convert: first.concat(["D:\\\\more\\\\Lost Signal-PPSA10004", "D:\\\\pkgs\\\\Copper Vale-PPSA10007.pkg"]), verify: [mpExfat, otherExfat, mpFfpkg, otherFfpkg, mpFfpfs, mpFfpfsc, good], details: [mpExfat, otherExfat, mpFfpkg, otherFfpkg, mpFfpfs, mpFfpfsc, p5z], show: "details" }
       : query.get("complete") ? { convert: first.concat(["D:\\\\more\\\\Glass Orbit.ffpkg", "D:\\\\pkgs\\\\Copper Vale-PPSA10007.pkg"]), verify: [good, damaged, foreign], details: completeShown, show: "details" }
       : { convert: first, verify: query.get("verify") ? [good, damaged, foreign] : [], details: query.get("verify") ? [damaged] : [], show: query.get("verify") ? "verify" : "" }),
@@ -504,6 +544,9 @@ const mock = `
     },
     ChooseFiles: async () => Object.keys(games).slice(4), ChooseFolder: async () => Object.keys(games), ChooseDest: async () => "E:\\\\", ChooseRuntime: async () => "",
     ChooseDLC: async () => dlcChosen,
+    Review: async game => (reviews[game.Path] || []).map(found => Object.assign({}, found)),
+    UpdateTargets: async (items, dest) => items.map((item, index) => ({ item, index })).filter(({ item }) => item.To === "p5z" && item.Path === reviewNewer)
+      .map(({ index }) => ({ index, path: reviewP5z, version: games[reviewP5z].Version })),
     CloseTexts: async () => {}, TellLanguage: async () => {}, ConfirmClose: async () => {},
     TellFront: async now => { front = !!now; },
     Plan: async (section, items, opts) => items.map(item => Object.assign(plan(item, opts), opts.Mode === "repair" && !(repairs[item.Path] && repairs[item.Path].state === "match") ? { Block: "no_repair_data" } : {},

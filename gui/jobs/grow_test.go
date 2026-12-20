@@ -4,6 +4,7 @@ package jobs
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -102,6 +103,13 @@ func TestGrowRun(t *testing.T) {
 	for i := range items {
 		items[i].Grow = []string{filepath.Join(dir, "dlc.pkg")}
 	}
+	// what the engine says of each, read again once its DLC went in, gives it the name it has: none is renamed (see
+	// TestAddDLCRenames)
+	info := filepath.Join(t.TempDir(), "info.json")
+	if err := os.WriteFile(info, []byte(`{"Game A.p5z":{"kind":"p5z","name":"Game A"},"Game B.p5z":{"kind":"p5z","name":"Game B"}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(fakecore.InfoEnv, info)
 	o := Options{Mode: ModeAddDLC}
 	rec := newRecorder()
 	sum := (&Runner{Core: os.Args[0], Par2: os.Args[0], OnItem: rec.item}).Run(context.Background(), PlanGrow(items, o, newFS()), o)
@@ -176,6 +184,112 @@ func TestGrowCancelled(t *testing.T) {
 	}
 }
 
+// Once DLC went into a .p5z, it takes the name the template of Settings gives it now, from what the engine says of
+// it again: "[+2 DLC]" at its end, with its repair data, and the page is told before the end of the game. One whose
+// name is that already keeps it; one whose new name another file has, or whose rename fails, keeps its own and says
+// so (name_kept), and nothing is replaced: the DLC went in all the same; so does one the engine cannot read again. An
+// update renames nothing.
+func TestAddDLCRenames(t *testing.T) {
+	t.Setenv(fakecore.Env, "grows")
+	t.Setenv(fakecore.Par2Env, "makes")
+	const named = "Game [PPSA10001] [+2 DLC].p5z"
+	game := `{"kind":"p5z","name":"Game","title_id":"PPSA10001","content_id":"UP0001-PPSA10001_00-GAMEGAMEGAMEGAME",` +
+		`"dlc":[{"content_id":"UP0001-PPSA10001_00-GAMEEXTRA0000001","data":true},{"content_id":"UP0001-PPSA10001_00-GAMEEXTRA0000002"}]}`
+	info := filepath.Join(t.TempDir(), "info.json")
+	if err := os.WriteFile(info, []byte(`{"Game A.p5z":`+game+`,"`+named+`":`+game+`}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(fakecore.InfoEnv, info)
+	run := func(items []Item, o Options) (*recorder, []string, Summary) {
+		rec := newRecorder()
+		var renamed []string
+		r := &Runner{Core: os.Args[0], Par2: os.Args[0], OnItem: rec.item, OnRenamed: func(i int, to string) {
+			if state, _ := rec.last(i); state == StateOK {
+				t.Errorf("the page is told of the new name after the end of the game")
+			}
+			renamed = append(renamed, to)
+		}}
+		sum := r.Run(context.Background(), PlanGrow(items, o, newFS()), o)
+		return rec, renamed, sum
+	}
+	add := Options{Mode: ModeAddDLC, NameTemplate: DefaultTemplate}
+	grown := func(path string) bool { data, _ := os.ReadFile(path); return strings.HasSuffix(string(data), "+grown") }
+
+	// renamed, its repair data with it
+	dir := t.TempDir()
+	items := existing(t, dir, 1)
+	if _, err := par2test.Write(items[0].Path, filepath.Base(items[0].Path), 4096, 5); err != nil {
+		t.Fatal(err)
+	}
+	items[0].Grow = []string{filepath.Join(dir, "dlc.pkg")}
+	rec, renamed, sum := run(items, add)
+	want := filepath.Join(dir, named)
+	if state, detail := rec.last(0); state != StateOK || detail != "grown; repair_redone" || sum.Done != 1 || strings.Join(renamed, ",") != want {
+		t.Fatalf("renamed: %s %q %+v %v", state, detail, sum, renamed)
+	}
+	if _, err := os.Stat(items[0].Path); err == nil || !grown(want) {
+		t.Error("the .p5z is not at its new name only")
+	}
+	if len(par2.Files(want)) == 0 || len(par2.Files(items[0].Path)) != 0 {
+		t.Errorf("its repair data: %v, left behind %v", par2.Files(want), par2.Files(items[0].Path))
+	}
+
+	// named so already: nothing changes
+	dir = t.TempDir()
+	path := filepath.Join(dir, named)
+	if err := os.WriteFile(path, []byte("p5z"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	same := []Item{{Path: path, Name: "Game", TitleID: "PPSA10001", Kind: "p5z", OriginalSize: 100_000, Grow: []string{filepath.Join(dir, "dlc.pkg")}}}
+	if rec, renamed, _ = run(same, add); len(renamed) != 0 || !grown(path) {
+		t.Errorf("named so already: %v", renamed)
+	}
+	if state, detail := rec.last(0); state != StateOK || detail != "grown" {
+		t.Errorf("named so already: %s %q", state, detail)
+	}
+
+	// another file has the new name: both stay as they are, and the row says so
+	dir = t.TempDir()
+	items = existing(t, dir, 1)
+	items[0].Grow = []string{filepath.Join(dir, "dlc.pkg")}
+	other := filepath.Join(dir, named)
+	if err := os.WriteFile(other, []byte("another game"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rec, renamed, sum = run(items, add)
+	if state, detail := rec.last(0); state != StateOK || detail != "grown; name_kept" || sum.Done != 1 || len(renamed) != 0 {
+		t.Errorf("a name taken: %s %q %+v %v", state, detail, sum, renamed)
+	}
+	if data, _ := os.ReadFile(other); string(data) != "another game" || !grown(items[0].Path) {
+		t.Errorf("a name taken: the other file %q, the .p5z grown %v", data, grown(items[0].Path))
+	}
+
+	// the rename fails: it stays as it is
+	dir = t.TempDir()
+	items = existing(t, dir, 1)
+	items[0].Grow = []string{filepath.Join(dir, "dlc.pkg")}
+	renameFile = func(from, to string) error { return errors.New("denied") }
+	rec, renamed, _ = run(items, add)
+	renameFile = renameNew
+	if state, detail := rec.last(0); state != StateOK || detail != "grown; name_kept" || len(renamed) != 0 || !grown(items[0].Path) {
+		t.Errorf("a rename that fails: %s %q %v", state, detail, renamed)
+	}
+
+	// an update renames nothing; a .p5z the engine cannot read again (Game B is not in what it says) keeps its name, and
+	// says so
+	dir = t.TempDir()
+	items = existing(t, dir, 2)
+	items[0].Grow = []string{dir}
+	if rec, renamed, _ = run(items[:1], Options{Mode: ModeUpdate, NameTemplate: DefaultTemplate}); len(renamed) != 0 || !grown(items[0].Path) {
+		t.Errorf("an update: %v", renamed)
+	}
+	items[1].Grow = []string{filepath.Join(dir, "dlc.pkg")}
+	rec, renamed, _ = run(items[1:], add)
+	if state, detail := rec.last(0); state != StateOK || detail != "grown; name_kept" || len(renamed) != 0 || !grown(items[1].Path) {
+		t.Errorf("not read again: %s %q %v", state, detail, renamed)
+	}
+}
+
 // With the real engine: DLC added to a .p5z, then a new dump of it, both verified; a second time the
 // same dump is refused (the same version).
 func TestGrowReal(t *testing.T) {
@@ -192,10 +306,16 @@ func TestGrowReal(t *testing.T) {
 	it.Grow = []string{filepath.Join(fixtures, "dlc_data")}
 	o := Options{Mode: ModeAddDLC}
 	rec := newRecorder()
-	sum := (&Runner{Core: engine, OnItem: rec.item}).Run(context.Background(), PlanGrow([]Item{it}, o, newFS()), o)
+	renamed := ""
+	sum := (&Runner{Core: engine, OnItem: rec.item, OnRenamed: func(_ int, to string) { renamed = to }}).Run(context.Background(), PlanGrow([]Item{it}, o, newFS()), o)
 	if state, detail := rec.last(0); state != StateOK || sum.Done != 1 {
 		t.Fatalf("add: %s %q", state, detail)
 	}
+	// its name now says the DLC it carries
+	if filepath.Dir(renamed) != dir || !strings.HasSuffix(renamed, " [+1 DLC].p5z") {
+		t.Fatalf("its name after add: %q", renamed)
+	}
+	p5z = renamed
 	if it, err = Describe(engine, p5z); err != nil || it.Grown != 1 || len(it.DLC) != 1 {
 		t.Fatalf("after add: %+v %v", it, err)
 	}

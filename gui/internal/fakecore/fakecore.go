@@ -53,7 +53,7 @@ import (
 //   - "waits": tells some progress and waits for cancel (the line "cancel", or its input closed),
 //     then ends as cancelled.
 //   - "grows": add and update append "+grown" to the .p5z they are given, tell some progress and end
-//     well, saying what a real one says; verify ends well.
+//     well, saying what a real one says; verify ends well; info --json is as "info".
 //   - "mostly": as "grows", but update refuses with error "mostly_changed" unless given --force.
 //   - "grows-verify-waits": as "grows", but verify tells some progress and waits for cancel, then ends
 //     as cancelled.
@@ -342,6 +342,9 @@ func run(mode string, args []string) int {
 			"\"fastest_threads\":8,\"disk\":%s}\n", level, trials, disk)
 		return 0
 	case "grows", "mostly", "grows-verify-waits":
+		if len(args) > 0 && args[0] == "info" {
+			return run("info", args)
+		}
 		if len(args) > 0 && args[0] == "verify" {
 			if mode == "grows-verify-waits" {
 				progress()

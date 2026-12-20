@@ -432,7 +432,7 @@ only how many). A `.p5z` is a
 card that also says what it saved and its repair data (how much, or none), with **Verify**, which
 takes it to that section, **Convert**, which takes it to Convert to choose what it becomes (an `.exfat`, an `.ffpkg` or
 an `.ffpfs` made without compressing anything again, an `.ffpfsc`, a folder, or its original dump), **Add DLC…** and **Update
-with a new dump…**, which grow it in its place (see [Grow a `.p5z`](#add-update-and-compact-grow-a-p5z)),
+the game…**, which grow it in its place (see [Grow a `.p5z`](#add-update-and-compact-grow-a-p5z)),
 and **Send to the console** (see below). Details converts nothing itself. An image MaxPack made is a
 card too, with **Made by** and **Not in it** (the files of the dump the image does not keep) and
 **Verify**, **Convert** and **Send to the console**; one of another tool says it cannot be verified and
@@ -1442,6 +1442,8 @@ maxpack compact "D:\games\MyGame [PPSA00000].p5z" -o "D:\games\MyGame compact.p5
   whole against its SHA-256 first: a damaged one stops it).
 - **Repair data:** the PAR2 data of a `.p5z` no longer match it once it grew: the command line says so,
   and the window makes them again when the `.p5z` had them.
+- **Its name:** `add` leaves the name of the `.p5z` as it is. The window's **Add DLC…** then gives it the name
+  that says its DLC (`[+2 DLC]`, by the naming template of Settings), unless another file has that name.
 - **`compact`** makes a new `.p5z` without the room `add` and `update` leave (old indexes, the files an
   update replaced), copying what is stored as it is: nothing is compressed again. It is of version 1,
   the same `.p5z` packing that dump gives. `info` says how much room a `.p5z` does not use. The format is
@@ -2167,7 +2169,7 @@ warn. Try again once the file can be read.
 
 ### "Another program has this .p5z open"
 
-Add DLC, Update with a new dump, compact and Send need to be the only ones writing the `.p5z` (or, for Send,
+Add DLC, Update the game, compact and Send need to be the only ones writing the `.p5z` (or, for Send,
 that no change of it is at work). Another MaxPack changing it holds it; on Windows, so does the Explorer
 while it reads it to make its cover (it opens the file itself and lets others only read it; MaxPack's cover
 provider only reads what the Explorer gives it), and an antivirus while it checks it. Nothing is changed:

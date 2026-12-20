@@ -95,13 +95,18 @@ func expand(template string, values map[string]string) string {
 
 // NameOf is the name a template gives a game, with no extension: no characters that Windows
 // refuses, at most 200 bytes (the title is cut, whole characters only, so the rest stays). Its
-// TITLE_ID is not said again when the title has it already; without a title, the name of its
+// TITLE_ID is not said again when the title has it already; the DLC it carries or is compressed
+// with end it, "[+2 DLC]", whatever the template; without a title, the name of its
 // folder or image is the title; a template that is not one is the default.
 func NameOf(it Item, template string) string { return nameIn(it, template, maxName) }
 
 func nameIn(it Item, template string, room int) string {
 	if ValidTemplate(template) != nil {
 		template = DefaultTemplate
+	}
+	// the DLC it carries or is compressed with, said at the end whatever the template
+	if n := len(it.DLC) + len(it.AddDLC); n > 0 {
+		template += fmt.Sprintf(" [+%d DLC]", n)
 	}
 	title := cleanTitle(it.Name)
 	if title == "" {

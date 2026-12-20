@@ -163,6 +163,8 @@ func (a *App) runQueue(ctx context.Context, q *queue) jobs.Summary {
 		},
 		// the names an .exfat cannot hold go to the page with the error that follows
 		OnNames: page.names,
+		// and where a .p5z is now that took the name of its DLC, with its end
+		OnRenamed: page.renamed,
 	}
 	sum := runner.RunQueue(ctx, q.jobs, o)
 

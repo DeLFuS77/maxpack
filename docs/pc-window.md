@@ -834,7 +834,7 @@ uses all the threads.
   [Copy report](#copy-report)). A `.p5z` shows as a card with what it saved against the original, its
   volumes and its repair data (how much, or none), and five buttons: **Verify** takes it to that section,
   and **Convert** takes it to [Convert](#2-convert), where you choose what it becomes and start it;
-  **Add DLC…** and **Update with a new dump…** grow it in its place (below); and **Send to the console**.
+  **Add DLC…** and **Update the game…** grow it in its place (below); and **Send to the console**.
   With an engine that compares, it also has **Compare with another version…**, which opens Compare with
   this `.p5z` Before.
   A MaxPack image is a card too, with **Made by** ("MaxPack: it can be verified and repaired"),
@@ -844,10 +844,14 @@ uses all the threads.
   with a double click (see [Windows Explorer](#windows-explorer)) opens here. Details converts nothing
   itself: its button only takes the game to Convert.
 - **Add DLC…** asks for DLC packages (`.pkg`) or dumped DLC folders and puts them into the `.p5z` as
-  Convert would have (`maxpack add`); **Update with a new dump…** asks for the new version of the game
+  Convert would have (`maxpack add`); **Update the game…** (under it: "Only what changed is added") asks for the new
+  version of the game
   (a folder, or an image or package) and adds only the files it changes (`maxpack update`). Only what is
   new is written, at the end of the `.p5z`; then it is verified and, when it had repair data of its own,
-  they are made again of the same share. Each runs with its bar (Adding, then Verifying), **Cancel** and
+  they are made again of the same share. Once DLC went in, the `.p5z` takes the name that says them, by the
+  template of Settings (`Game [PPSA00000] [+2 DLC].p5z`), with its repair data, and its row in every list
+  follows it; a name it has already stays. When another file has that name, or it cannot be renamed, it keeps
+  its own, nothing is replaced, and a notice says so: the DLC went in all the same. Each runs with its bar (Adding, then Verifying), **Cancel** and
   the end card, which says that a `.p5z` that grew plays from the `.p5z` with MaxPack for the console
   and needs ampr-emu-ng v0.5.1-maxpack.2 or later. Cancelled, failed or cut by a power cut, the `.p5z`
   stays as it was (the engine undoes the append; a power cut, the next time the `.p5z` is read, with a
@@ -857,6 +861,21 @@ uses all the threads.
   anyway** under it goes on. The card then says how many
   times it grew and the space it does not use (the command line's `maxpack compact` makes a copy
   without it). See [the guide](guide.md#add-update-and-compact-grow-a-p5z).
+- **Review**, on each game of Details: what MaxPack finds of it, in plain words, each with one button that does it. It
+  looks at what the game says of itself and at what is next to it, on the first level of its folder only (64 files at
+  most, read without writing anything):
+  - **A newer version of this game is next to it** (a dump, image or package of a later version): on a `.p5z`,
+    **Update to 1.004** updates it at once with only what changed, as **Update the game…** does with that dump chosen;
+    on a game not compressed, **Convert the new one** takes it to Convert.
+  - **A DLC of this game is missing** (a DLC of its title next to it that it does not carry): on a `.p5z`, **Add the
+    DLC** adds it at once; on a game not compressed, **Convert with its DLC** takes the game and its DLC to Convert, as a
+    `.p5z`, so they go inside.
+  - **Files are missing** (its list of the original package's files says so): **Verify** on a `.p5z` or a MaxPack
+    image; a dump only says to dump it again.
+  - **This .p5z carries 2 DLC**, in green.
+
+  The list says beside each name how many things there are to look at, or **All in order**. A game is reviewed again
+  when it is read again, and when a queue ends.
 - **Rename**, in Check, names `.p5z` files, dump folders, images and packages by what each one holds,
   with the template of Settings > File names. An image or a package keeps its extension, or gets the one of what it is when it
   was renamed, so its name says it (MaxPack for the console, for one, finds images by their extension).
@@ -1274,7 +1293,7 @@ minimized too: no service stays in the system.
   replaced (the row says so). The `.p5z` replaced goes to the recycle bin as `<name>.p5z.maxpack-old-<date>`, or,
   on a drive without one, stays beside it under that name: never deleted for good. That redo is for a `.p5z` only: an `.exfat` in the destination is "in the
   destination already" and is never made again. A new version of a game (an update dump) whose `.p5z` is in the destination is skipped
-  with both versions on its row: **Update with a new dump…** on its card in Details puts it in; an older dump
+  with both versions on its row: **Update the game…** on its card in Details puts it in; an older dump
   is said to be older. Nothing is updated by itself. A game that lacks files of its list (the 1.0.6 check) stays in
   the list with its warning. When a queue of Convert is running, what arrives joins it, with the same
   rules.
@@ -1395,6 +1414,12 @@ why.
   accept, the new one is written apart, in `<destination>.maxpack-tmp` (as every new one is), verified,
   and only then is the old one set aside and deleted. If you cancel, or anything fails (for example, you pull out the USB
   drive), the old one stays intact and with no leftovers.
+- **A newer version of a game you already have as a `.p5z`.** Before a game going to `.p5z` starts, MaxPack looks
+  for an older `.p5z` of the same game where it goes (the destination, or the game's own folder without one), whatever
+  its name. If there is one, it asks: **Update that .p5z** (first, as it is faster: only what changed is added, and its
+  DLC stay, as **Update the game…** in Details does), **Compress it whole**, **Skip** or **Cancel**; with several, "The
+  same for the others" answers the rest. The game's row then runs as that update (Adding, then Verifying). The watched
+  folder asks nothing: its row says it, as before.
 - **The source is never the destination.** If they are the same, or the destination is inside the
   source game, it asks for another.
 - **Two games with the same ID** going to the same destination are flagged before starting.

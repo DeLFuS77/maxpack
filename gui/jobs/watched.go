@@ -31,7 +31,7 @@ func sourceChanged(p Plan, before string, beforeBusy bool) bool {
 }
 
 // VersionSkip is the detail of a game the watched folder brought in version dump whose .p5z in the destination is
-// of version there: a newer dump points to Details › Update with a new dump… ("watch_other_version: there dump"),
+// of version there: a newer dump points to Details › Update the game… ("watch_other_version: there dump"),
 // an older one says the destination has a newer one ("watch_older_version: there dump"), and versions that cannot
 // be told apart (or the same) say it is there ("watch_exists").
 func VersionSkip(there, dump string) string {

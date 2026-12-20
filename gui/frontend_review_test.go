@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package main
+
+import "testing"
+
+// TestPageReview: the reviewer of Details says, in the page's words, what the window found of a game, each with the
+// one button that does it: a .p5z is updated with the newer dump or given its DLC at once (no file is asked for), and
+// verified; a game not compressed goes to Convert, with its DLC and To .p5z, or the newer one does. The list says how
+// many things to look at, or that all is in order, once the window said.
+func TestPageReview(t *testing.T) {
+	runPage(t, `
+  for (const key of ["reviewTitle", "reviewAllGood", "reviewNewer", "reviewMissingFiles", "reviewConvertNewer", "updateCardHint",
+    "offerUpdateTitle", "offerUpdateWhy", "offerUpdateDo", "offerUpdateWhole"])
+    if (typeof t(key) !== "string" || !t(key)) say("no text " + key);
+  for (const key of ["reviewWarnings", "reviewMissingDlc", "reviewMissingDlcText", "reviewAddDlc", "reviewDlcBeside", "reviewDlcBesideText",
+    "reviewConvertWithDlc", "reviewCarriesDlc", "reviewCarriesDlcText", "reviewUpdateTo", "offerUpdateAll"])
+    if (typeof t(key) !== "function") say("no text " + key);
+  if (shortVersion("01.004.000") !== "1.004" || shortVersion("01.002.010") !== "1.002.010" || shortVersion("10.000.000") !== "10.000" || shortVersion("") !== "")
+    say("shortVersion: " + shortVersion("01.004.000") + " " + shortVersion("01.002.010") + " " + shortVersion("10.000.000"));
+
+  const p5z = { Name: "Salt Fen", TitleID: "PPSA20001", Version: "01.002.000", Kind: "p5z", Packed: true, OriginalSize: 1000, DLC: [{ ContentID: "x", Data: true }] };
+  const row = { path: "E:/Salt Fen.p5z", section: "details", game: p5z, warnings: [], state: "", detail: "", error: "", review: null };
+  // not reviewed yet: nothing in the list, no box
+  if (reviewBadge(row) !== null || reviewLines(row).length) say("before the window said: " + JSON.stringify(reviewBadge(row)));
+  row.review = [
+    { code: "newer_version", paths: ["E:/Salt Fen v4"], version: "01.004.000" },
+    { code: "missing_dlc", paths: ["E:/extra2.pkg"], count: 1 },
+    { code: "missing_files", missing: 3, listed: 3120 },
+    { code: "carries_dlc", count: 1 },
+  ];
+  const lines = reviewLines(row);
+  const seen = lines.map(l => l.tone + ":" + l.action).join(" ");
+  if (seen !== "up:update warn:add_dlc warn:verify ok:") say("the lines of a .p5z: " + seen);
+  if (lines[0].title !== t("reviewNewer") || lines[0].button !== t("reviewUpdateTo")("1.004") || !lines[0].text.includes("1.004") || !lines[0].text.includes("1.002"))
+    say("the newer line: " + JSON.stringify(lines[0]));
+  if (lines[1].title !== t("reviewMissingDlc")(1) || lines[1].button !== t("reviewAddDlc")(1)) say("the DLC line: " + JSON.stringify(lines[1]));
+  if (lines[2].title !== t("reviewMissingFiles") || lines[2].button !== t("verify") || !lines[2].text.includes("3")) say("the files line: " + JSON.stringify(lines[2]));
+  if (lines[3].title !== t("reviewCarriesDlc")(1) || lines[3].button) say("the carried line: " + JSON.stringify(lines[3]));
+  const badge = reviewBadge(row);
+  if (!badge || badge.warn !== true || badge.text !== t("reviewWarnings")(3)) say("the badge: " + JSON.stringify(badge));
+  row.review = [{ code: "carries_dlc", count: 1 }];
+  if (JSON.stringify(reviewBadge(row)) !== JSON.stringify({ warn: false, text: t("reviewAllGood") })) say("all good: " + JSON.stringify(reviewBadge(row)));
+  // a DLC row, or one of another section, is not reviewed
+  if (reviewBadge(Object.assign({}, row, { section: "convert" })) !== null) say("a row of Convert has a badge");
+
+  // the buttons of a .p5z: the update and the DLC start at once, with what the window found, and nothing is chosen
+  row.review = [{ code: "newer_version", paths: ["E:/Salt Fen v4"], version: "01.004.000" }, { code: "missing_dlc", paths: ["E:/a.pkg", "E:/b"], count: 2 }];
+  state.lists.details = [row];
+  let started = [];
+  startQueue = async (kind, rows) => { started.push(kind + " " + JSON.stringify(rows.map(r => r.grow))); };
+  doReview(row, reviewLines(row)[0]);
+  if (started.join() !== 'update [["E:/Salt Fen v4"]]' || row.growKind !== "update" || row.force) say("the update: " + started + " " + row.growKind);
+  started = [];
+  doReview(row, reviewLines(row)[1]);
+  if (started.join() !== 'add_dlc [["E:/a.pkg","E:/b"]]' || row.growKind !== "add_dlc") say("the DLC: " + started);
+  if (calls.some(c => /^Choose/.test(c))) say("a file was asked for: " + calls);
+  // busy: nothing starts
+  state.busy = true;
+  started = [];
+  doReview(row, reviewLines(row)[0]);
+  if (started.length) say("started while busy: " + started);
+  state.busy = false;
+
+  // a dump: its DLC and the newer one go to Convert; missing files of a dump have no button
+  const dump = { Name: "Salt Fen", TitleID: "PPSA20001", Version: "01.002.000", Kind: "folder", OriginalSize: 1000 };
+  const drow = { path: "D:/Salt Fen", section: "details", game: dump, warnings: [], state: "", detail: "", error: "",
+    review: [{ code: "newer_version", paths: ["D:/Salt Fen v4"], version: "01.004.000" }, { code: "missing_dlc", paths: ["D:/a.pkg", "D:/b.pkg"], count: 2 },
+      { code: "missing_files", missing: 1, listed: 10 }] };
+  const dlines = reviewLines(drow);
+  if (dlines.map(l => l.tone + ":" + l.action).join(" ") !== "up:convert_newer warn:convert_dlc warn:") say("the lines of a dump: " + dlines.map(l => l.tone + ":" + l.action).join(" "));
+  if (dlines[1].title !== t("reviewDlcBeside")(2) || dlines[1].button !== t("reviewConvertWithDlc")(2) || dlines[0].button !== t("reviewConvertNewer")) say("dump buttons: " + JSON.stringify(dlines));
+  let added = [];
+  addPaths = (section, paths) => { added.push(section + " " + paths.join(",")); return paths.length; };
+  setSection = () => {};
+  doReview(drow, dlines[1]);
+  if (added.join() !== "convert D:/Salt Fen,D:/a.pkg,D:/b.pkg") say("with its DLC: " + added);
+  added = [];
+  doReview(drow, dlines[0]);
+  if (added.join() !== "convert D:/Salt Fen v4") say("the newer one: " + added);
+`)
+}
+
+// TestPageOfferUpdate: before a Convert queue starts, a game going to a .p5z whose game has an older .p5z where it goes
+// is asked about: Update that .p5z (only what changed is added: its row goes as that update), compress it whole, skip it
+// or cancel; the same for the others when asked so. The watched folder asks nothing.
+func TestPageOfferUpdate(t *testing.T) {
+	runPage(t, `
+  const game = n => ({ path: "D:/v4-" + n, section: "convert", to: "p5z", warnings: [], state: "", detail: "", error: "",
+    game: { Name: "Salt Fen " + n, TitleID: "PPSA2000" + n, Version: "01.004.000", Kind: "folder", OriginalSize: 10 } });
+  const rows = [game(1), game(2), game(3)];
+  window.answers = { UpdateTargets: [{ index: 0, path: "E:/old1.p5z", version: "01.002.000" }, { index: 2, path: "E:/old3.p5z", version: "01.001.000" }] };
+  const answers = ["update", "skip"];
+  let texts = [];
+  ask = async dialog => { texts.push($("offer-update-text").textContent); return answers.shift(); };
+  if (await askUpdates(rows, "E:/") !== "") say("not asked through");
+  if (!calls.some(c => c.startsWith("UpdateTargets"))) say("the window was not asked: " + calls);
+  if (rows[0].updateOf !== "E:/old1.p5z" || rows[0].updateSkip) say("the first: " + JSON.stringify([rows[0].updateOf, rows[0].updateSkip]));
+  if (rows[1].updateOf || rows[1].updateSkip) say("the second was touched");
+  if (rows[2].updateOf || !rows[2].updateSkip) say("the third was not skipped");
+  if (texts.length !== 2 || !texts[0].includes("Salt Fen 1") || !texts[0].includes("1.002") || !texts[0].includes("1.004")) say("the texts: " + texts);
+  if (itemOf(rows[0]).UpdateOf !== "E:/old1.p5z" || itemOf(rows[1]).UpdateOf !== "") say("the items: " + itemOf(rows[0]).UpdateOf);
+  // asked again, what was answered before is forgotten first; "for the others too" answers the rest
+  answers.push("whole");
+  ask = async () => { $("offer-update-all").checked = true; return answers.shift(); };
+  await askUpdates(rows, "E:/");
+  if (rows.some(r => r.updateOf || r.updateSkip)) say("whole for all: " + JSON.stringify(rows.map(r => [r.updateOf, r.updateSkip])));
+  // cancel stops everything
+  ask = async () => "cancel";
+  if (await askUpdates(rows, "E:/") !== "cancel") say("cancel did not stop");
+  // a row that is not in Convert sends no UpdateOf
+  if (itemOf(Object.assign({}, rows[0], { section: "details", updateOf: "E:/x.p5z" })).UpdateOf !== "") say("a row of Details sends UpdateOf");
+`)
+}

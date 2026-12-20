@@ -513,6 +513,7 @@
         <span class="cover" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="3"/><path d="M7.5 12h4M9.5 10v4M15 11h.01M17 13h.01"/></svg></span>
         <div class="text">
           <div class="title"></div>
+          <span class="review-badge" hidden></span>
           <div class="file"></div>
           <span class="mark" hidden></span>
           <div class="mark-why" hidden></div>
@@ -524,6 +525,7 @@
           <div class="complete-line" hidden></div>
           <div class="repair-line" hidden></div>
           <div class="list-warn" hidden></div>
+          <div class="review" hidden><div class="review-head"></div><ul class="review-list"></ul></div>
           <dl class="facts" hidden></dl>
           <div class="card-actions" hidden><button class="to-verify"></button><button class="to-convert"></button><button class="to-add-dlc"></button><button class="to-update"></button><button class="to-send"></button></div>
           <div class="note" hidden></div>
@@ -631,6 +633,17 @@
 </dialog>
 
 <!-- the warnings that need a choice, before a queue starts; Escape starts nothing -->
+<!-- a newer dump of a game whose older .p5z is where it goes: that .p5z updated with only what changed, compressed whole,
+     skipped, or the queue cancelled; Escape cancels -->
+<dialog id="offer-update-dialog" class="offer-dialog" aria-labelledby="offer-update-title" aria-describedby="offer-update-text">
+  <h2 id="offer-update-title" data-t="offerUpdateTitle"></h2>
+  <p class="muted" id="offer-update-text"></p>
+  <ul class="space-list"><li><b id="offer-update-path"></b></li></ul>
+  <p class="offer-why" data-t="offerUpdateWhy"></p>
+  <label class="check" id="offer-update-all-row"><input id="offer-update-all" type="checkbox"><span id="offer-update-all-text"></span></label>
+  <form method="dialog" class="dialog-actions"><button value="cancel" class="quiet" data-t="cancel"></button><button value="skip" data-t="skip"></button><button value="whole" data-t="offerUpdateWhole"></button><button value="update" class="primary" data-t="offerUpdateDo" autofocus></button></form>
+</dialog>
+
 <dialog id="replace-dialog" class="warn-dialog" aria-labelledby="replace-title" aria-describedby="replace-text">
   <h2 id="replace-title"><svg class="warn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 2.8 19.5h18.4z"/><path d="M12 9.5v4.5M12 16.8v.2"/></svg><span data-t="replaceTitle"></span></h2>
   <p class="muted" id="replace-text"></p>

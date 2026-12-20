@@ -68,7 +68,9 @@ func (a *App) neighbours(folder, except string) []jobs.Item {
 			paths = append(paths, path)
 		}
 	}
-	sort.SliceStable(paths, func(i, j int) bool { return strings.ToLower(filepath.Base(paths[i])) < strings.ToLower(filepath.Base(paths[j])) })
+	sort.SliceStable(paths, func(i, j int) bool {
+		return strings.ToLower(filepath.Base(paths[i])) < strings.ToLower(filepath.Base(paths[j]))
+	})
 	if len(paths) > maxNeighbours {
 		paths = paths[:maxNeighbours]
 	}

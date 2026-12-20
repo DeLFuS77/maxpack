@@ -305,7 +305,9 @@ function nextDescribe() {
         // what a game of Convert becomes: Convert all to when it can; what the watched folder brings, Settings' Mode,
         // never the original dump. A To it can still become stays (a row read again)
         if (row.section === "convert" && !destinationsOf(row).includes(row.to)) {
-          row.to = defaultTo(row, row.watched ? savedMode() : state.convertAll);
+          // a game the reviewer of Details took here with its DLC becomes a .p5z, so they go inside it
+          row.to = row.wantTo && destinationsOf(row).includes(row.wantTo) ? row.wantTo : defaultTo(row, row.watched ? savedMode() : state.convertAll);
+          row.wantTo = "";
           row.toKept = "";
         }
         // the engine found a change of it that had stopped halfway (a power cut) and undid it
@@ -327,6 +329,8 @@ function nextDescribe() {
         if (row.game && running() && state.job.section === row.section && !state.job.rows.includes(row) && !["repair", "protect"].includes(state.job.mode) && !row.watched) join(row);
         if (row.watched) watchSoon();
         if (row.section === "rename") planRenames();
+        // a game of Details is reviewed: what is next to it, and what it says of itself
+        if (row.section === "details") reviewRow(row);
         nextDescribe();
       });
   }
@@ -1222,6 +1226,171 @@ function growAnyway(row) {
   row.force = true;
   startQueue("update", [row]);
 }
+
+// ---- the reviewer of Details: what the window found of a game, each with the one button that does it --------------
+
+// a version as people read it: "01.004.000" is 1.004, "01.002.010" is 1.002.010
+function shortVersion(version) {
+  const parts = String(version || "").split(".");
+  if (!parts[0]) return "";
+  parts[0] = /^\d+$/.test(parts[0]) ? String(Number(parts[0])) : parts[0];
+  if (parts.length > 2 && /^0+$/.test(parts[parts.length - 1])) parts.pop();
+  return parts.join(".");
+}
+// a game of Details the reviewer looks at: read, and not a DLC
+const reviewable = row => row.section === "details" && readRow(row) && !isDlc(row.game);
+// the lines of the reviewer of a game (what the window found of it: row.review, jobs.Review), in its order, each as
+// { code, tone ("up", "warn" or "ok"), title, text, button ("" for none), action, paths }. A .p5z is updated with the
+// newer dump or given its DLC in its place, and verified; a game not compressed goes to Convert, with its DLC, or the
+// newer one does; the missing files of a game that cannot be verified are only said
+function reviewLines(row) {
+  if (!reviewable(row) || !Array.isArray(row.review)) return [];
+  const game = row.game, p5z = game.Kind === "p5z", lines = [];
+  for (const found of row.review) {
+    const paths = found.paths || [], count = Number(found.count) || paths.length, line = { code: found.code, paths, button: "", action: "" };
+    if (found.code === "newer_version") {
+      const there = shortVersion(found.version), here = shortVersion(game.Version);
+      Object.assign(line, { tone: "up", title: t("reviewNewer") }, p5z
+        ? { text: t("reviewNewerText")(there, here), button: t("reviewUpdateTo")(there), action: "update" }
+        : { text: t("reviewNewerPlain")(there, here), button: t("reviewConvertNewer"), action: "convert_newer" });
+    } else if (found.code === "missing_dlc") {
+      Object.assign(line, { tone: "warn" }, p5z
+        ? { title: t("reviewMissingDlc")(count), text: t("reviewMissingDlcText")(count), button: t("reviewAddDlc")(count), action: "add_dlc" }
+        : { title: t("reviewDlcBeside")(count), text: t("reviewDlcBesideText")(count), button: t("reviewConvertWithDlc")(count), action: "convert_dlc" });
+    } else if (found.code === "missing_files") {
+      const verifies = p5z || verifiable(game);
+      Object.assign(line, { tone: "warn", title: t("reviewMissingFiles"), text: t(verifies ? "reviewMissingFilesText" : "reviewMissingFilesDump")(found.missing, found.listed) },
+        verifies ? { button: t("verify"), action: "verify" } : {});
+    } else if (found.code === "carries_dlc") {
+      Object.assign(line, { tone: "ok", title: t("reviewCarriesDlc")(count), text: t("reviewCarriesDlcText")(count) });
+    } else continue;
+    lines.push(line);
+  }
+  return lines;
+}
+// what the list says of a game the reviewer looked at: how many things to look at, or that all is in order; null
+// before the window said
+function reviewBadge(row) {
+  if (!reviewable(row) || !Array.isArray(row.review)) return null;
+  const warn = reviewLines(row).filter(line => line.tone !== "ok").length;
+  return warn ? { warn: true, text: t("reviewWarnings")(warn) } : { warn: false, text: t("reviewAllGood") };
+}
+// the button of a line: the update and the DLC of a .p5z start at once with what the window found (nothing is chosen);
+// Verify, and Convert with what it found, take it there
+function doReview(row, line) {
+  if (!line || !line.action) return;
+  if (line.action === "verify") return takeTo(row, "verify");
+  if (line.action === "convert_newer") return takeAllTo([line.paths[0]], "convert");
+  if (line.action === "convert_dlc") return takeAllTo([row.path, ...line.paths], "convert", row.path);
+  if (state.busy || !row.game || row.game.Kind !== "p5z" || !line.paths.length) return;
+  const kind = line.action === "update" ? "update" : "add_dlc";
+  Object.assign(row, { grow: kind === "update" ? [line.paths[0]] : line.paths.slice(), growKind: kind, force: false });
+  startQueue(kind, [row]);
+}
+// the reviewer asks the window of a few games at a time; a game read again is asked again, and only the last answer
+// counts
+const reviewAtOnce = 2;
+const toReview = [];
+let reviewing = 0;
+function reviewRow(row) {
+  if (!reviewable(row)) return;
+  row.review = null;
+  row.reviewSeq = (row.reviewSeq || 0) + 1;
+  if (!toReview.includes(row)) toReview.push(row);
+  nextReview();
+}
+function nextReview() {
+  while (reviewing < reviewAtOnce && toReview.length) {
+    const row = toReview.shift(), seq = row.reviewSeq;
+    if (!state.lists.details.includes(row) || !reviewable(row)) continue;
+    reviewing++;
+    go.call("Review", itemOf(row))
+      .then(found => { if (row.reviewSeq === seq) row.review = Array.isArray(found) ? found : []; }, () => { if (row.reviewSeq === seq) row.review = null; })
+      .finally(() => { reviewing--; paintRow(row); nextReview(); });
+  }
+}
+// the badge and the box of the reviewer of a row; the box is made again only when what it says changed
+function paintReview(row) {
+  const tr = row.tr, badgeBox = tr.querySelector(".review-badge"), box = tr.querySelector(".review"), badge = reviewBadge(row), lines = reviewLines(row);
+  badgeBox.hidden = !badge;
+  if (badge) {
+    badgeBox.textContent = badge.text;
+    badgeBox.classList.toggle("warn", badge.warn);
+    badgeBox.classList.toggle("ok", !badge.warn);
+  }
+  box.hidden = !lines.length;
+  const list = box.querySelector(".review-list");
+  if (!lines.length) { list.replaceChildren(); box.shownKey = ""; return; }
+  box.querySelector(".review-head").textContent = t("reviewTitle");
+  const key = JSON.stringify(lines.map(line => [line.tone, line.title, line.text, line.button])) + state.busy;
+  if (box.shownKey === key) return;
+  box.shownKey = key;
+  list.replaceChildren(...lines.map(line => {
+    const item = document.createElement("li"), mark = document.createElement("span"), words = document.createElement("div");
+    const title = document.createElement("b"), text = document.createElement("span");
+    item.className = "find " + line.tone;
+    mark.className = "find-mark";
+    mark.setAttribute("aria-hidden", "true");
+    title.textContent = line.title;
+    text.textContent = line.text;
+    words.className = "find-words";
+    words.append(title, text);
+    item.append(mark, words);
+    if (line.button) {
+      const button = document.createElement("button");
+      button.textContent = line.button;
+      button.className = line.action === "update" || line.action === "add_dlc" ? "primary" : "";
+      button.disabled = state.busy && (line.action === "update" || line.action === "add_dlc");
+      button.addEventListener("click", () => doReview(row, line));
+      item.append(button);
+    }
+    return item;
+  }));
+}
+// games taken to a section from the reviewer: there, as if dropped; the game asked for (p5zFor) becomes a .p5z, so its
+// DLC go inside it
+function takeAllTo(paths, section, p5zFor) {
+  resetView(section);
+  addPaths(section, paths);
+  setSection(section);
+  const there = p5zFor && state.lists[section].find(other => pathKey(other.path) === pathKey(p5zFor));
+  if (there) {
+    if (there.game && destinationsOf(there).includes("p5z")) setTo(there, "p5z");
+    else there.wantTo = "p5z";
+  }
+  const first = state.lists[section].find(other => pathKey(other.path) === pathKey(paths[0]));
+  if (first && first.tr.scrollIntoView) first.tr.scrollIntoView({ block: "nearest" });
+}
+
+// ---- Convert: a newer dump of a game whose older .p5z is where it goes updates that .p5z, when the user says so -----
+
+// askUpdates asks, of the games of a Convert queue going to a .p5z whose game has an older .p5z where it goes, whether to
+// update that .p5z with only what changed (the row goes as that update: UpdateOf), compress it whole, or skip it; and the
+// same for the others when asked so. It gives "cancel" when the user stops the queue, else "".
+async function askUpdates(rows, dest) {
+  for (const row of rows) Object.assign(row, { updateOf: "", updateSkip: false });
+  const offers = await go.call("UpdateTargets", rows.map(itemOf), dest).catch(() => []);
+  const list = (offers || []).filter(offer => rows[offer.index] && rows[offer.index].game);
+  let asked = 0, all = "";
+  for (const offer of list) {
+    const row = rows[offer.index];
+    let answer = all;
+    if (!answer) {
+      asked++;
+      $("offer-update-text").textContent = t("offerUpdateText")(row.game.Name, shortVersion(offer.version), shortVersion(row.game.Version));
+      $("offer-update-path").textContent = offer.path;
+      $("offer-update-all").checked = false;
+      $("offer-update-all-row").hidden = list.length - asked < 1;
+      $("offer-update-all-text").textContent = t("offerUpdateAll")(list.length - asked);
+      answer = await ask($("offer-update-dialog"));
+      if ($("offer-update-all").checked) all = answer;
+    }
+    if (answer === "cancel") return "cancel";
+    if (answer === "update") row.updateOf = offer.path;
+    else if (answer === "skip") row.updateSkip = true;
+  }
+  return "";
+}
 // the buttons of the card of Details, by what the game is: a .p5z does everything; an image MaxPack made (as the
 // engine in use writes it: maxpackImage) is verified, converted and sent; one of another tool cannot be verified, and
 // is converted and sent; a dump or a package is converted. Convert takes it to that section, where its To says what it
@@ -1413,6 +1582,8 @@ function paintRow(row) {
     const button = card.querySelector("." + cls);
     button.hidden = !shown.includes(cls);
     button.textContent = t(key);
+    // Update the game… says under its name that only what changed is added
+    if (cls === "to-update") button.dataset.hint = t("updateCardHint");
     if (["to-add-dlc", "to-update"].includes(cls)) button.disabled = state.busy;
   }
   // what a send that did not end left on the console can be deleted from there, once asked
@@ -1444,6 +1615,7 @@ function paintRow(row) {
   // a repair, or a .p5z grown, that ended well says so as good news, not as a warning
   note.className = "note " + (row.error || dlcError || row.state === "error" ? "bad" : goodNote(row) ? "good" : "warn");
   paintFacts(row);
+  paintReview(row);
   paintState(row);
   if (row.section === "console") paintConsoleRow(row);
   // a row painted alone (its state changed in a queue, or it was read) may now show or not with the find and the
@@ -2836,7 +3008,9 @@ function itemWith(row, dlc) {
     // a .p5z of Details that grows: the DLC to add, or the new dump, and whether to go on with most of it changed
     Grow: row.section === "details" && row.grow ? row.grow.slice() : [], Force: row.section === "details" && !!row.force,
     // the watched folder brought it: its original is always kept (jobs/watched.go)
-    Watched: row.section === "convert" && !!row.watched });
+    Watched: row.section === "convert" && !!row.watched,
+    // a game of Convert that updates its game's older .p5z in its place, as the user said (askUpdates)
+    UpdateOf: row.section === "convert" ? row.updateOf || "" : "" });
 }
 // the items of the games a queue starts with or takes, each game told which DLC went inside it, what
 // they took and how many of them had files of their own
@@ -2997,6 +3171,9 @@ async function startQueue(kind, only, extra, auto) {
   render();
   let job = null, started = false, again = "";
   try {
+    // a newer dump of a game whose older .p5z is where it goes: updated, compressed whole or skipped, as the user says
+    // (the watched folder asks nothing: it says so on the row)
+    if (section === "convert" && !auto && await askUpdates(rows, opts.Dest) === "cancel") return;
     const plans = await plan(section, rows, opts, auto);
     if (!plans) return;
     // each game of Convert keeps the mode its plan runs with, and the repair data its pair gets
@@ -3008,6 +3185,7 @@ async function startQueue(kind, only, extra, auto) {
     for (const [n, p] of plans.entries()) {
       const row = rows[n];
       if (p.Block) { skipped.push([row, p.Block]); continue; }
+      if (row.updateSkip) { skipped.push([row, "skipped_by_user"]); continue; }
       // the watched folder never replaces what is in the destination, but the .p5z it made itself of a game that
       // grew since (WatchRedo): that one is asked to be made again in its place, apart (the window decides again)
       if ((p.Replace || []).length && auto && p.WatchRedo) { opts.Redo.push(p.Out); going.push(n); continue; }
@@ -4115,8 +4293,10 @@ function onDone(summary) {
   job.summary = summary;
   render();
   if ((writes.includes(job.section) || grows.includes(job.mode) || job.mode === "send") && summary.Done + summary.Failed > 0) showDone(job, summary);
-  // a .p5z that grew is read again: its version, its DLC, how many times it grew, its repair data
+  // a .p5z that grew is read again: its version, its DLC, how many times it grew, its repair data (and it is reviewed
+  // again then); what is next to the other games of Details may have changed with what this queue made
   if (grows.includes(job.mode)) for (const row of job.rows) if (row && row.state === "ok" && state.lists.details.includes(row)) describe(row);
+  for (const row of state.lists.details) if (!(grows.includes(job.mode) && job.rows.includes(row))) reviewRow(row);
   if (job.mode === "repair") toast(t("repairedCount")(summary.Repaired || 0));
   if (job.watched && state.settings.WatchSend && madeSendable(job).length) sendWatched(job);
   else watchSoon();

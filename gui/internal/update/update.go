@@ -37,6 +37,13 @@ import (
 // Repo is the repository whose releases are looked at.
 const Repo = "DeLFuS77/maxpack"
 
+// ConsoleRepo is MaxPack for the console's repository, and ConsoleSigned what the trusted comment of its signed
+// lists says before the version ("MaxPack for the console 1.7.0"): the console takes no other.
+const (
+	ConsoleRepo   = "DeLFuS77/maxpack-ps5"
+	ConsoleSigned = "MaxPack for the console "
+)
+
 // ReleaseKeys are the public keys the releases are signed with (release.pub): the author's main key and a
 // spare one, which signs if the first is lost. A release signed by either is taken.
 //

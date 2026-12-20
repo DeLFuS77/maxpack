@@ -59,6 +59,24 @@ again at the next start while it is whole, and goes once the window is up to dat
 without `SHA256SUMS.minisig`, or signed with another key or without the version, is never offered: users
 would update by hand.
 
+## Releases of MaxPack for the console
+
+MaxPack for the console (DeLFuS77/maxpack-ps5) takes an update only when its `SHA256SUMS` is signed with these
+same keys and the trusted comment `MaxPack for the console X.Y.Z`. Its CI drafts `maxpack.elf`, `SHA256SUMS`
+and `payloads.json`; it is signed with this same tool, from the `gui` folder of this repository, giving the
+folder of that repository where its tag was made:
+
+```
+go run ./tools/releasesign -console -dir C:\path\to\maxpack-ps5 X.Y.Z
+```
+
+It checks the same things against DeLFuS77/maxpack-ps5 (the tag in that folder and on GitHub, each file against
+`SHA256SUMS`, the attestation of `maxpack.elf` by that repository's `.github/workflows/build.yml`), and also
+that `payloads.json`, which the list does not name, names the SHA-256 of the signed `maxpack.elf`. Then it signs
+with `MaxPack for the console X.Y.Z`, which `minisign -Vm SHA256SUMS -P <key>` prints as the trusted comment.
+`-publish`, `-published` and `-replace` work as above. The window's **Console › Update MaxPack for the console**
+sends that release, checked the same way, to a console with no internet.
+
 ## The release keys
 
 - They are the author's release keys, the same that sign the releases of NXPress: their public keys are in

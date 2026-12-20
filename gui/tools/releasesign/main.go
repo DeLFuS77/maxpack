@@ -17,6 +17,15 @@
 // (internal/update/release.pub), adds it to the draft and, once told so, publishes the release. The key is
 // never printed, written nor kept.
 //
+// MaxPack for the console (DeLFuS77/maxpack-ps5) is signed the same way with -console and -dir, the folder of
+// that repository where its tag was made:
+//
+//	go run ./tools/releasesign -console -dir C:\path\to\maxpack-ps5 1.2.3
+//
+// Its trusted comment is then "MaxPack for the console 1.2.3", which the console requires; its draft also has
+// payloads.json (ps5-payload-manager's catalog), which SHA256SUMS does not list: it is taken when it names the
+// SHA-256 of the maxpack.elf the list gives.
+//
 // go run ./tools/releasesign -check only asks for a private key and tells whether it is one MaxPack is built
 // with, to check the one kept in a password manager before a release needs it.
 package main
@@ -36,6 +45,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/DeLFuS77/maxpack/gui/internal/minisign"
@@ -43,7 +53,11 @@ import (
 )
 
 const (
-	defaultRepo     = update.Repo
+	defaultRepo = update.Repo
+	// consoleRepo is MaxPack for the console's repository (-console), and consoleComment what its trusted comment
+	// says before the version.
+	consoleRepo     = update.ConsoleRepo
+	consoleComment  = update.ConsoleSigned
 	defaultWorkflow = ".github/workflows/build.yml"
 	sumsName        = "SHA256SUMS"
 	signatureName   = sumsName + ".minisig"
@@ -70,6 +84,9 @@ type options struct {
 	// publish the release once signed without asking; sign a release published already; put a new signature
 	// in place of the one the release has
 	publish, published, replace bool
+	// console: a release of MaxPack for the console; dir: the folder of the repository where its tag was made
+	console bool
+	dir     string
 }
 
 // releaseKeys are the public keys MaxPack is built with.
@@ -88,6 +105,8 @@ func main() {
 	flag.BoolVar(&o.publish, "publish", false, "publish the release once it is signed, without asking")
 	flag.BoolVar(&o.published, "published", false, "sign a release that is published already")
 	flag.BoolVar(&o.replace, "replace", false, "replace the signature the release has")
+	flag.BoolVar(&o.console, "console", false, "sign a release of MaxPack for the console ("+consoleRepo+")")
+	flag.StringVar(&o.dir, "dir", "", "the folder of the repository where the tag was made (needed with -console)")
 	check := flag.Bool("check", false, "only tell whether a private key is one MaxPack is built with")
 	flag.Parse()
 	t := tools{gh: command("gh"), git: command("git"), readKey: readHidden, confirm: confirm, out: os.Stdout}
@@ -99,7 +118,7 @@ func main() {
 		return
 	}
 	if flag.NArg() != 1 {
-		fmt.Fprintln(os.Stderr, "usage: releasesign [-publish] 1.2.3, or releasesign -check")
+		fmt.Fprintln(os.Stderr, "usage: releasesign [-publish] 1.2.3, releasesign -console -dir <folder> 1.2.3, or releasesign -check")
 		os.Exit(2)
 	}
 	o.version = flag.Arg(0)
@@ -149,16 +168,29 @@ func run(t tools, o options, keys []minisign.PublicKey) error {
 	if len(keys) == 0 {
 		return errors.New("MaxPack has no release key (internal/update/release.pub)")
 	}
+	comment, unlisted, git := "MaxPack "+version, []string(nil), t.git
+	if o.console {
+		if o.dir == "" {
+			return errors.New("give -dir, the folder of MaxPack for the console where the tag was made")
+		}
+		if o.repo == "" || o.repo == defaultRepo {
+			o.repo = consoleRepo
+		}
+		comment, unlisted = consoleComment+version, []string{payloadsName}
+	}
+	if o.dir != "" {
+		git = func(args ...string) ([]byte, error) { return t.git(append([]string{"-C", o.dir}, args...)...) }
+	}
 	name := "v" + version
 
 	// the commit of the tag here, which the tag on GitHub and the provenance must have
 	tag := "refs/tags/" + name
-	local, err := t.git("rev-parse", "--verify", "--quiet", tag+"^{commit}")
+	local, err := git("rev-parse", "--verify", "--quiet", tag+"^{commit}")
 	if err != nil {
 		return fmt.Errorf("the tag %s is not in this repository: sign from the folder the tag was made in", name)
 	}
 	commit := strings.TrimSpace(string(local))
-	remote, err := t.git("ls-remote", "--tags", "https://github.com/"+o.repo+".git", tag, tag+"^{}")
+	remote, err := git("ls-remote", "--tags", "https://github.com/"+o.repo+".git", tag, tag+"^{}")
 	if err != nil {
 		return err
 	}
@@ -195,9 +227,14 @@ func run(t tools, o options, keys []minisign.PublicKey) error {
 	if err != nil {
 		return fmt.Errorf("the release %s has no %s", name, sumsName)
 	}
-	programs, err := checkSums(folder, sums, r)
+	programs, err := checkSums(folder, sums, r, unlisted)
 	if err != nil {
 		return err
+	}
+	if o.console {
+		if err := checkPayloads(folder, sums); err != nil {
+			return err
+		}
 	}
 	for _, file := range programs {
 		_, err := t.gh("attestation", "verify", filepath.Join(folder, file), "-R", o.repo,
@@ -218,7 +255,6 @@ func run(t tools, o options, keys []minisign.PublicKey) error {
 	if err != nil {
 		return errors.New("that is not a release key of MaxPack: nothing is signed")
 	}
-	comment := "MaxPack " + version
 	signature := minisign.Sign(private, id, sums, comment)
 	clear(private)
 	// what the window checks: a key it is built with, and this version in the trusted comment
@@ -236,7 +272,7 @@ func run(t tools, o options, keys []minisign.PublicKey) error {
 	if _, err := t.gh(upload...); err != nil {
 		return fmt.Errorf("the signature could not be added to the release: %w", err)
 	}
-	fmt.Fprintf(t.out, "%s is signed for MaxPack %s: %s is in the release.\n", sumsName, version, signatureName)
+	fmt.Fprintf(t.out, "%s is signed for %s: %s is in the release.\n", sumsName, comment, signatureName)
 
 	if !r.IsDraft {
 		return nil
@@ -304,10 +340,39 @@ func orNone(commit string) string {
 	return commit
 }
 
-// checkSums checks that each file of the release, but the checksums, their signature and any provenance file,
-// is in the checksums, that each line of them is a file of the release, and that each file downloaded matches
-// its line. It gives the names of the files.
-func checkSums(folder string, sums []byte, r release) ([]string, error) {
+// payloadsName is the catalog of ps5-payload-manager a console release carries, and elfName its payload.
+const (
+	payloadsName = "payloads.json"
+	elfName      = "maxpack.elf"
+)
+
+// checkPayloads checks a console release: its SHA256SUMS lists maxpack.elf, and payloads.json names that
+// SHA-256, so the catalog the release carries points at the very ELF that is signed.
+func checkPayloads(folder string, sums []byte) error {
+	want := ""
+	for _, line := range strings.Split(strings.TrimSpace(string(sums)), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 2 && strings.TrimPrefix(fields[1], "*") == elfName {
+			want = strings.ToLower(fields[0])
+		}
+	}
+	if want == "" {
+		return fmt.Errorf("%s has no %s: it is not a release of MaxPack for the console", sumsName, elfName)
+	}
+	catalog, err := os.ReadFile(filepath.Join(folder, payloadsName))
+	if err != nil {
+		return fmt.Errorf("the release has no %s", payloadsName)
+	}
+	if !strings.Contains(strings.ToLower(string(catalog)), want) {
+		return fmt.Errorf("%s does not name the SHA-256 of %s that %s gives: nothing is signed", payloadsName, elfName, sumsName)
+	}
+	return nil
+}
+
+// checkSums checks that each file of the release, but the checksums, their signature, any provenance file and the
+// unlisted ones given (payloads.json of a console release), is in the checksums, that each line of them is a file
+// of the release, and that each file downloaded matches its line. It gives the names of the files.
+func checkSums(folder string, sums []byte, r release, unlisted []string) ([]string, error) {
 	listed := map[string]string{}
 	order := []string{}
 	for _, line := range strings.Split(strings.TrimSpace(string(sums)), "\n") {
@@ -328,7 +393,8 @@ func checkSums(folder string, sums []byte, r release) ([]string, error) {
 	assets := map[string]bool{}
 	for _, asset := range r.Assets {
 		assets[asset.Name] = true
-		if asset.Name == sumsName || asset.Name == signatureName || strings.HasSuffix(asset.Name, ".intoto.jsonl") {
+		if asset.Name == sumsName || asset.Name == signatureName || strings.HasSuffix(asset.Name, ".intoto.jsonl") ||
+			slices.Contains(unlisted, asset.Name) {
 			continue
 		}
 		if _, ok := listed[asset.Name]; !ok {

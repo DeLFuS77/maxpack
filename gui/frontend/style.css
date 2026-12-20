@@ -500,6 +500,10 @@ label.check.top input { margin-top: 2px; }
 .console-left b { font-weight: 600; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 .console-left span { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .console-left button.link { margin: 0; margin-inline-start: auto; font-size: 12px; }
+.console-update { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.console-update-text { display: flex; flex-direction: column; gap: 2px; flex: 1 1 18rem; min-width: 0; }
+.console-update-text small { font-size: 12px; }
+#console-update-msg.warning { color: var(--warn); }
 /* the box that connects to the console */
 #console-connect { border-top: 3px solid var(--accent); }
 #console-connect h2 { margin-bottom: 4px; }

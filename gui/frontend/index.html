@@ -160,6 +160,11 @@
           <h3 data-t="consoleLeft"></h3>
           <ul class="console-left" id="console-left"></ul>
         </div>
+        <!-- Update MaxPack for the console from the PC, for a console with no internet (consoleupdate.go) -->
+        <div class="console-update" id="console-update" hidden>
+          <div class="console-update-text"><b data-t="consoleUpdateTitle"></b><small class="muted" data-t="consoleUpdateHint"></small><small id="console-update-msg" aria-live="polite" hidden></small></div>
+          <button id="console-update-go" data-t="consoleUpdateGo"></button>
+        </div>
       </section>
       <section class="console-card" id="console-connect" aria-labelledby="connect-title" hidden>
         <h2 id="connect-title" data-t="connectTitle"></h2>

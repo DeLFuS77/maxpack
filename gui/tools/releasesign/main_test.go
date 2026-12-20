@@ -45,6 +45,20 @@ type fakeRelease struct {
 	published  bool
 	keyAsked   bool
 	asked      []string
+	gitDir     string
+}
+
+// newFakeConsoleRelease is a draft of MaxPack for the console as its build workflow leaves it: maxpack.elf and
+// SHA256SUMS, which lists it, and payloads.json, the catalog of ps5-payload-manager, which SHA256SUMS does not
+// list but which names the ELF's SHA-256.
+func newFakeConsoleRelease() *fakeRelease {
+	f := &fakeRelease{draft: true, localTag: testCommit, remoteTag: testCommit, files: map[string][]byte{}}
+	f.files["maxpack.elf"] = []byte("\x7fELF the payload")
+	sum := sha256.Sum256(f.files["maxpack.elf"])
+	f.files[sumsName] = []byte(hex.EncodeToString(sum[:]) + "  maxpack.elf\n")
+	f.files["payloads.json"] = []byte(`{"payloads":[{"name":"MaxPack","url":"https://github.com/DeLFuS77/maxpack-ps5/releases/download/v1.2.3/maxpack.elf","sha256":"` +
+		hex.EncodeToString(sum[:]) + `"}]}`)
+	return f
 }
 
 func newFakeRelease() *fakeRelease {
@@ -64,6 +78,9 @@ func (f *fakeRelease) tools(secret string, yes bool, out *bytes.Buffer) tools {
 		out: out,
 		git: func(args ...string) ([]byte, error) {
 			f.asked = append(f.asked, "git "+strings.Join(args, " "))
+			if len(args) > 2 && args[0] == "-C" {
+				f.gitDir, args = args[1], args[2:]
+			}
 			switch args[0] {
 			case "rev-parse":
 				if f.localTag == "" || args[len(args)-1] != "refs/tags/v1.2.3^{commit}" {
@@ -328,5 +345,85 @@ func TestPreReleaseVersion(t *testing.T) {
 		if versionOf.MatchString(v) != ok {
 			t.Errorf("%q: %v", v, !ok)
 		}
+	}
+}
+
+var consoleDraft = options{repo: defaultRepo, workflow: defaultWorkflow, version: "1.2.3", console: true, dir: "C:/src/maxpack-ps5"}
+
+// -console signs a draft of MaxPack for the console (DeLFuS77/maxpack-ps5) with the trusted comment the console
+// requires, "MaxPack for the console 1.2.3"; its tag is looked for in the folder given (-dir), its ELF's provenance
+// is checked against that repository's workflow, and payloads.json, which SHA256SUMS does not list, is taken when it
+// names the ELF's SHA-256.
+func TestSignAConsoleDraft(t *testing.T) {
+	secret, key := testKey()
+	keys := []minisign.PublicKey{key}
+	f := newFakeConsoleRelease()
+	var out bytes.Buffer
+	if err := run(f.tools(secret, true, &out), consoleDraft, keys); err != nil {
+		t.Fatal(err)
+	}
+	comment, err := minisign.VerifyAny(keys, f.files[sumsName], f.uploaded)
+	if err != nil || comment != "MaxPack for the console 1.2.3" {
+		t.Fatalf("signature: %q %v", comment, err)
+	}
+	if f.gitDir != "C:/src/maxpack-ps5" {
+		t.Errorf("git ran in %q, not the folder given", f.gitDir)
+	}
+	asked := strings.Join(f.asked, "|")
+	for _, want := range []string{"ls-remote --tags https://github.com/DeLFuS77/maxpack-ps5.git refs/tags/v1.2.3",
+		"release view v1.2.3 -R DeLFuS77/maxpack-ps5", "release upload v1.2.3", "-R DeLFuS77/maxpack-ps5"} {
+		if !strings.Contains(asked, want) {
+			t.Errorf("not asked %q: %v", want, f.asked)
+		}
+	}
+	// only the ELF has a provenance: payloads.json is checked against it, not attested
+	if len(f.attested) != 1 || filepath.Base(f.attested[0][2]) != "maxpack.elf" ||
+		!slices.Contains(f.attested[0], "DeLFuS77/maxpack-ps5/.github/workflows/build.yml") {
+		t.Fatalf("provenance: %v", f.attested)
+	}
+	if !f.published || !strings.Contains(out.String(), "MaxPack for the console 1.2.3") {
+		t.Errorf("published %v: %s", f.published, out.String())
+	}
+}
+
+// What the console mode refuses, before the key is asked.
+func TestSignAConsoleDraftRefuses(t *testing.T) {
+	secret, key := testKey()
+	for what, c := range map[string]struct {
+		change func(f *fakeRelease, o *options)
+		want   string
+	}{
+		"no folder of the console's repository": {func(_ *fakeRelease, o *options) { o.dir = "" }, "-dir"},
+		"payloads.json of another ELF": {func(f *fakeRelease, _ *options) {
+			f.files["payloads.json"] = []byte(`{"payloads":[{"sha256":"` + strings.Repeat("0", 64) + `"}]}`)
+		}, "payloads.json does not name"},
+		"no ELF in the list": {func(f *fakeRelease, _ *options) {
+			delete(f.files, "maxpack.elf")
+			f.files["other.bin"] = []byte("another program")
+			sum := sha256.Sum256(f.files["other.bin"])
+			f.files[sumsName] = []byte(hex.EncodeToString(sum[:]) + "  other.bin\n")
+		}, "has no maxpack.elf"},
+		"another file not in the checksums": {func(f *fakeRelease, _ *options) {
+			f.files["extra.bin"] = []byte("added")
+		}, "not in SHA256SUMS"},
+	} {
+		f := newFakeConsoleRelease()
+		o := consoleDraft
+		c.change(f, &o)
+		var out bytes.Buffer
+		err := run(f.tools(secret, true, &out), o, []minisign.PublicKey{key})
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v", what, err)
+		}
+		if f.keyAsked || f.uploaded != nil || f.published {
+			t.Errorf("%s: key asked %v, signed or published", what, f.keyAsked)
+		}
+	}
+	// payloads.json is a console draft's only: a PC draft that has one is refused as before
+	f := newFakeRelease()
+	f.files["payloads.json"] = []byte("{}")
+	var out bytes.Buffer
+	if err := run(f.tools(secret, true, &out), draft, []minisign.PublicKey{key}); err == nil || !strings.Contains(err.Error(), "not in SHA256SUMS") {
+		t.Errorf("a PC draft with payloads.json: %v", err)
 	}
 }

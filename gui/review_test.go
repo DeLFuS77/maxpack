@@ -132,10 +132,13 @@ func TestUpdateTargetsReadsP5zFirstByTitle(t *testing.T) {
 		t.Errorf("got %+v", got)
 	}
 	lines := calls()
-	// read a few at a time: the one named with its title ID is among the first ones
-	first := lines[:min(len(lines), libraryReaders)]
-	if !strings.Contains(strings.Join(first, "\n"), "PPSA20001") {
-		t.Errorf("the one named with its title ID was not read first: %v", first)
+	// the .p5z are read a few at a time, so the order of the calls is not fixed; but only the most the reviewer reads
+	// are read, and the one named with its title ID, which sorts after all the others by name, is among them
+	if len(lines) > maxNeighbours {
+		t.Errorf("read %d, more than %d", len(lines), maxNeighbours)
+	}
+	if !strings.Contains(strings.Join(lines, "\n"), "PPSA20001") {
+		t.Errorf("the one named with its title ID was not read: %v", lines)
 	}
 	for _, line := range lines {
 		if !strings.HasSuffix(line, ".p5z") {

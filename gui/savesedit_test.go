@@ -43,8 +43,8 @@ func editFixtureDir(t *testing.T, dir, name, kind, saveDir string, files map[str
 		sum := sha256.Sum256(data)
 		listed = append(listed, map[string]any{"path": p, "size": len(data), "mode": 0o775, "uid": 0, "gid": 0, "sha256": hex.EncodeToString(sum[:])})
 	}
-	manifest, _ := json.Marshal(map[string]any{"format": 1, "kind": kind, "title_id": "PPSA08576", "dir_name": saveDir, "uid": "11dcf0c6", "db_row": map[string]any{"account_id": json.Number("-8155930467347312345")},
-		"account_id": "0D52645A981203C7", "console": "c0ffee", "created": "2012-01-16T21:08:15Z", "fw": "13.60", "maxpack": "1.5.0", "files": listed, "skipped": []any{}})
+	manifest, _ := json.Marshal(map[string]any{"format": 1, "kind": kind, "title_id": "PPSA08576", "dir_name": saveDir, "uid": "1a2b3c4d", "db_row": map[string]any{"account_id": json.Number("-8000000000000000001")},
+		"account_id": "0123456789ABCDEF", "console": "c0ffee", "created": "2012-01-16T21:08:15Z", "fw": "13.60", "maxpack": "1.5.0", "files": listed, "skipped": []any{}})
 	h, _ := w.CreateHeader(&zip.FileHeader{Name: "manifest.json", Method: zip.Store})
 	h.Write(manifest)
 	if err := w.Close(); err != nil {
@@ -54,7 +54,7 @@ func editFixtureDir(t *testing.T, dir, name, kind, saveDir string, files map[str
 	return path
 }
 
-const editName = "PPSA08576_sce_sdmemory_11dcf0c6_20120116-210804_o.mpsave"
+const editName = "PPSA08576_sce_sdmemory_1a2b3c4d_20120116-210804_o.mpsave"
 
 func editSample(t *testing.T) (*App, string, []byte) {
 	t.Helper()
@@ -92,7 +92,7 @@ func TestSavesEditSaveRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	if filepath.Dir(saved) != filepath.Dir(path) || saved == path || !savesValidName(filepath.Base(saved)) ||
-		!strings.HasPrefix(filepath.Base(saved), "PPSA08576_sce_sdmemory_11dcf0c6_") || !strings.HasSuffix(saved, "_o.mpsave") {
+		!strings.HasPrefix(filepath.Base(saved), "PPSA08576_sce_sdmemory_1a2b3c4d_") || !strings.HasSuffix(saved, "_o.mpsave") {
 		t.Fatalf("saved as %s", saved)
 	}
 	if after, _ := os.ReadFile(path); !bytes.Equal(before, after) {
@@ -130,11 +130,11 @@ func TestSavesEditSaveRoundTrip(t *testing.T) {
 func TestSavesEditRefusesBadBackups(t *testing.T) {
 	dir := t.TempDir()
 	a := &App{}
-	exact := editFixture(t, dir, "PPSA08576_sce_sdmemory_11dcf0c6_20120116-210804_x.mpsave", "encrypted", map[string][]byte{"image/sdimg_sce_sdmemory": {1}}, []string{"image/sdimg_sce_sdmemory"})
+	exact := editFixture(t, dir, "PPSA08576_sce_sdmemory_1a2b3c4d_20120116-210804_x.mpsave", "encrypted", map[string][]byte{"image/sdimg_sce_sdmemory": {1}}, []string{"image/sdimg_sce_sdmemory"})
 	if _, err := a.SavesEditOpen(exact); err == nil {
 		t.Error("a backup (exact copy) opened")
 	}
-	evil := editFixture(t, dir, "PPSA08576_sce_sdmemory_11dcf0c6_20120116-210805_o.mpsave", "decrypted", map[string][]byte{"files/../x": {1}}, []string{"files/../x"})
+	evil := editFixture(t, dir, "PPSA08576_sce_sdmemory_1a2b3c4d_20120116-210805_o.mpsave", "decrypted", map[string][]byte{"files/../x": {1}}, []string{"files/../x"})
 	if _, err := a.SavesEditOpen(evil); err == nil {
 		t.Error("a path with .. opened")
 	}
@@ -196,7 +196,7 @@ func TestSavesEditDiff(t *testing.T) {
 	other[2<<20] ^= 1
 	other = append(other, 1, 2, 3)
 	dir := filepath.Dir(path)
-	otherPath := editFixture(t, dir, "PPSA08576_sce_sdmemory_11dcf0c6_20120116-220000_o.mpsave", "decrypted",
+	otherPath := editFixture(t, dir, "PPSA08576_sce_sdmemory_1a2b3c4d_20120116-220000_o.mpsave", "decrypted",
 		map[string][]byte{"files/memory.dat": other}, []string{"files/memory.dat"})
 	view, _ := a.SavesEditOpen(path)
 	ranges, err := a.SavesEditDiff(view.ID, "files/memory.dat", otherPath)
@@ -217,7 +217,7 @@ func TestSavesEditDiff(t *testing.T) {
 func TestSavesEditRefusesBadManifestNames(t *testing.T) {
 	dir := t.TempDir()
 	a := &App{}
-	evil := editFixtureDir(t, dir, "PPSA08576_x_11dcf0c6_20120116-210804_o.mpsave", "decrypted", "x/../../../escaped",
+	evil := editFixtureDir(t, dir, "PPSA08576_x_1a2b3c4d_20120116-210804_o.mpsave", "decrypted", "x/../../../escaped",
 		map[string][]byte{"files/a": {1}}, []string{"files/a"})
 	if _, err := a.SavesEditOpen(evil); err == nil {
 		t.Fatal("a copy whose save name climbs out of the folder opened")
@@ -238,7 +238,7 @@ func TestSavesEditKeepsBigNumbers(t *testing.T) {
 			r, _ := f.Open()
 			data, _ := io.ReadAll(r)
 			r.Close()
-			if !bytes.Contains(data, []byte("-8155930467347312345")) {
+			if !bytes.Contains(data, []byte("-8000000000000000001")) {
 				t.Fatalf("the account id changed: %s", data)
 			}
 		}

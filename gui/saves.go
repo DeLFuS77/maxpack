@@ -210,14 +210,15 @@ func (a *App) SavesList() SavesView {
 
 var (
 	savesUserID  = regexp.MustCompile(`^[0-9a-f]{8}$`)
-	savesDirName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
+	savesDirName = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,31}$`)
 )
 
 // SavesIcon is the icon the console keeps of a save, as a PNG data URL: what the lists show for a game that is no
 // longer installed (an installed one has its own, ConsoleIcon). "" when there is none, when the console is one from
 // before this, or when what came is no PNG.
 func (a *App) SavesIcon(uid, titleID, dir string) string {
-	if !savesUserID.MatchString(uid) || !savesTitleID.MatchString(titleID) || !savesDirName.MatchString(dir) {
+	// a save's name as the console takes it: a dot may be inside, never first nor two together
+	if !savesUserID.MatchString(uid) || !savesTitleID.MatchString(titleID) || !savesDirName.MatchString(dir) || strings.Contains(dir, "..") {
 		return ""
 	}
 	q := url.Values{"uid": {uid}, "title_id": {titleID}, "dir": {dir}}

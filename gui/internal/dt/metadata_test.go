@@ -18,8 +18,8 @@ func TestBuildMetadata(t *testing.T) {
 		Dir:     "sce_sdmemory",
 		Files:   []File{{Path: "memory.dat", Size: 1048576}, {Path: "sce_sys/param.sfo", Size: 2860}},
 	}}
-	const destUser = 0x11dcf0c6
-	const destAccount = 0x0D52645A981203C7
+	const destUser = 0x1a2b3c4d
+	const destAccount = 0x0123456789ABCDEF
 	b, err := BuildMetadata(destUser, destAccount, entries)
 	if err != nil {
 		t.Fatal(err)
@@ -74,7 +74,7 @@ func TestBuildMetadata(t *testing.T) {
 	if err := db.QueryRow("SELECT path, title_id, target_type, actual_size, required_zone_size FROM dir_entry_info_tbl WHERE id=1").Scan(&path, &title, &tType, &actual, &zone); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(path, "/user/home/11dcf0c6/savedata_prospero/PPSA01325") {
+	if !strings.Contains(path, "/user/home/1a2b3c4d/savedata_prospero/PPSA01325") {
 		t.Errorf("dir path has wrong user segment or title: %q", path)
 	}
 	if tType != 3 {

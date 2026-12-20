@@ -21,6 +21,7 @@ func TestCheatsApolloFetch(t *testing.T) {
 	defer srv.Close()
 	was := apolloPatchesURL
 	apolloPatchesURL = srv.URL
+	apolloForget()
 	defer func() { apolloPatchesURL = was }()
 	dir := t.TempDir()
 	a := &App{}

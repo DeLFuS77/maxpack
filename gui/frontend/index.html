@@ -22,6 +22,7 @@
     <button data-section="convert" class="tone-space"><span class="tile"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v6m0 0-3-3m3 3 3-3M12 21v-6m0 0-3 3m3-3 3 3M5 12h14"/></svg></span><span><b data-t="convert"></b><small data-t="hintConvert"></small></span></button>
     <div class="group" data-t="groupCheck"></div>
     <button data-section="verify" class="tone-check"><span class="tile"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4.5 6v6c0 4.3 3.2 7.7 7.5 9 4.3-1.3 7.5-4.7 7.5-9V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg></span><span><b data-t="verify"></b><small data-t="hintVerify"></small></span></button>
+    <button data-section="compare" class="tone-check" hidden><span class="tile"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="8" height="14" rx="2"/><rect x="13" y="5" width="8" height="14" rx="2"/><path d="M6 10h2M16 10h2M6 13h2M16 13h2"/></svg></span><span><b data-t="compare"></b><small data-t="hintCompare"></small></span></button>
     <button data-section="details" class="tone-check"><span class="tile"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg></span><span><b data-t="details"></b><small data-t="hintDetails"></small></span></button>
     <button data-section="rename" class="tone-check"><span class="tile"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg></span><span><b data-t="rename"></b><small data-t="hintRename"></small></span></button>
     <div class="group" data-t="groupConsole"></div>
@@ -71,6 +72,75 @@
         <span data-t="nothingFound"></span>
         <button id="list-show-all" class="outline" data-t="showAll"></button>
       </div>
+    </div>
+
+    <!-- the Compare section, in place of the list: two .p5z of a game (Before and After), one button, and what
+         changed in plain words; the files that differ are folded under Advanced options -->
+    <div id="compare-page" class="compare-page" hidden>
+      <div class="cmp-slots">
+        <div class="cmp-slot" id="cmp-before">
+          <button type="button" class="cmp-empty" id="cmp-before-empty"><span class="cmp-tag-name" data-t="compareBefore"></span><span class="big" data-t="compareChoose"></span></button>
+          <div class="cmp-filled" id="cmp-before-filled" hidden>
+            <img class="cmp-icon" id="cmp-before-icon" alt="" hidden>
+            <span class="cover" id="cmp-before-cover" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="3"/><path d="M7.5 12h4M9.5 10v4M15 11h.01M17 13h.01"/></svg></span>
+            <div class="cmp-text">
+              <span class="cmp-tag-name" data-t="compareBefore"></span>
+              <b class="cmp-name" id="cmp-before-name"></b>
+              <span class="cmp-version" id="cmp-before-version"></span>
+              <span class="cmp-size muted" id="cmp-before-size"></span>
+              <button type="button" class="link" id="cmp-before-change" data-t="compareChange"></button>
+            </div>
+          </div>
+        </div>
+        <span class="cmp-arrow" aria-hidden="true">→</span>
+        <div class="cmp-slot" id="cmp-after">
+          <button type="button" class="cmp-empty" id="cmp-after-empty"><span class="cmp-tag-name" data-t="compareAfter"></span><span class="big" data-t="compareChoose"></span></button>
+          <div class="cmp-filled" id="cmp-after-filled" hidden>
+            <img class="cmp-icon" id="cmp-after-icon" alt="" hidden>
+            <span class="cover" id="cmp-after-cover" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="3"/><path d="M7.5 12h4M9.5 10v4M15 11h.01M17 13h.01"/></svg></span>
+            <div class="cmp-text">
+              <span class="cmp-tag-name" data-t="compareAfter"></span>
+              <b class="cmp-name" id="cmp-after-name"></b>
+              <span class="cmp-version" id="cmp-after-version"></span>
+              <span class="cmp-size muted" id="cmp-after-size"></span>
+              <button type="button" class="link" id="cmp-after-change" data-t="compareChange"></button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="cmp-go">
+        <button id="cmp-run" class="primary big"></button>
+        <p class="muted" id="cmp-hint" hidden></p>
+      </div>
+      <section id="cmp-result" class="cmp-result" role="status" aria-live="polite" hidden>
+        <h2 id="cmp-head"></h2>
+        <p id="cmp-line"></p>
+        <div class="cmp-counts" id="cmp-counts" hidden>
+          <div class="cmp-count new"><b id="cmp-n-new"></b><span id="cmp-l-new"></span></div>
+          <div class="cmp-count changed"><b id="cmp-n-changed"></b><span id="cmp-l-changed"></span></div>
+          <div class="cmp-count removed"><b id="cmp-n-removed"></b><span id="cmp-l-removed"></span></div>
+        </div>
+        <div class="cmp-extra" id="cmp-extra"></div>
+        <button id="cmp-verify" class="outline" data-t="compareVerifyIt" hidden></button>
+        <details class="cmp-adv" id="cmp-adv" hidden>
+          <summary data-t="savesAdvanced"></summary>
+          <div class="cmp-tools">
+            <div class="cmp-filters" id="cmp-filters" role="group">
+              <button type="button" data-filter="all" data-t="compareAll"></button>
+              <button type="button" data-filter="new" data-t="compareStatusNew"></button>
+              <button type="button" data-filter="changed" data-t="compareStatusChanged"></button>
+              <button type="button" data-filter="removed" data-t="compareStatusRemoved"></button>
+            </div>
+            <input type="search" id="cmp-find" class="list-find" spellcheck="false" autocomplete="off" data-t-placeholder="findPlaceholder" data-t-label="findPlaceholder">
+            <button type="button" id="cmp-copy" class="outline" data-t="compareCopy"></button>
+          </div>
+          <table class="cmp-files">
+            <thead><tr><th data-t="state"></th><th data-t="compareFile"></th><th data-t="compareBefore"></th><th data-t="compareAfter"></th></tr></thead>
+            <tbody id="cmp-files"></tbody>
+          </table>
+          <p class="muted" id="cmp-more" hidden></p>
+        </details>
+      </section>
     </div>
 
     <!-- the Console section, in place of the list: the console at the top (its state, its drives and what sends
@@ -463,6 +533,49 @@
         <span class="muted" id="saves-ed-changed"></span>
       </div>
     </section>
+    <!-- Bring from another console: the saves of a PS5 that is not modified, over its Data Transfer (savespull.go);
+         in place of the lists while it is open -->
+    <section class="console-card saves-pull" id="saves-pull" aria-labelledby="saves-pull-title" hidden>
+      <div class="col-head"><h2 id="saves-pull-title" data-t="savesPull"></h2><button id="saves-pull-back" class="quiet" data-t="savesEdBack"></button></div>
+      <p class="hint" data-t="savesPullText"></p>
+      <ol class="saves-pull-steps">
+        <li id="saves-pull-step1">
+          <b data-t="savesPullStep1"></b>
+          <span class="muted" id="saves-pull-step1-sub"></span>
+          <ul class="saves-pull-consoles" id="saves-pull-consoles"></ul>
+          <p class="saves-pull-find" id="saves-pull-find"><button type="button" id="saves-pull-again" class="quiet" data-t="savesPullAgain"></button>
+            <label><span data-t="savesPullAddress"></span> <input type="text" id="saves-pull-ip" inputmode="decimal" autocomplete="off" placeholder="192.168.1.20"></label>
+            <button type="button" id="saves-pull-connect" data-t="savesPullConnect"></button></p>
+        </li>
+        <li id="saves-pull-step2">
+          <b data-t="savesPullStep2"></b>
+          <span class="muted" id="saves-pull-step2-sub"></span>
+        </li>
+        <li id="saves-pull-step3">
+          <b data-t="savesPullStep3"></b>
+          <span class="muted" id="saves-pull-step3-sub"></span>
+          <ul class="saves-pull-games" id="saves-pull-games"></ul>
+        </li>
+      </ol>
+      <p class="muted" data-t="savesPullEnd"></p>
+      <div class="dialog-actions"><button type="button" id="saves-pull-cancel" class="quiet" data-t="cancel"></button><button type="button" id="saves-pull-fetch" class="primary" data-t="savesPullFetch"></button></div>
+    </section>
+    <!-- Find a value: a number that changed between copies of a save, and a new one put there (savesvalue.go); in
+         place of the lists while it is open -->
+    <section class="console-card saves-value" id="saves-value" aria-labelledby="saves-value-title" hidden>
+      <div class="col-head"><h2 id="saves-value-title" data-t="savesValue"></h2><button id="saves-value-back" class="quiet" data-t="savesEdBack"></button></div>
+      <p class="hint" data-t="savesValueText"></p>
+      <h3 data-t="savesValueStep1"></h3>
+      <ol class="saves-value-steps" id="saves-value-steps"></ol>
+      <p class="saves-value-go"><button type="button" id="saves-value-more" class="quiet" data-t="savesValueMore"></button><button type="button" id="saves-value-find" class="primary" data-t="savesValueFind"></button></p>
+      <div id="saves-value-found" hidden>
+        <h3 data-t="savesValueStep2"></h3>
+        <p class="muted" id="saves-value-status" aria-live="polite"></p>
+        <ul class="saves-value-sites" id="saves-value-sites"></ul>
+        <p class="muted" id="saves-value-tip" data-t="savesValueTip" hidden></p>
+        <div class="dialog-actions" id="saves-value-actions"><button type="button" id="saves-value-cheat" data-t="savesEdCheat"></button><button type="button" id="saves-value-save" class="primary" data-t="savesEdSave"></button></div>
+      </div>
+    </section>
     <div class="saves-layout" id="saves-lists">
       <section class="console-card saves-side" aria-labelledby="saves-console-title">
         <div class="col-head"><h2 id="saves-console-title" data-t="savesGames"></h2><button id="saves-reread" class="quiet" data-t="libraryReread"></button></div>
@@ -492,8 +605,9 @@
         <div id="saves-pc-home"></div>
         <div id="saves-pc-tools" class="saves-pc-tools">
           <div class="col-head"><h3 data-t="savesFolderTitle"></h3><button id="saves-open" class="quiet" data-t="savesOpenFolder"></button></div>
+          <div class="console-buttons"><button id="saves-import" data-t="savesImport"></button></div>
           <div class="path"><span id="saves-folder"></span><button id="saves-folder-choose" data-t="choose"></button></div>
-          <div class="console-buttons"><button id="saves-upload-other" data-t="savesUploadOther"></button><button id="saves-cheat-import" class="quiet" data-t="savesCheatImport"></button><button id="saves-cheat-open" class="quiet" data-t="savesCheatOpen"></button></div>
+          <div class="console-buttons"><button id="saves-pull-open" data-t="savesPull"></button><button id="saves-upload-other" data-t="savesUploadOther"></button><button id="saves-cheat-import" class="quiet" data-t="savesCheatImport"></button><button id="saves-cheat-open" class="quiet" data-t="savesCheatOpen"></button></div>
           <p class="hint" data-t="savesPcHint"></p>
         </div>
       </section>
@@ -521,11 +635,15 @@
           <div class="where" hidden></div>
           <div class="to-kept" hidden></div>
           <ul class="bad-names" hidden></ul>
-          <div class="complete-line" hidden></div>
-          <div class="repair-line" hidden></div>
+          <div class="verdict" hidden><span class="verdict-dot" aria-hidden="true"></span><b class="verdict-head"></b><span class="verdict-line"></span></div>
+          <details class="row-adv" hidden>
+            <summary></summary>
+            <div class="complete-line" hidden></div>
+            <div class="repair-line" hidden></div>
+          </details>
           <div class="list-warn" hidden></div>
           <dl class="facts" hidden></dl>
-          <div class="card-actions" hidden><button class="to-verify"></button><button class="to-convert"></button><button class="to-add-dlc"></button><button class="to-update"></button><button class="to-send"></button></div>
+          <div class="card-actions" hidden><button class="to-verify"></button><button class="to-convert"></button><button class="to-add-dlc"></button><button class="to-update"></button><button class="to-send"></button><button class="to-compare"></button></div>
           <div class="note" hidden></div>
           <button class="link report" hidden></button>
           <button class="link compare" hidden></button>

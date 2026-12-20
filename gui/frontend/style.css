@@ -692,6 +692,8 @@ label .has-help, button.has-help { cursor: pointer; }
 .saves-cover { flex: none; margin: 0; }
 .saves-cover.none { display: inline-block; width: 28px; height: 28px; border-radius: 6px; background: rgba(127, 127, 127, .18); }
 .saves-cover.big, .saves-cover.big.none { width: 64px; height: 64px; border-radius: 10px; }
+/* in a wide window the page of a game keeps to a width its buttons are near their text at */
+.saves-detail { max-width: 1180px; }
 .saves-detail-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 14px; margin-bottom: 12px; }
 .saves-detail-title { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .saves-detail-title b { font-size: 18px; overflow-wrap: anywhere; }
@@ -808,6 +810,33 @@ img.saves-cover { animation: saves-fade .3s ease-out; }
 /* the editor of a copy: 16 bytes a row, its position, then the text */
 .saves-ed-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 8px 0; }
 .saves-ed-tools label { display: flex; align-items: center; gap: 6px; }
+/* Find a value: a row for each copy and its number, then the places that fit, each with the number to put there */
+/* Bring from another console: three steps, each lit when its turn comes */
+.saves-pull-steps { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 8px; }
+.saves-pull-steps > li { display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; opacity: .55; }
+.saves-pull-steps > li.now, .saves-pull-steps > li.done { opacity: 1; }
+.saves-pull-steps > li.now { border-color: var(--accent); }
+.saves-pull-steps > li.done > b::after { content: " ✓"; color: var(--ok, var(--accent)); }
+.saves-pull-consoles, .saves-pull-games { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 6px; }
+.saves-pull-consoles:empty, .saves-pull-games:empty { display: none; }
+.saves-pull-consoles button { width: 100%; text-align: start; }
+.saves-pull-games label { display: flex; align-items: center; gap: 8px; }
+.saves-pull-games .muted { font-size: 12px; }
+.saves-pull-find { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 6px 0 0; }
+.saves-pull-find label { display: flex; align-items: center; gap: 6px; }
+.saves-pull-find input { width: 10em; }
+.saves-find { list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; }
+.saves-find span { flex: 1 1 200px; font-size: 13px; }
+.saves-value h3 { font-size: 13px; margin: 16px 0 8px; }
+.saves-value-steps, .saves-value-sites { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.saves-value-steps li, .saves-value-sites li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.saves-value-steps label, .saves-value-sites label { display: flex; align-items: center; gap: 6px; }
+.saves-value-steps b { min-width: 5.5em; }
+.saves-value-steps select { max-width: min(320px, 100%); }
+.saves-value-steps input, .saves-value-sites input { width: 9em; }
+.saves-value-sites li > span { flex: 1 1 160px; }
+.saves-value-go { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
+.saves-value .dialog-actions { margin-top: 14px; }
 .saves-ed-grid { font-family: ui-monospace, Consolas, monospace; font-size: 13px; line-height: 1.6; padding: 8px; border: 1px solid var(--line); border-radius: 8px; overflow-x: auto; direction: ltr; }
 .saves-ed-grid:focus-visible { outline: 2px solid var(--accent, #7c6cff); outline-offset: 2px; }
 .saves-ed-row { display: flex; gap: 6px; white-space: pre; }
@@ -822,3 +851,72 @@ img.saves-cover { animation: saves-fade .3s ease-out; }
 .saves-cheats { list-style: none; margin: 8px 0; padding: 0; max-height: 50vh; overflow-y: auto; }
 .saves-cheats li { padding: 4px 0; }
 #saves-cheat-name { width: 100%; margin: 8px 0; }
+
+/* ---- Compare: two versions of a game, Before and After, and what changed ---- */
+.compare-page { display: flex; flex-direction: column; gap: 16px; padding-bottom: 12px; }
+.cmp-slots { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: stretch; gap: 12px; }
+.cmp-arrow { align-self: center; color: var(--muted); font-size: 24px; }
+:root[dir="rtl"] .cmp-arrow { transform: scaleX(-1); }
+.cmp-slot { min-height: 120px; border-radius: var(--radius); background: var(--panel); border: 1px solid var(--line); display: flex; }
+.cmp-slot.bad { border-color: var(--bad); }
+.cmp-empty { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 6px; border: 2px dashed var(--line); border-radius: var(--radius); background: transparent; color: var(--muted); padding: 16px; }
+.cmp-empty:hover:not(:disabled) { border-color: var(--accent); color: var(--text); background: var(--accent-soft); }
+.cmp-empty .big { font-size: 14px; font-weight: 600; text-align: center; }
+.cmp-filled { flex: 1; display: flex; gap: 14px; align-items: center; padding: 14px; min-width: 0; }
+.cmp-icon, .cmp-filled .cover { width: 76px; height: 76px; flex: none; border-radius: 10px; object-fit: cover; }
+.cmp-filled .cover { display: grid; place-items: center; color: var(--muted); background: var(--hover); border: 1px solid var(--line); }
+.cmp-filled .cover svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.cmp-text { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
+.cmp-tag-name { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.cmp-name { font-size: 15px; overflow-wrap: anywhere; }
+.cmp-version { font-size: 12.5px; padding: 1px 10px; border-radius: 999px; background: var(--raised); border: 1px solid var(--line); }
+.cmp-text button.link { margin-top: 2px; font-size: 12.5px; }
+.cmp-go { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.cmp-go p { margin: 0; }
+.cmp-result { border-radius: var(--radius); border: 1px solid var(--line); padding: 16px 18px; background: var(--panel); }
+.cmp-result.ok { background: var(--ok-soft); border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
+.cmp-result.info { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.cmp-result.bad { background: var(--bad-soft); border-color: color-mix(in srgb, var(--bad) 45%, transparent); }
+.cmp-result.warn { background: color-mix(in srgb, var(--warn) 12%, transparent); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
+.cmp-result h2 { font: 700 20px/1.25 var(--display); margin: 0 0 4px; }
+.cmp-result p { margin: 0; }
+.cmp-counts { display: flex; gap: 12px; margin: 12px 0; flex-wrap: wrap; }
+.cmp-count { flex: 1; min-width: 110px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-small); padding: 8px 14px; display: flex; flex-direction: column; }
+.cmp-count b { font: 700 26px/1.2 var(--display); }
+.cmp-count.new b { color: var(--ok); }
+.cmp-count.changed b { color: var(--warn); }
+.cmp-count.removed b { color: var(--bad); }
+.cmp-extra { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.cmp-result > #cmp-verify { margin-top: 10px; }
+.cmp-adv { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 6px; }
+.cmp-adv > summary { cursor: pointer; padding: 6px 2px; color: var(--muted); font-weight: 600; }
+.cmp-adv[open] > summary { color: var(--text); }
+.cmp-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0 8px; }
+.cmp-filters { display: flex; gap: 6px; }
+.cmp-filters button { border-radius: 999px; padding: 3px 12px; font-size: 12.5px; }
+.cmp-filters button.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
+.cmp-tools .list-find { flex: 1; min-width: 140px; }
+.cmp-files { width: 100%; border-collapse: collapse; font-size: 12.5px; background: var(--panel); border-radius: var(--radius-small); }
+.cmp-files th { text-align: start; color: var(--muted); font-weight: 600; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+.cmp-files td { padding: 5px 10px; border-bottom: 1px solid var(--line); }
+.cmp-files td:nth-child(2) { font-family: Consolas, "Cascadia Mono", ui-monospace, monospace; overflow-wrap: anywhere; }
+.cmp-files td:nth-child(3), .cmp-files td:nth-child(4) { white-space: nowrap; }
+.cmp-tag { font-size: 11px; border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+.cmp-tag.new { color: var(--ok); background: var(--ok-soft); }
+.cmp-tag.changed { color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); }
+.cmp-tag.removed { color: var(--bad); background: var(--bad-soft); }
+#cmp-more { margin: 6px 0 0; }
+@media (max-width: 760px) { .cmp-slots { grid-template-columns: 1fr; } .cmp-arrow { transform: rotate(90deg); justify-self: center; } }
+
+/* ---- Verify: one verdict for each game, the technical lines folded ---- */
+.verdict { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: center; margin-top: 4px; }
+.verdict-dot { width: 11px; height: 11px; border-radius: 50%; background: currentColor; }
+.verdict-head { font: 700 15px/1.3 var(--display); }
+.verdict-line { grid-column: 2; color: var(--muted); font-size: 12.5px; }
+.verdict.ok { color: var(--ok); }
+.verdict.bad { color: var(--bad); }
+.verdict.warn { color: var(--warn); }
+.verdict.none { color: var(--muted); }
+.row-adv { margin-top: 4px; font-size: 12.5px; }
+.row-adv > summary { cursor: pointer; color: var(--muted); width: fit-content; }
+.row-adv > summary:hover { color: var(--text); }

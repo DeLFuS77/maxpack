@@ -806,7 +806,20 @@ uses all the threads.
   original package are missing"); without it, from the dump tool's list, "All 95 files the dump tool
   wrote are here" or "Damaged copy: ...". Under a `.p5z` with repair data it says what
   it can repair; a damaged one with repair data of its own gets **Repair**, and **Add repair data** and
-  **Repair the damaged ones** do it for the list (see [Repair data](#5-repair-data)).
+  **Repair the damaged ones** do it for the list (see [Repair data](#5-repair-data)). Once checked, each row says
+  what it found in a few words, with a coloured dot: **All good**, **Good, but incomplete** (the file is whole,
+  but the game it was made from lacked some files), **Damaged — it can be repaired** (with **Repair** under it),
+  **Damaged — it cannot be repaired** (no repair data of its own, or too much damage for them), or **It cannot be
+  checked** (an image MaxPack did not make). The completeness and repair data lines fold under **Advanced
+  options** on the row.
+- **Compare**, in Check, takes two `.p5z` of the same game, **Before** and **After**, and says what changed:
+  "Version 1.05 changes 132 files", with how many are new, changed and removed, how much the files that differ
+  take ("Going from 1.02 to 1.05 is about 8.4 GB of files"), and the DLC one has and the other does not. It reads
+  only their indexes (`maxpack compare`): it takes seconds and changes neither. Drop both on the window or choose
+  each one; the older version goes Before, whatever the order. Two different games are not compared ("They are
+  different games"); a `.p5z` that cannot be read (damaged, or an update cut halfway) is named, with **Verify
+  it**, which takes it to Verify. **Advanced options**, folded, lists the files that differ, with a filter (all,
+  new, changed, removed), a search and **Copy the list**. The section shows only with an engine that compares.
 - **Details** shows what a game says: title, ID, version, sizes, files, packs and whether it carries a
   runtime that reads zstd. **Complete** says whether it has every file of the original package ("Yes:
   all 1234 files...", how many are missing, or why it cannot tell: no list, a list of another format, a
@@ -822,6 +835,8 @@ uses all the threads.
   volumes and its repair data (how much, or none), and five buttons: **Verify** takes it to that section,
   and **Convert** takes it to [Convert](#2-convert), where you choose what it becomes and start it;
   **Add DLC…** and **Update with a new dump…** grow it in its place (below); and **Send to the console**.
+  With an engine that compares, it also has **Compare with another version…**, which opens Compare with
+  this `.p5z` Before.
   A MaxPack image is a card too, with **Made by** ("MaxPack: it can be verified and repaired"),
   **Not in it** (how many files of the dump are replaced by MaxPack's own) and three buttons: **Verify**,
   **Convert** and **Send to the console**. One of another tool says "another tool: it cannot be verified"
@@ -1138,6 +1153,92 @@ the console has, and sends it what it lacks. It reads, never writes: nothing is 
   nothing moved on the console.
 - **The code** goes only to `maxpack-core`, in its environment, never on a command line, into a log or
   into **Copy report**.
+
+### Saves
+
+**Saves** in the menu works with MaxPack for the console, which does the work on the saves: the window asks it
+for its list every two seconds while the section is open, tells it what to copy or put back, and moves the
+copies between the console and this PC. The [guide](guide.md#saves-details) says how to use it; this is what it does
+underneath.
+
+**A copy** is a file `<title id>_<save>_<user>_<date>-<time>_<kind>.mpsave`, made by the console and kept on
+the drive of **Keep backups on**. `<save>` is the save's own name (`SAVEFILE00`, `sce_sdmemory`...; a game's
+save, its autosave and its profile are separate saves), `<user>` the user's id on the console (8 hex digits),
+the date and time are the console's clock, and `<kind>` is `x` for an exact copy (the save as the console keeps
+it, which only that user's own save takes back) or `o` for one made for another user (the save's files, which
+any user's save of the same console family takes, also that of the same game of another region). The console
+also makes an `x` copy by itself of what each restore writes over, in its own `auto` place: those are the
+**Automatic** ones, and what **Undo** puts back.
+
+**A copy of the game.** The page shows as one copy the files made one after another: the same kind, each
+within three minutes of the one before, each save once. **Keep a copy** makes one of each save of the game, one
+console job after another, and stops at the first that fails, saying which. The same copy on this PC (its files
+loose, or inside a `.zip` that names them) is the same line, tagged **On this PC** only when every one of its
+files is here.
+
+**A chain of jobs** (Keep a copy, a Restore of several files, Pass your save to...) waits for each job to end
+before the next. If the console's list cannot be asked for a few seconds it waits; if it stays that way, or the
+console has no job and says nothing new for 20 seconds (it started again), the chain ends and says the console
+does not answer, which is not a failed job: what was done before stays done. A chain goes on with the copies
+it made itself, found again by their names, never with whichever copy is the newest.
+
+**Restore** asks for the game, the user and, for one file, the save it goes into. It opens on the copy's own
+game; the other games offered at first are the ones that are the same game (Sony's own number for the game in
+the table of titles, or the names the console gives), and **Other games...** brings the rest. The button says
+the game it writes into. What cannot be is not offered, and the console checks it again: an exact copy outside
+its own save, a save of another console family, a game that is running ("Close the game on the console first"),
+a user with no save of that game ("play and save once first": the console never makes a save, it writes into
+one that exists).
+
+**On this PC** the copies are in the saves folder (`Documents\MaxPack\Saves`, or the one chosen under Advanced
+options). **Download to PC** on a copy of the game brings its files down to a folder of their own and writes
+one `<title id>_<user>_<date>-<time>.zip` (by this PC's clock); nothing is left when one of them fails, and a
+file that is there is never written over. **Upload to console** on such a zip takes its copies out into the
+saves folder and uploads each one; **Unzip** only takes them out. A copy downloaded from Advanced options comes
+down as its own `.mpsave`.
+
+**Add a save from someone else** (`gui/savesimport.go`; a `.zip` dropped on the section does the same, while a
+`.mpsave` dropped there goes up to the console) reads a `.zip`, or a `.mpsave`, and tells what is in it
+by what it is, never by the folders around it. A `.mpsave` at any depth must be a zip of stored entries with a
+`manifest.json` of format 1 that lists files that are there: it goes to the saves folder under the name the
+manifest gives it (its own when that agrees), never over a file that is there: the same copy again is that one,
+another copy of the same name goes beside it, named a second later; a copy that says no date takes the one its
+name had. A folder with
+`sce_sys/param.sfo` (the outermost, when one is inside another) is a save's own files: they are read one by one
+into a new copy for another user (`files/<path>` stored, then `manifest.json` with each file's size and SHA-256,
+`skipped` empty, `imported`, `imported_from` and `imported_digest`), written beside its place, read back, and
+only then named `<title id>_<dir>_<user>_<date>-<time>_o.mpsave`. The game is the param.sfo's `TITLE_ID`, the
+save its `SAVEDATA_DIRECTORY`, the user the one in `PARAMS` (`00000000` when it says none); what the param.sfo
+does not say is taken from the folder (`<user>_<title id>_<dir>`, as Apollo Save Tool names it, or a title id
+above and the folder's own name). On the console, a copy for another user is listed under the save of its
+name of the user shown, whoever made it (it restores into that save); an exact one only under its own user's.
+The saves of one file get one time, so the list shows them as one copy, and
+the same files taken again give the copy made before (unless the editor changed it since). One file may put
+at most 32 GiB in the saves folder, 8 GiB a save. Left and told: a save with a file name no copy can have
+that is not UTF-8, the same file twice, or a name that is a file and a folder at once (a copy that left files out
+would lose them on the console), one that names no game,
+one with nothing but its `sce_sys`, and a save still sealed (`sdimg_<dir>`, or a file with its 96-byte key
+`<name>.bin` beside it): only a console opens those, and no console job does it yet. Nothing in the zip is ever
+written out under the name it has there.
+
+**To another console** needs an exact copy on this PC. The one button makes it (every save of the game),
+downloads the files and opens the transfer with the first; the transfer sends the game's exact copies together.
+The account and the user it sends them as are read from the copy, which is right when both consoles use the same
+PlayStation account; they can be typed under **The other console uses another PlayStation account**. Both boxes
+must be ticked: the other console's saves backed up to the cloud, and its system software up to date.
+**Other region**, under Advanced options, asks the console for an exact copy written under another title id, for
+a second console that has that game; such a copy is never restored on this console.
+
+**Names and pictures.** A game's name is, in this order: what the console says of an installed game, the table
+of PlayStation titles inside MaxPack (`gui/titles`, made from andshrew/PlayStation-Titles), the games MaxPack has
+on the console, this PC's library, and last what the game's saves themselves say, which is used only when two
+or more of its saves agree and no other game says the same (a lone "Saved data" names no game: it shows by its
+title id, with that beside it). The region is the console's, else the table's. The picture is the console's
+icon of an installed game, else the icon the console keeps of one of the game's saves (the first six are
+tried), else, only with **Covers from the PlayStation Store** on, the store's cover: asked by title id in the
+store of the title's region and then the others, then by the other title ids of the same game, kept in the
+`covers` folder of MaxPack's data and not asked again. A store that cannot be reached is asked again another
+time. With the setting off MaxPack makes no request to the store.
 
 ### Watched folder
 

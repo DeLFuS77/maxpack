@@ -6,6 +6,17 @@ owner's computer, with a key the CI never has.
 
 ## Each release
 
+0. **The cheats that come with MaxPack.** Before the version is made, renew them from the Apollo collection:
+
+   ```
+   python tools/refresh_apollo.py
+   ```
+
+   It clones the collection, makes `gui/apollo/apollo-patches/ps4.txt` again from the files with no keys, and
+   writes the collection's commit in `gui/apollo/apollo-patches/SOURCE` and in `THIRD_PARTY_NOTICES`. Then, in
+   `gui`, `go test ./apollo/` (it fails if a file that may carry keys got in), look at `git diff --stat`, and
+   commit what changed. With nothing new in the collection it changes nothing. A window already installed needs
+   none of this: it fetches what is new by itself.
 1. **The version.** The `[Unreleased]` part of `CHANGELOG.md` becomes the version's. The packages take
    their version from the tag (`tools/version.sh`): nothing else is bumped by hand.
 2. **The tag.** On the commit of `main` that is released:

@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -67,6 +68,15 @@ type savesEditCopy struct {
 	manifest map[string]any
 	order    []string // the files, in the manifest's order
 	files    map[string]savesEditEntry
+	// a file the game's cheats file decrypts (cheats.go cheatsDecode): its plain bytes, laid over what is read, so the
+	// editor, the search and the comparison see the save as the game does; Save signs and encrypts it again
+	layer map[string][]savesChange
+	// a file kept packed (savespacked.go): its bytes unpacked, which is what is read and changed; its size in files
+	// is theirs
+	packed map[string]*savesPacked
+	// a file whose checksum the game's cheats file computes, and computed right for it as it came (cheats.go
+	// cheatsDecode): Save computes it again
+	summed map[string]bool
 }
 
 type savesEditEntry struct {
@@ -76,7 +86,7 @@ type savesEditEntry struct {
 
 var (
 	savesTitlePattern = regexp.MustCompile(`^[A-Z]{4}[0-9]{5}$`)
-	savesDirPattern   = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
+	savesDirPattern   = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,31}$`) // a dot may be inside (the console's valid_dir)
 	savesUIDPattern   = regexp.MustCompile(`^[0-9a-f]{8}$`)
 )
 
@@ -193,6 +203,34 @@ func savesOpenCopy(p string) (*savesEditCopy, error) {
 	if len(c.order) == 0 {
 		return nil, errors.New("the copy lists no file")
 	}
+	// a file of a packing known is read unpacked from here on
+	for _, name := range c.order {
+		e := c.files[name]
+		if e.readOnly || e.size > savesPackedMaxRaw {
+			continue
+		}
+		// its first bytes tell whether it may be one, before the whole file is read
+		start, err := c.readRaw(name, 0, 8)
+		if err != nil {
+			return nil, err
+		}
+		if !savesPackedStart(start) {
+			continue
+		}
+		raw, err := c.readRaw(name, 0, e.size)
+		if err != nil {
+			return nil, err
+		}
+		if p := savesUnpack(raw); p != nil {
+			if c.packed == nil {
+				c.packed = map[string]*savesPacked{}
+			}
+			c.packed[name] = p
+			p.stored = e.size
+			e.size = int64(len(p.plain))
+			c.files[name] = e
+		}
+	}
 	return c, nil
 }
 
@@ -206,18 +244,25 @@ func (a *App) savesEditGet(id string) (*savesEditCopy, error) {
 	return c, nil
 }
 
-// SavesEditOpen opens a copy for another user in the editor.
-func (a *App) SavesEditOpen(p string) (SavesEditView, error) {
-	c, err := savesOpenCopy(p)
-	if err != nil {
-		return SavesEditView{}, err
-	}
+// savesEditRegister keeps a copy opened and gives the id the page names it by.
+func savesEditRegister(c *savesEditCopy) string {
 	var raw [8]byte
 	rand.Read(raw[:])
 	id := hex.EncodeToString(raw[:])
 	savesEdits.Lock()
 	savesEdits.open[id] = c
 	savesEdits.Unlock()
+	return id
+}
+
+// SavesEditOpen opens a copy for another user in the editor. A file the game's cheats file decrypts is shown plain.
+func (a *App) SavesEditOpen(p string) (SavesEditView, error) {
+	c, err := savesOpenCopy(p)
+	if err != nil {
+		return SavesEditView{}, err
+	}
+	id := savesEditRegister(c)
+	a.cheatsDecode(id, c)
 	view := SavesEditView{ID: id, Name: c.name}
 	for _, name := range c.order {
 		e := c.files[name]
@@ -233,8 +278,17 @@ func (a *App) SavesEditClose(id string) {
 	savesEdits.Unlock()
 }
 
-// readAt reads length bytes of a file of the copy from offset (fewer at its end).
+// readAt reads length bytes of a file of the copy from offset (fewer at its end), plain when the file is decrypted.
 func (c *savesEditCopy) readAt(name string, offset, length int64) ([]byte, error) {
+	buf, err := c.readRaw(name, offset, length)
+	if err == nil {
+		apply(buf, offset, c.layer[name])
+	}
+	return buf, err
+}
+
+// readRaw reads them as they are in the copy.
+func (c *savesEditCopy) readRaw(name string, offset, length int64) ([]byte, error) {
 	e, ok := c.files[name]
 	if !ok {
 		return nil, fmt.Errorf("%s is not in the copy", name)
@@ -243,6 +297,9 @@ func (c *savesEditCopy) readAt(name string, offset, length int64) ([]byte, error
 		return nil, errors.New("outside the file")
 	}
 	length = min(length, e.size-offset)
+	if p := c.packed[name]; p != nil {
+		return append([]byte(nil), p.plain[offset:offset+length]...), nil
+	}
 	f, err := os.Open(c.path)
 	if err != nil {
 		return nil, err
@@ -366,7 +423,9 @@ func (a *App) SavesEditFind(id, file, pattern string, isHex bool, from int64, pa
 }
 
 // SavesEditDiff gives the stretches of a file that differ from the same file in another copy (at most 10,000); a
-// file longer in one of them counts its bytes past the other's end.
+// file longer in one of them counts its bytes past the other's end. When the two differ in much of their length
+// (or are of other lengths) and have data in common at other places, the stretches are the ones that differ once
+// that data is matched up: what changed in place, and where data came, went or changed its length.
 func (a *App) SavesEditDiff(id, file, otherPath string) ([]SavesRange, error) {
 	c, err := a.savesEditGet(id)
 	if err != nil {
@@ -379,11 +438,27 @@ func (a *App) SavesEditDiff(id, file, otherPath string) ([]SavesRange, error) {
 	if err != nil {
 		return nil, err
 	}
+	// the other copy is read as this one is: plain, when the game's cheats file decrypts it
+	if len(c.layer[file]) > 0 {
+		otherID := savesEditRegister(other)
+		defer a.SavesEditClose(otherID)
+		a.cheatsDecode(otherID, other)
+		if len(other.layer[file]) == 0 {
+			// plain bytes against cipher text would differ everywhere and say nothing
+			return nil, errors.New("the other copy is not a save this game's lines open")
+		}
+	}
 	oe, ok := other.files[file]
 	if !ok {
 		return nil, fmt.Errorf("the other copy has no %s", file)
 	}
 	size := c.files[file].size
+	// two saves whose data moved about (a list grew, and what follows it is further on) differ nearly everywhere
+	// place by place: they are compared as the same data moved (savesalign.go), and what is told is what really
+	// changed, by its place in this copy
+	if ranges, ok := savesDiffAligned(c, other, file); ok {
+		return ranges, nil
+	}
 	common := min(size, oe.size)
 	ranges := []SavesRange{}
 	add := func(at int64) bool {
@@ -426,6 +501,16 @@ func (a *App) SavesEditSave(id string, patches []SavesPatch) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if _, err := c.changes(patches, ""); err != nil {
+		return "", err
+	}
+	// a file about to be changed whose game has no lines for its checksum: MaxPack looks for the checksum in the
+	// copy, and keeps it right from now on when it finds it (savessum.go)
+	a.cheatsSumChanged(id, c, patches)
+	// a file shown plain is signed and encrypted again, with the changes in it
+	if patches, err = a.cheatsSeal(id, c, patches); err != nil {
+		return "", err
+	}
 	all, err := c.changes(patches, "")
 	if err != nil {
 		return "", err
@@ -461,7 +546,7 @@ func (a *App) SavesEditSave(id string, patches []SavesPatch) (string, error) {
 		}
 	}()
 	w := zip.NewWriter(out)
-	sums := map[string]string{}
+	sums, sizes := map[string]string{}, map[string]int64{}
 	modified := now
 	for _, name := range c.order {
 		e := c.files[name]
@@ -472,6 +557,43 @@ func (a *App) SavesEditSave(id string, patches []SavesPatch) (string, error) {
 			return "", err
 		}
 		sum := sha256.New()
+		if p := c.packed[name]; p != nil && len(all[name]) == 0 {
+			// nothing of it changed: it is written as it was kept, byte for byte (packing it again would give
+			// other bytes for the same file)
+			f, err := os.Open(c.path)
+			if err != nil {
+				return "", err
+			}
+			_, err = io.Copy(io.MultiWriter(sum, zw), io.NewSectionReader(f, e.offset, p.stored))
+			f.Close()
+			if err != nil {
+				return "", err
+			}
+			sums[name] = hex.EncodeToString(sum.Sum(nil))
+			continue
+		}
+		if p := c.packed[name]; p != nil {
+			// the file whole, changed, and packed again: it must unpack to the same bytes before it is written
+			plain, err := c.readAt(name, 0, e.size)
+			if err != nil {
+				return "", err
+			}
+			apply(plain, 0, all[name])
+			stored, err := p.pack(plain)
+			if err != nil {
+				return "", err
+			}
+			if back := savesUnpack(stored); back == nil || !bytes.Equal(back.plain, plain) || len(stored) > savesPackedMaxRaw {
+				return "", fmt.Errorf("%s does not pack again as it was", name)
+			}
+			sum.Write(stored)
+			if _, err := zw.Write(stored); err != nil {
+				return "", err
+			}
+			sums[name] = hex.EncodeToString(sum.Sum(nil))
+			sizes[name] = int64(len(stored))
+			continue
+		}
 		for at := int64(0); at < e.size; at += savesEditChunk {
 			buf, err := c.readAt(name, at, savesEditChunk)
 			if err != nil {
@@ -496,6 +618,9 @@ func (a *App) SavesEditSave(id string, patches []SavesPatch) (string, error) {
 			m[k] = v
 		}
 		m["sha256"] = sums[m["path"].(string)]
+		if size, ok := sizes[m["path"].(string)]; ok {
+			m["size"] = json.Number(strconv.FormatInt(size, 10))
+		}
 		files = append(files, m)
 	}
 	manifest["files"] = files

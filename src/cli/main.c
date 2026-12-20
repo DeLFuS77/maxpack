@@ -23,6 +23,7 @@
 #include "mp_exfat_fmt.h"
 #include "mp_ffpfs.h"
 #include "mp_ffpkg.h"
+#include "mp_compare.h"
 #include "mp_grow.h"
 #include "mp_hash.h"
 #include "mp_levels.h"
@@ -64,6 +65,9 @@ static void usage(FILE *out) {
             "  maxpack add <game.p5z> --dlc <DLC> [--dlc ...] [options]   DLC into a .p5z already made\n"
             "  maxpack update <game.p5z> <new dump> [options]   only what a new version of the game changes\n"
             "  maxpack compact <in.p5z> -o <out.p5z> [--threads N]   a copy without the room they leave\n"
+            "  maxpack compare <before.p5z> <after.p5z> [--json]   which files of the game two .p5z of it\n"
+            "                     differ in (new, changed, removed), from their indexes alone: nothing is\n"
+            "                     decompressed and nothing written\n"
             "  maxpack info <game.p5z|game.exfat|game.ffpkg|game.ffpfs|game.ffpfsc>\n"
             "  maxpack info --json <folder|image|package|game.p5z>\n"
             "  maxpack info --json --read-only <game.p5z>   never undoes an interrupted change: says interrupted_append\n"
@@ -3099,6 +3103,101 @@ static int cmd_measure(int argc, char **argv) {
     return finish_cmd(run_measure(argc, argv));
 }
 
+// ---- compare -------------------------------------------------------------------------------------
+
+static const char *compare_status(int st) {
+    return st == MP_CMP_NEW ? "new" : st == MP_CMP_CHANGED ? "changed" : "removed";
+}
+
+static void print_json_names(char **v, size_t n) {
+    putchar('[');
+    for (size_t i = 0; i < n; i++) {
+        if (i) putchar(',');
+        print_json_string(v[i]);
+    }
+    putchar(']');
+}
+
+// compare: 0 when it compared them (whatever it found), 1 when it could not, 2 bad usage.
+static int cmd_compare(int argc, char **argv) {
+    const char *a = NULL, *b = NULL;
+    int json = 0;
+    for (int i = 0; i < argc; i++) {
+        if (!strcmp(argv[i], "--json")) json = 1;
+        else if (argv[i][0] == '-' && argv[i][1] == '-') return bad_usage("unknown option", argv[i]);
+        else if (!a) a = argv[i];
+        else if (!b) b = argv[i];
+        else return bad_usage("extra argument", argv[i]);
+    }
+    if (!a || !b) return bad_usage("compare takes two .p5z", NULL);
+    mp_compare_result r;
+    mp_err e = {{0}};
+    if (mp_compare_p5z(a, b, &r, &e) != 0) {
+        fprintf(stderr, "error: %s\n", e.msg);
+        if (json) {
+            printf("{\"ok\":false,\"error\":\"%s\",\"which\":%d,\"message\":", r.code ? r.code : "invalid", r.which);
+            print_json_string(e.msg);
+            printf("}\n");
+        }
+        mp_compare_free(&r);
+        return 1;
+    }
+    if (json) {
+        printf("{\"ok\":true,\"title_id\":");
+        print_json_string(r.title_id);
+        printf(",\"name\":");
+        print_json_string(r.title_name);
+        printf(",\"old_version\":");
+        print_json_string(r.old_version);
+        printf(",\"new_version\":");
+        print_json_string(r.new_version);
+        printf(",\"same_files\":%llu,\"new_files\":%llu,\"changed_files\":%llu,\"removed_files\":%llu",
+               (unsigned long long)r.same_files, (unsigned long long)r.new_files, (unsigned long long)r.changed_files,
+               (unsigned long long)r.removed_files);
+        printf(",\"new_bytes\":%llu,\"changed_bytes\":%llu,\"removed_bytes\":%llu,\"update_bytes\":%llu,"
+               "\"total_bytes\":%llu,\"mostly_changed\":%s",
+               (unsigned long long)r.new_bytes, (unsigned long long)r.changed_bytes,
+               (unsigned long long)r.removed_bytes, (unsigned long long)r.update_bytes,
+               (unsigned long long)r.total_bytes, r.mostly_changed ? "true" : "false");
+        printf(",\"dlc\":{\"added\":");
+        print_json_names(r.dlc_added, r.ndlc_added);
+        printf(",\"removed\":");
+        print_json_names(r.dlc_removed, r.ndlc_removed);
+        printf("},\"files\":[");
+        for (size_t i = 0; i < r.nfiles; i++) {
+            const mp_compare_file *f = &r.files[i];
+            printf("%s{\"path\":", i ? "," : "");
+            print_json_string(f->path);
+            printf(",\"status\":\"%s\",\"old_size\":%llu,\"new_size\":%llu}", compare_status(f->status),
+                   (unsigned long long)f->old_size, (unsigned long long)f->new_size);
+        }
+        printf("]}\n");
+    } else {
+        char s[32];
+        printf("%s (%s): %s -> %s\n", r.title_name[0] ? r.title_name : r.title_id, r.title_id,
+               r.old_version[0] ? r.old_version : "no version", r.new_version[0] ? r.new_version : "no version");
+        if (!r.nfiles) {
+            printf("The same: all %llu files are identical\n", (unsigned long long)r.same_files);
+        } else {
+            printf("%llu new, %llu changed, %llu removed, %llu the same\n", (unsigned long long)r.new_files,
+                   (unsigned long long)r.changed_files, (unsigned long long)r.removed_files,
+                   (unsigned long long)r.same_files);
+            size_text(s, sizeof s, r.update_bytes);
+            printf("An update stores %s of files (before compressing)%s\n", s,
+                   r.mostly_changed ? "; more than half of the game: packing the new one again gives a smaller .p5z" : "");
+        }
+        for (size_t i = 0; i < r.ndlc_added; i++) printf("DLC only in the second: %s/\n", r.dlc_added[i]);
+        for (size_t i = 0; i < r.ndlc_removed; i++) printf("DLC only in the first: %s/\n", r.dlc_removed[i]);
+        for (size_t i = 0; i < r.nfiles; i++) {
+            const mp_compare_file *f = &r.files[i];
+            size_text(s, sizeof s, f->status == MP_CMP_REMOVED ? f->old_size : f->new_size);
+            printf("  %-8s %s (%s)\n", compare_status(f->status), f->path, s);
+        }
+    }
+    mp_compare_free(&r);
+    return 0;
+}
+
 int main(int argc, char **argv) {
     mp_args_utf8(&argc, &argv);
 #ifdef _WIN32
@@ -3116,7 +3215,7 @@ int main(int argc, char **argv) {
                "\"images\":true,\"fpkg\":true,\"passcode\":true,\"completeness\":true,\"dlc\":true,\"grow\":true,"
                "\"verify_quick\":true,\"send\":true,\"pause\":true,\"import\":true,\"exfat\":true,\"send_exfat\":true,"
                "\"ffpkg\":true,\"send_ffpkg\":true,\"ffpfs\":true,\"ffpfsc\":true,\"send_ffpfs\":true,"
-               "\"send_ffpfsc\":true,\"pkg\":true}\n");
+               "\"send_ffpfsc\":true,\"pkg\":true,\"compare\":true}\n");
         return 0;
     }
     if (argc >= 2 && (!strcmp(argv[1], "--help") || !strcmp(argv[1], "-h") || !strcmp(argv[1], "help"))) {
@@ -3141,6 +3240,7 @@ int main(int argc, char **argv) {
     if (argc >= 2 && strcmp(argv[1], "update") == 0) return cmd_update(argc - 2, argv + 2);
     if (argc >= 2 && strcmp(argv[1], "compact") == 0) return cmd_compact(argc - 2, argv + 2);
     if (argc >= 2 && strcmp(argv[1], "send") == 0) return cmd_send(argc - 2, argv + 2);
+    if (argc >= 2 && strcmp(argv[1], "compare") == 0) return cmd_compare(argc - 2, argv + 2);
     if (argc >= 2) return bad_usage("unknown command", argv[1]);
     usage(stderr);
     return 2;

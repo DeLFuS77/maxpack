@@ -117,6 +117,10 @@ func openTransferSource(mpsavePath string, destUserID, destAccountID uint64, log
 	if err != nil {
 		return nil, err
 	}
+	// (the engine sends a PS5 game's save folder: a PS4 game's is another one, with a key beside each image)
+	if strings.HasPrefix(title, "CUSA") {
+		return nil, errors.New("the save of a PS4 game cannot be sent to another console yet")
+	}
 	src := &transferSource{path: mpsavePath, titleID: title, dir: dir, destUserID: destUserID, destAccountID: destAccountID, login: login}
 	// The destination takes the sealed save image itself, at its full console path, and beside it the console's own
 	// spare copy (sdimg_sce_bu_<dir>): the same image is sent for both.
@@ -133,7 +137,12 @@ func openTransferSource(mpsavePath string, destUserID, destAccountID uint64, log
 	if strings.HasSuffix(base, "_x.mpsave") && len(parts) >= 4 {
 		uid := parts[len(parts)-2]
 		siblings, _ := filepath.Glob(filepath.Join(filepath.Dir(mpsavePath), title+"_*_"+uid+"_*_x.mpsave"))
+		// the newest first; but a copy brought from another console as it was goes after the others of its save: one
+		// made from it since (with changes put in) is the one to send, whatever the clock of the console that made it
 		sort.Sort(sort.Reverse(sort.StringSlice(siblings)))
+		sort.SliceStable(siblings, func(i, j int) bool {
+			return savesManifestSource(siblings[i]) != "data-transfer" && savesManifestSource(siblings[j]) == "data-transfer"
+		})
 		seen := map[string]bool{dir: true}
 		for _, sib := range siblings {
 			t, d, f, n, err := exactImage(sib)

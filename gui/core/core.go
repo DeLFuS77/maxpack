@@ -51,8 +51,8 @@ var Required = []string{"progress_json", "control_stdin", "max_file_size", "info
 // and writes a .ffpkg image, and a .p5z, .exfat or .ffpkg MaxPack made is converted to one without
 // compressing again. "ffpfs" and "ffpfsc": pack takes --ffpfs and --ffpfsc and writes a .ffpfs or a .ffpfsc image
 // (each on its own; the engine's "send_ffpfs" and "send_ffpfsc" are the same for send). "pkg": pack takes --pkg and
-// writes a PS5 package (.pkg).
-var Optional = []string{"ffpkg", "ffpfs", "ffpfsc", "pkg"}
+// writes a PS5 package (.pkg). "compare": `compare` tells which files two .p5z of a game differ in.
+var Optional = []string{"ffpkg", "ffpfs", "ffpfsc", "pkg", "compare"}
 
 // passcode is the one of Settings › FPKG passcode ("" is the default, which the engine knows).
 var passcode atomic.Value
@@ -367,6 +367,24 @@ func InfoReadOnly(core, path string) (map[string]any, error) {
 		return nil, fmt.Errorf("info of %s: invalid response: %w", path, err)
 	}
 	return info, nil
+}
+
+// Compare is `compare --json` of two .p5z of a game: what the engine says of them, also when it could not
+// compare them ("ok" false, with its "error", "which" and "message"); an error only when it said nothing
+// of them. The engine never writes either .p5z.
+func Compare(core, before, after string) (map[string]any, error) {
+	var stderr bytes.Buffer
+	command := hide(exec.Command(core, "compare", before, after, "--json"))
+	command.Stderr = &stderr
+	out, err := command.Output()
+	var said map[string]any
+	if json.Unmarshal(out, &said) == nil && said != nil {
+		return said, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("compare: %w: %s", err, strings.TrimSpace(stderr.String()))
+	}
+	return nil, fmt.Errorf("compare: invalid response")
 }
 
 // Icon writes the icon of the game to out, as a PNG; an error when it has none.

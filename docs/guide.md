@@ -391,6 +391,26 @@ See [Repair data](#repair-data). Under a game made from a dump that carried the 
 package's files it also says whether that dump was complete ("Complete: all 1234 files of the original
 package", or how many are missing); without it, from the list the dump tool wrote, whether the copy
 had every file it wrote ("All 95 files the dump tool wrote are here", or "Damaged copy: ...").
+Once checked, each row says what it found in a few words: **All good**; **Good, but incomplete** (the file
+is whole, but the game it was made from lacked some files); **Damaged — it can be repaired** (it has
+repair data of its own, and **Repair** is under it); **Damaged — it cannot be repaired** (no repair data,
+or too much damage for them: make it again from the original game); or **It cannot be checked** (an image
+MaxPack did not make). The lines about completeness and repair data are folded under **Advanced
+options** on the row.
+
+### Compare
+
+Takes two `.p5z` of the same game, **Before** and **After**, and says what changed between them: "Version
+1.05 changes 132 files", with how many files are new, changed and removed, how much the files that
+differ take, and the DLC one has and the other does not. It reads only the two indexes: it takes
+seconds and changes neither file. Drop the two `.p5z` on the window, or choose each one; whatever the
+order, the older version goes Before. Two `.p5z` of different games are not compared ("They are
+different games"). One the engine cannot read, damaged or left half updated, is named, with **Verify
+it**. **Advanced options**, folded, has the list of the files that differ, with a filter (all, new,
+changed, removed), a search and **Copy the list**. The card of a `.p5z` in Details has **Compare with
+another version…**, which opens Compare with that `.p5z` Before. The section shows when the engine
+compares (`maxpack --capabilities` says `"compare":true`). The command line's `maxpack compare` does the
+same (see [compare](#compare-two-versions-of-a-game)).
 
 ### Details
 
@@ -558,6 +578,80 @@ nothing of it was there. While the console lets go of that receive it waits (up 
 for the whole wait: a stop on the PC tells the console at once that the PC left, and one it could not tell is
 let go of a minute after its last data. What this PC slept during a send is never counted against the console.
 The code goes only to `maxpack-core`, in its environment: never into a log nor into **Copy report**.
+
+### Saves ([details](pc-window.md#saves))
+
+**Saves** in the menu is for the saves of the games on the console: keep copies of them, put one back, and pass a
+save to the same game of another region, to another user or to another PS5. It needs MaxPack for the console
+(1.6.0-beta.1 or later for everything below), connected as in **Console**, and the game closed on the console
+while a copy is made or put back. Nothing here deletes a save or a copy, and nothing is written over on this PC.
+
+**The list of games** is on the left: the games that have saves on the console or copies on this PC, each with
+its cover, its name, its title id, its region and how many saves and copies it has. Type in **Search by name or
+code** to find one by a piece of its name or of its title id (capitals and accents do not matter), and the
+buttons under it leave **All**, the ones **With backups**, or those of **PS5** or **PS4**. The games the console
+no longer has installed come under **Not installed**. **User** chooses whose saves are shown, and **Keep backups
+on** the drive of the console the copies go to.
+
+**A save somebody else gave you** comes as a `.zip`. Under the list, with this PC's folder, **Add a save from
+someone else…** asks for that file (or drop the `.zip` on the Saves section) and takes the saves in it into
+your saves folder; the list then opens on
+their game, where they show as a copy tagged **On this PC** and **Another user's**. Put it on the console (the
+arrow on its line) and **Restore** it, which puts it into your own save of that game (play and save once first,
+so the console has a save to put it in). When it is of the same game of another region, which you have no save
+of, the copy is listed on the console under **Backups with no save** at the end of the list: Restore there and
+choose your game. A save that is still locked by
+the console that made it (a console's own USB export, or Save Wizard's files) cannot be opened yet: MaxPack
+says so and leaves it.
+
+**The page of a game** is on the right, in this order:
+- **On the console** and **On this PC**, side by side: what each has. **Keep a copy** copies the whole game at
+  once (its save, its autosave and its profile, whatever the game has), one after another, and they show as one
+  copy. **Open folder** opens the folder of this PC the copies come down to (`Documents\MaxPack\Saves`, or the
+  one you choose under Advanced options).
+- **A copy was restored on ...**, with **Undo**, when a copy was put back: the console keeps what a restore
+  writes over, and Undo puts that back.
+- **Backups of the game**: every copy in one list, the newest first, wherever it is. Each one is tagged
+  **Console**, **On this PC** or both (it is on this PC only when all of its files are), and **Exact** or
+  **Another user's** when it is. **Restore** asks into which game and which user, says so on its button, and puts
+  it back. **Download to PC** brings a copy of the console down as one `.zip`, and **Upload to console** takes
+  one that is only here back up. Behind **⋯**: **Edit** and **Cheats** for each file of a copy on this PC,
+  **Unzip**, and **To another console**.
+- **Pass your save to…**: **The version EU** (or US, JP...) appears when the console has the same game of another
+  region, and **Bring the save of version ...** is the same the other way; **The user ...** when another user of
+  the console has the game; and **To another console**. Each one makes a fresh copy of the whole game first and
+  then asks you to confirm where it goes.
+- **Advanced options**: the saves one by one with both kinds of copy, the automatic copies, the files of this
+  PC, and this PC's folder.
+
+**Two kinds of copy.** The one **Keep a copy** makes can be restored by any user, also into the same game of
+another region, and can be edited. An **Exact** one is the save as the console keeps it: only its own user
+restores it into its own save, and it is the one that goes to another console. Before a restore the console
+makes an automatic copy of what it is about to write over.
+
+**The same game of another region.** A game has another title id in each region, and to the console they are
+two games: a save of one is not seen by the other. MaxPack puts the saves of one into the saves of the other,
+which must exist: install the other one, open it once so that it makes its save, and close it. The page tells
+which games are the same one by Sony's own number for the game, or by their names.
+
+**To another console**, also one with no jailbreak, for a PS5 game. MaxPack makes an exact copy of the game's
+saves, brings it down and sends it posing as a PS5 in Data Transfer; the other console finds it on the network.
+On the other console, signed in to the same PlayStation account: back its saves up to the cloud first, delete
+there the save of the game if it has one, and open Settings > System > System Software > Data Transfer, where it
+shows MaxPack. Do not touch its power button; it restarts by itself at the end. With another account, **The
+other console uses another PlayStation account** takes that account's id and user.
+
+**Names, regions and covers.** The console says the name and the region of each installed game. For the ones
+that are no longer installed, a table of PlayStation titles that comes with MaxPack gives the name and the
+region, and the picture is the icon the console keeps of one of the game's saves. A game that still has no
+picture offers **Use the store's covers**, which is Settings' **Covers from the PlayStation Store**: with it on,
+MaxPack asks the PlayStation Store for the cover by the game's title id, once, and keeps it on this PC; the
+store then knows which title ids were asked. It is off as it comes, and until it is on MaxPack does not go to
+the store.
+
+**Edit and Cheats**, on a copy made for another user that is on this PC: **Edit** opens its files in a hex
+editor (search, compare with another copy, undo), and **Cheats** applies the cheats you have for that game,
+written by hand or fetched from Apollo's collection when you ask. Upload the copy and restore it to play it.
 
 ### Watched folder ([details](pc-window.md#watched-folder))
 
@@ -781,6 +875,7 @@ maxpack unpack <game.p5z|game.exfat|game.ffpkg|game.ffpfs|game.ffpfsc> --folder|
 maxpack add <game.p5z> --dlc <DLC> [--dlc ...] [options]
 maxpack update <game.p5z> <new dump> [options]
 maxpack compact <in.p5z> -o <out.p5z> [--threads N]
+maxpack compare <before.p5z> <after.p5z> [--json]
 maxpack info <game.p5z|game.exfat|game.ffpkg|game.ffpfs|game.ffpfsc>
 maxpack info --json <folder|image|package|game.p5z>
 maxpack info --play <game.p5z>
@@ -1376,6 +1471,30 @@ was not made by MaxPack (it has no maxpack.sums)", the code `not_maxpack` and ex
 written. One whose `maxpack.sums` is damaged (or that cannot be read as an exFAT, UFS2 or PFS image) stops
 the same way with what is wrong and the code `invalid`, as `verify --quick` says it.
 
+### `compare`: two versions of a game
+
+```
+maxpack compare "D:\games\MyGame v1.02.p5z" "D:\games\MyGame v1.05.p5z"
+maxpack compare "D:\games\MyGame v1.02.p5z" "D:\games\MyGame v1.05.p5z" --json
+```
+
+Says which files of the game two `.p5z` of it differ in: new (only in the second), changed (in both,
+with another size or SHA-256) and removed (only in the first), from their indexes alone. Nothing is
+decompressed and nothing is written, so it takes seconds whatever the size. A file's date is not
+compared. It prints the title and the two versions, the counts, what an update would store (the
+files new and changed, before compressing; when that is more than half of the game, it says that
+compressing the new version whole gives a smaller `.p5z`), the DLC folders (`addcont0/`...) only one of
+the two has, then a line per file that differs.
+
+With `--json` it prints one object: `ok`, `title_id`, `name`, `old_version`, `new_version`,
+`same_files`, `new_files`, `changed_files`, `removed_files`, `new_bytes`, `changed_bytes`,
+`removed_bytes`, `update_bytes`, `total_bytes`, `mostly_changed`, `dlc` (`added` and `removed`) and
+`files` (each with `path`, `status`: `new`, `changed` or `removed`, `old_size` and `new_size`). When
+it cannot compare them it prints `ok: false`, `error`, `which` (1 or 2, the file it is about, 0 for
+both) and `message`, and exits with 1: `other_game` (two different games), `not_p5z`, `unreadable`
+(a damaged index), or `interrupted_append` (a `.p5z` whose update was cut: open it with MaxPack
+first, `verify --quick` for one, and it is undone). A wrong use exits with 2.
+
 ### `verify`: check
 
 | Use | What it does | Example |
@@ -1771,7 +1890,7 @@ for those, or rename the file back first.
 The phrases in quotes are the ones you see on screen: in the window, on the command line, on the
 MaxPack page or on the console.
 
-The messages of the Saves section, and what to do with each one, are in [saves.md](saves.md#12-common-problems).
+The messages of the Saves section, and what to do with each one, are in [saves.md](saves.md#13-common-problems).
 
 ### The console hangs when MaxPack starts after playing a game
 
@@ -2149,6 +2268,12 @@ Every game tried is in the
 [compatibility list](https://github.com/DeLFuS77/maxpack-ps5/blob/main/docs/compatibility.md) of the
 console repository, which identifies games only by these numbers.
 
+- **Saves** (9 and 10 Dec 2026, firmware 13.60 with kstuff-ng 1.04, MaxPack for the console 1.6.0-beta.1's
+  code and the window of 1.7.0-beta.2): copies of a whole game and their restore; the saves of a game passed to
+  the same game of another region, which then loaded them (one by one, as one copy, and brought from the other
+  game's page); a game's copies down to the PC as one `.zip`; the names, regions and covers of the games; and a
+  save sent to a second PS5 with no jailbreak, which loaded it (step by step, before the one button existed).
+
 ### Tested on the PC
 
 - **With real games** ([report](reports/phase1.md)): Starfall Odyssey (pack, verify and rebuild the original
@@ -2200,6 +2325,11 @@ console repository, which identifies games only by these numbers.
 
 ### Not tested on a console yet
 
+- **Saves**: **Add a save from someone else** (the copies it makes were only checked against the console's reader
+  of copies on a PC: none was restored on a console, and no zip from another tool was tried);
+  **To another console** as one button (its three steps were tried one by one); a copy made under
+  another title id (Advanced options > **Other region**) sent to a second console; **Undo**; a copy uploaded
+  from the PC, also from a `.zip`; and a save passed to another user.
 - **The console installer** (the Install tab): it has not been tested on a real PS5.
 - **DLC inside a `.p5z`** (`pack --dlc`): that a game reads a DLC with files of its own from
   `/app0/addcont0` inside a `.p5z` has not been tried on a real PS5 yet; only licenses written by hand in
@@ -2282,6 +2412,10 @@ based on [NXPress](https://github.com/DeLFuS77/NXPress), by the same author.
   (MIT), go-ole (MIT) and go-toast (MIT or Unlicense); on Linux, godbus (BSD); golang.org/x/net, x/sys
   and x/text (BSD); and other small libraries under MIT, BSD or Apache-2.0 licences. The list with
   versions is in [gui/go.mod](../gui/go.mod).
+- [PlayStation-Titles](https://github.com/andshrew/PlayStation-Titles), by andshrew (MIT): the table of PS5 and
+  PS4 title ids of the Saves section (the name, the region and the game each one is) is made from it.
+- [SQLite for Go](https://gitlab.com/cznic/sqlite) (BSD): it writes the database a transfer to another console
+  carries.
 - The window's page is shown with the system's web view (WebView2, WebKitGTK or WebKit), which is not
   inside MaxPack.
 

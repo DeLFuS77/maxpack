@@ -132,12 +132,14 @@ type App struct {
 
 	// the look for a new version of this start (see update.go), and the stand-ins of the tests: where it
 	// looks, how an installer is run and how MaxPack closes
-	updateMutex  sync.Mutex
-	update       *updating
-	updates      *update.Config
-	updateClient *http.Client
-	runInstaller func(path string) error
-	quit         func()
+	updateMutex sync.Mutex
+	update      *updating
+	updates     *update.Config
+	// an update of MaxPack for the console is on its way (UpdateConsole)
+	consoleUpdating bool
+	updateClient    *http.Client
+	runInstaller    func(path string) error
+	quit            func()
 }
 
 // Setup is what the page shows before anything is chosen.

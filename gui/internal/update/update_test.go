@@ -40,14 +40,19 @@ type release struct {
 	tag      string
 	assets   map[string][]byte
 	redirect string // a download goes there instead (a Location)
+	repo     string // the repository it is a release of; "" for MaxPack's (DeLFuS77/maxpack)
 }
 
 func (r *release) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	r.mutex.Lock()
 	r.asked = append(r.asked, req.URL.Path)
 	r.mutex.Unlock()
+	repo := r.repo
+	if repo == "" {
+		repo = Repo
+	}
 	switch {
-	case req.URL.Path == "/repos/DeLFuS77/maxpack/releases/latest":
+	case req.URL.Path == "/repos/"+repo+"/releases/latest":
 		if req.Header.Get("Accept") != "application/vnd.github+json" || !strings.HasPrefix(req.Header.Get("User-Agent"), "MaxPack") {
 			http.Error(w, "headers", http.StatusBadRequest)
 			return
@@ -64,8 +69,8 @@ func (r *release) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 			answer.Assets = append(answer.Assets, asset{name, len(data)})
 		}
 		json.NewEncoder(w).Encode(answer)
-	case strings.HasPrefix(req.URL.Path, "/DeLFuS77/maxpack/releases/download/"+r.tag+"/"):
-		name := strings.TrimPrefix(req.URL.Path, "/DeLFuS77/maxpack/releases/download/"+r.tag+"/")
+	case strings.HasPrefix(req.URL.Path, "/"+repo+"/releases/download/"+r.tag+"/"):
+		name := strings.TrimPrefix(req.URL.Path, "/"+repo+"/releases/download/"+r.tag+"/")
 		if r.redirect != "" {
 			http.Redirect(w, req, r.redirect+name, http.StatusFound)
 			return

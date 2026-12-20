@@ -948,7 +948,7 @@ texts.zh = {
   savesBatchNoSaves: "主机上没有存档。",
   savesBatchNoCopies: "主机上没有副本。",
   savesBatchNoRegion: "主机上没有这个游戏的其他区域版本。",
-  savesBatchManyRegions: "有不止一个其他区域:请在游戏页面操作。",
+  savesBatchManyRegions: "无法确定哪个游戏是它的另一个区域:请在游戏页面操作。",
   savesBatchOk_backup: "副本已保存。",
   savesBatchOk_download: "已下载为一个 zip。",
   savesBatchOk_restore: "已恢复最后一份副本。",

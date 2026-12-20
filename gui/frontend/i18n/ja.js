@@ -948,7 +948,7 @@ texts.ja = {
   savesBatchNoSaves: "本体にセーブデータがありません。",
   savesBatchNoCopies: "本体にコピーがありません。",
   savesBatchNoRegion: "本体にこのゲームの別リージョン版がありません。",
-  savesBatchManyRegions: "別リージョンが複数あります。ゲームのページから行ってください。",
+  savesBatchManyRegions: "どのゲームが別リージョン版か判断できません。ゲームのページから行ってください。",
   savesBatchOk_backup: "コピーを保存しました。",
   savesBatchOk_download: "1 つの zip でダウンロードしました。",
   savesBatchOk_restore: "最後のコピーを復元しました。",

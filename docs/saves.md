@@ -206,10 +206,10 @@ This part is newer than the betas above and has not been tried on a console yet.
 
 - **Keep a copy**: a copy of each game, as the button of a game's page makes it.
 - **Download to this PC**: the newest copy of each game, as one zip for each.
-- **Restore the last copy**: the newest copy of each game back over its own save. It asks once, before it starts; the console keeps what each restore writes over, so **Undo** on the game's page still works.
-- **Pass to the other region**: for each game the console also has in one other region, its save goes over the save of that one. A game with two or more other regions is skipped: do it from the game's page, where you choose.
-- **Prepare for another console**: an exact copy of each game is made and brought to this PC. Sending is still done from each game's page (section 10), one game at a time.
+- **Restore the last copy**: the newest copy of each game back over its own save. It asks once, before it starts, naming the user and the games; the console keeps what each restore writes over, so **Undo** on the game's page still works.
+- **Pass to the other region**: for each game the console also has in one other region, its save goes over the save of that one. A game with two or more other regions, or one MaxPack is not sure is the same game, is skipped: do it from the game's page, where you choose. When both regions of a game are ticked, only the first in the list is passed.
+- **Prepare for another console**: an exact copy of each PS5 game is made and brought to this PC. Sending is still done from each game's page (section 10), one game at a time.
 
-While it works, one window shows which game it is on and how many are done. **Stop** lets the game at work finish and leaves the rest. A game that fails does not stop the others, and a game that has nothing for that action (no save, or no copy) is skipped and says why. At the end the window lists how each game ended, and **Try the failed ones again** repeats only those.
+While it works, one window shows which game it is on and how many are done. **Stop** lets the game at work finish and leaves the rest. A game that fails does not stop the others, and a game that has nothing for that action (no save, or no copy) is skipped and says why. At the end the window lists how each game ended, and **Try the failed ones again** repeats only those, and only what was left of each. All of it is done as the user and on the drive chosen when it started.
 
 **History**, beside Choose several, lists what was done: the date, the game, what was asked and how it ended, with the reason when it did not go. Search it by game or title id, or show only what went well, what had a problem or what was skipped. It is kept on this PC only, and holds the newest 500 lines.

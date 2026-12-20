@@ -948,7 +948,7 @@ texts.ko = {
   savesBatchNoSaves: "콘솔에 세이브가 없습니다.",
   savesBatchNoCopies: "콘솔에 복사본이 없습니다.",
   savesBatchNoRegion: "콘솔에 이 게임의 다른 지역 버전이 없습니다.",
-  savesBatchManyRegions: "다른 지역이 둘 이상입니다. 게임 페이지에서 하세요.",
+  savesBatchManyRegions: "어느 게임이 다른 지역 버전인지 확실하지 않습니다. 게임 페이지에서 하세요.",
   savesBatchOk_backup: "복사본을 보관했습니다.",
   savesBatchOk_download: "zip 하나로 내려받았습니다.",
   savesBatchOk_restore: "마지막 복사본을 복원했습니다.",

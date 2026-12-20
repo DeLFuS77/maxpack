@@ -951,7 +951,7 @@ texts.ar = {
   savesBatchNoSaves: "لا يوجد حفظ على الجهاز.",
   savesBatchNoCopies: "لا توجد نسخة على الجهاز.",
   savesBatchNoRegion: "لا توجد هذه اللعبة بمنطقة أخرى على الجهاز.",
-  savesBatchManyRegions: "أكثر من منطقة أخرى: نفّذه من صفحة اللعبة.",
+  savesBatchManyRegions: "غير واضح أي لعبة هي المنطقة الأخرى: نفّذه من صفحة اللعبة.",
   savesBatchOk_backup: "تم حفظ النسخة.",
   savesBatchOk_download: "تم التنزيل في ملف zip واحد.",
   savesBatchOk_restore: "تمت استعادة آخر نسخة.",

@@ -951,7 +951,7 @@ texts.ru = {
   savesBatchNoSaves: "На консоли нет сохранения.",
   savesBatchNoCopies: "На консоли нет копии.",
   savesBatchNoRegion: "На консоли нет этой игры другого региона.",
-  savesBatchManyRegions: "Больше одного другого региона: сделайте это со страницы игры.",
+  savesBatchManyRegions: "Неясно, какая игра является другим регионом: сделайте это со страницы игры.",
   savesBatchOk_backup: "Копия сохранена.",
   savesBatchOk_download: "Скачано одним zip-архивом.",
   savesBatchOk_restore: "Последняя копия восстановлена.",

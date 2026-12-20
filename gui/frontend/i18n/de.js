@@ -948,7 +948,7 @@ texts.de = {
   savesBatchNoSaves: "Kein Spielstand auf der Konsole.",
   savesBatchNoCopies: "Keine Kopie auf der Konsole.",
   savesBatchNoRegion: "Die Konsole hat dieses Spiel in keiner anderen Region.",
-  savesBatchManyRegions: "Mehr als eine andere Region: bitte auf der Seite des Spiels.",
+  savesBatchManyRegions: "Unklar, welches Spiel die andere Region ist: bitte auf der Seite des Spiels.",
   savesBatchOk_backup: "Kopie gesichert.",
   savesBatchOk_download: "Als ein Zip heruntergeladen.",
   savesBatchOk_restore: "Letzte Kopie wiederhergestellt.",

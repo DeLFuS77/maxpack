@@ -4,6 +4,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"sync"
@@ -56,23 +57,28 @@ func savesHistoryCut(s string, n int) string {
 	return s[:n]
 }
 
-func savesHistoryRead(path string) []SavesHistoryEntry {
+// savesHistoryRead is the history kept at path: none for no file, or for a file that is no history (the next record
+// starts one); an error only when the file is there and cannot be read (it is then left as it is).
+func savesHistoryRead(path string) ([]SavesHistoryEntry, error) {
 	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	var kept []SavesHistoryEntry
 	if json.Unmarshal(data, &kept) != nil {
-		return nil
+		return nil, nil
 	}
-	return kept
+	return kept, nil
 }
 
 // SavesHistory is what was done with the saves, the newest first.
 func (a *App) SavesHistory() []SavesHistoryEntry {
 	savesHistoryLock.Lock()
 	defer savesHistoryLock.Unlock()
-	kept := savesHistoryRead(savesHistoryPath())
+	kept, _ := savesHistoryRead(savesHistoryPath())
 	if kept == nil {
 		kept = []SavesHistoryEntry{}
 	}
@@ -88,7 +94,15 @@ func (a *App) SavesHistoryAdd(entries []SavesHistoryEntry) error {
 	if path == "" {
 		return nil
 	}
-	kept := savesHistoryRead(path)
+	kept, err := savesHistoryRead(path)
+	if err != nil {
+		return err
+	}
+	// more than it holds at once: the last of them, which are the newest
+	if len(entries) > savesHistoryMost {
+		entries = entries[len(entries)-savesHistoryMost:]
+	}
+	added := make([]SavesHistoryEntry, 0, len(entries))
 	for _, e := range entries {
 		if !savesHistoryActions[e.Action] || !savesHistoryResults[e.Result] || !savesTitleID.MatchString(e.TitleID) {
 			continue
@@ -97,8 +111,12 @@ func (a *App) SavesHistoryAdd(entries []SavesHistoryEntry) error {
 			e.At = time.Now().Unix()
 		}
 		e.Name, e.Detail = savesHistoryCut(e.Name, 200), savesHistoryCut(e.Detail, 300)
-		kept = append([]SavesHistoryEntry{e}, kept...)
+		added = append(added, e)
 	}
+	for i, j := 0, len(added)-1; i < j; i, j = i+1, j-1 {
+		added[i], added[j] = added[j], added[i]
+	}
+	kept = append(added, kept...)
 	if len(kept) > savesHistoryMost {
 		kept = kept[:savesHistoryMost]
 	}

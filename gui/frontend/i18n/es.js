@@ -948,7 +948,7 @@ texts.es = {
   savesBatchNoSaves: "No tiene partida en la consola.",
   savesBatchNoCopies: "No tiene ninguna copia en la consola.",
   savesBatchNoRegion: "La consola no tiene este juego en otra región.",
-  savesBatchManyRegions: "Hay más de una región: hazlo desde la página del juego.",
+  savesBatchManyRegions: "No está claro cuál es su otra región: hazlo desde la página del juego.",
   savesBatchOk_backup: "Copia guardada.",
   savesBatchOk_download: "Bajada en un zip.",
   savesBatchOk_restore: "Última copia restaurada.",

@@ -76,6 +76,22 @@ console.log(vm.runInContext(` + "`" + `(() => {
   same("region with two to choose from", step("region", "PPSA00005"), [false, "savesBatchManyRegions"]);
   same("another console", step("console", "PPSA00005"), [true, ""]);
   same("an action nobody knows", step("erase", "PPSA00001"), [false, "savesBatchNoSaves"]);
+  // two games that are only named alike are never passed one over the other with nobody choosing
+  const alike = new Map([["PPSA00006", "Great Game 2"], ["PPSA00008", "Great Game 3"]]);
+  const named = [save("PPSA00006", "SAVE"), save("PPSA00008", "SAVE")], namedGroups = savesGroups(named, [], "10000001", alike);
+  same("alike by name is the same game for the page", savesSameGame("PPSA00006", "PPSA00008", alike, alike, {}), true);
+  same("region by name only", savesBatchStep("region", "PPSA00006", namedGroups, [{ uid: "10000001", saves: named }], "10000001", alike, alike, {}).why, "savesBatchManyRegions");
+  // a PS4 save is not sent to another console
+  const ps4 = [save("CUSA00003", "SAVE")];
+  same("another console, a PS4 game", savesBatchStep("console", "CUSA00003", savesGroups(ps4, [], "10000001", new Map()), [{ uid: "10000001", saves: ps4 }], "10000001", new Map(), new Map(), {}).why, "savesErrPs4Convert");
+  // restore: the newest copy of each save, also when the newest copy made holds only one of them
+  const partial = savesGroups(list, [b("PPSA00001_SAVE_10000001_20261205-100000_o.mpsave", 900), ...backups], "10000001", new Map());
+  same("restore after a copy of one save only", savesBatchStep("restore", "PPSA00001", partial, users, "10000001", new Map(), new Map(), titles).plan.map(x => [x.dir, x.backup.mtime]).sort(),
+    [["PROFILE", 505], ["SAVE", 900]]);
+  // an exact copy of this user's own save goes back into it; nothing of another user's does
+  const other = savesGroups(list, [b("PPSA00006_SAVE_10000002_20261201-100000_o.mpsave", 500)], "10000001", new Map());
+  same("restore of an exact copy", savesBatchStep("restore", "PPSA00005", groups, users, "10000001", new Map(), new Map(), titles).plan.map(x => x.slot.kind), ["x"]);
+  same("restore with only another user's copy", savesBatchStep("restore", "PPSA00006", other, users, "10000001", new Map(), new Map(), titles).can, false);
 
   // the end, counted
   const done = [{ state: "ok" }, { state: "fail" }, { state: "ok" }, { state: "skip" }, { state: "wait" }];
@@ -183,21 +199,25 @@ vm.runInContext(` + "`" + `(async () => {
   const same = (what, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) problems.push(what + ": " + JSON.stringify(got) + ", want " + JSON.stringify(want)); };
   const save = (title_id, dir, more) => Object.assign({ title_id, dir, size: 100, main_title: "" }, more);
   // the console: three games with a save, one of them refuses a backup (its game is running), one has no save
-  const con = { seq: 0, backups: [], asked: [], restored: [], history: [], last: null,
+  const con = { who: [], refuse: "", seq: 0, backups: [], asked: [], restored: [], history: [], last: null,
     saves: [save("PPSA00001", "SAVE"), save("PPSA00001", "PROFILE"), save("PPSA00002", "SAVE"), save("PPSA00003", "SAVE"), save("PPSA00004", "SAVE", { broken: true })] };
-  const view = () => ({ error: "", files: [], folder: "C:/saves", data: { users: [{ uid: "10000001", saves: con.saves }], backups: con.backups, drives: ["internal"], games: {}, job: null, last: con.last } });
+  const view = () => ({ error: "", files: [], folder: "C:/saves", data: { users: [{ uid: "10000001", saves: con.saves }], backups: con.backups, drives: ["internal", "usb0"], games: {}, job: null, last: con.last } });
   window.go = { main: { App: {
     SavesList: () => view(),
     SavesTitles: () => ({}), SavesIcon: () => "", SavesCover: () => "", ConsoleIcon: () => "",
-    SavesBackup: (uid, tid, dir, kind) => {
+    SavesBackup: (uid, tid, dir, kind, drive) => {
       con.asked.push([tid, dir, kind]);
+      con.who.push(uid + " " + drive);
       if (tid === "PPSA00002") return { error: "console", code: "game_running", message: "" };
       const name = tid + "_" + dir + "_" + uid + "_20261220-1000" + String(10 + con.seq) + "_" + (kind === "encrypted" ? "x" : "o") + ".mpsave";
       con.backups.unshift({ name, drive: "internal", size: 5, mtime: 1000 + con.seq });
       con.last = { seq: ++con.seq, end: "done", name };
       return { error: "" };
     },
-    SavesRestore: (drive, name, uid, tid, dir, other) => { con.restored.push([name.slice(0, 9), tid, dir, other]); con.last = { seq: ++con.seq, end: "done", name: "" }; return { error: "" }; },
+    SavesRestore: (drive, name, uid, tid, dir, other) => {
+      con.who.push(uid);
+      if (con.refuse === dir) { con.refuse = ""; return { error: "console", code: "save_in_use", message: "" }; }
+      con.restored.push([name.slice(0, 9), tid, dir, other]); con.last = { seq: ++con.seq, end: "done", name: "" }; return { error: "" }; },
     SavesDownloadZip: (name, items) => { con.zip = [name.slice(0, 9), items.length]; return { error: "" }; },
     SavesDownload: (drive, name) => { (con.down = con.down || []).push(name.slice(0, 9)); return { error: "" }; },
     SavesHistoryAdd: entries => { con.history.push(...entries); },
@@ -215,6 +235,7 @@ vm.runInContext(` + "`" + `(async () => {
   same("what the console was asked", con.asked.map(a => a.join(" ")), ["PPSA00001 SAVE decrypted", "PPSA00001 PROFILE decrypted", "PPSA00002 SAVE decrypted", "PPSA00003 SAVE decrypted"]);
   same("over, and nothing left busy", [saves.batch.over, saves.busy, !!saves.transfer], [true, false, false]);
   same("why it failed is said", !!saves.batch.items[1].text && saves.batch.items[1].text.startsWith("SAVE: "), true);
+  same("as the user and on the drive shown", [...new Set(con.who)], ["10000001 internal"]);
   same("the history", con.history.map(e => [e.action, e.titleId, e.result, !!e.detail]),
     [["backup", "PPSA00001", "ok", false], ["backup", "PPSA00002", "fail", true], ["backup", "PPSA00003", "ok", false], ["backup", "PPSA00004", "skip", true]]);
   same("the view opened", kept["saves-batch-dialog"].open, true);
@@ -253,6 +274,51 @@ vm.runInContext(` + "`" + `(async () => {
   await savesBatchRun("backup", ["PPSA00003", "PPSA00001"], false);
   same("stopped", [ends(), con.asked.length], [[["PPSA00003", "ok"], ["PPSA00001", "skip"]], 1]);
   app.SavesBackup = backup;
+
+  // The page's own user and drive may change while a batch runs (a list that could not be asked empties them, and
+  // the next one puts the first user back): the batch keeps the ones it began with, to its last game.
+  con.who = []; con.restored = [];
+  const restore = app.SavesRestore;
+  app.SavesRestore = (...args) => { saves.user = "20000002"; saves.drive = "usb0"; return restore(...args); };
+  app.SavesBackup = (...args) => { saves.user = "20000002"; saves.drive = "usb0"; return backup(...args); };
+  await savesBatchRun("region", ["PPSA00003"], true);
+  saves.user = "10000001"; saves.drive = "internal";
+  await savesBatchRun("backup", ["PPSA00003", "PPSA00001"], false);
+  same("the user it began with", [...new Set(con.who)].sort(), ["10000001", "10000001 internal"]);
+  // and a user the console no longer has is no user to write as
+  saves.user = "30000003";
+  await savesBatchRun("backup", ["PPSA00003"], false);
+  same("a user that is gone", ends(), [["PPSA00003", "fail"]]);
+  app.SavesRestore = restore; app.SavesBackup = backup;
+  saves.user = "10000001"; saves.drive = "internal";
+
+  // both regions of a game ticked: the first goes over the second, and the second is not then passed back
+  con.restored = [];
+  await savesBatchRun("region", ["PPSA00003", "PPSA00001"], true);
+  same("never back over the first", [ends(), con.restored.map(r => r[0] + ">" + r[1])], [[["PPSA00003", "ok"], ["PPSA00001", "skip"]], ["PPSA00003>PPSA00001"]]);
+
+  // Try again after a game restored in part: what it already wrote is not written a second time (the console's
+  // Undo keeps what was there before the first)
+  con.restored = []; con.refuse = "PROFILE";
+  await savesBatchRun("restore", ["PPSA00001"], true);
+  same("restored in part", [ends(), con.restored.map(r => r[2])], [[["PPSA00001", "fail"]], ["SAVE"]]);
+  await savesBatchRun("restore", savesBatchAgain(saves.batch.items), true, saves.batch);
+  same("the rest, once", [ends(), con.restored.map(r => r[2])], [[["PPSA00001", "ok"]], ["SAVE", "PROFILE"]]);
+
+  // the history is kept as each game ends, not at the end
+  let seen = -1;
+  con.history = [];
+  app.SavesBackup = (...args) => { if (args[1] === "PPSA00001") seen = con.history.length; return backup(...args); };
+  await savesBatchRun("backup", ["PPSA00003", "PPSA00001"], false);
+  same("kept game by game", seen, 1);
+  app.SavesBackup = backup;
+
+  // a list that could not be asked takes no tick away
+  saves.picking = true; saves.picked = new Set(["PPSA00001", "PPSA00003"]);
+  saves.view = { error: "unreachable", message: "", data: null, files: [] };
+  paintSaves();
+  same("ticks kept through a failed list", [...saves.picked], ["PPSA00001", "PPSA00003"]);
+  saves.view = view(); paintSaves();
 
   // a batch at work takes no other
   saves.busy = true;

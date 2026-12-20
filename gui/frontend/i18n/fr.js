@@ -948,7 +948,7 @@ texts.fr = {
   savesBatchNoSaves: "Aucune sauvegarde sur la console.",
   savesBatchNoCopies: "Aucune copie sur la console.",
   savesBatchNoRegion: "La console n'a pas ce jeu dans une autre région.",
-  savesBatchManyRegions: "Plus d'une autre région : faites-le depuis la page du jeu.",
+  savesBatchManyRegions: "Impossible de savoir quel jeu est son autre région : faites-le depuis la page du jeu.",
   savesBatchOk_backup: "Copie conservée.",
   savesBatchOk_download: "Téléchargé en un seul zip.",
   savesBatchOk_restore: "Dernière copie restaurée.",

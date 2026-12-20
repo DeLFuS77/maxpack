@@ -242,7 +242,7 @@ for each system: [pc-window.md](pc-window.md#1-download-and-open).
 2. Download `maxpack.elf`.
 3. You do not need to download ampr-emu-ng: `maxpack.elf` has its own copy inside.
 
-The **Saves** section of the window is in MaxPack 1.7.0 for the PC and needs MaxPack for the console 1.6.0-beta.1. That is a pre-release, so it is not the **Latest** download nor what the console's self-update offers: take it from its release page, as [saves.md](saves.md#2-get-what-it-needs) says.
+The **Saves** section of the window is in MaxPack 1.7.0 for the PC and needs [MaxPack for the console 1.6.0](https://github.com/DeLFuS77/maxpack-ps5/releases/tag/v1.6.0) or newer, which the console's self-update offers ([saves.md](saves.md#2-get-what-it-needs)).
 
 ### ampr-emu-ng (only for the command line)
 
@@ -585,7 +585,7 @@ gets the latest signed version from GitHub, checks it, and sends it to the conso
 
 **Saves** in the menu is for the saves of the games on the console: keep copies of them, put one back, and pass a
 save to the same game of another region, to another user or to another PS5. It needs MaxPack for the console
-(1.6.0-beta.1 or later for everything below), connected as in **Console**, and the game closed on the console
+(1.6.0 or later for everything below), connected as in **Console**, and the game closed on the console
 while a copy is made or put back. Nothing here deletes a save or a copy, and nothing is written over on this PC.
 
 **The list of games** is on the left: the games that have saves on the console or copies on this PC, each with
@@ -700,7 +700,7 @@ meanwhile is found when it opens.
 
 ### Saves (beta) ([details](saves.md))
 
-**Saves**, under **Console** in the sidebar, is for the saves of a PS5 that runs MaxPack for the console. It is in MaxPack 1.7.0 and needs MaxPack for the console 1.6.0-beta.1 (a pre-release), with the PC paired as for **Console**. Choose a user of the console and a game: **Keep a copy** copies the whole game (its save, its autosave and its profile); **Backups of the game** lists its copies on the console and on this PC, with **Restore**, **Download to PC** and **Upload to console**; **Undo** puts back what the last restore wrote over; and **Pass your save to…** sends it to the same game of another region, to another user of the console, or to another PS5, also one with no jailbreak, through that console's own Data Transfer. Some of it has been tried on a real PS5 and some of it has not: [saves.md](saves.md) goes through it step by step and says which is which.
+**Saves**, under **Console** in the sidebar, is for the saves of a PS5 that runs MaxPack for the console. It is in MaxPack 1.7.0 and needs MaxPack for the console 1.6.0 or newer, with the PC paired as for **Console**. Choose a user of the console and a game: **Keep a copy** copies the whole game (its save, its autosave and its profile); **Backups of the game** lists its copies on the console and on this PC, with **Restore**, **Download to PC** and **Upload to console**; **Undo** puts back what the last restore wrote over; and **Pass your save to…** sends it to the same game of another region, to another user of the console, or to another PS5, also one with no jailbreak, through that console's own Data Transfer. Some of it has been tried on a real PS5 and some of it has not: [saves.md](saves.md) goes through it step by step and says which is which.
 
 ## 5. MaxPack on the console
 
@@ -1898,7 +1898,7 @@ The messages of the Saves section, and what to do with each one, are in [saves.m
 
 ### The console hangs when MaxPack starts after playing a game
 
-On firmware 13.60 with kstuff-ng 1.04, starting MaxPack for the console from the payload manager after playing a game installed from a `.pkg` could freeze the console before MaxPack started. MaxPack for the console 1.6.0-beta.1 fixes it: its `maxpack.elf` is half the size and loads fine after such a game. The fix was tried on the build that made it, not yet on 1.6.0-beta.1 itself. That version is a pre-release, so the self-update does not offer it: download it from [its release page](https://github.com/DeLFuS77/maxpack-ps5/releases/tag/v1.6.0-beta.1) and put it in your payload manager's folder in place of the old one.
+On firmware 13.60 with kstuff-ng 1.04, starting MaxPack for the console from the payload manager after playing a game installed from a `.pkg` could freeze the console before MaxPack started. The fix ships in MaxPack for the console 1.6.0: its `maxpack.elf` is half the size and loads fine after such a game. The fix was tried on the build that made it, not on 1.6.0-beta.1 itself. Update from the console's own update button, or put [1.6.0's](https://github.com/DeLFuS77/maxpack-ps5/releases/tag/v1.6.0) `maxpack.elf` in your payload manager's folder in place of the old one.
 
 ### The game does not show up in MaxPack for the console
 

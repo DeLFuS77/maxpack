@@ -483,7 +483,7 @@ chooses which libraries go into it.
 
 ### Your saves (beta)
 
-From [MaxPack 1.7.0](https://github.com/DeLFuS77/maxpack/releases/tag/v1.7.0), with the pre-release [MaxPack for the console 1.6.0-beta.1](https://github.com/DeLFuS77/maxpack-ps5/releases/tag/v1.6.0-beta.1), the window has a **Saves** section for the saves of your PS5:
+From [MaxPack 1.7.0](https://github.com/DeLFuS77/maxpack/releases/tag/v1.7.0), and [MaxPack for the console 1.6.0](https://github.com/DeLFuS77/maxpack-ps5/releases/tag/v1.6.0), the window has a **Saves** section for the saves of your PS5:
 
 - **Keep a copy** of a whole game's saves, on the console and on your PC, and put one back; **Undo** puts back what a restore wrote over.
 - **Pass your save to** the same game of another region (another title id), to another user of the console, or to **another PS5, also one with no jailbreak**: the window poses as a PS5 in that console's own Data Transfer, and there is nothing to type when both use the same PlayStation account.

@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # Saves: back up, restore, change region and send to another console
 
-> **Partly tried.** The Saves section is in **MaxPack 1.7.0** (PC) and needs the pre-release **MaxPack for the console 1.6.0-beta.1**. Some of it has been tried on a real PS5 and some of it has not: every step below says which, and the full list is in [What has been tried](#12-what-has-been-tried). Before you send anything to a console, keep a cloud backup (PS Plus) or a USB copy of that console's saves.
+> **Partly tried.** The Saves section is in **MaxPack 1.7.0** (PC) and needs **MaxPack for the console 1.6.0** or newer. Some of it has been tried on a real PS5 and some of it has not: every step below says which, and the full list is in [What has been tried](#12-what-has-been-tried). Before you send anything to a console, keep a cloud backup (PS Plus) or a USB copy of that console's saves.
 
 The **Saves** section of the MaxPack window works with the saves of a PS5 that runs MaxPack for the console. With it you can keep copies of a game's saves on the console and on your PC, put a copy back, undo a restore, pass a save to another user of the same console, move a save to the same game of another region, and send a save to another PS5, also one with no jailbreak, through that console's own Data Transfer.
 
@@ -24,21 +24,18 @@ The **Saves** section of the MaxPack window works with the saves of a PS5 that r
 
 ## 1. What you need
 
-- A PS5 with a jailbreak that runs MaxPack for the console **1.6.0-beta.1**. It was tried on firmware 13.60 with kstuff-ng 1.04; other firmwares and kstuff versions have not been tried.
+- A PS5 with a jailbreak that runs MaxPack for the console **1.6.0** or newer. It was tried on firmware 13.60 with kstuff-ng 1.04; other firmwares and kstuff versions have not been tried.
 - MaxPack for the PC **1.7.0** or newer on a PC on the same network as the console.
 - The PC paired with the console, as for sending games: the console's IP address and its 6-digit pairing code in the **Console** section of the window ([how](guide.md#console-details)). **Receive games from the PC** must be on in the Settings of MaxPack for the console.
 - To send a save to another console: a second PS5 on the same network, on the latest system software. It needs no jailbreak.
 
 ## 2. Get what it needs
 
-MaxPack 1.7.0 for the PC is a stable version: the **Latest** download gives it. MaxPack for the console 1.6.0-beta.1 is a pre-release, so the console's self-update and its **Latest** download still give 1.5.0. Take it by hand:
-
 1. On the PC, install [MaxPack 1.7.0](https://github.com/DeLFuS77/maxpack/releases/tag/v1.7.0) or newer, as in [Download and install](guide.md#the-pc).
-2. Open [MaxPack for the console 1.6.0-beta.1](https://github.com/DeLFuS77/maxpack-ps5/releases/tag/v1.6.0-beta.1) and download `maxpack.elf`.
-3. Send that `maxpack.elf` to the console's ELF loader as always ([how](guide.md#send-maxpackelf)), or put it in the folder of your payload manager in place of the old one.
-4. Open the MaxPack page on the console and check that its header says 1.6.0-beta.1.
+2. On the console, update to [MaxPack for the console 1.6.0](https://github.com/DeLFuS77/maxpack-ps5/releases/tag/v1.6.0) or newer: with the update button on its page, or by putting its `maxpack.elf` in your payload manager's folder in place of the old one ([how](guide.md#send-maxpackelf)).
+3. Open the MaxPack page on the console and check that its header says 1.6.0.
 
-This version of MaxPack for the console also fixes a hang: on firmware 13.60 with kstuff-ng 1.04, opening MaxPack from the payload manager after playing a game installed from a `.pkg` froze the console. The fix was tried on the build that made it, but not yet on 1.6.0-beta.1 itself, where it was joined with the rest. A `maxpack.elf` sent from the PC keeps the home-screen tile's older copy until MaxPack is started once from a payload folder or updated from its page.
+MaxPack for the console 1.6.0 also ships the fix for a hang: on firmware 13.60 with kstuff-ng 1.04, opening MaxPack from the payload manager after playing a game installed from a `.pkg` froze the console. The fix was tried on the build that made it, not on 1.6.0-beta.1 itself. A `maxpack.elf` sent from the PC keeps the home-screen tile's older copy until MaxPack is started once from a payload folder or updated from its page.
 
 ## 3. Open Saves
 
@@ -166,7 +163,7 @@ You need the same things as for **To another console**: both consoles on your ne
 
 Each save comes as a **backup copy of the other console**: the save sealed as that console keeps it. Such a copy can go back to that console as it is, with **To another console**. The console with the jailbreak does not restore another console's backup copy.
 
-To use the editor or the cheats on it, the copy has to be opened first: **⋯** › **Open for cheats** sends it to the console with the jailbreak, which mounts the save and gives back a copy for another user, with **Edit** and **Cheats**. It needs MaxPack for the console from the branch that has this (not in a release yet). **Not yet tried on a console:** a console may not be able to open a save sealed by a console with newer system software; when it cannot, MaxPack says so and nothing is changed.
+To use the editor or the cheats on it, the copy has to be opened first: **⋯** › **Open for cheats** sends it to the console with the jailbreak, which mounts the save and gives back a copy for another user, with **Edit** and **Cheats**. It needs MaxPack for the console 1.6.0 or newer. **Not yet tried on a console:** a console may not be able to open a save sealed by a console with newer system software; when it cannot, MaxPack says so and nothing is changed.
 
 **The way back:** on the changed copy, **⋯** › **Prepare to send back**. The console with the jailbreak puts the copy's files into the save as it was brought (the save keeps the other console's own user and account data) and gives a new backup copy, which **To another console** sends. The game does not have to be on the console with the jailbreak. The save of the **PS4 version** of a game can be brought and opened, but cannot be sent to another console yet. **Not yet tried on a console either**, and it rests on the same thing: that this console can open, and write into, a save the other console sealed. Before sending a changed save, send the unchanged backup copy back once, to see that the other console takes it; and remember the other console's own save of the game has to be deleted there first, so keep the brought copy.
 
@@ -257,7 +254,7 @@ If you try one of these, say how it went in an issue: [PC](https://github.com/De
 
 **"Connect to the console first, in the Console section."** Pair the PC with the console in **Console** ([how](guide.md#console-details)) and check that MaxPack for the console is open.
 
-**"MaxPack on the console is too old for saves: update it."** Send MaxPack for the console 1.6.0-beta.1, as in [section 2](#2-get-what-it-needs). Its self-update does not offer a beta.
+**"MaxPack on the console is too old for saves: update it."** Update MaxPack for the console to 1.6.0 or newer, as in [section 2](#2-get-what-it-needs).
 
 **"Close the game on the console first."** Close the game completely (not only rest mode) and try again.
 

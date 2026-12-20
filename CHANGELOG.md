@@ -8,14 +8,14 @@ All notable changes to MaxPack are listed here. The format follows
 
 ## [1.7.0] - 2026-12-20
 
-The first stable version with the **Saves** section. It holds everything in the pre-release 1.7.0-beta.2 below (1.7.0-beta.1 built no packages) and the changes here to it. Saves needs MaxPack for the console 1.6.0-beta.1 or newer. What has and has not been tried on a console is listed in [docs/saves.md](docs/saves.md#12-what-has-been-tried).
+The first stable version with the **Saves** section. It holds everything in the pre-release 1.7.0-beta.2 below (1.7.0-beta.1 built no packages) and the changes here to it. Saves needs MaxPack for the console 1.6.0 or newer. What has and has not been tried on a console is listed in [docs/saves.md](docs/saves.md#12-what-has-been-tried).
 
 ### Added
 
 - **Saves, several games at once**: **Choose several** ticks games of the list, and one action runs on each in turn: **Keep a copy**, **Download to this PC**, **Restore the last copy**, **Pass to the other region** (when there is just one) or **Prepare for another console**. One view shows the progress, with **Stop**; a failed game does not stop the rest, and **Try the failed ones again** retries only those. Tried only against a console that stands in.
 - **Saves, History**: what was done with the saves, newest first, with a search and a filter by result. It is kept on this PC (`saves-history.json`, the newest 500) and holds nothing of a save.
 - **Add a save from someone else**: a zip or a copy another person made, or a save's own files in the open (a folder with `sce_sys/param.sfo`), becomes a copy you can restore into your own save of that game or of another region. A save still sealed by its console (USB export, Save Wizard) is named and left. Not tried on a console yet.
-- **Bring from another console**: the window poses as the receiving console and brings to this PC the saves of a PS5 with no jailbreak, over its Data Transfer. **Open for cheats** and **Prepare to send back** need a MaxPack for the console that is not released yet. Not tried with two real consoles yet. See [docs/saves.md](docs/saves.md#bring-saves-from-another-console).
+- **Bring from another console**: the window poses as the receiving console and brings to this PC the saves of a PS5 with no jailbreak, over its Data Transfer. **Open for cheats** and **Prepare to send back** need MaxPack for the console 1.6.0. Not tried with two real consoles yet. See [docs/saves.md](docs/saves.md#bring-saves-from-another-console).
 - **Find a value**: choose two or more copies of a save, say what a number was in each, and MaxPack lists the places that fit; write the new number and save it as a copy or as a cheat. See [docs/saves.md](docs/saves.md#find-a-value).
 - **Cheats for protected saves**: Apollo's lines that decrypt, sign and encrypt a save again (`DECRYPT`/`ENCRYPT` with `blowfish_ecb` or `aes_ecb`, `hmac_sha1`, CRC-32 with `set crc_*`, `murmur3_32`, `set pointer`, `write next`, positions such as `[end]+0x0F` or `EOF-3`). The editor, its search and its comparison then work on the plain save, and **Save** seals it again. Checked byte for byte with a real save of The Last of Us Part I; not tried on a console yet.
 - **Saves kept packed** (Death Stranding's `checkpoint.dat`) are read unpacked by the editor and the cheats, and packed again on save; a file not changed is written back as it was.
@@ -29,7 +29,7 @@ The first stable version with the **Saves** section. It holds everything in the 
 - **A review of each game** (Details): what MaxPack finds next to a game, each with one button: a newer version (**Update to 1.004** on a `.p5z`), its DLC (**Add the DLC**), missing files (**Verify**). It writes nothing.
 - **Update only what changed**: Details' **Update with a new dump…** is now **Update the game…**, and Convert offers **Update that .p5z** when an older `.p5z` of the game is where it goes.
 - **A game's name says its DLC** (`[+2 DLC]`), whatever the naming template; **Rename** adds it to older files, and **Add DLC…** renames the `.p5z` once the DLC went in, unless another file has that name.
-- **Update MaxPack for the console** (Console, in the console's card), for a console with no internet: the window gets the latest release from GitHub, checks its signature and `SHA256SUMS`, and sends it to a console with an older version, which checks it again before it installs it. It needs a MaxPack for the console that takes updates from the PC.
+- **Update MaxPack for the console** (Console, in the console's card), for a console with no internet: the window gets the latest release from GitHub, checks its signature and `SHA256SUMS`, and sends it to a console with an older version, which checks it again before it installs it. It needs MaxPack for the console 1.6.0 or newer on the console.
 - **`tools/releasesign -console -dir <folder> X.Y.Z`** signs a release of MaxPack for the console ([Releasing](docs/releasing.md#releases-of-maxpack-for-the-console)).
 
 ### Fixed

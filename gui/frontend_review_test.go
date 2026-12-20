@@ -78,6 +78,10 @@ func TestPageReview(t *testing.T) {
   added = [];
   doReview(drow, dlines[0]);
   if (added.join() !== "convert D:/Salt Fen v4") say("the newer one: " + added);
+  // a game Convert cannot compress again (LZ4 packs) takes no DLC: the line says it, with no button
+  const lz4 = Object.assign({}, drow, { game: Object.assign({}, dump, { Packed: true, Packs: "lz4" }) });
+  const dlcLine = reviewLines(lz4).find(l => l.code === "missing_dlc");
+  if (!dlcLine || dlcLine.button || dlcLine.action) say("a game that cannot be compressed again: " + JSON.stringify(dlcLine));
 `)
 }
 
@@ -108,6 +112,16 @@ func TestPageOfferUpdate(t *testing.T) {
   // cancel stops everything
   ask = async () => "cancel";
   if (await askUpdates(rows, "E:/") !== "cancel") say("cancel did not stop");
+  // what was answered is forgotten when the queue does not start (cancelled at a later question): a game that joins
+  // another queue later is not sent as an update nobody asked about
+  answers.push("update");
+  ask = async () => answers.shift();
+  plan = async () => null;
+  render = () => {};
+  state.busy = false;
+  state.settings.LastDest = "E:/";
+  await startQueue(undefined, [rows[0]]);
+  if (rows[0].updateOf || rows[0].updateSkip) say("an answer of a queue that did not start stays: " + rows[0].updateOf);
   // a row that is not in Convert sends no UpdateOf
   if (itemOf(Object.assign({}, rows[0], { section: "details", updateOf: "E:/x.p5z" })).UpdateOf !== "") say("a row of Details sends UpdateOf");
   // the end of a Convert queue whose game updated its .p5z: what to do now is a grown .p5z's, and no speed is claimed

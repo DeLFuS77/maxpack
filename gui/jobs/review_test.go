@@ -3,8 +3,14 @@
 package jobs
 
 import (
+	"context"
+	"os"
+	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
+
+	"github.com/DeLFuS77/maxpack/gui/internal/fakecore"
 )
 
 // the content IDs of the games and DLC of these tests (36 characters, as dlc_emu takes them)
@@ -168,5 +174,65 @@ func TestPlanToUpdateOf(t *testing.T) {
 		if p := PlanTo([]Item{it}, o, newFS())[0]; p.Mode == ModeUpdate {
 			t.Errorf("a %s updates: %+v", name, p)
 		}
+	}
+}
+
+// A game of Convert told to update a .p5z runs as that update in a Convert queue: the engine is given the .p5z and the
+// game, the .p5z grows in its place and is verified, the game stays (its original is not deleted, whatever the queue
+// says of originals) and nothing else is written in the destination. When most of the game changed, it fails and the
+// .p5z stays as it was.
+func TestConvertUpdateOfRuns(t *testing.T) {
+	t.Setenv(fakecore.Env, "grows")
+	dir := t.TempDir()
+	target := existing(t, dir, 1)[0]
+	dump := item("Game", target.TitleID, 8)
+	dump.Path = filepath.Join(t.TempDir(), "Game v2")
+	os.MkdirAll(filepath.Join(dump.Path, "sce_sys"), 0o755)
+	os.WriteFile(filepath.Join(dump.Path, "eboot.bin"), []byte("the game"), 0o644)
+	dump.To, dump.UpdateOf = ToP5z, target.Path
+	o := Options{Mode: ModePerRow, Dest: dir, Level: 19, Originals: OriginalsTrash, Repair: 5}
+	plans := PlanTo([]Item{dump}, o, newFS())
+	rec := newRecorder()
+	sum := (&Runner{Core: os.Args[0], OnItem: rec.item}).Run(context.Background(), plans, o)
+	if state, detail := rec.last(0); state != StateOK || detail != "grown" || strings.Join(rec.states[0], ",") != "waiting,growing,verifying,ok" {
+		t.Errorf("the update: %v %q", rec.states[0], detail)
+	}
+	if sum.Done != 1 || sum.Trashed != 0 || sum.Deleted != 0 {
+		t.Errorf("%+v", sum)
+	}
+	if data, _ := os.ReadFile(target.Path); !strings.HasSuffix(string(data), "+grown") {
+		t.Error("the .p5z did not grow in its place")
+	}
+	if _, err := os.Stat(filepath.Join(dump.Path, "eboot.bin")); err != nil {
+		t.Errorf("the game is gone: %v", err)
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 1 {
+		t.Errorf("written in the destination: %v", entries)
+	}
+	t.Setenv(fakecore.Env, "mostly")
+	before, _ := os.ReadFile(target.Path)
+	rec = newRecorder()
+	(&Runner{Core: os.Args[0], OnItem: rec.item}).Run(context.Background(), PlanTo([]Item{dump}, o, newFS()), o)
+	if state, detail := rec.last(0); state != StateError || detail != "mostly_changed" {
+		t.Errorf("mostly changed: %s %q", state, detail)
+	}
+	if after, _ := os.ReadFile(target.Path); string(after) != string(before) {
+		t.Error("the .p5z changed")
+	}
+}
+
+// A newer dump that lacks files of its list is never offered as the update (one click would put an incomplete game
+// into a good .p5z: the watched folder does not take one either); a "DLC" with the game's own content ID is that game,
+// not a DLC of it.
+func TestReviewLeavesOutIncompleteAndSelf(t *testing.T) {
+	others := []Item{
+		{Path: "E:/v5", TitleID: "PPSA20001", Version: "01.005.000", Kind: "folder", Completeness: &Completeness{Checkable: true, Listed: 10, Present: 9, Missing: 1}},
+		{Path: "E:/v4", TitleID: "PPSA20001", Version: "01.004.000", Kind: "folder", Completeness: &Completeness{Checkable: true, Listed: 10, Present: 10}},
+		{Path: "E:/self.pkg", ContentID: reviewGameID, Content: "dlc"},
+	}
+	got := Review(reviewP5z(), others)
+	want := []Finding{{Code: "newer_version", Paths: []string{"E:/v4"}, Version: "01.004.000"}, {Code: "carries_dlc", Count: 1}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
 	}
 }

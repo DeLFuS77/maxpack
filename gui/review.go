@@ -49,10 +49,11 @@ func neighbourCandidate(folder string, entry os.DirEntry) bool {
 	return strings.EqualFold(filepath.Ext(name), ".p5z") || jobs.IsImageName(name) || madeImageName(name) || jobs.IsPkgName(name)
 }
 
-// neighbours reads the games and DLC on the first level of folder (no further down) but the one at except, by name, at
-// most maxNeighbours, with the engine's read-only call: nothing of them is written. One the engine cannot read is left
-// out. Nothing when the folder cannot be listed or there is no engine.
-func (a *App) neighbours(folder, except string) []jobs.Item {
+// neighbours reads the games and DLC on the first level of folder (no further down) but the one at except, at most
+// maxNeighbours: the ones named with title first (a name made by MaxPack says it), then by name; with onlyP5z, the .p5z
+// only. It uses the engine's read-only call: nothing of them is written. One the engine cannot read is left out.
+// Nothing when the folder cannot be listed or there is no engine.
+func (a *App) neighbours(folder, except, title string, onlyP5z bool) []jobs.Item {
 	entries, err := os.ReadDir(folder)
 	if err != nil {
 		return nil
@@ -64,11 +65,20 @@ func (a *App) neighbours(folder, except string) []jobs.Item {
 	var paths []string
 	for _, entry := range entries {
 		path := filepath.Join(folder, entry.Name())
+		if onlyP5z && !strings.EqualFold(filepath.Ext(entry.Name()), ".p5z") {
+			continue
+		}
 		if neighbourCandidate(folder, entry) && (except == "" || pathKey(path) != pathKey(except)) {
 			paths = append(paths, path)
 		}
 	}
+	named := func(path string) bool {
+		return title != "" && strings.Contains(strings.ToUpper(filepath.Base(path)), strings.ToUpper(title))
+	}
 	sort.SliceStable(paths, func(i, j int) bool {
+		if named(paths[i]) != named(paths[j]) {
+			return named(paths[i])
+		}
 		return strings.ToLower(filepath.Base(paths[i])) < strings.ToLower(filepath.Base(paths[j]))
 	})
 	if len(paths) > maxNeighbours {
@@ -132,7 +142,7 @@ func (a *App) neighbour(engine, path string) reviewEntry {
 func (a *App) Review(game jobs.Item) []jobs.Finding {
 	var others []jobs.Item
 	if game.Path != "" && !game.IsDLC() {
-		others = a.neighbours(filepath.Dir(game.Path), game.Path)
+		others = a.neighbours(filepath.Dir(game.Path), game.Path, jobs.TitleOf(game), false)
 	}
 	return jobs.Review(game, others)
 }
@@ -150,9 +160,10 @@ func (a *App) UpdateTargets(items []jobs.Item, dest string) []UpdateOffer {
 		if folder == "" {
 			folder = filepath.Dir(it.Path)
 		}
-		key := pathKey(folder)
+		// the .p5z of the folder, the ones named with this game's title ID first, read once for each title
+		key := pathKey(folder) + "|" + jobs.TitleOf(it)
 		if _, done := read[key]; !done {
-			read[key] = a.neighbours(folder, "")
+			read[key] = a.neighbours(folder, "", jobs.TitleOf(it), true)
 		}
 		if target, ok := jobs.UpdateTarget(it, read[key]); ok {
 			offers = append(offers, UpdateOffer{Index: i, Path: target.Path, Version: target.Version})

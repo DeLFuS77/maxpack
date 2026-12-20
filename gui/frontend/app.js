@@ -1254,9 +1254,11 @@ function reviewLines(row) {
         ? { text: t("reviewNewerText")(there, here), button: t("reviewUpdateTo")(there), action: "update" }
         : { text: t("reviewNewerPlain")(there, here), button: t("reviewConvertNewer"), action: "convert_newer" });
     } else if (found.code === "missing_dlc") {
+      // a game Convert cannot compress again (LZ4 packs) takes no DLC: its line has no button
+      const takes = p5z || !cannotCompress(game);
       Object.assign(line, { tone: "warn" }, p5z
         ? { title: t("reviewMissingDlc")(count), text: t("reviewMissingDlcText")(count), button: t("reviewAddDlc")(count), action: "add_dlc" }
-        : { title: t("reviewDlcBeside")(count), text: t("reviewDlcBesideText")(count), button: t("reviewConvertWithDlc")(count), action: "convert_dlc" });
+        : { title: t("reviewDlcBeside")(count), text: t("reviewDlcBesideText")(count) }, !p5z && takes ? { button: t("reviewConvertWithDlc")(count), action: "convert_dlc" } : {});
     } else if (found.code === "missing_files") {
       const verifies = p5z || verifiable(game);
       Object.assign(line, { tone: "warn", title: t("reviewMissingFiles"), text: t(verifies ? "reviewMissingFilesText" : "reviewMissingFilesDump")(found.missing, found.listed) },
@@ -3262,6 +3264,8 @@ async function startQueue(kind, only, extra, auto) {
     toast(message(error));
   } finally {
     if (!started) {
+      // what was answered of updating a .p5z is of this queue only, which did not start
+      for (const row of rows) Object.assign(row, { updateOf: "", updateSkip: false });
       state.busy = false;
       if (job) for (const row of job.rows) if (row.state === "waiting") row.state = "";
     }

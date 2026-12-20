@@ -3,6 +3,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -115,5 +116,30 @@ func TestUpdateTargets(t *testing.T) {
 	inPlace.Path = filepath.Join(folder, "Salt Fen v5")
 	if got := a.UpdateTargets([]jobs.Item{inPlace}, ""); len(got) != 1 || got[0].Index != 0 {
 		t.Errorf("in its own folder: %+v", got)
+	}
+}
+
+// UpdateTargets reads only the .p5z where a game goes, and the ones named with its title ID first: an older .p5z of it
+// in a folder of many is offered even past the most the reviewer reads.
+func TestUpdateTargetsReadsP5zFirstByTitle(t *testing.T) {
+	a, folder, calls := reviewFolder(t)
+	for n := 0; n < maxNeighbours+6; n++ {
+		os.WriteFile(filepath.Join(folder, fmt.Sprintf("aaa %03d.p5z", n)), []byte("x"), 0o644)
+	}
+	newer := jobs.Item{Path: filepath.Join(t.TempDir(), "Salt Fen v5"), Kind: "folder", Name: "Salt Fen", TitleID: "PPSA20001", Version: "01.005.000", To: jobs.ToP5z}
+	got := a.UpdateTargets([]jobs.Item{newer}, folder)
+	if len(got) != 1 || got[0].Path != filepath.Join(folder, "Salt Fen [PPSA20001].p5z") {
+		t.Errorf("got %+v", got)
+	}
+	lines := calls()
+	// read a few at a time: the one named with its title ID is among the first ones
+	first := lines[:min(len(lines), libraryReaders)]
+	if !strings.Contains(strings.Join(first, "\n"), "PPSA20001") {
+		t.Errorf("the one named with its title ID was not read first: %v", first)
+	}
+	for _, line := range lines {
+		if !strings.HasSuffix(line, ".p5z") {
+			t.Errorf("read what is not a .p5z: %q", line)
+		}
 	}
 }

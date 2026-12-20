@@ -55,16 +55,19 @@ func Review(game Item, others []Item) []Finding {
 			continue
 		}
 		if o.IsDLC() {
-			// a DLC as it was dumped, that dlc_emu takes, and not inside the game yet, once by its content ID
-			if o.Packed || o.Packs != "" || !contentIDShape.MatchString(o.ContentID) || carried[o.ContentID] {
+			// a DLC as it was dumped, that dlc_emu takes, and not inside the game yet, once by its content ID; one with the
+			// game's own content ID is that game, not a DLC of it
+			if o.Packed || o.Packs != "" || !contentIDShape.MatchString(o.ContentID) || carried[o.ContentID] ||
+				(game.ContentID != "" && o.ContentID == game.ContentID) {
 				continue
 			}
 			carried[o.ContentID] = true
 			missing = append(missing, o.Path)
 			continue
 		}
-		// a newer dump, image or package of the game (a .p5z next to it is made already)
-		if isP5z(o) {
+		// a newer dump, image or package of the game (a .p5z next to it is made already), whole: one that lacks files of
+		// its list is never offered, as one click would put it into a good .p5z
+		if isP5z(o) || o.Completeness.MissingFiles() > 0 {
 			continue
 		}
 		if c, ok := CompareVersions(o.Version, game.Version); !ok || c <= 0 {

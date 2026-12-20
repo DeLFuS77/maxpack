@@ -664,7 +664,7 @@ func TestDetailsOfImages(t *testing.T) {
 	}
 }
 
-// Details grows a .p5z: Add DLC… and Update with a new dump… are queues of their own there, in the
+// Details grows a .p5z: Add DLC… and Update the game… are queues of their own there, in the
 // .p5z's place; it does nothing else.
 func TestDetailsGrowsAP5z(t *testing.T) {
 	dir := t.TempDir()

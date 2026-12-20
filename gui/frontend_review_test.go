@@ -110,5 +110,12 @@ func TestPageOfferUpdate(t *testing.T) {
   if (await askUpdates(rows, "E:/") !== "cancel") say("cancel did not stop");
   // a row that is not in Convert sends no UpdateOf
   if (itemOf(Object.assign({}, rows[0], { section: "details", updateOf: "E:/x.p5z" })).UpdateOf !== "") say("a row of Details sends UpdateOf");
+  // the end of a Convert queue whose game updated its .p5z: what to do now is a grown .p5z's, and no speed is claimed
+  // (only what changed went through)
+  const grown = Object.assign(game(1), { state: "ok", mode: "update", out: "", outSize: 0 });
+  const job = { section: "convert", mode: "per_row", rows: [grown], dest: "E:/" };
+  if (nextStep(job) !== t("nextGrow")) say("what to do now: " + JSON.stringify(nextStep(job)));
+  showDone(job, { Done: 1, Failed: 0, Skipped: 0, Cancelled: 0, Saved: 0, Top: [], Duration: 7e9 });
+  if ($("done-tile-speed").textContent !== "—") say("a speed is claimed: " + $("done-tile-speed").textContent);
 `)
 }

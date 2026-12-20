@@ -580,6 +580,7 @@ dialog p { margin: 8px 0; }
 /* the offer to update a .p5z instead of compressing its game whole: the good choice is the first one seen */
 .offer-dialog { max-width: 580px; border-top: 3px solid var(--accent); }
 .offer-why { color: var(--ok); margin: 10px 0 0; }
+.offer-dialog .space-list li { border-left-color: var(--accent); }
 .warn-dialog h2 { display: flex; align-items: center; gap: 8px; }
 .warn-icon { width: 22px; height: 22px; flex: none; fill: none; stroke: var(--warn); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .space-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; max-height: 40vh; overflow: auto; }

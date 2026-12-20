@@ -9,6 +9,8 @@ All notable changes to MaxPack are listed here. The format follows
 ### Added
 
 - **A game's name says its DLC**: a `.p5z` or an image that carries DLC, or is compressed with them, ends its name with how many, `[+2 DLC]`, whatever the naming template; **Rename** gives it to the ones made before. A `.pkg` and an `.ffpfsc`, which take no DLC, do not say it.
+- **A review of each game, in plain words** (Details): what MaxPack finds of a game and next to it, on the first level of its folder, each with one button that does it: a newer version of it next to it (**Update to 1.004** on a `.p5z`, with only what changed; **Convert the new one** otherwise), its DLC next to it and not inside (**Add the DLC** on a `.p5z`; **Convert with its DLC** otherwise, as a `.p5z`), missing files (**Verify**), and the DLC a `.p5z` carries. The list says beside each name how many things there are to look at, or **All in order**. It reads what is next to a game without writing anything.
+- **Update only what changed, where you look for it**: Details' **Update with a new dump…** is now **Update the game…**, with "Only what changed is added" under it; and a game going to `.p5z` in Convert whose older `.p5z` is where it goes (whatever its name, also one ending in `[+N DLC]`) is offered **Update that .p5z** first, instead of compressing it whole.
 
 ## [1.7.0-beta.2] - 2026-12-09
 

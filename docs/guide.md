@@ -2048,7 +2048,7 @@ warn. Try again once the file can be read.
 
 ### "Another program has this .p5z open"
 
-Add DLC, Update with a new dump, compact and Send need to be the only ones writing the `.p5z` (or, for Send,
+Add DLC, Update the game, compact and Send need to be the only ones writing the `.p5z` (or, for Send,
 that no change of it is at work). Another MaxPack changing it holds it; on Windows, so does the Explorer
 while it reads it to make its cover (it opens the file itself and lets others only read it; MaxPack's cover
 provider only reads what the Explorer gives it), and an antivirus while it checks it. Nothing is changed:

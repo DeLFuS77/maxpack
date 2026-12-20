@@ -2,7 +2,7 @@
 
 package jobs
 
-// Growing a .p5z (Details › Add DLC… and Update with a new dump…): the engine appends to the .p5z
+// Growing a .p5z (Details › Add DLC… and Update the game…): the engine appends to the .p5z
 // itself what is new (maxpack add, maxpack update), so nothing is written apart: if it stops, or the
 // power goes, the engine leaves the .p5z as it was (its journal, <name>.p5z.maxpack-append, undoes the
 // append the next time it opens it). Once it grew, it is verified; and the repair data it had of its own

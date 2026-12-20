@@ -1199,7 +1199,7 @@ function dlcFacts(game) {
 }
 // ---- a .p5z of Details that grows: DLC added to it, or a new dump of its game ---------------------
 
-// Add DLC… and Update with a new dump… of the card of a .p5z: what to add is chosen (DLC packages or
+// Add DLC… and Update the game… of the card of a .p5z: what to add is chosen (DLC packages or
 // folders; the new dump as a folder, or as an image or package), and then it grows in its place, a
 // queue of its own with its bar, its cancel and its end card
 async function growRow(row, kind) {
@@ -4327,7 +4327,8 @@ function showDone(job, summary) {
   // the time it took, the games done, and how fast it went through them on average
   // (a .p5z that grew went through what was added to it, not the whole game: no speed is claimed)
   // (a conversion to an image went through the image it made, not the game unpacked)
-  const through = grows.includes(job.mode) ? 0 : inQueue(job).filter(row => row.state === "ok" && row.game)
+  // (a game of Convert that updated its .p5z went through what changed, and counts for none)
+  const through = grows.includes(job.mode) ? 0 : inQueue(job).filter(row => row.state === "ok" && row.game && !grows.includes(row.mode))
     .reduce((sum, row) => sum + (job.mode === "send" ? sendSize(row) : converts(row.mode || job.mode) ? row.outSize || 0 : row.game.OriginalSize), 0);
   $("done-tile-time").textContent = time(seconds);
   $("done-tile-games").textContent = String(summary.Done || 0);
@@ -4437,7 +4438,8 @@ function nextStep(job) {
   if (job.mode === "per_row") {
     const made = job.rows.filter(row => row && row.state === "ok");
     const kind = row => (row.mode === "console" ? "folder" : converts(row.mode) ? "convert" : row.mode);
-    return ["exfat", "ffpkg", "ffpfs", "ffpfsc", "pkg", "convert", "p5z", "folder", "original"].filter(mode => made.some(row => kind(row) === mode))
+    // a game that updated its game's .p5z (asked in Convert) says what a .p5z that grew says
+    return ["exfat", "ffpkg", "ffpfs", "ffpfsc", "pkg", "convert", "p5z", "update", "folder", "original"].filter(mode => made.some(row => kind(row) === mode))
       .map(mode => nextStep(Object.assign({}, job, { mode, rows: made.filter(row => kind(row) === mode) }))).join(" ");
   }
   const next = { p5z: "nextP5z", exfat: "nextExfat", ffpkg: "nextFfpkg", ffpfs: "nextFfpfs", ffpfsc: "nextFfpfsc", pkg: "nextPkg" }[job.mode];

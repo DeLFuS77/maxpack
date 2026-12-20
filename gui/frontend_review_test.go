@@ -136,8 +136,9 @@ func TestPageOfferUpdate(t *testing.T) {
 
 // TestPageRenamedAfterAddDLC: a .p5z that DLC went into took the name that says them, and the window said where it is
 // now (renamed, with its end): the row of Details and every other row of it are there now, as Rename leaves them, and
-// so is the .p5z the Console section was given. One that kept its name says so once, in a toast, and the row's note
-// still counts as good news: the DLC went in.
+// so is the .p5z the Console section was given; once the queue ends, each of them is read again there (so Rename plans
+// the name of its DLC now, and does not take it away). One that kept its name says so once, in a toast, and the row's
+// note still counts as good news: the DLC went in.
 func TestPageRenamedAfterAddDLC(t *testing.T) {
 	runPage(t, `
   if (typeof t("detail_name_kept") !== "string" || typeof t("nameKeptToast") !== "string" || !t("nameKeptToast")) say("no texts for a name kept");
@@ -145,8 +146,11 @@ func TestPageRenamedAfterAddDLC(t *testing.T) {
   const game = { Name: "Salt Fen", TitleID: "PPSA20001", Kind: "p5z", Path: before };
   const row = { path: before, section: "details", game, warnings: [], state: "", detail: "", error: "" };
   const other = { path: before, section: "verify", game: Object.assign({}, game), warnings: [], state: "", detail: "", error: "" };
+  const named = { path: before, section: "rename", game: Object.assign({}, game), warnings: [], state: "", detail: "", error: "" };
+  const unrelated = { path: "E:/Copper Vale.p5z", section: "verify", game: { Name: "Copper Vale", Kind: "p5z" }, warnings: [] };
   state.lists.details = [row];
-  state.lists.verify = [other];
+  state.lists.verify = [other, unrelated];
+  state.lists.rename = [named];
   state.others = [before, "E:/Copper Vale.p5z"];
   state.job = { section: "details", mode: "add_dlc", rows: [row], running: true, early: {} };
   const toasts = [];
@@ -159,7 +163,15 @@ func TestPageRenamedAfterAddDLC(t *testing.T) {
   if (row.path !== after || row.game.Path !== after) say("the row of Details: " + row.path + " " + row.game.Path);
   if (other.path !== after || other.game.Path !== after) say("its row in Verify: " + other.path + " " + other.game.Path);
   if (state.others.join() !== after + ",E:/Copper Vale.p5z") say("the .p5z of Console: " + state.others);
+  if (named.path !== after || unrelated.path !== "E:/Copper Vale.p5z") say("the rows of Rename and of another game: " + named.path + " " + unrelated.path);
   if (toasts.length) say("a toast for a rename: " + toasts);
+  // the queue ends: every row of it is read again at its new name, and nothing else is
+  const described = [];
+  describe = r => described.push(r.section + " " + r.path);
+  for (const name of ["keepInHistory", "render", "showDone", "reviewRow", "watchSoon", "sendWaiting"]) globalThis[name] = () => {};
+  onDone({ Done: 1, Failed: 0, Skipped: 0, Cancelled: 0 });
+  if (described.sort().join() !== ["details " + after, "rename " + after, "verify " + after].join()) say("read again: " + described.join(" | "));
+  state.job = { section: "details", mode: "add_dlc", rows: [row], running: true, early: {} };
   // the name another file has: it stays, and the user is told once
   row.path = before;
   row.game = Object.assign({}, game);

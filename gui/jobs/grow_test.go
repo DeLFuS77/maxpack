@@ -103,6 +103,13 @@ func TestGrowRun(t *testing.T) {
 	for i := range items {
 		items[i].Grow = []string{filepath.Join(dir, "dlc.pkg")}
 	}
+	// what the engine says of each, read again once its DLC went in, gives it the name it has: none is renamed (see
+	// TestAddDLCRenames)
+	info := filepath.Join(t.TempDir(), "info.json")
+	if err := os.WriteFile(info, []byte(`{"Game A.p5z":{"kind":"p5z","name":"Game A"},"Game B.p5z":{"kind":"p5z","name":"Game B"}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(fakecore.InfoEnv, info)
 	o := Options{Mode: ModeAddDLC}
 	rec := newRecorder()
 	sum := (&Runner{Core: os.Args[0], Par2: os.Args[0], OnItem: rec.item}).Run(context.Background(), PlanGrow(items, o, newFS()), o)
@@ -180,8 +187,8 @@ func TestGrowCancelled(t *testing.T) {
 // Once DLC went into a .p5z, it takes the name the template of Settings gives it now, from what the engine says of
 // it again: "[+2 DLC]" at its end, with its repair data, and the page is told before the end of the game. One whose
 // name is that already keeps it; one whose new name another file has, or whose rename fails, keeps its own and says
-// so (name_kept), and nothing is replaced: the DLC went in all the same. An update renames nothing, and a .p5z the
-// engine cannot read again keeps its name.
+// so (name_kept), and nothing is replaced: the DLC went in all the same; so does one the engine cannot read again. An
+// update renames nothing.
 func TestAddDLCRenames(t *testing.T) {
 	t.Setenv(fakecore.Env, "grows")
 	t.Setenv(fakecore.Par2Env, "makes")
@@ -268,7 +275,8 @@ func TestAddDLCRenames(t *testing.T) {
 		t.Errorf("a rename that fails: %s %q %v", state, detail, renamed)
 	}
 
-	// an update renames nothing; nor does a .p5z the engine cannot read again (Game B is not in what it says)
+	// an update renames nothing; a .p5z the engine cannot read again (Game B is not in what it says) keeps its name, and
+	// says so
 	dir = t.TempDir()
 	items = existing(t, dir, 2)
 	items[0].Grow = []string{dir}
@@ -277,7 +285,7 @@ func TestAddDLCRenames(t *testing.T) {
 	}
 	items[1].Grow = []string{filepath.Join(dir, "dlc.pkg")}
 	rec, renamed, _ = run(items[1:], add)
-	if state, detail := rec.last(0); state != StateOK || detail != "grown" || len(renamed) != 0 || !grown(items[1].Path) {
+	if state, detail := rec.last(0); state != StateOK || detail != "grown; name_kept" || len(renamed) != 0 || !grown(items[1].Path) {
 		t.Errorf("not read again: %s %q %v", state, detail, renamed)
 	}
 }

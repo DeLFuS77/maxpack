@@ -151,14 +151,14 @@ func (r *Runner) growOne(ctx context.Context, i int, p Plan, o Options) outcome 
 
 // nameAfterDLC gives a .p5z that DLC went into the name the template gives it now (NameOf: the DLC it carries end
 // it, "[+2 DLC]"), from what the engine says of it again, its repair data with it, and tells the page where it is
-// (OnRenamed). One that has that name already keeps it. One whose new name another file has, or whose rename fails,
-// stays as it is and nothing is replaced: the note "name_kept" says so, and the DLC went in all the same. One the
-// engine cannot read again keeps its name, and the log says why.
+// (OnRenamed). One that has that name already keeps it. One whose new name another file has, whose rename fails, or
+// that the engine cannot read again, stays as it is and nothing is replaced: the note "name_kept" says so (the log,
+// why), and the DLC went in all the same.
 func (r *Runner) nameAfterDLC(i int, path string, o Options) string {
 	info, err := core.InfoReadOnly(r.Core, path)
 	if err != nil {
 		r.log("The name of %s stays as it is: %v", path, err)
-		return ""
+		return "name_kept"
 	}
 	plans := PlanRename([]Item{FromInfo(path, info)}, o.NameTemplate)
 	result := Rename(plans)[0]

@@ -4301,9 +4301,13 @@ function onDone(summary) {
   job.summary = summary;
   render();
   if ((writes.includes(job.section) || grows.includes(job.mode) || job.mode === "send") && summary.Done + summary.Failed > 0) showDone(job, summary);
-  // a .p5z that grew is read again: its version, its DLC, how many times it grew, its repair data (and it is reviewed
-  // again then); what is next to the other games of Details may have changed with what this queue made
-  if (grows.includes(job.mode)) for (const row of job.rows) if (row && row.state === "ok" && state.lists.details.includes(row)) describe(row);
+  // a .p5z that grew is read again, in every list that has it (at its new name, when its DLC gave it one): its version,
+  // its DLC, how many times it grew, its repair data (and it is reviewed again then), and in Rename the name it takes;
+  // what is next to the other games of Details may have changed with what this queue made
+  if (grows.includes(job.mode)) {
+    const grew = new Set(job.rows.filter(row => row && row.state === "ok").map(row => pathKey(row.path)));
+    for (const list of Object.values(state.lists)) for (const row of list) if (grew.has(pathKey(row.path))) describe(row);
+  }
   for (const row of state.lists.details) if (!(grows.includes(job.mode) && job.rows.includes(row))) reviewRow(row);
   if (job.mode === "repair") toast(t("repairedCount")(summary.Repaired || 0));
   if (job.watched && state.settings.WatchSend && madeSendable(job).length) sendWatched(job);

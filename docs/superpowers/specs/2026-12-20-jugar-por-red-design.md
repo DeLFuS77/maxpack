@@ -1,6 +1,7 @@
 # Jugar por red: la PS5 juega un juego que se queda en el PC o en un NAS
 
-*20/12/2026. Diseño, nada construido. Falta que elijas un camino.*
+*20/12/2026. Diseño, nada construido. **Elegido el 20/12/2026: B1** (la consola pide los trozos del `.p5z` a
+MaxPack para el PC). Lo siguiente es la etapa 0, medir.*
 
 ## Qué queremos
 

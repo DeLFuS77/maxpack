@@ -181,6 +181,9 @@ type Item struct {
 	// To is what the game becomes in Convert (a To* value, see to.go), "" for any other section. What it can become
 	// is Destinations (Ruling 1); the mode it runs with, PairMode (Ruling 2); an empty one is DefaultTo (Ruling 3)
 	To string `json:",omitempty"`
+	// UpdateOf, for a game of Convert: the older .p5z of its game it updates in its place with only what changed (as
+	// Details › Update the game… does), instead of being compressed whole (see UpdateTarget). "" compresses it.
+	UpdateOf string `json:",omitempty"`
 }
 
 // DLC is a DLC a game carries, as info --json says it: its content ID and, when it has files of its

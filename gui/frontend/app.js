@@ -152,6 +152,8 @@ const state = {
   // the box that connects to the console: open with Change, its fields filled once as it opens, what it does
   // ("save", "find") and what it says
   connect: { open: false, filled: false, busy: "", text: "", tone: "" },
+  // Update MaxPack for the console (UpdateConsole): at work, and what the last one said
+  consoleUpdate: { busy: false, text: "", warn: false },
   // Delete what arrived of a send left on the console, at work: its name, and the seconds the console asks to wait
   leftDiscard: null,
   // When done: the time the PC shuts down or hibernates at (0: no count), what it does ("off", "hibernate") and
@@ -3736,6 +3738,40 @@ function paintConsoleHead() {
   const left = known ? view.left || [] : [];
   $("console-left-block").hidden = !left.length;
   $("console-left").replaceChildren(...left.map(leftLine));
+  paintConsoleUpdate(known);
+}
+// Update MaxPack for the console: shown while the console answers (and while one is on its way), with what the
+// last one said
+function paintConsoleUpdate(known) {
+  const u = state.consoleUpdate;
+  $("console-update").hidden = !known && !u.busy && !u.text;
+  $("console-update-go").disabled = u.busy;
+  $("console-update-msg").hidden = !u.text;
+  $("console-update-msg").textContent = u.text;
+  $("console-update-msg").className = u.warn ? "warning" : "";
+}
+// what an answer of UpdateConsole says, and whether it is a warning
+function consoleUpdateText(v) {
+  const code = (v && v.error) || "";
+  if (!code) return { text: t("consoleUpdateSent")(v.version), warn: false };
+  if (code === "up_to_date" || code === "console_not_newer") return { text: t("consoleUpdateLatest")(v.version || v.running || ""), warn: false };
+  const keys = { none: "consoleUpdateNone", unreachable: "consoleUpdateUnreachable", console_too_old: "consoleUpdateTooOld",
+    unsigned: "consoleUpdateBadRelease", bad_signature: "consoleUpdateBadRelease", not_listed: "consoleUpdateBadRelease",
+    bad_download: "consoleUpdateBadRelease", network: "consoleUpdateNetwork", no_key: "consoleUpdateNetwork",
+    console_game_running: "consoleUpdateGame", console_update_running: "consoleUpdateBusy",
+    console_scan_running: "consoleUpdateBusy", console_install_running: "consoleUpdateBusy", console_signature: "consoleUpdateRefused", console_checksum: "consoleUpdateRefused",
+    no_console: "sendNoConsole", busy: "consoleUpdating" };
+  if (keys[code]) return { text: t(keys[code]), warn: true };
+  return { text: t("consoleUpdateFailed")(v.detail || code), warn: true };
+}
+async function updateConsole() {
+  if (state.consoleUpdate.busy) return;
+  state.consoleUpdate = { busy: true, text: t("consoleUpdating"), warn: false };
+  paintConsoleUpdate(consoleKnown(state.console));
+  const answer = await go.call("UpdateConsole").catch(error => ({ error: "console_failed", detail: message(error) }));
+  state.consoleUpdate = Object.assign({ busy: false }, consoleUpdateText(answer));
+  paintConsoleUpdate(consoleKnown(state.console));
+  pollConsole();
 }
 // a send left on the console: its name, what arrived of it, and Delete what arrived
 function leftLine(entry) {
@@ -4970,6 +5006,7 @@ function wire() {
   document.addEventListener("close", onDialogClosed, true);
   $("estimate").addEventListener("click", estimateAll);
   // the Console section: the box that connects to the console, the library folder, and the drive to send to
+  $("console-update-go").addEventListener("click", updateConsole);
   $("console-change").addEventListener("click", () => {
     Object.assign(state.connect, { open: true, filled: false, text: "", tone: "" });
     render();

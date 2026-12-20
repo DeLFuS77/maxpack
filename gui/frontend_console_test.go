@@ -131,6 +131,22 @@ console.log(vm.runInContext(` + "`" + `(() => {
   if (detailText("send_kept; send_stalled") !== t("detail_send_kept") + "; " + t("detail_send_stalled")) say("parts split as before");
   for (const key of ["send_invalid_exfat", "send_bad_name_exfat", "not_sendable"]) if (partText(key) !== t("detail_" + key)) say(key + ": " + partText(key));
   if (t("phase_hashing") === "phase_hashing" || !t("phase_hashing")) say("no text phase_hashing");
+  // Update MaxPack for the console: what each answer of UpdateConsole says, and which are warnings
+  const sent = consoleUpdateText({ version: "1.7.0", running: "1.6.0", error: "" });
+  if (sent.text !== t("consoleUpdateSent")("1.7.0") || sent.warn) say("an update sent: " + JSON.stringify(sent));
+  const latest = consoleUpdateText({ version: "1.7.0", running: "1.7.0", error: "up_to_date" });
+  if (latest.text !== t("consoleUpdateLatest")("1.7.0") || latest.warn) say("up to date: " + JSON.stringify(latest));
+  if (consoleUpdateText({ error: "console_not_newer", running: "1.8.0" }).text !== t("consoleUpdateLatest")("1.8.0")) say("not newer for the console");
+  for (const [code, key] of [["none", "consoleUpdateNone"], ["unreachable", "consoleUpdateUnreachable"], ["console_too_old", "consoleUpdateTooOld"],
+    ["unsigned", "consoleUpdateBadRelease"], ["bad_signature", "consoleUpdateBadRelease"], ["not_listed", "consoleUpdateBadRelease"],
+    ["bad_download", "consoleUpdateBadRelease"], ["network", "consoleUpdateNetwork"], ["no_key", "consoleUpdateNetwork"],
+    ["console_game_running", "consoleUpdateGame"], ["console_scan_running", "consoleUpdateBusy"], ["console_signature", "consoleUpdateRefused"], ["console_checksum", "consoleUpdateRefused"],
+    ["no_console", "sendNoConsole"], ["busy", "consoleUpdating"]]) {
+    const got = consoleUpdateText({ error: code, detail: "x" });
+    if (got.text !== t(key) || typeof t(key) !== "string" || !got.warn) say(code + ": " + JSON.stringify(got));
+  }
+  const other = consoleUpdateText({ error: "console_no_elfldr", detail: "elfldr does not answer" });
+  if (other.text !== t("consoleUpdateFailed")("elfldr does not answer") || !other.warn) say("another refusal: " + JSON.stringify(other));
   return problems.join("\\n");
 })()` + "`" + `, context));
 `

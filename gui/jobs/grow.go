@@ -6,11 +6,13 @@ package jobs
 // itself what is new (maxpack add, maxpack update), so nothing is written apart: if it stops, or the
 // power goes, the engine leaves the .p5z as it was (its journal, <name>.p5z.maxpack-append, undoes the
 // append the next time it opens it). Once it grew, it is verified; and the repair data it had of its own
-// no longer protect it, so they are made again, of the same share.
+// no longer protect it, so they are made again, of the same share. Given DLC, it then takes the name that
+// says them ("[+2 DLC]").
 
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -88,8 +90,9 @@ func growFailure(code string) string {
 
 // growOne grows a .p5z in its place, verifies it and, when it had repair data of its own, makes them
 // again. It ends "grown" (or "nothing_to_do": it had all of that already), with "repair_redone" when it
-// got its repair data again. Cancelled during that verification, it has grown all the same (the engine
-// had ended): it ends done, "grown_unverified", with its repair data as they were.
+// got its repair data again. Given DLC, it then takes the name they give it (see nameAfterDLC). Cancelled
+// during that verification, it has grown all the same (the engine had ended): it ends done,
+// "grown_unverified", with its repair data and its name as they were.
 func (r *Runner) growOne(ctx context.Context, i int, p Plan, o Options) outcome {
 	fail := func(state, detail string) outcome { return outcome{state: state, detail: detail} }
 	// the repair data it has now protect it as it is: the share is kept for the ones made after
@@ -137,6 +140,38 @@ func (r *Runner) growOne(ctx context.Context, i int, p Plan, o Options) outcome 
 	if _, err := os.Stat(p.Out); err != nil {
 		return fail(StateError, "io: "+err.Error())
 	}
+	if o.Mode == ModeAddDLC {
+		if note := r.nameAfterDLC(i, p.Out, o); note != "" {
+			notes = append(notes, note)
+		}
+	}
 	end.detail = strings.Join(notes, "; ")
 	return end
+}
+
+// nameAfterDLC gives a .p5z that DLC went into the name the template gives it now (NameOf: the DLC it carries end
+// it, "[+2 DLC]"), from what the engine says of it again, its repair data with it, and tells the page where it is
+// (OnRenamed). One that has that name already keeps it. One whose new name another file has, or whose rename fails,
+// stays as it is and nothing is replaced: the note "name_kept" says so, and the DLC went in all the same. One the
+// engine cannot read again keeps its name, and the log says why.
+func (r *Runner) nameAfterDLC(i int, path string, o Options) string {
+	info, err := core.InfoReadOnly(r.Core, path)
+	if err != nil {
+		r.log("The name of %s stays as it is: %v", path, err)
+		return ""
+	}
+	plans := PlanRename([]Item{FromInfo(path, info)}, o.NameTemplate)
+	result := Rename(plans)[0]
+	switch {
+	case result.State == StateOK:
+		r.log("Renamed: %s to %s", path, filepath.Base(result.To))
+		if r.OnRenamed != nil {
+			r.OnRenamed(i, result.To)
+		}
+		return ""
+	case result.Detail == "same_name":
+		return ""
+	}
+	r.log("The name of %s stays as it is (%s): %s", path, result.Detail, filepath.Base(plans[0].To))
+	return "name_kept"
 }

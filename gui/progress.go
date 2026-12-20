@@ -16,7 +16,8 @@ import (
 // skipped. Once done, out is what it made and size what that takes; a folder for the console
 // says whether it is in homebrew/ at the root of its drive, where ShadowMountPlus sees it; a .p5z or an image (.exfat,
 // .ffpkg, .ffpfs, .ffpfsc) that got repair data (made with it, or added to it), what its set takes. A game whose names
-// an image cannot hold has the first of them (the detail "bad_names:<n>" says how many there are).
+// an image cannot hold has the first of them (the detail "bad_names:<n>" says how many there are). A .p5z that DLC
+// went into and took the name that says them has, with its end, where it is now (renamed).
 type itemEvent struct {
 	I        int            `json:"i"`
 	State    string         `json:"state"`
@@ -26,6 +27,7 @@ type itemEvent struct {
 	Homebrew bool           `json:"homebrew,omitempty"`
 	Repair   uint64         `json:"repair,omitempty"`
 	Names    []jobs.BadName `json:"names,omitempty"`
+	Renamed  string         `json:"renamed,omitempty"`
 }
 
 // progressEvent is "job:progress": how far the step of game i is (its phase, from the engine),
@@ -87,6 +89,8 @@ type teller struct {
 	sent   time.Time
 	// the names an .exfat cannot hold of each game, until its next item event takes them
 	refused map[int][]jobs.BadName
+	// where a .p5z is now that took the name of its DLC, until its next item event (its end) takes it
+	moved map[int]string
 }
 
 // planMode is the mode a plan runs with in a queue of mode: its own (a game of Convert, see jobs.PlanTo), else the
@@ -127,11 +131,24 @@ func (t *teller) names(i int, list []jobs.BadName) {
 	t.refused[i] = list
 }
 
+// renamed keeps where a .p5z is now that took the name of the DLC that went into it (the Runner tells it right before
+// its end): it goes with its next item event, and is dropped then.
+func (t *teller) renamed(i int, to string) {
+	t.mutex.Lock()
+	defer t.mutex.Unlock()
+	if t.moved == nil {
+		t.moved = map[int]string{}
+	}
+	t.moved[i] = to
+}
+
 func (t *teller) item(i int, state, detail string) {
 	e := itemEvent{I: i, State: state, Detail: detail}
 	t.mutex.Lock()
 	e.Names = t.refused[i]
 	delete(t.refused, i)
+	e.Renamed = t.moved[i]
+	delete(t.moved, i)
 	t.mutex.Unlock()
 	if p, ok := t.plans.Plan(i); ok && state == jobs.StateOK {
 		mode := planMode(p, t.mode)

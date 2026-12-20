@@ -6,6 +6,11 @@ All notable changes to MaxPack are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Update MaxPack for the console** (Console, in the console's card), for a console with no internet: only when pressed, the window gets the latest release of MaxPack for the console from GitHub, checks that its `SHA256SUMS` is signed by one of the release keys for that version (`MaxPack for the console X.Y.Z`) and that `maxpack.elf` matches it, and sends the three files to a console that runs an older version, which checks them again before it installs it. It says what came of it in the 11 languages. It needs a MaxPack for the console that takes an update from the PC (Settings › Updates on the console).
+- **`tools/releasesign -console -dir <folder> X.Y.Z`** signs a release of MaxPack for the console the same way, with the trusted comment the console requires, and checks that its `payloads.json` names the signed `maxpack.elf` ([Releasing](docs/releasing.md#releases-of-maxpack-for-the-console)).
+
 ## [1.7.0-beta.2] - 2026-12-09
 
 The tag 1.7.0-beta.1 built no packages (the engine still said 1.6.0); this is the same, with the engine's version raised. A pre-release: parts of it have not been tried on a console yet (they are named at the end of this paragraph), so it is a beta. It needs MaxPack for the console 1.6.0-beta.1. The window has a **Saves** section, for the saves of a PS5 that runs MaxPack for the console: copies of a game's saves, on the console and on this PC, a save put back, passed to the same game of another region, to another user or to another console, an editor and cheats. Tried on a PS5 on firmware 13.60: copies of a game and their restore, a game's saves into the same game of another region (PPSA07642 into PPSA03396, which then loaded them), a game's copies down to the PC as one zip, the games' names, regions and covers, and a save sent to a second PS5 that has no jailbreak. Not tried on a console yet: the one-button chain to another console, a backup converted to another title id sent to that second console, a copy uploaded from the PC, and a save passed to another user.

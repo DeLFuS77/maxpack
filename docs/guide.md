@@ -558,6 +558,8 @@ nothing of it was there. While the console lets go of that receive it waits (up 
 for the whole wait: a stop on the PC tells the console at once that the PC left, and one it could not tell is
 let go of a minute after its last data. What this PC slept during a send is never counted against the console.
 The code goes only to `maxpack-core`, in its environment: never into a log nor into **Copy report**.
+**Update MaxPack for the console**, under the console's state, is for a console with no internet: once pressed, the window
+gets the latest signed version from GitHub, checks it, and sends it to the console, which checks it again and starts it.
 
 ### Watched folder ([details](pc-window.md#watched-folder))
 

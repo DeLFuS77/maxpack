@@ -1065,6 +1065,18 @@ the console has, and sends it what it lacks. It reads, never writes: nothing is 
 - **The header** also lists the console's drives as it says them (internal storage, each USB drive and
   extended storage, with its free space of its size), and **Sends left halfway** with **Delete what
   arrived on the console** (see below) when a send stopped before the end.
+- **Update MaxPack for the console**, at the foot of the header while the console answers, is for a console
+  with no internet. Only when it is pressed (nothing goes to GitHub before), the window asks the console which
+  version it runs, gets the latest release of MaxPack for the console from GitHub and checks it as the console
+  does: its `SHA256SUMS` signed by one of the release keys with the trusted comment exactly
+  `MaxPack for the console X.Y.Z` (the version of the release's tag; a pre-release is never sent), and the SHA-256
+  of `maxpack.elf` against that list, downloaded only once the signature checks out. If the console runs an older
+  version, the three files go to it (`PUT /api/self_update/file`), and the console checks them again before it
+  keeps the new version (with the previous one, for **Go back** in its own Settings) and starts it. The line
+  under the button says what came of it: sent, the console already has the latest version, a release that is not
+  signed or does not match, GitHub not reached, a game running or the console busy, a console too old to take an
+  update from the PC (before the version with Settings › Updates: update it once on the console itself), or the
+  console's own words when it refused it.
 - **On the PC** (left) lists the images and `.p5z` of one folder of yours, the library: the first
   level only, not its subfolders. The first time it proposes the destination folder of Convert (**Use this folder**) or
   you choose another; **Read again** lists it again, and reads again a `.p5z` that could not be read

@@ -1419,12 +1419,12 @@ function growFacts(game) {
   return [[t("factGrown"), t("grownTimes")(game.Grown)], [t("factUnused"), t("unusedFact")(size(game.UnusedBytes || 0))]];
 }
 // a row's note that is good news: a repair, or a .p5z grown with nothing else to say (its repair data
-// made again counts as good); and an .exfat verified or unpacked well, with the files of its dump it does not keep
-// said (only a .p5z keeps them)
+// made again counts as good, and so does a name it kept: the DLC went in); and an .exfat verified or unpacked well,
+// with the files of its dump it does not keep said (only a .p5z keeps them)
 function goodNote(row) {
   if (row.state !== "ok") return false;
   if (/^(repaired|repair_not_needed|sent|send_discarded|from_packed|from_packed_kept:\d+|files_skipped:\d+|not_stored:\d+|relaid)$/.test(row.detail)) return true;
-  return /^(grown|nothing_to_do)(; repair_redone)?$/.test(row.detail);
+  return /^(grown|nothing_to_do)(; repair_redone)?(; name_kept)?$/.test(row.detail);
 }
 
 // the row button: DLC packages chosen go to Convert, and each one inside the game of its title ID
@@ -4238,6 +4238,10 @@ function onItem(event) {
   // a .p5z the watched folder made again, which the console has already: it has the older copy
   if (row.redone && row.detail === "send_exists") row.detail = "send_exists_older";
   if (event.out) Object.assign(row, { out: event.out, outSize: event.size || 0, homebrew: !!event.homebrew });
+  // a .p5z that DLC went into took the name that says them ("[+2 DLC]"): it is there now, in every list. One that
+  // could not take it keeps its own, and the user is told once
+  if (event.renamed) movePath(row.path, event.renamed);
+  if (event.state === "ok" && /(^|; )name_kept($|; )/.test(row.detail)) toast(t("nameKeptToast"));
   row.repairSize = event.repair || 0;
   // the names an .exfat of it cannot hold (the first ones; its detail says how many)
   row.names = event.names || [];
@@ -4900,6 +4904,19 @@ async function planRenames() {
   if (state.section === "rename") render();
 }
 
+// movePath: a game took another name, from from to to; it is at the new one in every list that has it, and among the
+// .p5z the Console section was given
+function movePath(from, to) {
+  for (const list of Object.values(state.lists)) {
+    for (const other of list) {
+      if (pathKey(other.path) !== pathKey(from)) continue;
+      other.path = to;
+      if (other.game) other.game = Object.assign({}, other.game, { Path: to });
+    }
+  }
+  state.others = state.others.map(path => (pathKey(path) === pathKey(from) ? to : path));
+}
+
 // renameAll names the games of Rename as shown; a name taken, a file in use or a game that cannot
 // be read is skipped and said
 async function renameAll() {
@@ -4916,15 +4933,7 @@ async function renameAll() {
       const row = rows[n];
       if (result.State === "ok") {
         renamed++;
-        // the game is at its new name, in every list that has it, and among the .p5z the Console section was given
-        for (const list of Object.values(state.lists)) {
-          for (const other of list) {
-            if (pathKey(other.path) !== pathKey(result.From)) continue;
-            other.path = result.To;
-            if (other.game) other.game = Object.assign({}, other.game, { Path: result.To });
-          }
-        }
-        state.others = state.others.map(path => (pathKey(path) === pathKey(result.From) ? result.To : path));
+        movePath(result.From, result.To);
       }
       Object.assign(row, { state: result.State, detail: result.State === "ok" ? "" : result.Detail });
     });

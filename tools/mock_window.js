@@ -346,9 +346,24 @@ const mock = `
           // what the reviewer found of it is done: the newer dump is in it now, or its DLC
           if (reviews[grown]) reviews[grown] = reviews[grown].filter(found => found.code !== (mode === "update" ? "newer_version" : "missing_dlc"));
           if (mode === "update" && grown === reviewP5z) games[grown].Version = "01.004.000";
+          // DLC went in: it takes the name that says them, "[+2 DLC]", as the window renames it
+          let renamed = "";
+          if (mode === "add_dlc") {
+            const added = (item.Grow || []).map((path, n) => ({ ContentID: "UP0001-" + (games[grown].TitleID || "PPSA00000") + "_00-ADDEDDLC" + String(n).padStart(8, "0"), Data: true, Size: 900000000, Folder: "Image0" }));
+            games[grown].DLC = [...(games[grown].DLC || []), ...added];
+            // the reviewer counts the DLC it carries now
+            const carried = { code: "carries_dlc", count: games[grown].DLC.length };
+            reviews[grown] = [...(reviews[grown] || []).filter(found => found.code !== "carries_dlc"), carried];
+            const to = grown.replace(/( \\[\\+\\d+ DLC\\])?\\.p5z$/i, " [+" + games[grown].DLC.length + " DLC].p5z");
+            if (to !== grown) {
+              games[to] = Object.assign({}, games[grown], { Path: to });
+              reviews[to] = reviews[grown];
+              renamed = to;
+            }
+          }
           q.sum.Done++;
           if (q.opts.Repair) { q.sum.Protected++; q.sum.ProtectedSize += 40000000; }
-          emit("job:item", { i, state: "ok", detail: q.opts.Repair ? "grown; repair_redone" : "grown" });
+          emit("job:item", { i, state: "ok", detail: q.opts.Repair ? "grown; repair_redone" : "grown", renamed: renamed || undefined });
           step();
           return;
         }

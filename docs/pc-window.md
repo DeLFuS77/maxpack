@@ -833,7 +833,10 @@ uses all the threads.
   version of the game
   (a folder, or an image or package) and adds only the files it changes (`maxpack update`). Only what is
   new is written, at the end of the `.p5z`; then it is verified and, when it had repair data of its own,
-  they are made again of the same share. Each runs with its bar (Adding, then Verifying), **Cancel** and
+  they are made again of the same share. Once DLC went in, the `.p5z` takes the name that says them, by the
+  template of Settings (`Game [PPSA00000] [+2 DLC].p5z`), with its repair data, and its row in every list
+  follows it; a name it has already stays. When another file has that name, or it cannot be renamed, it keeps
+  its own, nothing is replaced, and a notice says so: the DLC went in all the same. Each runs with its bar (Adding, then Verifying), **Cancel** and
   the end card, which says that a `.p5z` that grew plays from the `.p5z` with MaxPack for the console
   and needs ampr-emu-ng v0.5.1-maxpack.2 or later. Cancelled, failed or cut by a power cut, the `.p5z`
   stays as it was (the engine undoes the append; a power cut, the next time the `.p5z` is read, with a

@@ -625,6 +625,8 @@ texts.it = {
   detail_grown_unverified: "è cresciuto: il nuovo è andato nel .p5z, ma la sua verifica è stata annullata (Verifica, sulla sua scheda, lo controlla)",
   detail_nothing_to_do: "aveva già tutto questo: non è stato aggiunto nulla",
   detail_repair_redone: "i suoi dati di riparazione sono stati rifatti",
+  detail_name_kept: "il nome resta quello di prima: un altro file ha già quello nuovo, o non è stato possibile cambiarlo",
+  nameKeptToast: "Il DLC è dentro. Il file mantiene il suo nome: un altro file ha già quello nuovo, o non è stato possibile cambiarlo.",
   detail_busy: "un altro programma ha aperto questo .p5z (un altro MaxPack che lo modifica, Esplora file che ne crea la copertina o un antivirus): riprova tra un momento",
   detail_grow_no_space: "non c'è spazio sulla sua unità per ciò che aggiunge: il .p5z è com'era",
   detail_grow_too_big: "il .p5z supererebbe 4 GiB, che FAT32 non accetta: è com'era",

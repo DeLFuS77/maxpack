@@ -133,3 +133,40 @@ func TestPageOfferUpdate(t *testing.T) {
   if ($("done-tile-speed").textContent !== "—") say("a speed is claimed: " + $("done-tile-speed").textContent);
 `)
 }
+
+// TestPageRenamedAfterAddDLC: a .p5z that DLC went into took the name that says them, and the window said where it is
+// now (renamed, with its end): the row of Details and every other row of it are there now, as Rename leaves them, and
+// so is the .p5z the Console section was given. One that kept its name says so once, in a toast, and the row's note
+// still counts as good news: the DLC went in.
+func TestPageRenamedAfterAddDLC(t *testing.T) {
+	runPage(t, `
+  if (typeof t("detail_name_kept") !== "string" || typeof t("nameKeptToast") !== "string" || !t("nameKeptToast")) say("no texts for a name kept");
+  const before = "E:/Salt Fen [PPSA20001].p5z", after = "E:/Salt Fen [PPSA20001] [+1 DLC].p5z";
+  const game = { Name: "Salt Fen", TitleID: "PPSA20001", Kind: "p5z", Path: before };
+  const row = { path: before, section: "details", game, warnings: [], state: "", detail: "", error: "" };
+  const other = { path: before, section: "verify", game: Object.assign({}, game), warnings: [], state: "", detail: "", error: "" };
+  state.lists.details = [row];
+  state.lists.verify = [other];
+  state.others = [before, "E:/Copper Vale.p5z"];
+  state.job = { section: "details", mode: "add_dlc", rows: [row], running: true, early: {} };
+  const toasts = [];
+  toast = text => toasts.push(text);
+  paintRow = () => {};
+  paintSummary = () => {};
+  onItem({ i: 0, state: "growing", detail: "" });
+  if (row.path !== before) say("moved before its end: " + row.path);
+  onItem({ i: 0, state: "ok", detail: "grown", renamed: after });
+  if (row.path !== after || row.game.Path !== after) say("the row of Details: " + row.path + " " + row.game.Path);
+  if (other.path !== after || other.game.Path !== after) say("its row in Verify: " + other.path + " " + other.game.Path);
+  if (state.others.join() !== after + ",E:/Copper Vale.p5z") say("the .p5z of Console: " + state.others);
+  if (toasts.length) say("a toast for a rename: " + toasts);
+  // the name another file has: it stays, and the user is told once
+  row.path = before;
+  row.game = Object.assign({}, game);
+  onItem({ i: 0, state: "ok", detail: "grown; name_kept" });
+  if (row.path !== before) say("a name kept moved it: " + row.path);
+  if (toasts.join("|") !== t("nameKeptToast")) say("the toasts: " + toasts.join("|"));
+  if (!goodNote(row) || !goodNote({ state: "ok", detail: "grown; repair_redone; name_kept" })) say("a name kept is not good news");
+  if (detailText("grown; name_kept") !== t("detail_grown") + "; " + t("detail_name_kept")) say("the note: " + detailText("grown; name_kept"));
+`)
+}

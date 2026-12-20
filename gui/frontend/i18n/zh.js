@@ -625,6 +625,8 @@ texts.zh = {
   detail_grown_unverified: "已扩充：新内容已进入 .p5z，但其校验已取消（可用其卡片上的“校验”检查）",
   detail_nothing_to_do: "它已包含所有这些内容：未添加任何东西",
   detail_repair_redone: "已重新生成其修复数据",
+  detail_name_kept: "名称保持不变：已有其他文件使用新名称，或无法更改",
+  nameKeptToast: "DLC 已加入。文件名称保持不变：已有其他文件使用新名称，或无法更改。",
   detail_busy: "另一个程序打开了此 .p5z（正在更改它的另一个 MaxPack、正在生成封面的资源管理器或杀毒软件）：请稍后再试",
   detail_grow_no_space: "其所在驱动器没有空间容纳新增内容：.p5z 保持原样",
   detail_grow_too_big: ".p5z 将超过 4 GiB，而 FAT32 不支持：保持原样",

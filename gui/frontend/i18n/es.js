@@ -822,6 +822,31 @@ texts.es = {
   consoleUpdateBusy: "La consola está ocupada (hay una actualización, un escaneo o una instalación en marcha): vuelve a intentarlo dentro de un momento.",
   consoleUpdateRefused: "La consola la ha rechazado: no coincide con la firma. No se ha instalado nada.",
   consoleUpdateFailed: detail => "La consola no ha podido instalarla: " + detail,
+  pkgqTitle: "Instalar varios paquetes",
+  pkgqHint: "Añade el .pkg de un juego, sus actualizaciones y sus DLC, en el orden que sea. MaxPack los pone en el orden correcto (juego, actualizaciones, DLC) y los copia a un USB con un número delante de cada nombre. Luego instálalos en la consola desde el Package Installer, empezando por el primero.",
+  pkgqAdd: "Añadir paquetes",
+  pkgqGo: "Copiar a un USB en orden",
+  pkgqClear: "Vaciar",
+  pkgqEmpty: "Todavía no has añadido nada.",
+  pkgqSummary: (n, g, u, d) => {
+    const parts = [];
+    if (g) parts.push(g === 1 ? "un juego" : g + " juegos");
+    if (u) parts.push(u === 1 ? "1 actualización" : u + " actualizaciones");
+    if (d) parts.push(d + " DLC");
+    return n + (n === 1 ? " paquete" : " paquetes") + (parts.length ? ": " + parts.join(", ") : "") + ".";
+  },
+  pkgqNoGame: "Alguna actualización o DLC no tiene su juego en la lista: no pasa nada si el juego ya está en la consola.",
+  pkgqUnreadable: (name, why) => name + ": no se puede usar (" + why + ").",
+  pkgqDuplicate: name => name + ": hay otro juego del mismo título en la lista, así que este se ha dejado fuera.",
+  pkgqNoSpace: name => name + ": no cabe en la unidad.",
+  pkgqCopyFailed: (name, why) => name + ": no se ha podido copiar" + (why ? " (" + why + ")" : "") + ".",
+  pkgqAfterFailed: name => name + ": se ha dejado fuera porque un paquete del mismo juego anterior a este no ha ido.",
+  pkgqProgress: (i, n, pct) => "Copiando " + i + " de " + n + " (" + pct + " %)…",
+  pkgqDone: n => (n === 1 ? "El paquete está" : "Los " + n + " paquetes están") + " en la unidad, en orden. En la consola, instálalos desde el Package Installer, empezando por el primero.",
+  pkgqDoneSome: (copied, total) => copied + " de " + total + " están en la unidad, en orden. Arriba están los demás. Instala los que hay desde el Package Installer, empezando por el primero.",
+  pkgqCancelled: "Parado. Lo que se copió antes está en la unidad.",
+  pkgqNoFolder: "Esa carpeta no existe.",
+  pkgqFailed: why => "No se ha podido hacer: " + why,
   consoleLeft: "Envíos a medias",
   connectTitle: "Conectar con la consola",
   connectIntro: "La dirección de la PS5 en tu red y las 6 cifras que enseña MaxPack para la consola en sus Ajustes › Recibir juegos del PC. Ajustes también las guarda.",

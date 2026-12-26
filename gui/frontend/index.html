@@ -176,6 +176,16 @@
         <div class="console-buttons"><button id="connect-save" class="outline" data-t="connectSave"></button><button id="connect-find" data-t="connectFind"></button><button id="connect-cancel" class="quiet" data-t="cancel"></button></div>
         <p class="connect-status" id="connect-status" aria-live="polite" hidden></p>
       </section>
+      <!-- Install several .pkg in the right order: copied to a USB with a number in front (pkgqueue.go) -->
+      <section class="console-card" id="pkgq" aria-labelledby="pkgq-title" hidden>
+        <h2 id="pkgq-title" data-t="pkgqTitle"></h2>
+        <p class="hint plain" data-t="pkgqHint"></p>
+        <p id="pkgq-summary" aria-live="polite"></p>
+        <p class="muted" id="pkgq-note" hidden></p>
+        <ul class="pkgq-problems" id="pkgq-problems"></ul>
+        <p id="pkgq-status" aria-live="polite" hidden></p>
+        <div class="console-buttons"><button id="pkgq-add" class="outline" data-t="pkgqAdd"></button><button id="pkgq-go" data-t="pkgqGo"></button><button id="pkgq-cancel" class="quiet" data-t="cancel" hidden></button><button id="pkgq-clear" class="quiet" data-t="pkgqClear"></button></div>
+      </section>
       <div class="console-cols">
         <section class="console-card" aria-labelledby="on-pc-title">
           <div class="col-head"><h2 id="on-pc-title" data-t="onPc"></h2><button id="library-reread" class="quiet" data-t="libraryReread"></button></div>

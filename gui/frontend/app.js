@@ -156,6 +156,8 @@ const state = {
   connect: { open: false, filled: false, busy: "", text: "", tone: "" },
   // Update MaxPack for the console (UpdateConsole): at work, and what the last one said
   consoleUpdate: { busy: false, text: "", warn: false },
+  // Install several packages (pkgqueue.go): the .pkg given, the plan of their order, what the copy to a USB says
+  pkgq: { paths: [], plan: null, problems: [], busy: false, text: "", warn: false },
   // Delete what arrived of a send left on the console, at work: its name, and the seconds the console asks to wait
   leftDiscard: null,
   // When done: the time the PC shuts down or hibernates at (0: no count), what it does ("off", "hibernate") and
@@ -197,6 +199,8 @@ const canFfpfsc = () => !!(state.setup && state.setup.canFfpfsc);
 const canPkg = () => !!(state.setup && state.setup.canPkg);
 // maxpack-par2, which makes and uses the repair data, as Setup tells it: without it (a build of the
 // window alone) the page offers no repair data, and says why
+// whether the engine says what a .pkg is (Setup's canPkgQueue): without it, the section has no install queue
+const canPkgQueue = () => !!(state.setup && state.setup.canPkgQueue);
 const hasPar2 = () => !!(state.setup && state.setup.par2);
 // the share of repair data Convert gives each .p5z, .exfat or .ffpkg it packs, 0 for none
 const repairOf = () => (state.settings.RepairData && hasPar2() && percents.includes(Number(state.settings.RepairPercent)) ? Number(state.settings.RepairPercent) : 0);
@@ -437,8 +441,12 @@ async function dropped(paths) {
     return;
   }
   if (state.section === "console") {
-    const taken = (paths || []).filter(sendable);
-    if (taken.length < (paths || []).length) toast(t("dropConsoleOnlyP5z"));
+    // a .pkg goes to the install queue, the rest as before
+    const packages = canPkgQueue() ? (paths || []).filter(isPackageFile) : [];
+    const rest = (paths || []).filter(path => !packages.includes(path));
+    const taken = rest.filter(sendable);
+    if (taken.length < rest.length) toast(t("dropConsoleOnlyP5z"));
+    if (packages.length) await pkgqAdd(packages);
     if (taken.length) await openConsoleWith(taken);
     return;
   }
@@ -3915,8 +3923,102 @@ function discardLeft(entry) {
   });
 }
 
+// ---- Install several packages ------------------------------------------------------------------------------
+// the .pkg of a game, its updates and its DLC are put in the order the console installs them in (game, updates, DLC)
+// and copied to a drive with a number in front of each name: the Package Installer of the console lists them so
+const isPackageFile = path => /\.pkg$/i.test(path || "");
+async function pkgqAdd(paths) {
+  const q = state.pkgq;
+  const known = new Set(q.paths.map(pathKey));
+  const fresh = (paths || []).filter(isPackageFile).filter(path => !known.has(pathKey(path)) && known.add(pathKey(path)));
+  if (!fresh.length) return;
+  q.paths = q.paths.concat(fresh);
+  await pkgqScan();
+}
+async function pkgqScan() {
+  const q = state.pkgq;
+  const view = await go.call("PkgQueueScan", q.paths).catch(error => ({ error: "io", message: message(error) }));
+  q.text = "";
+  if (view && view.error) {
+    q.plan = null;
+    q.problems = [];
+    Object.assign(q, { text: t("pkgqFailed")(view.message || view.error), warn: true });
+  } else {
+    q.plan = view.plan;
+    q.problems = view.plan.problems;
+    q.warn = false;
+  }
+  paintPkgq();
+}
+// the one line of a package that does not go, and why
+function pkgqProblemText(problem) {
+  const name = problem.name;
+  switch (problem.reason) {
+    case "unreadable": return t("pkgqUnreadable")(name, problem.detail);
+    case "duplicate_game": return t("pkgqDuplicate")(name);
+    case "no_space": return t("pkgqNoSpace")(name);
+    case "after_failed": return t("pkgqAfterFailed")(name);
+    default: return t("pkgqCopyFailed")(name, problem.detail || "");
+  }
+}
+function paintPkgq() {
+  const q = state.pkgq, section = $("pkgq");
+  section.hidden = !canPkgQueue();
+  if (section.hidden) return;
+  const plan = q.plan, steps = plan ? plan.steps : [];
+  $("pkgq-summary").textContent = steps.length ? t("pkgqSummary")(steps.length, plan.games, plan.updates, plan.dlc) : t("pkgqEmpty");
+  // an update or a DLC whose game is not in the list: said once
+  $("pkgq-note").hidden = !steps.some(step => step.note);
+  $("pkgq-note").textContent = t("pkgqNoGame");
+  $("pkgq-problems").replaceChildren(...q.problems.filter(problem => problem.reason !== "same_file").map(problem => {
+    const li = document.createElement("li");
+    li.textContent = pkgqProblemText(problem);
+    return li;
+  }));
+  $("pkgq-status").hidden = !q.text;
+  $("pkgq-status").textContent = q.text;
+  $("pkgq-status").className = q.warn ? "warning" : "";
+  $("pkgq-add").disabled = q.busy;
+  $("pkgq-go").disabled = q.busy || !steps.length;
+  $("pkgq-cancel").hidden = !q.busy;
+  $("pkgq-clear").disabled = q.busy || (!q.paths.length && !q.text);
+}
+async function pkgqAddClick() {
+  const paths = await go.call("PkgQueueChooseFiles").catch(error => { toast(message(error)); return []; });
+  await pkgqAdd(paths);
+}
+async function pkgqGo() {
+  const q = state.pkgq;
+  if (q.busy || !q.plan || !q.plan.steps.length) return;
+  const dest = await go.call("PkgQueueChooseDest").catch(error => { toast(message(error)); return ""; });
+  if (!dest) return;
+  Object.assign(q, { busy: true, text: "", warn: false });
+  paintPkgq();
+  const view = await go.call("PkgQueuePrepare", q.paths, dest).catch(error => ({ error: "io", message: message(error), problems: [] }));
+  q.busy = false;
+  q.problems = (view && view.problems) || [];
+  if (view.error === "no_dest") Object.assign(q, { text: t("pkgqNoFolder"), warn: true });
+  else if (view.error) Object.assign(q, { text: t("pkgqFailed")(view.message || view.error), warn: true });
+  else if (view.cancelled) Object.assign(q, { text: t("pkgqCancelled"), warn: true });
+  else if (view.copied === view.total) Object.assign(q, { text: t("pkgqDone")(view.copied), warn: false });
+  else Object.assign(q, { text: t("pkgqDoneSome")(view.copied, view.total), warn: true });
+  paintPkgq();
+}
+function pkgqProgress(p) {
+  const q = state.pkgq;
+  if (!q.busy || !p) return;
+  q.text = t("pkgqProgress")(p.index, p.count, p.size ? Math.min(100, Math.floor(100 * p.done / p.size)) : 0);
+  q.warn = false;
+  paintPkgq();
+}
+function pkgqClear() {
+  Object.assign(state.pkgq, { paths: [], plan: null, problems: [], text: "", warn: false });
+  paintPkgq();
+}
+
 // the page of the section: the console at the top, the box that connects to it, the PC's column and the console's
 function paintConsole() {
+  paintPkgq();
   paintConsoleHead();
   paintConnect();
   paintLibrary();
@@ -5485,6 +5587,10 @@ function wire() {
   $("estimate").addEventListener("click", estimateAll);
   // the Console section: the box that connects to the console, the library folder, and the drive to send to
   $("console-update-go").addEventListener("click", updateConsole);
+  $("pkgq-add").addEventListener("click", pkgqAddClick);
+  $("pkgq-go").addEventListener("click", pkgqGo);
+  $("pkgq-cancel").addEventListener("click", () => go.call("PkgQueueCancel").catch(() => {}));
+  $("pkgq-clear").addEventListener("click", pkgqClear);
   $("console-change").addEventListener("click", () => {
     Object.assign(state.connect, { open: true, filled: false, text: "", tone: "" });
     render();
@@ -5641,6 +5747,7 @@ async function main() {
   // the files of the window come by "files:add" once it was asked for what came before: the
   // event is listened to first, so none is lost between the two
   go.on("files:add", addSent);
+  go.on("pkgqueue:progress", pkgqProgress);
   go.on("job:item", onItem);
   setupSaves();
   go.on("job:progress", onProgress);

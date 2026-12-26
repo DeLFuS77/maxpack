@@ -6,6 +6,10 @@ All notable changes to MaxPack are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Install several packages** (Console): add the `.pkg` of a game, its updates and its DLC in any order, and MaxPack puts them in the order the console installs them in (game, updates, DLC) and copies them to a USB with a number in front of each name, for the Package Installer. A package that cannot go is told in one line and the other games go on. The engine has a new command, `maxpack pkginfo`, that says what each package is from its headers only. Nothing is installed from the PC yet; not tried on a console.
+
 ## [1.7.0] - 2026-12-20
 
 The first stable version with the **Saves** section. It holds everything in the pre-release 1.7.0-beta.2 below (1.7.0-beta.1 built no packages) and the changes here to it. Saves needs MaxPack for the console 1.6.0 or newer. What has and has not been tried on a console is listed in [docs/saves.md](docs/saves.md#12-what-has-been-tried).

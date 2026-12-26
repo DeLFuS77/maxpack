@@ -822,6 +822,31 @@ texts.en = {
   consoleUpdateBusy: "The console is busy (an update, a scan or an install is running): try again in a moment.",
   consoleUpdateRefused: "The console refused it: it does not match the signature. Nothing was installed.",
   consoleUpdateFailed: detail => "The console could not install it: " + detail,
+  pkgqTitle: "Install several packages",
+  pkgqHint: "Add the .pkg of a game, its updates and its DLC, in any order. MaxPack puts them in the right order (game, updates, DLC) and copies them to a USB drive with a number in front of each name. Then install them on the console from the Package Installer, from the first.",
+  pkgqAdd: "Add packages",
+  pkgqGo: "Copy to a USB in order",
+  pkgqClear: "Clear",
+  pkgqEmpty: "Nothing added yet.",
+  pkgqSummary: (n, g, u, d) => {
+    const parts = [];
+    if (g) parts.push(g === 1 ? "a game" : g + " games");
+    if (u) parts.push(u === 1 ? "1 update" : u + " updates");
+    if (d) parts.push(d + " DLC");
+    return n + (n === 1 ? " package" : " packages") + (parts.length ? ": " + parts.join(", ") : "") + ".";
+  },
+  pkgqNoGame: "Some updates or DLC have no game in the list: that is fine if the game is on the console already.",
+  pkgqUnreadable: (name, why) => name + ": it cannot be used (" + why + ").",
+  pkgqDuplicate: name => name + ": there is another game of the same title in the list, so this one was left out.",
+  pkgqNoSpace: name => name + ": there is no room for it on the drive.",
+  pkgqCopyFailed: (name, why) => name + ": it could not be copied" + (why ? " (" + why + ")" : "") + ".",
+  pkgqAfterFailed: name => name + ": left out, because a package of the same game before it did not go.",
+  pkgqProgress: (i, n, pct) => "Copying " + i + " of " + n + " (" + pct + " %)…",
+  pkgqDone: n => n + (n === 1 ? " package is" : " packages are") + " on the drive, in order. On the console, install them from the Package Installer, starting with the first.",
+  pkgqDoneSome: (copied, total) => copied + " of " + total + " are on the drive, in order. The others are above. Install the ones that are there from the Package Installer, starting with the first.",
+  pkgqCancelled: "Stopped. What was copied before is on the drive.",
+  pkgqNoFolder: "That folder is not there.",
+  pkgqFailed: why => "It could not be done: " + why,
   consoleLeft: "Sends left halfway",
   connectTitle: "Connect to the console",
   connectIntro: "The address of the PS5 on your network, and the 6 digits MaxPack for the console shows in its Settings › Receive games from the PC. Settings keeps them too.",

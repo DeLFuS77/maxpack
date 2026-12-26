@@ -1185,6 +1185,31 @@ the console has, and sends it what it lacks. It reads, never writes: nothing is 
 - **The code** goes only to `maxpack-core`, in its environment, never on a command line, into a log or
   into **Copy report**.
 
+### Install several packages
+
+A game on the console is often several `.pkg`: the game, its updates and its DLC, and they only install in that order. The
+Console section has a card, **Install several packages**, that puts them in order. Add the `.pkg` with **Add packages**,
+or drop them on the Console section, in any order; the card says only how many there are of each kind ("4 packages: a game,
+1 update, 2 DLC.") and one line for each package that cannot go (one the engine cannot read, a second game of the same title).
+
+**Copy to a USB in order** asks for a folder (the root of the USB the Package Installer of the console reads) and copies
+the packages there with their place in front of each name: `01-game.pkg`, `02-update.pkg`, `03-dlc.pkg`. Nothing is
+installed from the PC and nothing is sent to the console: the installation is the console's, from **Debug Settings › Game ›
+Package Installer**, starting with the first.
+
+- **The order**: each game in the order given, and after it its updates (the oldest first, by the app version in the file
+  name, `-A0105-`, else by name with its numbers as numbers), then its DLC. The engine says what each package is with
+  `maxpack pkginfo`, from its headers only (a few KiB of each), so adding a hundred is quick.
+- **A game that is not in the list**: its updates and DLC still go, after the games, with one line saying so; the game may be
+  on the console already. A package with no title MaxPack can read goes the same way.
+- **If one fails**: a package that cannot be copied (no room, a write error) is left out together with the later packages
+  of its game, which would fail on the console without it; the other games go on, and each problem is one line. One that is
+  in the folder already with the same size is not copied again, so the same button resumes after a full drive.
+- **Stop** ends the copy at once and takes away the package being copied; what was copied before stays.
+- **What has not been tried**: that the Package Installer lists the files by their numbers, in that order, and the update's
+  header: the engine reads an update's (`\x7FLIH`) content ID by looking for it in the first 64 KiB, because no update package
+  was at hand to read its layout from.
+
 ### Saves
 
 **Saves** in the menu works with MaxPack for the console, which does the work on the saves: the window asks it

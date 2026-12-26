@@ -504,6 +504,9 @@ label.check.top input { margin-top: 2px; }
 .console-update-text { display: flex; flex-direction: column; gap: 2px; flex: 1 1 18rem; min-width: 0; }
 .console-update-text small { font-size: 12px; }
 #console-update-msg.warning { color: var(--warn); }
+.pkgq-problems { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; color: var(--warn); font-size: 13px; }
+.pkgq-problems:empty { display: none; }
+#pkgq-status.warning { color: var(--warn); }
 /* the box that connects to the console */
 #console-connect { border-top: 3px solid var(--accent); }
 #console-connect h2 { margin-bottom: 4px; }

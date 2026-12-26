@@ -1535,6 +1535,19 @@ image without
 the code `not_maxpack` and exit code 1. `info` still describes it. One whose layout or `maxpack.sums` is
 damaged cannot be checked against it either: both stop with what is wrong, the code `invalid` and exit code 1.
 
+### `pkginfo`: what a PS5 package is
+
+```
+maxpack pkginfo <a.pkg> [b.pkg ...]
+```
+
+Prints one JSON array with an object for each package, in the order given: `{"path", "kind", "content_id", "title_id"}`
+(`kind` is `game`, `update` or `dlc`), or `{"path", "error"}` for one it cannot use (a PS4 or retail package, not a package, damaged).
+It reads only the headers (a few KiB), decrypts nothing and takes no passcode. A game's and a DLC's content ID is in the
+header of the package; an update's (`\x7FLIH`) is looked for in its first 64 KiB, and is `""` when none is found. The window
+uses it to put several packages in the order the console installs them in (see
+[Install several packages](pc-window.md#install-several-packages)). The exit code is 0 when it answered, whatever it said of each.
+
 ### `send`: a `.p5z` or an image to the console
 
 `maxpack send` sends a `.p5z` or an image (`.exfat`, `.ffpkg`, `.ffpfs`, `.ffpfsc`) to MaxPack for the console over

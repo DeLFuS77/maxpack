@@ -733,7 +733,7 @@ int mp_fpkg_peek(const char *path, mp_pkg_peek_info *out, mp_err *e) {
     if (got >= 4 && !memcmp(h, "\x7F" "CNT", 4)) {
         mp_err_set(e, "%s: a PS4 package: it is not for the PS5", name);
     } else if (got >= 4 && !memcmp(h, "\x7F" "LIH", 4)) {
-        // an update: nothing of its layout is read but a content ID, where it is in the first 64 KiB
+        // an update: only its content ID is read, from the inner CNT header or else found in the first 64 KiB
         out->kind = MP_PKG_UPDATE;
         uint8_t *buf = malloc(MP_FPKG_BLOCK);
         if (!buf) {
@@ -741,7 +741,16 @@ int mp_fpkg_peek(const char *path, mp_pkg_peek_info *out, mp_err *e) {
             goto done;
         }
         size_t n = 0;
-        if (mp_image_pread(img, buf, MP_FPKG_BLOCK, 0, &n, e) == 0) {
+        // the update's LIH header holds, at 0x30, where an inner CNT header sits; its content ID is at 0x40
+        uint64_t inner = got >= 0x38 ? le64(h + 0x30) : 0;
+        uint8_t c[0x80];
+        if (inner && in_range(inner, sizeof c, img->size) && read_exact(img, c, sizeof c, inner, NULL) == 0 &&
+            !memcmp(c, "\x7F" "CNT", 4) && content_id_at(c + 0x40, 36)) {
+            memcpy(out->content_id, c + 0x40, 36);
+            out->content_id[36] = 0;
+            peek_title(out);
+            rc = 0;
+        } else if (mp_image_pread(img, buf, MP_FPKG_BLOCK, 0, &n, e) == 0) {
             for (size_t i = 0; i + 36 <= n; i++)
                 if (content_id_at(buf + i, n - i)) {
                     memcpy(out->content_id, buf + i, 36);

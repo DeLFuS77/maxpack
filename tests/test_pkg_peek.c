@@ -56,6 +56,19 @@ MP_TEST(peek_update) {
     MP_CHECK(k.kind == MP_PKG_UPDATE);
     MP_CHECK_STR(k.content_id, "EP9000-PPSA07654_00-UPDATENAME000000");
     MP_CHECK_STR(k.title_id, "PPSA07654");
+    // a real update (Phantom Blade Zero's) has none there: its LIH header points, at 0x30, to an inner CNT header
+    // that is past the first 64 KiB, and the content ID is at 0x40 of that one
+    static uint8_t big[0x30000];
+    memset(big, 0, sizeof big);
+    memcpy(big, "\x7F" "LIH", 4);
+    big[0x30] = 0x00, big[0x31] = 0x00, big[0x32] = 0x02; // 0x20000, little-endian
+    memcpy(big + 0x20000, "\x7F" "CNT", 4);
+    memcpy(big + 0x20040, "UB2134-PPSA34579_00-0622032276386943", 36);
+    MP_CHECK(mp_write_file(TMP "/real.pkg", big, sizeof big, &e) == 0);
+    MP_CHECK(mp_fpkg_peek(TMP "/real.pkg", &k, &e) == 0);
+    MP_CHECK(k.kind == MP_PKG_UPDATE);
+    MP_CHECK_STR(k.content_id, "UB2134-PPSA34579_00-0622032276386943");
+    MP_CHECK_STR(k.title_id, "PPSA34579");
 }
 
 MP_TEST(peek_refusals) {

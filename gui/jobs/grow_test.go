@@ -50,6 +50,12 @@ func TestPlanGrow(t *testing.T) {
 	if p.Need < 3000 {
 		t.Errorf("add needs %d", p.Need)
 	}
+	// told to, a dlc_emu file takes the place of the one the game has
+	it.Force = true
+	if args := PlanGrow([]Item{it}, Options{Mode: ModeAddDLC}, newFS())[0].Args; !slices.Contains(args, "--replace") || slices.Contains(args, "--force") {
+		t.Errorf("add, replacing: %v", args)
+	}
+	it.Force = false
 	dump := filepath.Join(dir, "v2")
 	os.MkdirAll(dump, 0o755)
 	os.WriteFile(filepath.Join(dump, "eboot.bin"), make([]byte, 5000), 0o644)
@@ -148,6 +154,35 @@ func TestGrowRun(t *testing.T) {
 		if got := growFailure(code); got != want {
 			t.Errorf("%s: %s", code, got)
 		}
+	}
+}
+
+// A dlc_emu setup given to Add DLC…: the engine puts it in, and the row says so; a file the game has already
+// in its place stops it, the row naming that file, until it is told to replace it.
+func TestGrowEmu(t *testing.T) {
+	t.Setenv(fakecore.Env, "mostly")
+	dir := t.TempDir()
+	items := existing(t, dir, 1)
+	items[0].Grow = []string{filepath.Join(dir, "dlc_emu")}
+	info := filepath.Join(t.TempDir(), "info.json")
+	if err := os.WriteFile(info, []byte(`{"Game A.p5z":{"kind":"p5z","name":"Game A"}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(fakecore.InfoEnv, info)
+	o := Options{Mode: ModeAddDLC}
+	rec := newRecorder()
+	(&Runner{Core: os.Args[0], OnItem: rec.item}).Run(context.Background(), PlanGrow(items, o, newFS()), o)
+	if state, detail := rec.last(0); state != StateError || detail != "emu_taken: libSceAppContent.sprx" {
+		t.Errorf("a file of its own there: %s %q", state, detail)
+	}
+	if data, _ := os.ReadFile(items[0].Path); strings.HasSuffix(string(data), "+grown") {
+		t.Error("it grew all the same")
+	}
+	items[0].Force = true
+	rec = newRecorder()
+	(&Runner{Core: os.Args[0], OnItem: rec.item}).Run(context.Background(), PlanGrow(items, o, newFS()), o)
+	if state, detail := rec.last(0); state != StateOK || detail != "grown; emu_added" {
+		t.Errorf("replacing it: %s %q", state, detail)
 	}
 }
 
@@ -365,5 +400,50 @@ func copyTree(t *testing.T, from, to string) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+// With the real engine: a dlc_emu setup goes into a .p5z whose fakelib/ has a libSceAppContent.sprx of its own.
+// It stops first, naming that file; told to replace it, it goes in, and the .p5z is named after the DLC its
+// dlc_emu.ini lists.
+func TestGrowEmuReal(t *testing.T) {
+	engine, fixtures := needCore(t)
+	dir := t.TempDir()
+	game := filepath.Join(dir, "game")
+	copyTree(t, filepath.Join(fixtures, "game"), game)
+	os.MkdirAll(filepath.Join(game, "fakelib"), 0o755)
+	os.WriteFile(filepath.Join(game, "fakelib", "libSceAppContent.sprx"), []byte("the backport's own\n"), 0o644)
+	p5z := filepath.Join(dir, "Game [PPSA00000].p5z")
+	if _, _, err := core.RunWith(context.Background(), engine, []string{"pack", game, "-o", p5z, "--p5z", "--threads", "2"}, core.RunOptions{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	emu := filepath.Join(dir, "dlc_emu")
+	os.MkdirAll(filepath.Join(emu, "fakelib"), 0o755)
+	os.WriteFile(filepath.Join(emu, "dlc_emu.ini"), []byte("[PSAL]\ncontent_id=UP0000-PPSA00000_00-MAXPACKLICENSE01\n"), 0o644)
+	os.WriteFile(filepath.Join(emu, "fakelib", "libSceAppContent.sprx"), []byte("dlc_emu's\n"), 0o644)
+	os.WriteFile(filepath.Join(emu, "libSceGameUpdate.sprx"), []byte("dlc_emu's too\n"), 0o644)
+	it, err := Describe(engine, p5z)
+	if err != nil {
+		t.Fatal(err)
+	}
+	it.Grow = []string{emu}
+	o := Options{Mode: ModeAddDLC}
+	rec := newRecorder()
+	(&Runner{Core: engine, OnItem: rec.item}).Run(context.Background(), PlanGrow([]Item{it}, o, newFS()), o)
+	if state, detail := rec.last(0); state != StateError || detail != "emu_taken: libSceAppContent.sprx" {
+		t.Fatalf("a file of its own there: %s %q", state, detail)
+	}
+	it.Force = true
+	rec = newRecorder()
+	renamed := ""
+	(&Runner{Core: engine, OnItem: rec.item, OnRenamed: func(_ int, to string) { renamed = to }}).Run(context.Background(), PlanGrow([]Item{it}, o, newFS()), o)
+	if state, detail := rec.last(0); state != StateOK || detail != "grown; emu_added" {
+		t.Fatalf("replacing it: %s %q", state, detail)
+	}
+	if !strings.HasSuffix(renamed, " [+1 DLC].p5z") {
+		t.Errorf("its name after: %q", renamed)
+	}
+	if it, err = Describe(engine, renamed); err != nil || len(it.DLC) != 1 || it.Grown != 1 {
+		t.Errorf("after: %+v %v", it, err)
 	}
 }

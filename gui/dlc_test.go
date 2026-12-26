@@ -44,6 +44,9 @@ func TestChooseDLCNeedsTheWindow(t *testing.T) {
 	if _, err := (&App{}).ChooseDLC(); !errors.Is(err, errNoWindow) {
 		t.Errorf("without a window: %v", err)
 	}
+	if _, err := (&App{}).ChooseAddDLC(); !errors.Is(err, errNoWindow) {
+		t.Errorf("Add DLC… without a window: %v", err)
+	}
 }
 
 // With the real engine, Details of a DLC says it is one, and of a .p5z made with DLC, which ones it

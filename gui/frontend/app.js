@@ -1031,6 +1031,9 @@ function partText(part, mode) {
   // a .pkg the engine refused as bad input, not of a damaged MaxPack image: its reason, in the engine's words
   found = /^pkg_bad_input:\s*([\s\S]*)$/.exec(part);
   if (found) return t("detail_pkg_bad_input")(found[1]);
+  // a file of the game where one of a dlc_emu setup goes: its name
+  found = /^emu_taken(?:: (.+))?$/.exec(part);
+  if (found) return t("detail_emu_taken")(found[1] || "");
   found = /^watch_(other|older)_version: (\S+) (\S+)$/.exec(part);
   if (found) return t("detail_watch_" + found[1] + "_version")(found[2], found[3]);
   found = /^([a-z][a-z0-9_]*)(?:: ([\s\S]*))?$/.exec(part);
@@ -1212,8 +1215,9 @@ function dlcFacts(game) {
 // ---- a .p5z of Details that grows: DLC added to it, or a new dump of its game ---------------------
 
 // Add DLC… and Update the game… of the card of a .p5z: what to add is chosen (DLC packages or
-// folders; the new dump as a folder, or as an image or package), and then it grows in its place, a
-// queue of its own with its bar, its cancel and its end card
+// folders, or a dlc_emu setup the user brings: dlc_emu.ini and its .sprx, or their folder; the new dump as
+// a folder, or as an image or package), and then it grows in its place, a queue of its own with its bar,
+// its cancel and its end card
 async function growRow(row, kind) {
   if (state.busy || !row.game || row.game.Kind !== "p5z") return;
   const dlc = kind === "add_dlc";
@@ -1223,20 +1227,22 @@ async function growRow(row, kind) {
   $("grow-folder").textContent = t("growFolder");
   const answer = await ask($("grow-dialog"));
   if (answer !== "files" && answer !== "folder") return;
-  const chosen = answer === "folder" ? go.call("ChooseFolder", "convert") : dlc ? go.call("ChooseDLC") : go.call("ChooseFiles", "convert");
+  const chosen = answer === "folder" ? go.call("ChooseFolder", dlc ? "dlc" : "convert") : dlc ? go.call("ChooseAddDLC") : go.call("ChooseFiles", "convert");
   const paths = await chosen.catch(error => { toast(message(error)); return []; });
   if (!paths || !paths.length) return;
   // the new dump is one: the first chosen
   Object.assign(row, { grow: dlc ? paths : [paths[0]], growKind: kind, force: false });
   startQueue(kind, [row]);
 }
-// an update that stopped because more than half of the game changed can go on, when the user says so
-const canGrowAnyway = row => row.section === "details" && row.state === "error" && row.growKind === "update" && !!row.grow
-  && /(^|; )mostly_changed($|; )/.test(row.detail);
+// an update that stopped because more than half of the game changed can go on, when the user says so; and DLC
+// added that stopped because the game has a file of its own where one of a dlc_emu setup goes can replace it
+const canGrowAnyway = row => row.section === "details" && row.state === "error" && !!row.grow
+  && (row.growKind === "update" ? /(^|; )mostly_changed($|; )/ : /(^|; )emu_taken(: [^;]*)?($|; )/).test(row.detail);
+const growAnywayText = row => t(row.growKind === "update" ? "growAnyway" : "growReplace");
 function growAnyway(row) {
   if (!canGrowAnyway(row) || state.busy) return;
   row.force = true;
-  startQueue("update", [row]);
+  startQueue(row.growKind === "update" ? "update" : "add_dlc", [row]);
 }
 
 // ---- the reviewer of Details: what the window found of a game, each with the one button that does it --------------
@@ -1436,7 +1442,7 @@ function growFacts(game) {
 function goodNote(row) {
   if (row.state !== "ok") return false;
   if (/^(repaired|repair_not_needed|sent|send_discarded|from_packed|from_packed_kept:\d+|files_skipped:\d+|not_stored:\d+|relaid)$/.test(row.detail)) return true;
-  return /^(grown|nothing_to_do)(; repair_redone)?(; name_kept)?$/.test(row.detail);
+  return /^(grown|nothing_to_do)(; emu_added)?(; repair_redone)?(; name_kept)?$/.test(row.detail);
 }
 
 // the row button: DLC packages chosen go to Convert, and each one inside the game of its title ID
@@ -1609,7 +1615,7 @@ function paintRow(row) {
   discard.disabled = state.busy;
   const anyway = tr.querySelector(".grow-anyway");
   anyway.hidden = !canGrowAnyway(row);
-  anyway.textContent = t("growAnyway");
+  anyway.textContent = growAnywayText(row);
   anyway.disabled = state.busy;
   const compare = tr.querySelector(".compare");
   compare.hidden = !canCompare(row) || (running() && state.job.rows.includes(row));

@@ -188,6 +188,9 @@ func pathKey(path string) string {
 // game. Each comes once, in the order given, and by name within a folder.
 func (a *App) Expand(paths []string, section string) []string {
 	found := []string{}
+	if section == "dlc" {
+		return a.expandDLC(paths)
+	}
 	k, ok := sectionTakes[section]
 	if !ok {
 		return found
@@ -224,6 +227,60 @@ func (a *App) Expand(paths []string, section string) []string {
 		take(filepath.Clean(path), true)
 	}
 	return found
+}
+
+// expandDLC gives what Add DLC… takes among the paths: a dlc_emu setup the user brings (isEmu) as it is, and the
+// rest as Convert takes it (DLC packages, dumped DLC folders), in the order given.
+func (a *App) expandDLC(paths []string) []string {
+	found := []string{}
+	seen := map[string]bool{}
+	for _, path := range paths {
+		got := []string{path}
+		if !isEmu(path) {
+			got = a.Expand([]string{path}, "convert")
+		}
+		for _, p := range got {
+			if key := pathKey(p); !seen[key] {
+				seen[key] = true
+				found = append(found, p)
+			}
+		}
+	}
+	return found
+}
+
+// emuFile is a file of a dlc_emu setup by its name: dlc_emu.ini, or a .sprx library.
+func emuFile(name string) bool {
+	return strings.EqualFold(name, "dlc_emu.ini") || strings.EqualFold(filepath.Ext(name), ".sprx")
+}
+
+// isEmu is a dlc_emu setup, as the engine's add takes it: a file emuFile names, or a folder that is not a dump
+// with one of those at its top, or a .sprx in its fakelib/.
+func isEmu(path string) bool {
+	info, err := os.Stat(path)
+	switch {
+	case err != nil:
+		return false
+	case !info.IsDir():
+		return emuFile(filepath.Base(path))
+	case isDump(path):
+		return false
+	}
+	entries, _ := os.ReadDir(path)
+	for _, entry := range entries {
+		if !entry.IsDir() && emuFile(entry.Name()) {
+			return true
+		}
+		if entry.IsDir() && strings.EqualFold(entry.Name(), "fakelib") {
+			inside, _ := os.ReadDir(filepath.Join(path, entry.Name()))
+			for _, lib := range inside {
+				if !lib.IsDir() && strings.EqualFold(filepath.Ext(lib.Name()), ".sprx") {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // engine is maxpack-core: the one the tests give, else the one next to the program.
@@ -827,16 +884,27 @@ func (a *App) ChooseFiles(section string) ([]string, error) {
 // Convert among them: the page tells a DLC from a game once the engine reads it, and puts it with
 // the game of its title ID. A dumped DLC folder is added as any folder is.
 func (a *App) ChooseDLC() ([]string, error) {
+	return a.chooseDLC("*.pkg", "convert")
+}
+
+// ChooseAddDLC asks, for Add DLC… of a .p5z, for DLC packages and the files of a dlc_emu setup the user brings
+// (dlc_emu.ini, *.sprx), and gives what of them Add DLC… takes (see expandDLC).
+func (a *App) ChooseAddDLC() ([]string, error) {
+	// *.ini and not dlc_emu.ini: some systems' dialogs take only extensions (expandDLC leaves out any other .ini)
+	return a.chooseDLC("*.pkg;*.ini;*.sprx", "dlc")
+}
+
+func (a *App) chooseDLC(pattern, section string) ([]string, error) {
 	if a.ctx == nil {
 		return []string{}, errNoWindow
 	}
 	paths, err := wailsruntime.OpenMultipleFilesDialog(a.ctx, wailsruntime.OpenDialogOptions{
-		Filters: []wailsruntime.FileFilter{{DisplayName: "*.pkg", Pattern: "*.pkg"}},
+		Filters: []wailsruntime.FileFilter{{DisplayName: strings.ReplaceAll(pattern, ";", ", "), Pattern: pattern}},
 	})
 	if err != nil {
 		return []string{}, err
 	}
-	return a.Expand(paths, "convert"), nil
+	return a.Expand(paths, section), nil
 }
 
 // ChooseFolder asks for folders, several at once where the dialog of the system takes them (on

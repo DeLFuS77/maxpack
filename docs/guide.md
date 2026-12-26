@@ -1408,6 +1408,20 @@ maxpack compact "D:\games\MyGame [PPSA00000].p5z" -o "D:\games\MyGame compact.p5
   same checks as `pack --dlc`; a `.p5z` whose `dlc_emu.ini` MaxPack did not write (a game's own, written
   by hand) is refused (`dlc_has_ini`), and so is a DLC it has already. The game's files are not read
   again: only the DLC.
+- **`add` with a dlc_emu setup** you bring (MaxPack has none of its files): `--dlc` also takes a file
+  named `dlc_emu.ini`, which goes to the game's root, a `.sprx`, which goes to `fakelib/`, or a folder that
+  is not a DLC (no `sce_sys/param.json`) with those at its top or in its `fakelib/` (anything else in it is
+  left out). A file the game has already with the same bytes stays as it is; a different one stops it and
+  nothing is written (`emu_taken`; with `--progress json` the result says the game's file in `file`), unless
+  `--replace` is given. Its `dlc_emu.ini` must list a DLC dlc_emu takes (`emu_ini_bad`) and does not go with
+  DLC to add (`emu_with_dlc`: MaxPack writes that file for them); two different files for one place stop it
+  (`emu_twice`); a `dlc_emu.ini` that replaces the game's must still list the DLC with files of their own the
+  game's lists, in the same folders (`emu_drops_dlc`). The `.sprx` may go with DLC: MaxPack then writes the `dlc_emu.ini` of the DLC as ever. The
+  result says how many files went in (`emu_files`).
+
+  ```
+  maxpack add "D:\games\MyGame [PPSA00000].p5z" --dlc "D:\dlc_emu"
+  ```
 - **`update`** makes the `.p5z` the new dump given (a folder, an image or a package). It must be a game,
   with its `eboot.bin` (a DLC, as a folder or a package, is refused: `not_a_game`; DLC go in with `add`),
   the same game, by the title ID of its `param.json` (`other_game`; none: `no_title_id`), in another

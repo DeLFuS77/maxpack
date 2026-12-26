@@ -113,3 +113,27 @@ func TestPageGrowChoiceIsNoWarning(t *testing.T) {
 		t.Errorf("the grow dialog: %q", found)
 	}
 }
+
+// TestPageGrowEmu: Add DLC… takes a dlc_emu setup. A file of its own the game has where one goes stops it, the
+// row naming that file, and then (only then) it can go on replacing it; the rest is said in the page's words.
+func TestPageGrowEmu(t *testing.T) {
+	runPage(t, `
+  const p5z = { Name: "Copper Vale", TitleID: "PPSA00000", Kind: "p5z", OriginalSize: 1000 };
+  const row = { path: "D:/g.p5z", section: "details", game: p5z, warnings: [], state: "error", detail: "emu_taken: libSceAppContent.sprx",
+    error: "", grow: ["D:/dlc_emu"], growKind: "add_dlc", force: false };
+  if (!canGrowAnyway(row)) say("a file of the game in the way cannot be replaced");
+  if (growAnywayText(row) !== t("growReplace")) say("its button: " + growAnywayText(row));
+  for (const [k, v] of [["state", "ok"], ["detail", "emu_ini_bad"], ["detail", "emu_drops_dlc"], ["section", "verify"]]) {
+    if (canGrowAnyway(Object.assign({}, row, { [k]: v }))) say("it can replace with " + k + " = " + v);
+  }
+  const update = Object.assign({}, row, { growKind: "update", detail: "mostly_changed" });
+  if (growAnywayText(update) !== t("growAnyway")) say("the update's button: " + growAnywayText(update));
+  if (detailText("emu_taken: libSceAppContent.sprx") !== t("detail_emu_taken")("libSceAppContent.sprx")) say("emu_taken: " + detailText("emu_taken: libSceAppContent.sprx"));
+  if (!/libSceAppContent\.sprx/.test(detailText("emu_taken: libSceAppContent.sprx"))) say("the file is not named");
+  for (const code of ["emu_twice", "emu_ini_bad", "emu_with_dlc", "emu_drops_dlc", "emu_added"]) {
+    if (detailText(code) !== t("detail_" + code)) say("the detail " + code + ": " + detailText(code));
+  }
+  if (!goodNote({ state: "ok", detail: "grown; emu_added" }) || !goodNote({ state: "ok", detail: "grown; emu_added; repair_redone; name_kept" })) say("dlc_emu added is not good news");
+  if (!/dlc_emu/.test(t("growDlcText"))) say("the choice does not say dlc_emu: " + t("growDlcText"));
+`)
+}

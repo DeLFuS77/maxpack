@@ -8,6 +8,10 @@ All notable changes to MaxPack are listed here. The format follows
 
 ## [1.7.1] - unreleased
 
+### Added
+
+- **Add DLC… takes dlc_emu**: give it your dlc_emu folder, or `dlc_emu.ini` and its `.sprx` files, and they go into the `.p5z` (`dlc_emu.ini` at the game's root, the `.sprx` in `fakelib/`) without unpacking the game and compressing it again. MaxPack does not come with dlc_emu: you bring its files. When the game already has a different file with one of those names (a backport's `libSceAppContent.sprx`, say), nothing is changed and the row names it; **Replace it with mine** puts yours in its place. On the command line: `maxpack add <game.p5z> --dlc <dlc_emu folder>`, with `--replace` ([#3](https://github.com/DeLFuS77/maxpack/issues/3)).
+
 ### Fixed
 
 - **Missing files against the dump tool's list**: when a dump has no usable PlayGo table, MaxPack checks it against the list its dump tool wrote (`ampr_emu.index`). Rows of that list that differ only in case (a list made on a case-sensitive file system can have both) are now one file, as they are for the runtime and for exFAT, so a single file no longer leaves the other row counted as missing. A file the list names that is really not there is still reported.

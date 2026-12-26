@@ -703,12 +703,22 @@ static int content_id_at(const uint8_t *s, size_t left) {
     return 1;
 }
 
+// The title ID of a content ID ("XXNNNN-" then four letters and five digits), "" when it does not say one.
 static void peek_title(mp_pkg_peek_info *o) {
     o->title_id[0] = 0;
-    if (o->content_id[0]) {
-        memcpy(o->title_id, o->content_id + 7, 9);
-        o->title_id[9] = 0;
-    }
+    if (strlen(o->content_id) < 16) return;
+    const char *t = o->content_id + 7;
+    for (int i = 0; i < 9; i++)
+        if (!(i < 4 ? (t[i] >= 'A' && t[i] <= 'Z') : (t[i] >= '0' && t[i] <= '9'))) return;
+    memcpy(o->title_id, t, 9);
+    o->title_id[9] = 0;
+}
+
+// A content ID as the package's own header has it: 36 printable characters, as read_cnt takes them.
+static int content_id_printable(const uint8_t *s) {
+    for (int i = 0; i < 36; i++)
+        if (s[i] < 0x21 || s[i] > 0x7E) return 0;
+    return 1;
 }
 
 int mp_fpkg_peek(const char *path, mp_pkg_peek_info *out, mp_err *e) {
@@ -761,7 +771,7 @@ int mp_fpkg_peek(const char *path, mp_pkg_peek_info *out, mp_err *e) {
                 if (type != 0x20 && type != 0x21) {
                     mp_err_set(e, "%s: not a game's package nor additional content (content type 0x%" PRIX32 ")", name,
                                type);
-                } else if (!content_id_at(c + 0x40, 36)) {
+                } else if (!content_id_printable(c + 0x40)) {
                     mp_err_set(e, "%s: damaged package (it has no valid content ID)", name);
                 } else {
                     out->kind = type == 0x20 ? MP_PKG_GAME : MP_PKG_DLC;

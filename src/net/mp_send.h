@@ -47,8 +47,8 @@ void mp_send_opts_default(mp_send_opts *o);
 int mp_send_parse_address(const char *s, mp_send_opts *o);
 // 0 if code is 6 digits (and goes into o->code).
 int mp_send_set_code(mp_send_opts *o, const char *code);
-// 1 if name is what the console takes as a file name: a plain *.p5z, *.exfat, *.ffpkg, *.ffpfs or
-// *.ffpfsc name, the extension in any case (no '/', '\', "..", control
+// 1 if name is what the console takes as a file name: a plain *.p5z, *.exfat, *.ffpkg, *.ffpfs,
+// *.ffpfsc or *.pkg name, the extension in any case (no '/', '\', "..", control
 // characters), at most 200 bytes.
 int mp_send_name_ok(const char *name);
 
@@ -128,6 +128,42 @@ int mp_send(const char *path, const mp_send_opts *o, const mp_send_hooks *h, mp_
 // says whether there was something (r->have, its bytes); the .p5z whole on the console is never touched. -1 with
 // r->code ("busy": a receive of it is at work; "discard_unsupported").
 int mp_send_discard(const char *path, const mp_send_opts *o, const mp_send_hooks *h, mp_send_result *r, mp_err *e);
+
+// The packages (.pkg) the console received (sent like an image: mp_send) installed by the console one after another, in
+// the order given. Each item is a file name on the console and the title ("PPSA01234", or "" when not known): a
+// package that fails stops the later ones of its title. The install runs on the console; this call watches it. The one at
+// work is never cancelled (hooks.cancelled only keeps the later ones from starting).
+typedef struct {
+    const char *name, *title;
+} mp_install_item;
+
+typedef struct {
+    char name[200];
+    char state[16];         // "queued", "installing", "done", "failed" or "skipped"
+    char error[256];        // why, for "failed" and "skipped"
+    uint64_t done, total;   // bytes the installer has done of the whole
+    int copy;               // percent of the local copy
+} mp_install_state;
+
+typedef struct {
+    // NULL when every package was installed; else: "unreachable", "bad_code", "receive_off", "locked", "busy",
+    // "game_running", "missing" (a package is not on the console), "install_unsupported" (a console before 1.7.0),
+    // "install_failed" (some package did not install: items say which), "console_error", "io"
+    const char *code;
+    char detail[256];
+    mp_install_state *items;   // one for each item given (mp_install_result_free)
+    size_t n;
+} mp_install_result;
+
+typedef struct {
+    void (*progress)(void *ctx, const mp_install_result *r);   // about every 2 s
+    int (*cancelled)(void *ctx);                               // non-zero: do not start the later ones
+    void *ctx;
+} mp_install_hooks;
+
+void mp_install_result_free(mp_install_result *r);
+int mp_send_install(const mp_install_item *items, size_t n, const mp_send_opts *o, const mp_install_hooks *h,
+                    mp_install_result *r, mp_err *e);
 
 typedef struct {
     char id[64], fs[32];

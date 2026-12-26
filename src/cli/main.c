@@ -84,6 +84,8 @@ static void usage(FILE *out) {
             "                     image, against its maxpack.sums (an image without it was not made by MaxPack:\n"
             "                     it cannot be verified)\n"
             "  maxpack measure [<folder>] [options]   measure this PC (and the folder's disk), with no game\n"
+            "  maxpack pkginstall <ps5-ip> --code <6 digits> [--drive ID] <name[@title]> ...   the console installs the\n"
+            "                     .pkg it received (sent with send), in the order given, and this waits for it\n"
             "  maxpack pkginfo <a.pkg> [b.pkg ...]   what each PS5 package is (game, update or DLC) and of which\n"
             "                     title, from its headers only, as one JSON array\n"
             "  maxpack send <game.p5z|game.exfat|game.ffpkg|game.ffpfs|game.ffpfsc> <ps5-ip> --code <6 digits>\n"
@@ -2485,7 +2487,7 @@ static int send_exit(const char *code) {
                                         "no_space", "fat32", "bad_name", "no_drive", "verify_failed",
                                         "console_cancelled", "console_stopped", "stalled", "write_error",
                                         "delete_failed", "exfat_unsupported", "ffpkg_unsupported",
-                                        "ffpfs_unsupported", "ffpfsc_unsupported"};
+                                        "ffpfs_unsupported", "ffpfsc_unsupported", "pkg_unsupported"};
     if (!code) return 0;
     if (!strcmp(code, "cancelled")) return 130;
     for (int i = 0; i < (int)(sizeof codes / sizeof *codes); i++)
@@ -2762,6 +2764,12 @@ static int send_check_image(const char *path, int kind, mp_err *e) {
     return 0;
 }
 
+// A name the console takes as a PS5 package to install (.pkg, any case).
+static int send_is_pkg(const char *name) {
+    size_t n = strlen(name);
+    return n > 4 && name[n - 4] == '.' && (name[n - 3] | 32) == 'p' && (name[n - 2] | 32) == 'k' && (name[n - 1] | 32) == 'g';
+}
+
 static int run_send(int argc, char **argv) {
     mp_send_opts o;
     mp_send_opts_default(&o);
@@ -2854,8 +2862,23 @@ static int run_send(int argc, char **argv) {
         mp_err_set(&e, "%s %s", not_a_file(p5z), p5z);
     } else if (!mp_send_name_ok(base)) {
         fail_code = "bad_name";
-        mp_err_set(&e, "the console takes only a plain .p5z, .exfat, .ffpkg, .ffpfs or .ffpfsc name of at most 200 "
+        mp_err_set(&e, "the console takes only a plain .p5z, .exfat, .ffpkg, .ffpfs, .ffpfsc or .pkg name of at most 200 "
                        "bytes (no '/', '\\', '..' or control characters): %s", base);
+    } else if (send_is_pkg(base)) {
+        // a PS5 debug package goes to be installed by the console: it must be one (a game's, an update or DLC), and not
+        // too small to be one
+        mp_pkg_peek_info pk;
+        uint64_t psize = 0;
+        mp_file *pf = NULL;
+        if (mp_file_open_read(p5z, &pf, &e) != 0 || mp_file_size(pf, &psize, &e) != 0) {
+            fail_code = "invalid";
+        } else if (psize < MP_SEND_IMAGE_MIN) {
+            fail_code = "invalid";
+            mp_err_set(&e, "%s is too small to be a PS5 package", p5z);
+        } else if (mp_fpkg_peek(p5z, &pk, &e) != 0) {
+            fail_code = "invalid";
+        }
+        mp_file_close(pf);
     } else if (send_image_kind(base) != MP_MAXIMG_NONE) {
         // an image of any tool goes (one without maxpack.sums too), but it must be a game's: checked before a request
         if (send_check_image(p5z, send_image_kind(base), &e) != 0) fail_code = "invalid";
@@ -3232,6 +3255,115 @@ static int cmd_pkginfo(int argc, char **argv) {
     return 0;
 }
 
+// pkginstall <ip> --code <6 digits> [--drive ID] <name[@title]>...: the console installs the packages it received
+// (sent with `send`), in the order given, and this waits for it. The packages go by their file names on the console; a
+// title after "@" (PPSA01234) lets the console leave out the later packages of a game whose package did not install.
+static int pkginstall_progress_json;
+static int pkginstall_cancelled(void *ctx) {
+    (void)ctx;
+    return mp_cancelled();
+}
+static void pkginstall_progress(void *ctx, const mp_install_result *r) {
+    (void)ctx;
+    size_t at = 0, count = r->n;
+    for (size_t i = 0; i < r->n; i++)
+        if (!strcmp(r->items[i].state, "installing")) at = i;
+        else if (!strcmp(r->items[i].state, "done") || !strcmp(r->items[i].state, "failed") ||
+                 !strcmp(r->items[i].state, "skipped")) at = i < r->n - 1 && !strcmp(r->items[at].state, "queued") ? i : at;
+    const mp_install_state *x = &r->items[at];
+    if (pkginstall_progress_json) {
+        printf("{\"event\":\"progress\",\"phase\":\"installing\",\"done\":%llu,\"total\":%llu,\"index\":%zu,\"count\":%zu,\"name\":",
+               (unsigned long long)x->done, (unsigned long long)x->total, at + 1, count);
+        print_json_string(x->name);
+        printf(",\"state\":");
+        print_json_string(x->state);
+        printf(",\"copy\":%d}\n", x->copy);
+        fflush(stdout);
+    } else {
+        fprintf(stdout, "%zu of %zu: %s: %s\n", at + 1, count, x->name, x->state);
+    }
+}
+
+static int cmd_pkginstall(int argc, char **argv) {
+    mp_send_opts o;
+    mp_send_opts_default(&o);
+    const char *addr = NULL, *code = NULL;
+    enum { MAX_PKGS = 200 };
+    mp_install_item items[MAX_PKGS];
+    char *titles[MAX_PKGS];
+    size_t n = 0;
+    for (int i = 0; i < argc; i++) {
+        const char *a = argv[i];
+        int common = common_opt(argc, argv, &i);
+        if (common < 0) return 2;
+        if (common) continue;
+        if (!strcmp(a, "--json")) {
+            g_json = 1;
+        } else if (!strcmp(a, "--code") || !strcmp(a, "--drive")) {
+            if (i + 1 >= argc) return bad_usage("missing value for", a);
+            const char *v = argv[++i];
+            if (!strcmp(a, "--code")) code = v;
+            else if (!*v || strlen(v) >= 64) return bad_usage("invalid --drive", v);
+            else o.drive = v;
+        } else if (a[0] == '-') {
+            return bad_usage("unknown option", a);
+        } else if (!addr) {
+            addr = a;
+        } else if (n < MAX_PKGS) {
+            char *at = strchr(a, '@');
+            items[n].name = a;
+            titles[n] = NULL;
+            items[n].title = "";
+            if (at) {
+                *at = 0;
+                items[n].title = at + 1;
+            }
+            if (!send_is_pkg(items[n].name)) return bad_usage("a package to install must be named *.pkg", items[n].name);
+            n++;
+        } else {
+            return bad_usage("too many packages", a);
+        }
+    }
+    if (!addr) return bad_usage("missing the console's IP address", NULL);
+    if (!n) return bad_usage("missing the packages to install", NULL);
+    if (mp_send_parse_address(addr, &o) != 0)
+        return bad_usage("the console's address must be its IP address, a.b.c.d or a.b.c.d:port", addr);
+    if (!code) code = getenv("MAXPACK_SEND_CODE");
+    if (!code) return bad_usage("missing --code: the pairing code the console shows", NULL);
+    if (mp_send_set_code(&o, code) != 0) return bad_usage("--code must be the 6 digits the console shows", NULL);
+    g_no_pause = 1;
+    pkginstall_progress_json = g_json;
+    start_json_and_control();
+    mp_err e = {{0}};
+    mp_install_result r;
+    mp_install_hooks h = {pkginstall_progress, pkginstall_cancelled, NULL};
+    int rc = mp_send_install(items, n, &o, &h, &r, &e);
+    if (rc != 0) fprintf(stderr, "error: %s\n", e.msg);
+    if (g_json) {
+        mp_jbuf b = {0};
+        mp_jbuf_raw(&b, ",\"packages\":[");
+        for (size_t i = 0; i < r.n; i++) {
+            if (i) mp_jbuf_raw(&b, ",");
+            mp_jbuf_raw(&b, "{\"name\":");
+            mp_jbuf_str(&b, r.items[i].name);
+            mp_jbuf_raw(&b, ",\"state\":");
+            mp_jbuf_str(&b, r.items[i].state);
+            mp_jbuf_raw(&b, ",\"error\":");
+            mp_jbuf_str(&b, r.items[i].error);
+            mp_jbuf_raw(&b, "}");
+        }
+        mp_jbuf_raw(&b, "],\"message\":");
+        mp_jbuf_str(&b, rc ? e.msg : "");
+        mp_jbuf_raw(&b, ",\"detail\":");
+        mp_jbuf_str(&b, r.detail);
+        json_result(rc == 0, rc ? (r.code ? r.code : "io") : NULL, b.p && !b.oom ? b.p : "");
+        mp_jbuf_free(&b);
+    }
+    g_result_done = 1;
+    mp_install_result_free(&r);
+    return rc == 0 ? 0 : !strcmp(r.code ? r.code : "", "install_failed") ? 1 : 3;
+}
+
 int main(int argc, char **argv) {
     mp_args_utf8(&argc, &argv);
 #ifdef _WIN32
@@ -3249,7 +3381,7 @@ int main(int argc, char **argv) {
                "\"images\":true,\"fpkg\":true,\"passcode\":true,\"completeness\":true,\"dlc\":true,\"grow\":true,"
                "\"verify_quick\":true,\"send\":true,\"pause\":true,\"import\":true,\"exfat\":true,\"send_exfat\":true,"
                "\"ffpkg\":true,\"send_ffpkg\":true,\"ffpfs\":true,\"ffpfsc\":true,\"send_ffpfs\":true,"
-               "\"send_ffpfsc\":true,\"pkg\":true,\"compare\":true,\"pkginfo\":true}\n");
+               "\"send_ffpfsc\":true,\"pkg\":true,\"compare\":true,\"pkginfo\":true,\"pkg_install\":true}\n");
         return 0;
     }
     if (argc >= 2 && (!strcmp(argv[1], "--help") || !strcmp(argv[1], "-h") || !strcmp(argv[1], "help"))) {
@@ -3273,6 +3405,7 @@ int main(int argc, char **argv) {
     if (argc >= 2 && strcmp(argv[1], "add") == 0) return cmd_add(argc - 2, argv + 2);
     if (argc >= 2 && strcmp(argv[1], "update") == 0) return cmd_update(argc - 2, argv + 2);
     if (argc >= 2 && strcmp(argv[1], "compact") == 0) return cmd_compact(argc - 2, argv + 2);
+    if (argc >= 2 && strcmp(argv[1], "pkginstall") == 0) return cmd_pkginstall(argc - 2, argv + 2);
     if (argc >= 2 && strcmp(argv[1], "pkginfo") == 0) return cmd_pkginfo(argc - 2, argv + 2);
     if (argc >= 2 && strcmp(argv[1], "send") == 0) return cmd_send(argc - 2, argv + 2);
     if (argc >= 2 && strcmp(argv[1], "compare") == 0) return cmd_compare(argc - 2, argv + 2);

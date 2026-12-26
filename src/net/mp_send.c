@@ -91,6 +91,8 @@ static const struct {
     {".ffpkg", "ffpkg_unsupported", "1.3.0"},
     {".ffpfs", "ffpfs_unsupported", "1.4.0"},
     {".ffpfsc", "ffpfsc_unsupported", "1.4.0"},
+    // a PS5 package the console installs (mp_send_install): sent as an image is, with its whole-file SHA-256
+    {".pkg", "pkg_unsupported", "1.7.0"},
 };
 
 // The image kind of name (an index in image_kinds), or -1 for a name that is no image's.
@@ -768,8 +770,8 @@ static int prepare(sender *s, const char *path, mp_file **f) {
     while (base > path && base[-1] != '/' && base[-1] != '\\') base--;
     snprintf(r->name, sizeof r->name, "%s", base);
     if (strlen(base) >= sizeof r->name || !mp_send_name_ok(r->name))
-        return fail(s, "bad_name", "the console takes only a plain .p5z, .exfat, .ffpkg, .ffpfs or .ffpfsc name of at "
-                                   "most 200 bytes: %s", base);
+        return fail(s, "bad_name", "the console takes only a plain .p5z, .exfat, .ffpkg, .ffpfs, .ffpfsc or .pkg name of "
+                                   "at most 200 bytes: %s", base);
     if (f && (mp_file_open_read(path, f, s->e) != 0 || mp_file_size(*f, &r->size, s->e) != 0)) {
         r->code = "io";
         return -1;
@@ -936,5 +938,153 @@ int mp_send_discard(const char *path, const mp_send_opts *o, const mp_send_hooks
         refused(&s, st, j);
     }
     mp_json_free(j);
+    return rc;
+}
+
+// ---- installing the packages the console received ----------------------------------------------------
+
+void mp_install_result_free(mp_install_result *r) {
+    if (!r) return;
+    free(r->items);
+    r->items = NULL;
+    r->n = 0;
+}
+
+// The request: {"drive":"...","packages":[{"name":"...","title":"..."},...]}, in the order they go in.
+static char *install_body(const mp_install_item *items, size_t n, const char *drive) {
+    mp_jbuf b = {0};
+    mp_jbuf_raw(&b, "{\"drive\":");
+    mp_jbuf_str(&b, drive);
+    mp_jbuf_raw(&b, ",\"packages\":[");
+    for (size_t i = 0; i < n; i++) {
+        if (i) mp_jbuf_raw(&b, ",");
+        mp_jbuf_raw(&b, "{\"name\":");
+        mp_jbuf_str(&b, items[i].name);
+        mp_jbuf_raw(&b, ",\"title\":");
+        mp_jbuf_str(&b, items[i].title ? items[i].title : "");
+        mp_jbuf_raw(&b, "}");
+    }
+    mp_jbuf_raw(&b, "]}");
+    if (b.oom) {
+        mp_jbuf_free(&b);
+        return NULL;
+    }
+    return b.p;
+}
+
+// What the console says of each package, from its status, into r->items; returns the state of the whole ("running",
+// "done" or "idle").
+static const char *install_take(const mp_json *j, mp_install_result *r) {
+    const char *state = str_of(j, "state");
+    const mp_json *list = mp_json_get(j, "packages");
+    size_t n = mp_json_len(list);
+    if (n != r->n) return state;
+    for (size_t i = 0; i < n; i++) {
+        const mp_json *p = mp_json_at(list, i);
+        mp_install_state *x = &r->items[i];
+        clean(x->state, sizeof x->state, str_of(p, "state"));
+        const mp_json *err = mp_json_get(p, "error");
+        clean(x->error, sizeof x->error, mp_json_str(err) ? mp_json_str(err) : "");
+        uint64_t v = 0;
+        x->done = u64_of(p, "done", &v) == 0 ? v : 0;
+        x->total = u64_of(p, "total", &v) == 0 ? v : 0;
+        x->copy = u64_of(p, "copy", &v) == 0 ? (int)v : 0;
+    }
+    return state;
+}
+
+#define INSTALL_POLL_MS 2000u
+#define INSTALL_LOST_POLLS 30u   // answers missed in a row before the PC stops watching (the console goes on)
+
+int mp_send_install(const mp_install_item *items, size_t n, const mp_send_opts *o, const mp_install_hooks *h,
+                    mp_install_result *r, mp_err *e) {
+    memset(r, 0, sizeof *r);
+    mp_send_result sr;
+    memset(&sr, 0, sizeof sr);
+    sender s;
+    memset(&s, 0, sizeof s);
+    s.o = o;
+    s.r = &sr;
+    s.e = e;
+    if (n == 0 || !(r->items = calloc(n, sizeof *r->items))) {
+        r->code = "io";
+        mp_err_set(e, n ? "out of memory" : "nothing to install");
+        return -1;
+    }
+    r->n = n;
+    for (size_t i = 0; i < n; i++) {
+        snprintf(r->items[i].name, sizeof r->items[i].name, "%s", items[i].name);
+        snprintf(r->items[i].state, sizeof r->items[i].state, "queued");
+    }
+    char *body = install_body(items, n, o->drive ? o->drive : "internal");
+    if (!body) {
+        r->code = "io";
+        mp_err_set(e, "out of memory");
+        return -1;
+    }
+    int st = 0;
+    mp_json *j = NULL;
+    int rc = call(&s, "POST", "/api/receive/install", "application/json", body, strlen(body), &st, &j);
+    free(body);
+    if (rc != 0) {
+        r->code = "unreachable";
+        mp_err_set(e, "the console does not answer at %s", o->host);
+        return -1;
+    }
+    if (st != 200 && st != 202) {
+        const char *code = str_of(j, "error");
+        // a console before the install: its router does not know the route
+        r->code = st == 404 && !strcmp(code, "not_found") ? "install_unsupported"
+                  : st == 404 && !strcmp(code, "missing")  ? "missing"
+                  : st == 401 ? "bad_code" : st == 403 ? "receive_off" : st == 429 ? "locked"
+                  : st == 409 && !strcmp(code, "game_running") ? "game_running" : st == 409 ? "busy" : "console_error";
+        clean(r->detail, sizeof r->detail, str_of(j, "detail"));
+        if (!strcmp(r->code, "install_unsupported"))
+            mp_err_set(e, "this MaxPack for the console cannot install packages: update it to 1.7.0 or later");
+        else if (!strcmp(r->code, "game_running"))
+            mp_err_set(e, "a game is running on the console: close it and try again");
+        else
+            mp_err_set(e, "the console did not start the install (%s)", r->code);
+        mp_json_free(j);
+        return -1;
+    }
+    install_take(j, r);
+    mp_json_free(j);
+    unsigned lost = 0, stop_sent = 0;
+    for (;;) {
+        if (h && h->progress) h->progress(h->ctx, r);
+        if (h && h->cancelled && h->cancelled(h->ctx) && !stop_sent) {
+            // the packages not started are skipped; the one at work is never cancelled (cancelling a local update can
+            // delete the game under it)
+            stop_sent = 1;
+            call(&s, "POST", "/api/receive/install/stop", NULL, NULL, 0, &st, &j);
+            mp_json_free(j);
+        }
+        mp_sleep_ms(INSTALL_POLL_MS);
+        j = NULL;
+        if (call(&s, "GET", "/api/receive/install", NULL, NULL, 0, &st, &j) != 0 || st != 200) {
+            mp_json_free(j);
+            if (++lost >= INSTALL_LOST_POLLS) {
+                r->code = "unreachable";
+                mp_err_set(e, "the console stopped answering; it goes on installing: look at its screen");
+                return -1;
+            }
+            continue;
+        }
+        lost = 0;
+        const char *state = install_take(j, r);
+        int done = !strcmp(state, "done");
+        mp_json_free(j);
+        if (done) break;
+    }
+    if (h && h->progress) h->progress(h->ctx, r);
+    for (size_t i = 0; i < n; i++)
+        if (strcmp(r->items[i].state, "done")) rc = -1;
+    if (rc != 0) {
+        r->code = "install_failed";
+        mp_err_set(e, "some packages were not installed");
+    } else {
+        rc = 0;
+    }
     return rc;
 }

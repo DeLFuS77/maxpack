@@ -27,6 +27,16 @@ MP_TEST(peek_game_and_dlc) {
     MP_CHECK_STR(k.title_id, "PPSA00000");
 }
 
+// A content ID that is not a retail one's shape is still the package's: the title is only what it says.
+MP_TEST(peek_odd_content_id) {
+    mp_pkg_peek_info k;
+    mp_err e = {{0}};
+    MP_CHECK(mp_fpkg_peek(FX "/basic.pkg", &k, &e) == 0);
+    MP_CHECK(k.kind == MP_PKG_GAME);
+    MP_CHECK_STR(k.content_id, "UP0000-TEST00001_00-MAXPACKTEST00000");
+    MP_CHECK_STR(k.title_id, "TEST00001");
+}
+
 MP_TEST(peek_update) {
     mp_pkg_peek_info k;
     mp_err e = {{0}};
@@ -72,6 +82,7 @@ MP_TEST(peek_refusals) {
 
 int main(void) {
     MP_RUN(peek_game_and_dlc);
+    MP_RUN(peek_odd_content_id);
     MP_RUN(peek_update);
     MP_RUN(peek_refusals);
     MP_TEST_MAIN_END();

@@ -403,6 +403,10 @@ if(MAXPACK_BUILD_TESTS)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_pfs_mkpfs.py $<TARGET_FILE:maxpack> ${MP_FIXTURES_DIR}
     ${MP_TEST_TMP})
   set_tests_properties(test_pfs_mkpfs PROPERTIES FIXTURES_REQUIRED "exfat;images;pfs_write" TIMEOUT 900)
+  # maxpack send of a .pkg and maxpack pkginstall against a fake MaxPack for the console (tests/tools/test_pkginstall.py)
+  add_test(NAME test_pkginstall COMMAND ${Python3_EXECUTABLE} -I
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_pkginstall.py $<TARGET_FILE:maxpack> ${MP_FIXTURES_DIR})
+  set_tests_properties(test_pkginstall PROPERTIES FIXTURES_REQUIRED fpkg TIMEOUT 300)
   # maxpack send against a fake MaxPack for the console (tests/tools/test_send.py)
   add_test(NAME test_send COMMAND ${Python3_EXECUTABLE} -I
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_send.py $<TARGET_FILE:maxpack> ${MP_FIXTURES_DIR}

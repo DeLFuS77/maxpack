@@ -164,6 +164,11 @@ static void usage(FILE *out) {
             "copy as a fresh pack writes it, which any one takes. Their options:\n"
             "  --dlc DLC          add: a DLC to put in, as pack --dlc takes it (can be repeated); the ones\n"
             "                     with files of their own go to the addcontN/ after the game's last\n"
+            "                     A dlc_emu setup goes in the same way: dlc_emu.ini (to the game's root),\n"
+            "                     a .sprx (to fakelib/), or a folder with them (at its top or in its\n"
+            "                     fakelib/); the user brings it, MaxPack has none of its files\n"
+            "  --replace          add: a dlc_emu file may take the place of another one the game has (else\n"
+            "                     add stops and changes nothing)\n"
             "  --force            update: go on when more than half of the game changed (packing the new\n"
             "                     dump again would give a smaller .p5z)\n"
             "  --leave-out-leftovers, --keep-loose GLOB   update: as pack's, for the new dump\n"
@@ -238,6 +243,7 @@ static void usage(FILE *out) {
 static int g_json;                  // --progress json
 static int g_control;               // --control stdin
 static const char *g_err_code;      // error code for the JSON result
+static char g_err_file[320];        // the file the error is about, when there is one ("file" in the JSON result)
 static int g_result_done;           // the "result" line has already been written
 static volatile int g_cancel_line;  // the cancel came as the line "cancel" (not as the end of the input)
 static int g_no_pause;              // the command does not take "pause" (send: the console would stop the receive)
@@ -338,7 +344,23 @@ static int finish_cmd(int rc) {
         g_err_code = "cancelled";
         rc = 130;
     }
-    if (g_json && rc != 0) json_result(0, g_err_code ? g_err_code : "io", NULL);
+    if (g_json && rc != 0) {
+        char extra[700] = "";
+        if (g_err_file[0]) {
+            size_t at = 0;
+            at += (size_t)snprintf(extra, sizeof extra, ",\"file\":\"");
+            for (const unsigned char *c = (const unsigned char *)g_err_file; *c && at + 8 < sizeof extra; c++) {
+                if (*c == '"' || *c == '\\')
+                    at += (size_t)snprintf(extra + at, sizeof extra - at, "\\%c", *c);
+                else if (*c < 0x20 || *c == 0x7f)
+                    at += (size_t)snprintf(extra + at, sizeof extra - at, "\\u%04x", *c);
+                else
+                    extra[at++] = (char)*c;
+            }
+            snprintf(extra + at, sizeof extra - at, "\"");
+        }
+        json_result(0, g_err_code ? g_err_code : "io", extra[0] ? extra : NULL);
+    }
     return rc;
 }
 
@@ -1618,11 +1640,16 @@ static void grow_report(const char *p5z, const mp_grow_result *r, int add, uint6
             fprintf(hum, "Updated %s from version %s to %s (%.0f s)\n", p5z, r->old_version[0] ? r->old_version : "?",
                     r->new_version[0] ? r->new_version : "?", (double)(mp_now_ns() - t0) / 1e9);
         if (add) {
-            fprintf(hum, "  DLC:      ");
-            if (r->dlc_data) fprintf(hum, "%u with data", r->dlc_data);
-            if (r->dlc_license)
-                fprintf(hum, "%s%u %s only", r->dlc_data ? ", " : "", r->dlc_license, r->dlc_license == 1 ? "license" : "licenses");
-            fprintf(hum, "\n");
+            if (r->dlc_data || r->dlc_license) {
+                fprintf(hum, "  DLC:      ");
+                if (r->dlc_data) fprintf(hum, "%u with data", r->dlc_data);
+                if (r->dlc_license)
+                    fprintf(hum, "%s%u %s only", r->dlc_data ? ", " : "", r->dlc_license,
+                            r->dlc_license == 1 ? "license" : "licenses");
+                fprintf(hum, "\n");
+            }
+            if (r->emu_files)
+                fprintf(hum, "  dlc_emu:  %u %s (dlc_emu.ini, fakelib/*.sprx)\n", r->emu_files, r->emu_files == 1 ? "file" : "files");
         }
         fprintf(hum, "  files:    %llu the same, %llu new, %llu changed, %llu removed\n", (unsigned long long)r->same_files,
                 (unsigned long long)r->new_files, (unsigned long long)r->changed_files,
@@ -1649,13 +1676,14 @@ static void grow_report(const char *p5z, const mp_grow_result *r, int add, uint6
                  ",\"same_files\":%llu,\"new_files\":%llu,\"changed_files\":%llu,\"removed_files\":%llu,"
                  "\"stored_bytes\":%llu,\"added_bytes\":%llu,\"p5z_size\":%llu,\"volumes\":%llu,\"unused_bytes\":%llu,"
                  "\"grown\":%u,\"nothing\":%s,\"par2\":%s,\"journal_left\":%s,\"dlc_data\":%u,\"dlc_license\":%u,"
-                 "\"dlc_bytes\":%llu",
+                 "\"dlc_bytes\":%llu,\"emu_files\":%u",
                  (unsigned long long)r->same_files, (unsigned long long)r->new_files,
                  (unsigned long long)r->changed_files, (unsigned long long)r->removed_files,
                  (unsigned long long)r->stored_bytes, (unsigned long long)r->added_bytes,
                  (unsigned long long)r->p5z_size, (unsigned long long)r->volumes, (unsigned long long)r->unused_bytes,
                  r->grown, r->nothing ? "true" : "false", r->par2 ? "true" : "false",
-                 r->journal_left ? "true" : "false", r->dlc_data, r->dlc_license, (unsigned long long)r->dlc_bytes);
+                 r->journal_left ? "true" : "false", r->dlc_data, r->dlc_license, (unsigned long long)r->dlc_bytes,
+                 r->emu_files);
         json_result(1, NULL, extra);
     }
 }
@@ -1692,6 +1720,8 @@ static int run_grow(int argc, char **argv, int add) {
                 goto out;
             }
             dlc[ndlc++] = argv[++i];
+        } else if (add && !strcmp(a, "--replace")) {
+            o.replace = 1;
         } else if (!add && !strcmp(a, "--force")) {
             o.force = 1;
         } else if (!add && !strcmp(a, "--leave-out-leftovers")) {
@@ -1743,6 +1773,7 @@ static int run_grow(int argc, char **argv, int add) {
     int grc = add ? mp_grow_add(p5z, dlc, ndlc, &o, &r, &e) : mp_grow_update(p5z, dump, &o, &r, &e);
     if (grc != 0) {
         if (r.code) g_err_code = r.code;
+        if (r.file[0]) snprintf(g_err_file, sizeof g_err_file, "%s", r.file);
         passcode_code(e.msg);
         fprintf(stderr, "error: %s\n", e.msg);
         goto out;
@@ -1951,7 +1982,7 @@ static int cmd_info_json(const char *path, int read_only) {
     printf("]");
     mp_dlc_list_free(&dlc);
     // whether the game is complete against the list of the original package's files (with the
-    // first extra paths)
+    // first extra and missing paths)
     mp_jbuf b = {0};
     mp_complete_json(&c, 1, &b);
     mp_complete_free(&c);

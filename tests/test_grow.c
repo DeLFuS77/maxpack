@@ -1283,6 +1283,178 @@ MP_TEST(add_refusals) {
     free(orig);
 }
 
+// ---- add: a dlc_emu setup (dlc_emu.ini and its .sprx) into a .p5z already made --------------------
+
+#define EMU TMP "/emu"
+static const char emu_ini[] = "# license-only DLC, written by hand\n[PSAL]\ncontent_id=UP0000-PPSA00000_00-MAXPACKLICENSE01\n"
+                              "download_status=NO_EXTRA_DATA\n";
+
+// A dlc_emu setup as it is downloaded: dlc_emu.ini, one .sprx at the top and two in fakelib/ (anything
+// else there, a readme, is not the game's).
+static void make_emu(void) {
+    mpt_clear(EMU);
+    put_dated(EMU "/dlc_emu.ini", emu_ini, strlen(emu_ini), 1700500000);
+    put_dated(EMU "/libSceNpEntitlementAccess.sprx", "entitlement access stand-in\n", 28, 1700500001);
+    put_dated(EMU "/fakelib/libSceAppContent.sprx", "app content stand-in\n", 21, 1700500002);
+    put_dated(EMU "/fakelib/libSceGameUpdate.sprx", "game update stand-in\n", 21, 1700500003);
+    put_dated(EMU "/README.md", "how to use dlc_emu\n", 19, 1700500004);
+}
+
+static int file_is(const char *path, const char *want) {
+    size_t n = 0;
+    uint8_t *got = mpt_slurp(path, &n);
+    int ok = got && n == strlen(want) && !memcmp(got, want, n);
+    free(got);
+    return ok;
+}
+
+MP_TEST(add_dlc_emu_folder) {
+    mpt_clear(TMP);
+    make_emu();
+    if (mpt_pack(GAME, A_P5Z, 1, NULL) != 0) return;
+    size_t olen = 0;
+    uint8_t *orig = mpt_slurp(A_P5Z, &olen);
+    const char *emu[] = {EMU};
+    mp_grow_opts o = quiet_opts();
+    o.force = 0;
+    mp_grow_result r;
+    mp_err e = {{0}};
+    MP_CHECK(mp_grow_add(A_P5Z, emu, 1, &o, &r, &e) == 0);
+    if (e.msg[0]) fprintf(stderr, "  %s\n", e.msg);
+    MP_CHECK(starts_with(A_P5Z, orig, olen));   // only appended to
+    MP_CHECK_EQ_U64(r.emu_files, 4);
+    MP_CHECK_EQ_U64(r.dlc_data, 0);
+    MP_CHECK_EQ_U64(r.dlc_license, 0);
+    MP_CHECK_EQ_U64(r.new_files, 4);
+    if (unpack_original_to(A_P5Z, TMP "/a_orig") != 0) return;
+    MP_CHECK(file_is(TMP "/a_orig/dlc_emu.ini", emu_ini));
+    MP_CHECK(file_is(TMP "/a_orig/fakelib/libSceNpEntitlementAccess.sprx", "entitlement access stand-in\n"));
+    MP_CHECK(file_is(TMP "/a_orig/fakelib/libSceAppContent.sprx", "app content stand-in\n"));
+    MP_CHECK(file_is(TMP "/a_orig/fakelib/libSceGameUpdate.sprx", "game update stand-in\n"));
+    MP_CHECK(mp_path_kind(TMP "/a_orig/README.md") == 0);
+    mp_verify_result vr;
+    MP_CHECK(mp_verify_p5z(A_P5Z, 2, 0, &vr, &e) == 0 && vr.files_bad == 0);
+    // the same again: nothing to add
+    MP_CHECK(mp_grow_add(A_P5Z, emu, 1, &o, &r, &e) == 0);
+    MP_CHECK(r.nothing);
+    free(orig);
+}
+
+MP_TEST(add_dlc_emu_loose_files) {
+    mpt_clear(TMP);
+    make_emu();
+    if (mpt_pack(GAME, A_P5Z, 1, NULL) != 0) return;
+    const char *files[] = {EMU "/fakelib/libSceAppContent.sprx", EMU "/dlc_emu.ini"};
+    mp_grow_opts o = quiet_opts();
+    mp_grow_result r;
+    mp_err e = {{0}};
+    MP_CHECK(mp_grow_add(A_P5Z, files, 2, &o, &r, &e) == 0);
+    if (e.msg[0]) fprintf(stderr, "  %s\n", e.msg);
+    MP_CHECK_EQ_U64(r.emu_files, 2);
+    if (unpack_original_to(A_P5Z, TMP "/a_orig") != 0) return;
+    MP_CHECK(file_is(TMP "/a_orig/dlc_emu.ini", emu_ini));
+    MP_CHECK(file_is(TMP "/a_orig/fakelib/libSceAppContent.sprx", "app content stand-in\n"));
+    // the .sprx alone, with a DLC of its own: MaxPack writes the dlc_emu.ini of the DLC as ever
+    mpt_clear(TMP "/b.p5z");
+    if (mpt_pack(GAME, TMP "/b.p5z", 1, NULL) != 0) return;
+    const char *mixed[] = {DLC_LICENSE, EMU "/fakelib/libSceGameUpdate.sprx"};
+    MP_CHECK(mp_grow_add(TMP "/b.p5z", mixed, 2, &o, &r, &e) == 0);
+    if (e.msg[0]) fprintf(stderr, "  %s\n", e.msg);
+    MP_CHECK_EQ_U64(r.emu_files, 1);
+    MP_CHECK_EQ_U64(r.dlc_license, 1);
+    if (unpack_original_to(TMP "/b.p5z", TMP "/b_orig") != 0) return;
+    MP_CHECK(file_is(TMP "/b_orig/fakelib/libSceGameUpdate.sprx", "game update stand-in\n"));
+    char *ini = read_text(TMP "/b_orig/dlc_emu.ini");
+    MP_CHECK_STR(ini, "[PSAL]\ncontent_id=UP0000-PPSA00000_00-MAXPACKLICENSE01\ndownload_status=NO_EXTRA_DATA\n");
+    free(ini);
+}
+
+MP_TEST(add_dlc_emu_taken) {
+    mpt_clear(TMP);
+    make_emu();
+    // a game whose fakelib/ already has a libSceAppContent.sprx of its own (a backport's)
+    copy_tree(GAME, TMP "/own");
+    // as long as the user's, so only its bytes tell them apart
+    put_dated(TMP "/own/fakelib/libSceAppContent.sprx", "the backport's own!!\n", 21, 1700000000);
+    if (mpt_pack(TMP "/own", A_P5Z, 1, NULL) != 0) return;
+    size_t olen = 0;
+    uint8_t *orig = mpt_slurp(A_P5Z, &olen);
+    const char *emu[] = {EMU};
+    mp_grow_opts o = quiet_opts();
+    mp_grow_result r;
+    mp_err e = {{0}};
+    MP_CHECK(mp_grow_add(A_P5Z, emu, 1, &o, &r, &e) != 0);
+    MP_CHECK_STR(r.code, "emu_taken");
+    MP_CHECK_STR(r.file, "fakelib/libSceAppContent.sprx");
+    MP_CHECK_CONTAINS(e.msg, "fakelib/libSceAppContent.sprx");
+    MP_CHECK(same_file_bytes(A_P5Z, orig, olen));   // nothing written
+    // told to, it puts the user's in its place
+    o.replace = 1;
+    MP_CHECK(mp_grow_add(A_P5Z, emu, 1, &o, &r, &e) == 0);
+    if (e.msg[0]) fprintf(stderr, "  %s\n", e.msg);
+    MP_CHECK_EQ_U64(r.emu_files, 4);
+    if (unpack_original_to(A_P5Z, TMP "/a_orig") != 0) return;
+    MP_CHECK(file_is(TMP "/a_orig/fakelib/libSceAppContent.sprx", "app content stand-in\n"));
+    mp_verify_result vr;
+    MP_CHECK(mp_verify_p5z(A_P5Z, 2, 0, &vr, &e) == 0 && vr.files_bad == 0);
+    // the same file the game has already is no clash
+    copy_tree(GAME, TMP "/same");
+    put_dated(TMP "/same/fakelib/libSceAppContent.sprx", "app content stand-in\n", 21, 1700000000);
+    if (mpt_pack(TMP "/same", TMP "/same.p5z", 1, NULL) != 0) return;
+    o.replace = 0;
+    MP_CHECK(mp_grow_add(TMP "/same.p5z", emu, 1, &o, &r, &e) == 0);
+    if (e.msg[0]) fprintf(stderr, "  %s\n", e.msg);
+    MP_CHECK_EQ_U64(r.emu_files, 3);
+    // a dlc_emu.ini of another list (MaxPack's, for the DLC it carries) is a clash too
+    const char *lic[] = {DLC_LICENSE};
+    if (pack_dlc_p5z(GAME, lic, 1, TMP "/dlc.p5z", MP_ZPK_VOLUME_LIMIT) != 0) return;
+    const char *ini_only[] = {EMU "/dlc_emu.ini"};
+    MP_CHECK(mp_grow_add(TMP "/dlc.p5z", ini_only, 1, &o, &r, &e) != 0);
+    MP_CHECK_STR(r.code, "emu_taken");
+    MP_CHECK_CONTAINS(e.msg, "dlc_emu.ini");
+    o.replace = 1;
+    MP_CHECK(mp_grow_add(TMP "/dlc.p5z", ini_only, 1, &o, &r, &e) == 0);   // a license only: no files left behind
+    if (e.msg[0]) fprintf(stderr, "  %s\n", e.msg);
+    // one that lists a DLC with files the user's does not: those would be left with nothing to show them
+    const char *data[] = {DLC_DATA};
+    if (pack_dlc_p5z(GAME, data, 1, TMP "/data.p5z", MP_ZPK_VOLUME_LIMIT) != 0) return;
+    size_t dlen = 0;
+    uint8_t *dorig = mpt_slurp(TMP "/data.p5z", &dlen);
+    MP_CHECK(mp_grow_add(TMP "/data.p5z", ini_only, 1, &o, &r, &e) != 0);
+    MP_CHECK_STR(r.code, "emu_drops_dlc");
+    MP_CHECK_CONTAINS(e.msg, "addcont0");
+    MP_CHECK(same_file_bytes(TMP "/data.p5z", dorig, dlen));
+    free(dorig);
+    free(orig);
+}
+
+MP_TEST(add_dlc_emu_refusals) {
+    mpt_clear(TMP);
+    make_emu();
+    if (mpt_pack(GAME, A_P5Z, 1, NULL) != 0) return;
+    size_t olen = 0;
+    uint8_t *orig = mpt_slurp(A_P5Z, &olen);
+    mp_grow_opts o = quiet_opts();
+    mp_grow_result r;
+    mp_err e = {{0}};
+    // a dlc_emu.ini of the user's and a DLC MaxPack would write its own for
+    const char *both[] = {EMU, DLC_LICENSE};
+    MP_CHECK(mp_grow_add(A_P5Z, both, 2, &o, &r, &e) != 0);
+    MP_CHECK_STR(r.code, "emu_with_dlc");
+    // a dlc_emu.ini that lists nothing dlc_emu takes
+    put_dated(TMP "/bad/dlc_emu.ini", "[PSAL]\ncontent_id=short\n", 24, 1700500000);
+    const char *bad[] = {TMP "/bad/dlc_emu.ini"};
+    MP_CHECK(mp_grow_add(A_P5Z, bad, 1, &o, &r, &e) != 0);
+    MP_CHECK_STR(r.code, "emu_ini_bad");
+    // two different files for the same place
+    put_dated(TMP "/two/libSceAppContent.sprx", "another one\n", 12, 1700500000);
+    const char *twice[] = {EMU, TMP "/two/libSceAppContent.sprx"};
+    MP_CHECK(mp_grow_add(A_P5Z, twice, 2, &o, &r, &e) != 0);
+    MP_CHECK_STR(r.code, "emu_twice");
+    MP_CHECK(same_file_bytes(A_P5Z, orig, olen));
+    free(orig);
+}
+
 // ---- update: a new dump of the game --------------------------------------------------------------
 
 static int pack_folder_to(const char *src, const char *dst) { return mpt_pack(src, dst, 0, NULL); }
@@ -1955,6 +2127,10 @@ int main(void) {
     MP_RUN(add_dlc_unpack_original);
     MP_RUN(add_second_dlc_numbering);
     MP_RUN(add_refusals);
+    MP_RUN(add_dlc_emu_folder);
+    MP_RUN(add_dlc_emu_loose_files);
+    MP_RUN(add_dlc_emu_taken);
+    MP_RUN(add_dlc_emu_refusals);
     MP_RUN(update_same_as_fresh_pack);
     MP_RUN(update_keeps_dlc);
     MP_RUN(update_refusals);

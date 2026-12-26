@@ -134,7 +134,8 @@ func pkgRoom(it Item) uint64 {
 // DLC to compress into it (their paths, as the page gives them), and AddDLCSize what they take.
 //
 // A .p5z can grow (see grow.go): Grow are the DLC to add to it, or the new dump of it, and Force says
-// to update it even when more than half of the game changed. Grown is how many times it grew,
+// to update it even when more than half of the game changed (with DLC: that a file of a dlc_emu setup
+// takes the place of the one the game has). Grown is how many times it grew,
 // UnusedBytes what of it nothing uses any more, and Recovered that the engine found an append to it
 // that had stopped, and undid it, when it read it.
 //

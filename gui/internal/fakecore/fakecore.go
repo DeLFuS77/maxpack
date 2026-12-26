@@ -54,7 +54,9 @@ import (
 //     then ends as cancelled.
 //   - "grows": add and update append "+grown" to the .p5z they are given, tell some progress and end
 //     well, saying what a real one says; verify ends well; info --json is as "info".
-//   - "mostly": as "grows", but update refuses with error "mostly_changed" unless given --force.
+//   - "mostly": as "grows", but update refuses with error "mostly_changed" unless given --force, and add of a
+//     folder named dlc_emu refuses with error "emu_taken" (file "fakelib/libSceAppContent.sprx") unless given
+//     --replace. In both, add of a folder named dlc_emu says "emu_files":3.
 //   - "grows-verify-waits": as "grows", but verify tells some progress and waits for cancel, then ends
 //     as cancelled.
 //   - "sends": send --drives lists two drives, and send of a .p5z tells the progress of its bytes and of
@@ -363,6 +365,16 @@ func run(mode string, args []string) int {
 			fmt.Println(`{"event":"result","ok":false,"error":"mostly_changed"}`)
 			return 1
 		}
+		emu := ""
+		for _, a := range args {
+			if strings.EqualFold(filepath.Base(a), "dlc_emu") {
+				emu = `,"emu_files":3`
+			}
+		}
+		if mode == "mostly" && args[0] == "add" && emu != "" && !hasArg(args, "--replace") {
+			fmt.Println(`{"event":"result","ok":false,"error":"emu_taken","file":"fakelib/libSceAppContent.sprx"}`)
+			return 1
+		}
 		f, err := os.OpenFile(args[1], os.O_APPEND|os.O_WRONLY, 0)
 		if err == nil {
 			_, err = f.WriteString("+grown")
@@ -375,7 +387,7 @@ func run(mode string, args []string) int {
 		fmt.Println(`{"event":"progress","phase":"comparing","done":1,"total":2}`)
 		progress()
 		fmt.Println(`{"event":"result","ok":true,"same_files":3,"new_files":1,"changed_files":0,"removed_files":0,` +
-			`"added_bytes":6,"grown":1,"unused_bytes":0,"nothing":false,"par2":false}`)
+			`"added_bytes":6,"grown":1,"unused_bytes":0,"nothing":false,"par2":false` + emu + `}`)
 		return 0
 	case "sends", "sends-waits":
 		if len(args) > 0 && args[0] == "send" {

@@ -232,7 +232,7 @@ apollo-patches - https://github.com/bucanero/apollo-patches (Damian Parrino and 
   into one list by gui/apollo/gen). The Saves section fetches the others, and any that changed since, from it
   when the person asks (Find Apollo's cheats), and reads them all as Apollo's SavePatch format
   (https://bucanero.github.io/apollo-lib/).
-  Commit: 18046bd4e4a0 (main, 2026-12-09)
+  Commit: 993112fc1878 (main, 2026-12-16)
 
 SaveWizard-Resources - https://github.com/sterben-Dev10/SaveWizard-Resources (the community's Save Wizard
   quick codes, by the people its files name)

@@ -12,6 +12,7 @@ package jobs
 import (
 	"context"
 	"os"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -21,7 +22,8 @@ import (
 )
 
 // PlanGrow plans adding the DLC of each item (Grow) to its .p5z (ModeAddDLC), or making it the new dump
-// in Grow[0] (ModeUpdate). Out is the .p5z itself; Need is what is given, the most it may add. Anything
+// in Grow[0] (ModeUpdate). The DLC may be a dlc_emu setup (dlc_emu.ini, .sprx, or a folder of them), which the
+// engine puts in the game's root and fakelib/; Force lets it take the place of a file the game has (--replace). Out is the .p5z itself; Need is what is given, the most it may add. Anything
 // but a .p5z cannot go ("not_p5z"), nor one with nothing given ("nothing_given"). On FAT32 the engine
 // is told to stop before the .p5z would pass 4 GiB, as it is told when compressing. DLC that may not fit
 // are warned of (may_not_fit): all they have is new. An update is not: what it adds is known only once
@@ -56,6 +58,9 @@ func PlanGrow(items []Item, o Options, fs FS) []Plan {
 			for _, dlc := range it.Grow {
 				a = append(a, "--dlc", dlc)
 				p.Need += SizeOf(dlc)
+			}
+			if it.Force {
+				a = append(a, "--replace") // a dlc_emu file takes the place of the one the game has
 			}
 		}
 		if o.Threads > 0 {
@@ -100,12 +105,19 @@ func (r *Runner) growOne(ctx context.Context, i int, p Plan, o Options) outcome 
 	r.item(i, StateGrowing, "")
 	result, ok, failure := r.engine(ctx, i, p.Args, o, nil)
 	if !ok {
-		return fail(endState(false, failure), growFailure(failure)) // the engine left it as it was
+		detail := growFailure(failure)
+		if file, _ := result.Raw["file"].(string); failure == "emu_taken" && file != "" {
+			detail += ": " + path.Base(file) // the game's own file where one of dlc_emu goes
+		}
+		return fail(endState(false, failure), detail) // the engine left it as it was
 	}
 	nothing, _ := result.Raw["nothing"].(bool)
 	notes := []string{"grown"}
 	if nothing {
 		notes[0] = "nothing_to_do"
+	}
+	if emu, _ := result.Raw["emu_files"].(float64); emu > 0 {
+		notes = append(notes, "emu_added")
 	}
 	r.item(i, StateVerifying, "")
 	if _, ok, failure = r.engine(ctx, i, []string{"verify", p.Out}, o, nil); !ok {

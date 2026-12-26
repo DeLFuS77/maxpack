@@ -50,7 +50,7 @@ def all_finite(v):
 os.makedirs(TMP, exist_ok=True)
 
 rc, out, _ = run("--version")
-check("version", rc == 0 and re.fullmatch(r"maxpack 1[.]7[.]0 \(zstd 1\.5\.6, zlib 1\.3\.1\)\s*", out) is not None, out)
+check("version", rc == 0 and re.fullmatch(r"maxpack 1[.]8[.]0 \(zstd 1\.5\.6, zlib 1\.3\.1\)\s*", out) is not None, out)
 rc, _, _ = run()
 check("sin_argumentos_sale_2", rc == 2, str(rc))
 rc, _, _ = run("analyze")
@@ -1160,11 +1160,11 @@ check("capabilities_completeness", json.loads(so).get("completeness") is True, s
 DI = os.path.join(FX, "dumpindex")
 rc, c, err = info_complete(os.path.join(DI, "ok"))
 check("info_json_dump_index_ok", rc == 0 and c and c["checkable"] is True and c["source"] == "dump_index"
-      and c["listed"] == 13 and c["present"] == 13 and c["missing"] == 0 and c["size_mismatch"] == 0
+      and c["listed"] == 12 and c["present"] == 12 and c["missing"] == 0 and c["size_mismatch"] == 0
       and c["extra_count"] == 2, str(c) + err)
 rc, c, err = info_complete(os.path.join(DI, "broken"))
 check("info_json_dump_index_broken", rc == 0 and c and c["source"] == "dump_index" and c["missing"] == 2
-      and c["size_mismatch"] == 1 and c["present"] == 10, str(c) + err)
+      and c["size_mismatch"] == 1 and c["present"] == 9 and len(c["missing_paths"]) == 2, str(c) + err)
 # packed/ has an ampr_assets.index that is only a header: LZ4 packs that cannot be read, so not checked
 for name, reason in (("foreign", "dump_index_mismatch"), ("damaged", "dump_index_damaged"), ("packed", "unreadable")):
     rc, c, err = info_complete(os.path.join(DI, name))
@@ -1175,7 +1175,7 @@ check("info_json_table_wins", rc == 0 and c and c["source"] == "playgo" and c["m
 rc, c, err = info_complete(os.path.join(PG, "complete"))
 check("info_json_source_playgo", c and c["source"] == "playgo" and c["size_mismatch"] == 0, str(c))
 rc, out, err = run("analyze", os.path.join(DI, "ok"), "--no-dedup", "--no-transport")
-check("analyze_text_dump_index", rc == 0 and "Completeness: all 13 files the dump tool wrote are here (its list does not "
+check("analyze_text_dump_index", rc == 0 and "Completeness: all 12 files the dump tool wrote are here (its list does not "
       "prove it got every file of the game)" in out and "Completeness: complete" not in out, out[:700])
 bp5 = os.path.join(TMP, "di_broken.p5z")
 if os.path.exists(bp5):
@@ -1183,12 +1183,12 @@ if os.path.exists(bp5):
 rc, so, err = run("pack", os.path.join(DI, "broken"), "-o", bp5, "--p5z", "--level", "3", "--threads", "2",
                   "--leave-out-leftovers", "--progress", "json")
 res = last_result(json_lines(so))
-check("pack_warns_damaged_copy", rc == 0 and "warning: damaged copy: 2 of the 13 files the dump tool wrote are missing, "
+check("pack_warns_damaged_copy", rc == 0 and "warning: damaged copy: 2 of the 12 files the dump tool wrote are missing, "
       "1 has another size: what was made of it lacks them too" in err, err[-600:])
 check("pack_dump_index_keeps_leftovers", res.get("left_out_files") == 0 and res.get("completeness", {}).get("source") == "dump_index"
       and "note: kept: 1 file" in err, str(res) + err[-300:])
 rc, so, err = run("verify", bp5)
-check("verify_p5z_dump_index", rc == 0 and "damaged copy: 2 of the 13 files the dump tool wrote are missing" in so, so + err)
+check("verify_p5z_dump_index", rc == 0 and "damaged copy: 2 of the 12 files the dump tool wrote are missing" in so, so + err)
 
 # Completeness of a PS5 package (.pkg): its files are a source like any other, so it is checked against
 # the table it carries, or its dump tool's list, as the folder it was made of is (make_fpkg.py packs
@@ -1218,7 +1218,7 @@ if os.path.exists(di_broken):
 rc, so, err = run("pack", os.path.join(FX, "dumpindex_broken.pkg"), "-o", di_broken,
                   "--p5z", "--level", "3", "--threads", "2", "--leave-out-leftovers")
 check("pack_pkg_warns_damaged_copy", rc == 0 and "note: kept: 1 file" in err
-      and "warning: damaged copy: 2 of the 13 files the dump tool wrote are missing" in err, err[-600:])
+      and "warning: damaged copy: 2 of the 12 files the dump tool wrote are missing" in err, err[-600:])
 # A builder's package whose playgo-hash-table.dat is not a table (game.pkg's stands in for one) and a
 # package without one: not checked, with the reason, and everything else as before.
 for name, reason in (("game.pkg", "unknown_format"), ("basic_k.pkg", "no_table")):

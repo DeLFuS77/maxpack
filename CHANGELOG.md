@@ -6,9 +6,25 @@ All notable changes to MaxPack are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-26
+
 ### Added
 
-- **Install several packages** (Console): add the `.pkg` of a game, its updates and its DLC in any order, and MaxPack puts them in the order the console installs them in (game, updates, DLC) and copies them to a USB with a number in front of each name, for the Package Installer. A package that cannot go is told in one line and the other games go on. The engine has a new command, `maxpack pkginfo`, that says what each package is from its headers only. **Install on the console** sends them in that order and has MaxPack for the console 1.7.0 install them one after another; `maxpack send` takes a `.pkg` and `maxpack pkginstall` asks for the install. Neither the copy to a USB nor the install has been tried on a console.
+- **Install several packages** (Console): add the `.pkg` of a game, its updates and its DLC in any order, and MaxPack puts them in the order the console installs them in (game, updates, DLC) and copies them to a USB with a number in front of each name, for the Package Installer. A package that cannot go is told in one line and the other games go on. The engine has a new command, `maxpack pkginfo`, that says what each package is from its headers only. **Install on the console** sends them in that order and has MaxPack for the console 1.7.0 install them one after another; `maxpack send` takes a `.pkg` and `maxpack pkginstall` asks for the install. Tried on a PS5 (firmware 13.60): one base game installed from the PC and started, and a DLC without its game was refused by the console. Not tried yet: a full run of game, update and DLC in one go, and the copy to a USB. `pkginfo` also reads an update's game from its inner header (Phantom Blade Zero's update had no title before).
+
+## [1.7.1] - 2026-12-26
+
+### Added
+
+- **Add DLC… takes dlc_emu**: give it your dlc_emu folder, or `dlc_emu.ini` and its `.sprx` files, and they go into the `.p5z` (`dlc_emu.ini` at the game's root, the `.sprx` in `fakelib/`) without unpacking the game and compressing it again. MaxPack does not come with dlc_emu: you bring its files. When the game already has a different file with one of those names (a backport's `libSceAppContent.sprx`, say), nothing is changed and the row names it; **Replace it with mine** puts yours in its place. On the command line: `maxpack add <game.p5z> --dlc <dlc_emu folder>`, with `--replace` ([#3](https://github.com/DeLFuS77/maxpack/issues/3)).
+
+### Fixed
+
+- **A clean dump no longer looks damaged against the dump tool's list** ([#2](https://github.com/DeLFuS77/maxpack/issues/2)): when a dump has no PlayGo table, MaxPack checks it against the list its dump tool wrote (`ampr_emu.index`). That list can be made while a decryptor's leftovers are still in the folder (a `decrypted/` folder, backups such as `eboot.bin_decrypted.self.bak_1766741234`, copies named `*_decrypted.self` or `*_decrypted.sprx`); once they were cleaned, each counted as a missing file, and a whole dump showed "damaged copy: 22 of the 228 files the dump tool wrote are missing". Those rows are no longer counted, a `*.log` written while the game ran (a PlayGo stub's `playlgo.log`) is no longer a file of more, and rows that differ only in case are one file, as they are for the runtime and for exFAT. A game file the list names that is really not there is still reported. Thanks to iManu900809, who found the cause.
+
+### Changed
+
+- **The missing files are named**: `maxpack-core info --json` now has `missing_paths` in `completeness`, the first 20 files the dump tool's list names that are not there (always empty against the PlayGo table, which has hashes, not names). It helps find why a dump looks incomplete.
 
 ## [1.7.0] - 2026-12-20
 

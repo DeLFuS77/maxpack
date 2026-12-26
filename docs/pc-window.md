@@ -844,7 +844,15 @@ uses all the threads.
   with a double click (see [Windows Explorer](#windows-explorer)) opens here. Details converts nothing
   itself: its button only takes the game to Convert.
 - **Add DLC…** asks for DLC packages (`.pkg`) or dumped DLC folders and puts them into the `.p5z` as
-  Convert would have (`maxpack add`); **Update the game…** (under it: "Only what changed is added") asks for the new
+  Convert would have (`maxpack add`). It also takes a dlc_emu setup you bring yourself (MaxPack does not
+  come with it or download it): its folder, or `dlc_emu.ini` and its `.sprx` files. `dlc_emu.ini` goes to
+  the game's root and each `.sprx` to its `fakelib/`, without unpacking the game; anything else in the
+  folder (a readme) is left out. When the game already has a different file with one of those names (a
+  backport's `libSceAppContent.sprx`, or a list of DLC of its own), nothing is changed and the row names
+  that file; **Replace it with mine** under it puts yours in its place (a `dlc_emu.ini` only if it still
+  lists the DLC with files of their own the game's lists). The same file is no clash. A
+  `dlc_emu.ini` must list a DLC dlc_emu takes, and does not go with DLC packages at once (MaxPack writes
+  that file for the DLC it adds). **Update the game…** (under it: "Only what changed is added") asks for the new
   version of the game
   (a folder, or an image or package) and adds only the files it changes (`maxpack update`). Only what is
   new is written, at the end of the `.p5z`; then it is verified and, when it had repair data of its own,
@@ -1209,10 +1217,12 @@ Package Installer**, starting with the first.
 - **Install on the console** (needs MaxPack for the console 1.7.0 or later; the button shows only with a console that
   answers): sends the packages to the console in that order, then the console installs them one after another with its own
   installer, and the card says "Sending 2 of 4…" and "The console is installing 3 of 4…". A package that does not arrive,
-  or that the console cannot install, is left out together with the later ones of its game; the other games go on. The
-  packages stay in `homebrew/pkg-install/` on the console's drive (where the scan does not list them), and the console does
-  not play a game while it installs. **Stop** keeps the packages not started from starting; the one at work is never
-  cancelled, because cancelling a local update can delete the game under it. **Not tried on a console yet.**
+  or that the console cannot install, is left out together with the later ones of its game; the other games go on. Until
+  one is installed the packages sit in `homebrew/pkg-install/` on the console's drive (where the scan does not list them); a
+  package the installer reports as completed is deleted from there, one that failed stays. An update or DLC whose game is not
+  installed (nor in the same run before it) is refused by the console, saying so. The console does not play a game while it
+  installs. **Stop** keeps the packages not started from starting; the one at work is never
+  cancelled, because cancelling a local update can delete the game under it. **Tried on a PS5 (firmware 13.60): one base game installed and started, and a DLC without its game was refused. A full run of game, update and DLC in one go is not tried yet.**
 - **What has not been tried**: that the Package Installer lists the files by their numbers, in that order, and the update's
   header: the engine reads an update's (`\x7FLIH`) content ID by looking for it in the first 64 KiB, because no update package
   was at hand to read its layout from.

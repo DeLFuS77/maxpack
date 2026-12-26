@@ -1408,6 +1408,20 @@ maxpack compact "D:\games\MyGame [PPSA00000].p5z" -o "D:\games\MyGame compact.p5
   same checks as `pack --dlc`; a `.p5z` whose `dlc_emu.ini` MaxPack did not write (a game's own, written
   by hand) is refused (`dlc_has_ini`), and so is a DLC it has already. The game's files are not read
   again: only the DLC.
+- **`add` with a dlc_emu setup** you bring (MaxPack has none of its files): `--dlc` also takes a file
+  named `dlc_emu.ini`, which goes to the game's root, a `.sprx`, which goes to `fakelib/`, or a folder that
+  is not a DLC (no `sce_sys/param.json`) with those at its top or in its `fakelib/` (anything else in it is
+  left out). A file the game has already with the same bytes stays as it is; a different one stops it and
+  nothing is written (`emu_taken`; with `--progress json` the result says the game's file in `file`), unless
+  `--replace` is given. Its `dlc_emu.ini` must list a DLC dlc_emu takes (`emu_ini_bad`) and does not go with
+  DLC to add (`emu_with_dlc`: MaxPack writes that file for them); two different files for one place stop it
+  (`emu_twice`); a `dlc_emu.ini` that replaces the game's must still list the DLC with files of their own the
+  game's lists, in the same folders (`emu_drops_dlc`). The `.sprx` may go with DLC: MaxPack then writes the `dlc_emu.ini` of the DLC as ever. The
+  result says how many files went in (`emu_files`).
+
+  ```
+  maxpack add "D:\games\MyGame [PPSA00000].p5z" --dlc "D:\dlc_emu"
+  ```
 - **`update`** makes the `.p5z` the new dump given (a folder, an image or a package). It must be a game,
   with its `eboot.bin` (a DLC, as a folder or a package, is refused: `not_a_game`; DLC go in with `add`),
   the same game, by the title ID of its `param.json` (`other_game`; none: `no_title_id`), in another
@@ -1778,9 +1792,13 @@ carries it, MaxPack checks the dump's files against it, in `analyze`, `info --js
   - Not counted, as a fine dump differs from its list in them: info and checksum files that are not the game's (`*.nfo`, `*.sfv`,
     `*.diz`), the emulators you change (`fakelib/`, `fakelib2/`, `dlc_emu.ini`), what the game writes
     while it runs (anything under a `Saved/` folder, `*.log`), the runtime's files (`ampr_commands.bin`,
-    `apr_emu.log`) and the list itself. The dates are never compared: copies and archives change them.
+    `apr_emu.log`), the list itself, and what a decryptor leaves in the folder when the list is made
+    before it is cleaned (a `decrypted/` folder at the root, backups stamped with the time such as
+    `eboot.bin_decrypted.self.bak_1766741234`, copies named `*_decrypted.self` or `*_decrypted.sprx`).
+    Rows that differ only in case are one file, as for the runtime. The dates are never compared:
+    copies and archives change them.
   - Extra are the files the list does not have (added after the dump, such as backports in
-    `fakelib/`; never `dlc_emu.ini` or `addcont0/` to `addcont99/`); leftovers are only said by their names: the dump tool writes them too, so this list
+    `fakelib/`; never `dlc_emu.ini`, `addcont0/` to `addcont99/` or a `*.log`); leftovers are only said by their names: the dump tool writes them too, so this list
     does not prove they are not the game's, and `--leave-out-leftovers` keeps them.
   - The table wins when there is one. A `.p5z` keeps the dump tool's list (the original
     `ampr_emu.index`) and says the same as the dump it was made of; a compressed folder carries
@@ -1796,10 +1814,12 @@ The `completeness` object of `info --json` (and of `analyze --json`, and of the 
 and `pack` with `--progress json`, without the paths):
 
 ```
-"completeness":{"checkable":true,"reason":"","source":"playgo","listed":1234,"present":1231,"missing":3,"size_mismatch":0,"extra_count":2,"extra_bytes":10240,"leftover_count":1,"leftover_bytes":8192,"extra_paths":["decrypted/eboot.bin","fakelib/libScePlayGo.sprx"]}
+"completeness":{"checkable":true,"reason":"","source":"playgo","listed":1234,"present":1231,"missing":3,"size_mismatch":0,"extra_count":2,"extra_bytes":10240,"leftover_count":1,"leftover_bytes":8192,"extra_paths":["decrypted/eboot.bin","fakelib/libScePlayGo.sprx"],"missing_paths":[]}
 ```
 
-`extra_paths` are the first 20 extra files, by path. A `.p5z` is checked against the table it carries
+`extra_paths` are the first 20 extra files, by path. `missing_paths` are the first 20 files the dump tool's
+list (`"source":"dump_index"`) names that are not there; the PlayGo table has hashes, not names, so it is
+always empty against it. A `.p5z` is checked against the table it carries
 (the table is one of the game's files), with the files of the dump it was made of; a compressed folder,
 with its loose files and the ones in its packs; a PS5 package (`.pkg`), as a dump, with the files it
 holds. A builder that makes its own table (ProsperoPkgTool does, see

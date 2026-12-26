@@ -543,7 +543,7 @@ const mock = `
         PackedFiles: packed ? 2119 : 0, Volumes: packed ? 1 : 0, HasRuntime: packed || !!game.HasZstdRuntime }, game, { Destinations: destinationsOf(game), Repair: repairs[file] || { state: /\\.p5z$/i.test(file) || game.MaxpackImage ? "none" : "" } });
     },
     ChooseFiles: async () => Object.keys(games).slice(4), ChooseFolder: async () => Object.keys(games), ChooseDest: async () => "E:\\\\", ChooseRuntime: async () => "",
-    ChooseDLC: async () => dlcChosen,
+    ChooseDLC: async () => dlcChosen, ChooseAddDLC: async () => dlcChosen,
     Review: async game => (reviews[game.Path] || []).map(found => Object.assign({}, found)),
     UpdateTargets: async (items, dest) => items.map((item, index) => ({ item, index })).filter(({ item }) => item.To === "p5z" && item.Path === reviewNewer)
       .map(({ index }) => ({ index, path: reviewP5z, version: games[reviewP5z].Version })),

@@ -684,8 +684,8 @@ MP_TEST(dump_index_rule) {
     MP_CHECK(c.checkable);
     MP_CHECK_STR(c.source, "dump_index");
     MP_CHECK_STR(c.reason, "");
-    MP_CHECK_EQ_U64(c.listed, 5);
-    MP_CHECK_EQ_U64(c.present, 5);
+    MP_CHECK_EQ_U64(c.listed, 4);   // the decrypted/ copy is the decryptor's, not the game's
+    MP_CHECK_EQ_U64(c.present, 4);
     MP_CHECK_EQ_U64(c.missing, 0);
     MP_CHECK_EQ_U64(c.size_mismatch, 0);
     // what the list does not have: an .nfo and the backport (informative)
@@ -698,7 +698,7 @@ MP_TEST(dump_index_rule) {
     MP_CHECK(class_of(&l, cls, "Thumbs.db") == MP_CF_IGNORED);
     char line[256];
     mp_complete_summary(&c, line, sizeof line);
-    MP_CHECK_STR(line, "all 5 files the dump tool wrote are here (its list does not prove it got every file of the game)");
+    MP_CHECK_STR(line, "all 4 files the dump tool wrote are here (its list does not prove it got every file of the game)");
     MP_CHECK(!strstr(line, "complete"));
     mp_jbuf b = {0};
     mp_complete_json(&c, 0, &b);
@@ -714,12 +714,12 @@ MP_TEST(dump_index_rule) {
     add(&m, "decrypted/eboot.bin", 10);
     check_di(&m, NULL, 0, di, dl, &c, cls);
     MP_CHECK(c.checkable);
-    MP_CHECK_EQ_U64(c.listed, 5);
-    MP_CHECK_EQ_U64(c.present, 2);
+    MP_CHECK_EQ_U64(c.listed, 4);
+    MP_CHECK_EQ_U64(c.present, 1);
     MP_CHECK_EQ_U64(c.missing, 2);
     MP_CHECK_EQ_U64(c.size_mismatch, 1);
     mp_complete_summary(&c, line, sizeof line);
-    MP_CHECK_STR(line, "damaged copy: 2 of the 5 files the dump tool wrote are missing, 1 has another size");
+    MP_CHECK_STR(line, "damaged copy: 2 of the 4 files the dump tool wrote are missing, 1 has another size");
     mp_complete_free(&c);
     free(di);
 }
@@ -772,6 +772,63 @@ MP_TEST(dump_index_case_twins) {
     mp_jbuf_free(&b);
     mp_complete_free(&c);
     free(t);
+    free(di);
+}
+
+// Issue #2: the list was written while the decryptor's leftovers were still in the folder (its
+// timestamped backups and a decrypted/ folder), and they were cleaned before the image was made.
+// Those rows are never game files: gone or there, they are not counted. A game file the list names
+// that is not there is still missing, even with a name close to theirs. A log the runtime writes
+// while the game runs is not a file of more either.
+MP_TEST(dump_index_decryptor_leftovers) {
+    static const irow rows[] = {{"eboot.bin", 10},
+                                {"data/a.bin", 20},
+                                {"sce_module/libc.prx", 30},
+                                {"sce_sys/param.json", 3},
+                                {"data/decrypted.bin", 4},   // a game file, whatever its name says
+                                {"data/backup.bak", 6},      // no timestamp: a game file
+                                {"eboot.bin_decrypted.self.bak_1766741234", 10},
+                                {"eboot_decrypted.self", 10},
+                                {"sce_module/libc.prx_decrypted.sprx.bak_1766741240", 30},
+                                {"sce_module/libfoo_decrypted.sprx", 7},
+                                {"decrypted/eboot.bin", 10},
+                                {"decrypted/sce_sys/about/right.sprx", 9},
+                                {"decrypted/sce_module/libc.prx.bak_1766741250", 30},
+                                {"Decrypted/sce_module/libc.prx", 30}};
+    size_t dl = 0, n = sizeof rows / sizeof *rows;
+    uint8_t *di = index_of(rows, n, &dl), cls[32];
+    listing l = {0};
+    add(&l, "eboot.bin", 10);
+    add(&l, "data/a.bin", 20);
+    add(&l, "sce_module/libc.prx", 30);
+    add(&l, "sce_sys/param.json", 3);
+    add(&l, "data/decrypted.bin", 4);
+    add(&l, "eboot_decrypted.self", 10);   // one leftover still there: fine
+    add(&l, "playlgo.log", 14504);         // the PlayGo stub's log
+    add(&l, "ampr_emu.index", dl);
+    mp_complete c;
+    check_di(&l, NULL, 0, di, dl, &c, cls);
+    MP_CHECK(c.checkable);
+    MP_CHECK_STR(c.source, "dump_index");
+    MP_CHECK_EQ_U64(c.listed, 6);
+    MP_CHECK_EQ_U64(c.present, 5);
+    MP_CHECK_EQ_U64(c.missing, 1);   // data/backup.bak is really gone
+    MP_CHECK_EQ_U64(c.nmissing, 1);
+    MP_CHECK_STR(c.missing_paths[0], "data/backup.bak");
+    MP_CHECK_EQ_U64(c.size_mismatch, 0);
+    MP_CHECK_EQ_U64(c.extra_count, 0);
+    MP_CHECK(class_of(&l, cls, "playlgo.log") == MP_CF_IGNORED);
+    mp_complete_free(&c);
+
+    // with the game file back, nothing is missing
+    add(&l, "data/backup.bak", 6);
+    check_di(&l, NULL, 0, di, dl, &c, cls);
+    MP_CHECK_EQ_U64(c.missing, 0);
+    MP_CHECK_EQ_U64(c.present, 6);
+    char line[256];
+    mp_complete_summary(&c, line, sizeof line);
+    MP_CHECK_STR(line, "all 6 files the dump tool wrote are here (its list does not prove it got every file of the game)");
+    mp_complete_free(&c);
     free(di);
 }
 
@@ -910,8 +967,8 @@ MP_TEST(dump_index_fixtures) {
     source_check(DI "/ok", &c);
     MP_CHECK(c.checkable);
     MP_CHECK_STR(c.source, "dump_index");
-    MP_CHECK_EQ_U64(c.listed, 13);
-    MP_CHECK_EQ_U64(c.present, 13);
+    MP_CHECK_EQ_U64(c.listed, 12);   // its decrypted/eboot.bin row is the decryptor's
+    MP_CHECK_EQ_U64(c.present, 12);
     MP_CHECK_EQ_U64(c.missing + c.size_mismatch, 0);
     MP_CHECK_EQ_U64(c.extra_count, 2);
     MP_CHECK_EQ_U64(c.leftover_count, 1);
@@ -920,7 +977,7 @@ MP_TEST(dump_index_fixtures) {
     MP_CHECK(c.checkable);
     MP_CHECK_EQ_U64(c.missing, 2);
     MP_CHECK_EQ_U64(c.size_mismatch, 1);
-    MP_CHECK_EQ_U64(c.present, 10);
+    MP_CHECK_EQ_U64(c.present, 9);
     mp_complete_free(&c);
     source_check(DI "/foreign", &c);
     MP_CHECK_STR(c.reason, "dump_index_mismatch");
@@ -956,7 +1013,7 @@ MP_TEST(dump_index_packed_and_p5z) {
     MP_CHECK_STR(c.source, "dump_index");
     MP_CHECK_EQ_U64(c.missing, 2);
     MP_CHECK_EQ_U64(c.size_mismatch, 1);
-    MP_CHECK_EQ_U64(c.present, 10);
+    MP_CHECK_EQ_U64(c.present, 9);
     mp_complete_free(&c);
     mpt_clear(TMP "/didir");
     mp_pack_out po;
@@ -991,6 +1048,7 @@ int main(void) {
     MP_RUN(describe_says_it);
     MP_RUN(dump_index_rule);
     MP_RUN(dump_index_case_twins);
+    MP_RUN(dump_index_decryptor_leftovers);
     MP_RUN(dump_index_dlc_not_extra);
     MP_RUN(dump_index_not_trusted);
     MP_RUN(dump_index_and_table);

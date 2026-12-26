@@ -14,11 +14,11 @@ All notable changes to MaxPack are listed here. The format follows
 
 ### Fixed
 
-- **Missing files against the dump tool's list**: when a dump has no usable PlayGo table, MaxPack checks it against the list its dump tool wrote (`ampr_emu.index`). Rows of that list that differ only in case (a list made on a case-sensitive file system can have both) are now one file, as they are for the runtime and for exFAT, so a single file no longer leaves the other row counted as missing. A file the list names that is really not there is still reported.
+- **A clean dump no longer looks damaged against the dump tool's list** ([#2](https://github.com/DeLFuS77/maxpack/issues/2)): when a dump has no PlayGo table, MaxPack checks it against the list its dump tool wrote (`ampr_emu.index`). That list can be made while a decryptor's leftovers are still in the folder (a `decrypted/` folder, backups such as `eboot.bin_decrypted.self.bak_1766741234`, copies named `*_decrypted.self` or `*_decrypted.sprx`); once they were cleaned, each counted as a missing file, and a whole dump showed "damaged copy: 22 of the 228 files the dump tool wrote are missing". Those rows are no longer counted, a `*.log` written while the game ran (a PlayGo stub's `playlgo.log`) is no longer a file of more, and rows that differ only in case are one file, as they are for the runtime and for exFAT. A game file the list names that is really not there is still reported. Thanks to iManu900809, who found the cause.
 
 ### Changed
 
-- **The missing files are named**: `maxpack-core info --json` now has `missing_paths` in `completeness`, the first 20 files the dump tool's list names that are not there (always empty against the PlayGo table, which has hashes, not names). It helps find why a dump looks incomplete ([#2](https://github.com/DeLFuS77/maxpack/issues/2)).
+- **The missing files are named**: `maxpack-core info --json` now has `missing_paths` in `completeness`, the first 20 files the dump tool's list names that are not there (always empty against the PlayGo table, which has hashes, not names). It helps find why a dump looks incomplete.
 
 ## [1.7.0] - 2026-12-20
 

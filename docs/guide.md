@@ -1764,9 +1764,13 @@ carries it, MaxPack checks the dump's files against it, in `analyze`, `info --js
   - Not counted, as a fine dump differs from its list in them: info and checksum files that are not the game's (`*.nfo`, `*.sfv`,
     `*.diz`), the emulators you change (`fakelib/`, `fakelib2/`, `dlc_emu.ini`), what the game writes
     while it runs (anything under a `Saved/` folder, `*.log`), the runtime's files (`ampr_commands.bin`,
-    `apr_emu.log`) and the list itself. The dates are never compared: copies and archives change them.
+    `apr_emu.log`), the list itself, and what a decryptor leaves in the folder when the list is made
+    before it is cleaned (a `decrypted/` folder at the root, backups stamped with the time such as
+    `eboot.bin_decrypted.self.bak_1766741234`, copies named `*_decrypted.self` or `*_decrypted.sprx`).
+    Rows that differ only in case are one file, as for the runtime. The dates are never compared:
+    copies and archives change them.
   - Extra are the files the list does not have (added after the dump, such as backports in
-    `fakelib/`; never `dlc_emu.ini` or `addcont0/` to `addcont99/`); leftovers are only said by their names: the dump tool writes them too, so this list
+    `fakelib/`; never `dlc_emu.ini`, `addcont0/` to `addcont99/` or a `*.log`); leftovers are only said by their names: the dump tool writes them too, so this list
     does not prove they are not the game's, and `--leave-out-leftovers` keeps them.
   - The table wins when there is one. A `.p5z` keeps the dump tool's list (the original
     `ampr_emu.index`) and says the same as the dump it was made of; a compressed folder carries

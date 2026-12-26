@@ -226,10 +226,40 @@ static long find_row(const drow *v, size_t n, const char *path) {
     return -1;
 }
 
+// A name ends in ".bak_" and digits only: a backup a decryptor stamped with the time it made it.
+static int timestamped_backup(const char *name, size_t n) {
+    size_t d = 0;
+    while (d < n && name[n - 1 - d] >= '0' && name[n - 1 - d] <= '9') d++;
+    return d > 0 && n - d >= 5 && ieq_n(name + n - d - 5, 5, ".bak_");
+}
+
+// A decryptor's copy of an executable: "<name>_decrypted.self" (or .sprx, .prx, .elf), with or
+// without a timestamped backup's tail.
+static int decrypted_copy(const char *name, size_t n) {
+    if (timestamped_backup(name, n)) {
+        while (name[n - 1] != '_') n--;
+        n -= 5;
+    }
+    return ends_ci(name, n, "_decrypted.self") || ends_ci(name, n, "_decrypted.sprx") ||
+           ends_ci(name, n, "_decrypted.prx") || ends_ci(name, n, "_decrypted.elf");
+}
+
+// What a decryptor leaves in the folder, which the dump tool lists when it runs before they are
+// cleaned: what dump tools leave behind (a decrypted/ folder at the root...), timestamped backups and
+// decrypted copies of the executables. None of it is a file of the game.
+static int decryptor_leftover(const char *path) {
+    if (mp_complete_is_leftover(path)) return 1;
+    const char *slash = strrchr(path, '/'), *name = slash ? slash + 1 : path;
+    size_t n = strlen(name);
+    return timestamped_backup(name, n) || decrypted_copy(name, n);
+}
+
 // What a fine dump differs from its list in, which is never counted: info and checksum files that are not the game's, the
-// emulators the user changes, what the game writes while it runs, the runtime's files and the list.
+// emulators the user changes, what the game writes while it runs, the runtime's files, the list and
+// what the decryptor left.
 static int not_counted(const char *path) {
     size_t n = strlen(path);
+    if (decryptor_leftover(path)) return 1;
     if (ends_ci(path, n, ".nfo") || ends_ci(path, n, ".sfv") || ends_ci(path, n, ".diz") || ends_ci(path, n, ".log"))
         return 1;
     if (in_root_folder(path, "fakelib") || in_root_folder(path, "fakelib2")) return 1;
@@ -269,7 +299,8 @@ static int check_dump_index(const mp_cfile *files, size_t n, drow *v, size_t k, 
                     c->size_mismatch++;
             }
             cl = MP_CF_LISTED;
-        } else if (mp_complete_is_junk(p) || ieq_n(p, strlen(p), DUMP_INDEX) || mp_complete_is_dlc(p)) {
+        } else if (mp_complete_is_junk(p) || ieq_n(p, strlen(p), DUMP_INDEX) || mp_complete_is_dlc(p) ||
+                   ends_ci(p, strlen(p), ".log")) {   // a log written while it ran (a stub's playlgo.log)
             cl = MP_CF_IGNORED;
         } else {
             cl = MP_CF_EXTRA;

@@ -631,6 +631,7 @@ texts.it = {
   detail_emu_twice: "due file diversi per lo stesso posto nel gioco: scegline solo uno",
   detail_emu_ini_bad: "quel dlc_emu.ini non elenca nessun DLC che dlc_emu accetti",
   detail_emu_with_dlc: "un dlc_emu.ini tuo e dei DLC insieme: MaxPack scrive il dlc_emu.ini dei DLC che aggiunge; aggiungi l'uno o gli altri",
+  detail_emu_drops_dlc: "il dlc_emu.ini del gioco elenca DLC con file propri che il tuo non elenca: resterebbero fuori, quindi non è cambiato nulla",
   detail_emu_added: "dlc_emu è nel gioco",
   nameKeptToast: "Il DLC è dentro. Il file mantiene il suo nome: un altro file ha già quello nuovo, o non è stato possibile cambiarlo.",
   detail_busy: "un altro programma ha aperto questo .p5z (un altro MaxPack che lo modifica, Esplora file che ne crea la copertina o un antivirus): riprova tra un momento",

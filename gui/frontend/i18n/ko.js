@@ -631,6 +631,7 @@ texts.ko = {
   detail_emu_twice: "게임의 같은 자리에 서로 다른 파일이 두 개 있습니다: 하나만 고르세요",
   detail_emu_ini_bad: "그 dlc_emu.ini에는 dlc_emu가 받아들이는 DLC가 없습니다",
   detail_emu_with_dlc: "직접 만든 dlc_emu.ini와 DLC를 함께 넣을 수 없습니다: MaxPack이 추가하는 DLC의 dlc_emu.ini를 직접 씁니다. 둘 중 하나만 추가하세요",
+  detail_emu_drops_dlc: "게임의 dlc_emu.ini에는 내 것에 없는, 자체 파일이 있는 DLC가 있습니다: 그것들이 빠지게 되므로 아무것도 바꾸지 않았습니다",
   detail_emu_added: "dlc_emu가 게임에 들어갔습니다",
   nameKeptToast: "DLC를 넣었습니다. 파일 이름은 그대로입니다: 새 이름의 파일이 이미 있거나 바꿀 수 없었습니다.",
   detail_busy: "다른 프로그램이 이 .p5z를 열고 있습니다(이것을 바꾸는 다른 MaxPack, 표지를 만드는 파일 탐색기, 또는 백신 프로그램): 잠시 후 다시 시도하세요",

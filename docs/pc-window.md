@@ -849,7 +849,8 @@ uses all the threads.
   the game's root and each `.sprx` to its `fakelib/`, without unpacking the game; anything else in the
   folder (a readme) is left out. When the game already has a different file with one of those names (a
   backport's `libSceAppContent.sprx`, or a list of DLC of its own), nothing is changed and the row names
-  that file; **Replace it with mine** under it puts yours in its place. The same file is no clash. A
+  that file; **Replace it with mine** under it puts yours in its place (a `dlc_emu.ini` only if it still
+  lists the DLC with files of their own the game's lists). The same file is no clash. A
   `dlc_emu.ini` must list a DLC dlc_emu takes, and does not go with DLC packages at once (MaxPack writes
   that file for the DLC it adds). **Update the game…** (under it: "Only what changed is added") asks for the new
   version of the game

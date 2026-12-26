@@ -47,8 +47,8 @@ typedef struct {
     // (update: the new dump has no eboot.bin, or is a DLC), "dlc_has_ini", "dlc_too_many", "dlc_refused",
     // "changed_meanwhile", and for a dlc_emu setup "emu_taken" (the game has another file where one goes),
     // "emu_twice" (two different files for one place), "emu_ini_bad" (its dlc_emu.ini lists nothing dlc_emu
-    // takes), "emu_with_dlc" (a dlc_emu.ini of the user's and DLC MaxPack writes one for); NULL for any other
-    // (an I/O error)
+    // takes), "emu_with_dlc" (a dlc_emu.ini of the user's and DLC MaxPack writes one for), "emu_drops_dlc" (it
+    // would replace one that lists DLC with files it does not list); NULL for any other (an I/O error)
     const char *code;
     char title_id[16], old_version[16], new_version[16];
     char file[300];   // "emu_taken": the game's file in the way ("fakelib/libSceAppContent.sprx")
@@ -72,7 +72,8 @@ int mp_grow_run(const char *p5z, mp_source *dump, mp_grow_known known, void *kct
 // A dlc_emu setup the user brings goes in as well, with or without DLC: a file named dlc_emu.ini (to the
 // game's root), a *.sprx (to fakelib/), or a folder that is not a DLC (no sce_sys/param.json) with those at
 // its top or in its fakelib/ (anything else in it is left out). A file the game has already, the same
-// bytes, is left as it is; another one there stops it ("emu_taken") unless o->replace. Its dlc_emu.ini must
+// bytes, is left as it is; another one there stops it ("emu_taken") unless o->replace. A dlc_emu.ini that replaces
+// the game's must still list the DLC with files of its own the game's lists ("emu_drops_dlc"). Its dlc_emu.ini must
 // list a DLC dlc_emu takes ("emu_ini_bad"), and does not go with DLC to add ("emu_with_dlc"): MaxPack
 // writes that one. r->emu_files counts the files put in.
 int mp_grow_add(const char *p5z, const char *const *dlc, size_t n, const mp_grow_opts *o, mp_grow_result *r,

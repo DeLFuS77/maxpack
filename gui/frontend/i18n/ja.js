@@ -631,6 +631,7 @@ texts.ja = {
   detail_emu_twice: "ゲーム内の同じ場所に別々のファイルが 2 つあります: 1 つだけ選んでください",
   detail_emu_ini_bad: "その dlc_emu.ini には dlc_emu が受け付ける DLC がありません",
   detail_emu_with_dlc: "自分の dlc_emu.ini と DLC を同時には追加できません: MaxPack は追加する DLC の dlc_emu.ini を自分で書きます。どちらか一方を追加してください",
+  detail_emu_drops_dlc: "ゲームの dlc_emu.ini には、あなたのものにない独自ファイル付きの DLC があります: それらが使われなくなるため、何も変更していません",
   detail_emu_added: "dlc_emu がゲームに入りました",
   nameKeptToast: "DLC を追加しました。ファイル名はそのままです: 新しい名前のファイルがすでにあるか、変更できませんでした。",
   detail_busy: "別のプログラムがこの .p5z を開いています（変更中の別の MaxPack、カバーを作成中のエクスプローラー、またはウイルス対策ソフト）。少し待ってからもう一度お試しください",

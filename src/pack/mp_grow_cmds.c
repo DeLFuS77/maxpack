@@ -388,8 +388,10 @@ static int emu_file_of(emu_list *l, const char *path, char *own, const char **co
         snprintf(dest, sizeof dest, "%s", MP_DLC_INI);
     else if (is_sprx(name) && strlen(name) < sizeof dest - 9)
         snprintf(dest, sizeof dest, "fakelib/%s", name);
-    else
+    else {
+        free(own);
         return 0;
+    }
     return emu_add(l, dest, path, own, code, e) == 0 ? 1 : -1;
 }
 
@@ -475,6 +477,50 @@ static long find_manifest_ci(const mp_p5z *p, const char *path) {
     for (size_t i = 0; i < p->man.n; i++)
         if (ieq(p->man.v[i].path, path)) return (long)i;
     return -1;
+}
+
+// A dlc_emu.ini of the user's in place of the game's must still list each DLC with files of its own that the
+// game's lists, in the same folder: else those files would stay in the .p5z with nothing to show them
+// ("emu_drops_dlc"). 0 when it does.
+static int ini_drops_dlc(mp_p5z *p, const emu_file *x, const char **code, mp_err *e) {
+    mp_source *s = NULL;
+    if (mp_p5z_source(p, is_ini, NULL, &s, e) != 0) return -1;
+    int rc = 0;
+    if (mp_source_count(s) == 1 && mp_source_entry(s, 0)->size <= MP_DLC_INI_MAX) {
+        size_t size = (size_t)mp_source_entry(s, 0)->size;
+        char *b = malloc(size + 1);
+        mp_dlc_list old, mine;
+        memset(&old, 0, sizeof old);
+        memset(&mine, 0, sizeof mine);
+        rc = -1;
+        if (!b) {
+            mp_err_set(e, "out of memory");
+        } else if (mp_source_read(s, 0, 0, b, size, e) == 0) {
+            if (mp_dlc_parse(b, size, &old) != 0 || mp_dlc_parse((const char *)x->bytes, x->len, &mine) != 0) {
+                mp_err_set(e, "out of memory");
+            } else {
+                rc = 0;
+                for (size_t k = 0; k < old.n && !rc; k++) {
+                    if (!old.v[k].data || !old.v[k].folder[0]) continue;
+                    int kept = 0;
+                    for (size_t j = 0; j < mine.n && !kept; j++)
+                        kept = mine.v[j].data && ieq(mine.v[j].folder, old.v[k].folder);
+                    if (!kept) {
+                        rc = -1;
+                        *code = "emu_drops_dlc";
+                        mp_err_set(e, "the game's dlc_emu.ini lists %s, with its files in %s/, and %s does not: those "
+                                      "files would be left with nothing to show them; nothing was changed",
+                                   old.v[k].content_id, old.v[k].folder, x->src);
+                    }
+                }
+            }
+        }
+        free(b);
+        mp_dlc_list_free(&old);
+        mp_dlc_list_free(&mine);
+    }
+    mp_source_close(s);
+    return rc;
 }
 
 // What of the .p5z goes on into the new dump: all but its dlc_emu.ini when DLC are added (MaxPack writes it
@@ -568,6 +614,7 @@ int mp_grow_add(const char *p5z, const char *const *dlc, size_t n, const mp_grow
                           "to put yours in its place)", p->man.v[m].path, x->src);
             goto done;
         }
+        if (ieq(x->dest, MP_DLC_INI) && ini_drops_dlc(p, x, &code, e) != 0) goto done;
         x->replaced = 1;
         snprintf(x->game, sizeof x->game, "%s", p->man.v[m].path);
     }

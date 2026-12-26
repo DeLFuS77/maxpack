@@ -890,7 +890,8 @@ func (a *App) ChooseDLC() ([]string, error) {
 // ChooseAddDLC asks, for Add DLC… of a .p5z, for DLC packages and the files of a dlc_emu setup the user brings
 // (dlc_emu.ini, *.sprx), and gives what of them Add DLC… takes (see expandDLC).
 func (a *App) ChooseAddDLC() ([]string, error) {
-	return a.chooseDLC("*.pkg;dlc_emu.ini;*.sprx", "dlc")
+	// *.ini and not dlc_emu.ini: some systems' dialogs take only extensions (expandDLC leaves out any other .ini)
+	return a.chooseDLC("*.pkg;*.ini;*.sprx", "dlc")
 }
 
 func (a *App) chooseDLC(pattern, section string) ([]string, error) {

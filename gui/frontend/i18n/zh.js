@@ -631,6 +631,7 @@ texts.zh = {
   detail_emu_twice: "游戏中同一位置有两个不同的文件：只选一个",
   detail_emu_ini_bad: "该 dlc_emu.ini 没有列出 dlc_emu 接受的任何 DLC",
   detail_emu_with_dlc: "不能同时添加你自己的 dlc_emu.ini 和 DLC：MaxPack 会为它添加的 DLC 写入 dlc_emu.ini；请只添加其中一种",
+  detail_emu_drops_dlc: "游戏的 dlc_emu.ini 列出了你的文件中没有的、带自有文件的 DLC：它们会被弃用，所以没有做任何改动",
   detail_emu_added: "dlc_emu 已放入游戏",
   nameKeptToast: "DLC 已加入。文件名称保持不变：已有其他文件使用新名称，或无法更改。",
   detail_busy: "另一个程序打开了此 .p5z（正在更改它的另一个 MaxPack、正在生成封面的资源管理器或杀毒软件）：请稍后再试",

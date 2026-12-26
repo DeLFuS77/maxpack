@@ -1415,7 +1415,8 @@ maxpack compact "D:\games\MyGame [PPSA00000].p5z" -o "D:\games\MyGame compact.p5
   nothing is written (`emu_taken`; with `--progress json` the result says the game's file in `file`), unless
   `--replace` is given. Its `dlc_emu.ini` must list a DLC dlc_emu takes (`emu_ini_bad`) and does not go with
   DLC to add (`emu_with_dlc`: MaxPack writes that file for them); two different files for one place stop it
-  (`emu_twice`). The `.sprx` may go with DLC: MaxPack then writes the `dlc_emu.ini` of the DLC as ever. The
+  (`emu_twice`); a `dlc_emu.ini` that replaces the game's must still list the DLC with files of their own the
+  game's lists, in the same folders (`emu_drops_dlc`). The `.sprx` may go with DLC: MaxPack then writes the `dlc_emu.ini` of the DLC as ever. The
   result says how many files went in (`emu_files`).
 
   ```

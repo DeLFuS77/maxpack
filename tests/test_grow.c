@@ -1374,7 +1374,8 @@ MP_TEST(add_dlc_emu_taken) {
     make_emu();
     // a game whose fakelib/ already has a libSceAppContent.sprx of its own (a backport's)
     copy_tree(GAME, TMP "/own");
-    put_dated(TMP "/own/fakelib/libSceAppContent.sprx", "the backport's own\n", 19, 1700000000);
+    // as long as the user's, so only its bytes tell them apart
+    put_dated(TMP "/own/fakelib/libSceAppContent.sprx", "the backport's own!!\n", 21, 1700000000);
     if (mpt_pack(TMP "/own", A_P5Z, 1, NULL) != 0) return;
     size_t olen = 0;
     uint8_t *orig = mpt_slurp(A_P5Z, &olen);
@@ -1411,6 +1412,19 @@ MP_TEST(add_dlc_emu_taken) {
     MP_CHECK(mp_grow_add(TMP "/dlc.p5z", ini_only, 1, &o, &r, &e) != 0);
     MP_CHECK_STR(r.code, "emu_taken");
     MP_CHECK_CONTAINS(e.msg, "dlc_emu.ini");
+    o.replace = 1;
+    MP_CHECK(mp_grow_add(TMP "/dlc.p5z", ini_only, 1, &o, &r, &e) == 0);   // a license only: no files left behind
+    if (e.msg[0]) fprintf(stderr, "  %s\n", e.msg);
+    // one that lists a DLC with files the user's does not: those would be left with nothing to show them
+    const char *data[] = {DLC_DATA};
+    if (pack_dlc_p5z(GAME, data, 1, TMP "/data.p5z", MP_ZPK_VOLUME_LIMIT) != 0) return;
+    size_t dlen = 0;
+    uint8_t *dorig = mpt_slurp(TMP "/data.p5z", &dlen);
+    MP_CHECK(mp_grow_add(TMP "/data.p5z", ini_only, 1, &o, &r, &e) != 0);
+    MP_CHECK_STR(r.code, "emu_drops_dlc");
+    MP_CHECK_CONTAINS(e.msg, "addcont0");
+    MP_CHECK(same_file_bytes(TMP "/data.p5z", dorig, dlen));
+    free(dorig);
     free(orig);
 }
 

@@ -123,14 +123,14 @@ func TestPageGrowEmu(t *testing.T) {
     error: "", grow: ["D:/dlc_emu"], growKind: "add_dlc", force: false };
   if (!canGrowAnyway(row)) say("a file of the game in the way cannot be replaced");
   if (growAnywayText(row) !== t("growReplace")) say("its button: " + growAnywayText(row));
-  for (const [k, v] of [["state", "ok"], ["detail", "emu_ini_bad"], ["section", "verify"]]) {
+  for (const [k, v] of [["state", "ok"], ["detail", "emu_ini_bad"], ["detail", "emu_drops_dlc"], ["section", "verify"]]) {
     if (canGrowAnyway(Object.assign({}, row, { [k]: v }))) say("it can replace with " + k + " = " + v);
   }
   const update = Object.assign({}, row, { growKind: "update", detail: "mostly_changed" });
   if (growAnywayText(update) !== t("growAnyway")) say("the update's button: " + growAnywayText(update));
   if (detailText("emu_taken: libSceAppContent.sprx") !== t("detail_emu_taken")("libSceAppContent.sprx")) say("emu_taken: " + detailText("emu_taken: libSceAppContent.sprx"));
   if (!/libSceAppContent\.sprx/.test(detailText("emu_taken: libSceAppContent.sprx"))) say("the file is not named");
-  for (const code of ["emu_twice", "emu_ini_bad", "emu_with_dlc", "emu_added"]) {
+  for (const code of ["emu_twice", "emu_ini_bad", "emu_with_dlc", "emu_drops_dlc", "emu_added"]) {
     if (detailText(code) !== t("detail_" + code)) say("the detail " + code + ": " + detailText(code));
   }
   if (!goodNote({ state: "ok", detail: "grown; emu_added" }) || !goodNote({ state: "ok", detail: "grown; emu_added; repair_redone; name_kept" })) say("dlc_emu added is not good news");

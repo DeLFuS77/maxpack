@@ -201,6 +201,8 @@ const canPkg = () => !!(state.setup && state.setup.canPkg);
 // window alone) the page offers no repair data, and says why
 // whether the engine says what a .pkg is (Setup's canPkgQueue): without it, the section has no install queue
 const canPkgQueue = () => !!(state.setup && state.setup.canPkgQueue);
+// whether the engine can ask the console to install the packages it received (Setup's canPkgInstall)
+const canPkgInstall = () => !!(state.setup && state.setup.canPkgInstall);
 const hasPar2 = () => !!(state.setup && state.setup.par2);
 // the share of repair data Convert gives each .p5z, .exfat or .ffpkg it packs, 0 for none
 const repairOf = () => (state.settings.RepairData && hasPar2() && percents.includes(Number(state.settings.RepairPercent)) ? Number(state.settings.RepairPercent) : 0);
@@ -3958,6 +3960,8 @@ function pkgqProblemText(problem) {
     case "duplicate_game": return t("pkgqDuplicate")(name);
     case "no_space": return t("pkgqNoSpace")(name);
     case "after_failed": return t("pkgqAfterFailed")(name);
+    case "send_failed": return t("pkgqSendFailed")(name, problem.detail || "");
+    case "install_failed": return t("pkgqInstallFailed")(name, problem.detail || "");
     default: return t("pkgqCopyFailed")(name, problem.detail || "");
   }
 }
@@ -3980,6 +3984,9 @@ function paintPkgq() {
   $("pkgq-status").className = q.warn ? "warning" : "";
   $("pkgq-add").disabled = q.busy;
   $("pkgq-go").disabled = q.busy || !steps.length;
+  // Install on the console: only with a console that answers, and an engine that asks it
+  $("pkgq-install").hidden = !canPkgInstall() || !consoleKnown(state.console);
+  $("pkgq-install").disabled = q.busy || !steps.length;
   $("pkgq-cancel").hidden = !q.busy;
   $("pkgq-clear").disabled = q.busy || (!q.paths.length && !q.text);
 }
@@ -4007,8 +4014,28 @@ async function pkgqGo() {
 function pkgqProgress(p) {
   const q = state.pkgq;
   if (!q.busy || !p) return;
-  q.text = t("pkgqProgress")(p.index, p.count, p.size ? Math.min(100, Math.floor(100 * p.done / p.size)) : 0);
+  const pct = p.size ? Math.min(100, Math.floor(100 * p.done / p.size)) : 0;
+  q.text = t(p.phase === "sending" ? "pkgqSending" : p.phase === "installing" ? "pkgqInstalling" : "pkgqProgress")(p.index, p.count, pct);
   q.warn = false;
+  paintPkgq();
+}
+// the words of an error of PkgQueueInstall
+function pkgqInstallError(view) {
+  const keys = { no_console: "pkgqNoConsole", install_unsupported: "pkgqOldConsole", game_running: "pkgqGameRunning", busy: "pkgqConsoleBusy" };
+  return keys[view.error] ? t(keys[view.error]) : t("pkgqFailed")(view.message || view.error);
+}
+async function pkgqInstall() {
+  const q = state.pkgq;
+  if (q.busy || !q.plan || !q.plan.steps.length) return;
+  Object.assign(q, { busy: true, text: "", warn: false });
+  paintPkgq();
+  const view = await go.call("PkgQueueInstall", q.paths, "").catch(error => ({ error: "io", message: message(error), problems: [] }));
+  q.busy = false;
+  q.problems = (view && view.problems) || [];
+  if (view.error) Object.assign(q, { text: pkgqInstallError(view), warn: true });
+  else if (view.cancelled) Object.assign(q, { text: t("pkgqCancelled"), warn: true });
+  else if (view.installed === view.total) Object.assign(q, { text: t("pkgqInstalled")(view.installed), warn: false });
+  else Object.assign(q, { text: t("pkgqInstalledSome")(view.installed, view.total), warn: true });
   paintPkgq();
 }
 function pkgqClear() {
@@ -5589,6 +5616,7 @@ function wire() {
   $("console-update-go").addEventListener("click", updateConsole);
   $("pkgq-add").addEventListener("click", pkgqAddClick);
   $("pkgq-go").addEventListener("click", pkgqGo);
+  $("pkgq-install").addEventListener("click", pkgqInstall);
   $("pkgq-cancel").addEventListener("click", () => go.call("PkgQueueCancel").catch(() => {}));
   $("pkgq-clear").addEventListener("click", pkgqClear);
   $("console-change").addEventListener("click", () => {

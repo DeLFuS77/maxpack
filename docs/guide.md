@@ -1548,6 +1548,21 @@ header of the package; an update's (`\x7FLIH`) is looked for in its first 64 KiB
 uses it to put several packages in the order the console installs them in (see
 [Install several packages](pc-window.md#install-several-packages)). The exit code is 0 when it answered, whatever it said of each.
 
+### `pkginstall`: the console installs the packages it received
+
+```
+maxpack pkginstall <ps5-ip> --code <6 digits> [--drive ID] <name[@title]> ... [--json]
+```
+
+After `send` of each `.pkg` (a PS5 package goes like an image: its whole-file SHA-256 is checked by the console, and the
+engine refuses a file that is not a PS5 package before any request), this asks the console to install them in the order
+given, with `POST /api/receive/install` (`{"drive","packages":[{"name","title"}]}`), and watches `GET /api/receive/install`
+every 2 s. The console installs one at a time and never cancels the task at work; a failed package leaves out the later ones of
+its title. With `--progress json` it prints `{"event":"progress","phase":"installing","index","count","name","state","done",
+"total","copy"}` and a result with each package's `state` (`done`, `failed`, `skipped`) and `error`. Exit 0 when all were
+installed, 1 when some were not, 3 and up for the console's refusals (`install_unsupported` for a console before 1.7.0,
+`game_running`, `busy`, `missing`, `bad_code`, `unreachable`). **Not tried on a console.**
+
 ### `send`: a `.p5z` or an image to the console
 
 `maxpack send` sends a `.p5z` or an image (`.exfat`, `.ffpkg`, `.ffpfs`, `.ffpfsc`) to MaxPack for the console over

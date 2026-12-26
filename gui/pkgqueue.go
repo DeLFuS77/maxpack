@@ -21,6 +21,7 @@ import (
 
 	"github.com/DeLFuS77/maxpack/gui/core"
 	"github.com/DeLFuS77/maxpack/gui/internal/system"
+	"github.com/DeLFuS77/maxpack/gui/settings"
 )
 
 // PkgQueueView is what the page shows of the packages it was given: the plan, or why there is none ("no_engine":
@@ -279,4 +280,177 @@ func sameFile(a, b string) (bool, error) {
 func isNoSpace(err error) bool {
 	text := strings.ToLower(err.Error())
 	return strings.Contains(text, "no space left") || strings.Contains(text, "not enough space") || strings.Contains(text, "disk is full")
+}
+
+// ---- installing on the console -------------------------------------------------------------------------------------------------
+
+// PkgInstallView is what PkgQueueInstall did: how many packages the console installed, which did not (Problems: "send_failed" or
+// "install_failed" with the engine's or the console's words in Detail, "after_failed" as in PkgPrepareView, "unreadable" and
+// "duplicate_game" as in the plan), and whether it was cancelled. Error: "no_console" (Settings has no address or no code),
+// "install_unsupported" (a console before MaxPack 1.7.0), "game_running", "busy", "unreachable", "bad_code", "receive_off", "io".
+type PkgInstallView struct {
+	Installed int          `json:"installed"`
+	Total     int          `json:"total"`
+	Problems  []PkgProblem `json:"problems"`
+	Cancelled bool         `json:"cancelled"`
+	Error     string       `json:"error"`
+	Message   string       `json:"message"`
+}
+
+// pkgInstallProgress is "pkgqueue:progress" while it sends or the console installs: phase "sending" or "installing", the
+// package at work (from 1) of count, and its percent.
+type pkgInstallProgress struct {
+	Phase string `json:"phase"`
+	Index int    `json:"index"`
+	Count int    `json:"count"`
+	Name  string `json:"name"`
+	Done  uint64 `json:"done"`
+	Size  uint64 `json:"size"`
+}
+
+func (a *App) runPkgEngine(ctx context.Context, args []string, env []string, onEvent func(core.Event)) (core.Event, int, error) {
+	if a.pkgRun != nil {
+		return a.pkgRun(ctx, args, env, onEvent)
+	}
+	engine, err := a.engine()
+	if err != nil {
+		return core.Event{}, -1, err
+	}
+	return core.RunWith(ctx, engine, args, core.RunOptions{Env: env}, onEvent)
+}
+
+// PkgQueueInstall sends the packages at paths to the console of Settings, in the order of OrderPackages, and has the console
+// install them in that order. A package that does not arrive (or whose game's earlier package did not install) is left out with
+// the rest of its game; the other games go on. NOT tried on a console: what the console does with them is its installer's.
+func (a *App) PkgQueueInstall(paths []string, drive string) PkgInstallView {
+	view := PkgInstallView{Problems: []PkgProblem{}}
+	saved, _ := settings.Load()
+	if saved.ConsoleIP == "" || saved.ConsoleCode == "" {
+		view.Error = "no_console"
+		return view
+	}
+	infos, err := a.packagesInfo(paths)
+	if err != nil {
+		view.Error, view.Message = "io", err.Error()
+		return view
+	}
+	plan := OrderPackages(infos)
+	view.Problems = append(view.Problems, plan.Problems...)
+	view.Total = len(plan.Steps)
+	ctx, cancel := context.WithCancel(context.Background())
+	a.mutex.Lock()
+	if a.pkgCancel != nil {
+		a.mutex.Unlock()
+		cancel()
+		view.Error = "busy"
+		return view
+	}
+	a.pkgCancel = cancel
+	a.mutex.Unlock()
+	defer func() {
+		cancel()
+		a.mutex.Lock()
+		a.pkgCancel = nil
+		a.mutex.Unlock()
+	}()
+	env := []string{core.SendCodeEnv + "=" + saved.ConsoleCode}
+	failed := map[string]bool{}
+	var sent []PkgStep
+	for i, step := range plan.Steps {
+		if ctx.Err() != nil {
+			view.Cancelled = true
+			break
+		}
+		if step.Title != "" && failed[step.Title] {
+			view.Problems = append(view.Problems, PkgProblem{Path: step.Path, Name: step.Name, Title: step.Title, Reason: "after_failed"})
+			continue
+		}
+		args := []string{"send", step.Path, saved.ConsoleIP}
+		if drive != "" {
+			args = append(args, "--drive", drive)
+		}
+		result, _, err := a.runPkgEngine(ctx, args, env, func(e core.Event) {
+			if e.Kind == "progress" && e.Phase == "sending" {
+				a.send("pkgqueue:progress", pkgInstallProgress{Phase: "sending", Index: i + 1, Count: len(plan.Steps), Name: step.Name, Done: e.Done, Size: e.Total})
+			}
+		})
+		ok, _ := result.Raw["ok"].(bool)
+		switch {
+		case ctx.Err() != nil:
+			view.Cancelled = true
+		case err == nil && ok:
+			if got, _ := result.Raw["drive"].(string); drive == "" && got != "" {
+				drive = got // the console's choice for the first goes for the rest, which the installer is told too
+			}
+			sent = append(sent, step)
+		default:
+			code, _ := result.Raw["error"].(string)
+			detail := code
+			if m, _ := result.Raw["message"].(string); m != "" {
+				detail = m
+			} else if err != nil {
+				detail = err.Error()
+			}
+			view.Problems = append(view.Problems, PkgProblem{Path: step.Path, Name: step.Name, Title: step.Title, Reason: "send_failed", Detail: detail})
+			if step.Title != "" {
+				failed[step.Title] = true
+			}
+		}
+		if view.Cancelled {
+			break
+		}
+	}
+	if view.Cancelled || len(sent) == 0 {
+		return view
+	}
+	// the console installs what arrived, in the order it was sent in
+	args := []string{"pkginstall", saved.ConsoleIP}
+	if drive != "" {
+		args = append(args, "--drive", drive)
+	}
+	for _, step := range sent {
+		name := step.Name
+		if step.Title != "" {
+			name += "@" + step.Title
+		}
+		args = append(args, name)
+	}
+	byName := map[string]PkgStep{}
+	for _, step := range sent {
+		byName[step.Name] = step
+	}
+	result, _, err := a.runPkgEngine(ctx, args, env, func(e core.Event) {
+		if e.Kind == "progress" && e.Phase == "installing" {
+			index, _ := e.Raw["index"].(float64)
+			count, _ := e.Raw["count"].(float64)
+			name, _ := e.Raw["name"].(string)
+			a.send("pkgqueue:progress", pkgInstallProgress{Phase: "installing", Index: int(index), Count: int(count), Name: name, Done: e.Done, Size: e.Total})
+		}
+	})
+	if ctx.Err() != nil {
+		view.Cancelled = true
+	}
+	list, _ := result.Raw["packages"].([]any)
+	for _, entry := range list {
+		p, _ := entry.(map[string]any)
+		name, _ := p["name"].(string)
+		state, _ := p["state"].(string)
+		why, _ := p["error"].(string)
+		step := byName[name]
+		switch state {
+		case "done":
+			view.Installed++
+		case "failed":
+			view.Problems = append(view.Problems, PkgProblem{Path: step.Path, Name: name, Title: step.Title, Reason: "install_failed", Detail: why})
+		case "skipped":
+			view.Problems = append(view.Problems, PkgProblem{Path: step.Path, Name: name, Title: step.Title, Reason: "after_failed"})
+		}
+	}
+	if code, _ := result.Raw["error"].(string); code != "" && code != "install_failed" && len(list) == 0 {
+		view.Error = code
+		view.Message, _ = result.Raw["message"].(string)
+	} else if err != nil && len(list) == 0 && !view.Cancelled {
+		view.Error, view.Message = "io", err.Error()
+	}
+	return view
 }

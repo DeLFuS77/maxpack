@@ -1206,6 +1206,13 @@ Package Installer**, starting with the first.
   of its game, which would fail on the console without it; the other games go on, and each problem is one line. One that is
   in the folder already with the same size is not copied again, so the same button resumes after a full drive.
 - **Stop** ends the copy at once and takes away the package being copied; what was copied before stays.
+- **Install on the console** (needs MaxPack for the console 1.7.0 or later; the button shows only with a console that
+  answers): sends the packages to the console in that order, then the console installs them one after another with its own
+  installer, and the card says "Sending 2 of 4…" and "The console is installing 3 of 4…". A package that does not arrive,
+  or that the console cannot install, is left out together with the later ones of its game; the other games go on. The
+  packages stay in `homebrew/pkg-install/` on the console's drive (where the scan does not list them), and the console does
+  not play a game while it installs. **Stop** keeps the packages not started from starting; the one at work is never
+  cancelled, because cancelling a local update can delete the game under it. **Not tried on a console yet.**
 - **What has not been tried**: that the Package Installer lists the files by their numbers, in that order, and the update's
   header: the engine reads an update's (`\x7FLIH`) content ID by looking for it in the first 64 KiB, because no update package
   was at hand to read its layout from.

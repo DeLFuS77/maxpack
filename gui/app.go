@@ -144,6 +144,8 @@ type App struct {
 	// PkgQueuePrepare at work, if any
 	pkgInfo   func(paths []string) ([]core.PackageInfo, error)
 	pkgCancel context.CancelFunc
+	// pkgRun runs the engine for the install of PkgQueueInstall (the tests give another)
+	pkgRun func(ctx context.Context, args []string, env []string, onEvent func(core.Event)) (core.Event, int, error)
 	drivesTimeout time.Duration
 
 	// the look for a new version of this start (see update.go), and the stand-ins of the tests: where it
@@ -177,6 +179,8 @@ type Setup struct {
 	CanCompare bool   `json:"canCompare"`
 	// CanPkgQueue: the engine says what a .pkg is (`pkginfo`), for the install queue of the Console section
 	CanPkgQueue bool `json:"canPkgQueue"`
+	// CanPkgInstall: the engine asks the console to install the packages it received (`pkginstall`)
+	CanPkgInstall bool `json:"canPkgInstall"`
 	Lang       string `json:"lang"`
 	Theme      string `json:"theme"`
 	// BuiltInRuntime is the libSceAmpr.sprx of the ampr-emu-ng that comes with MaxPack, in the
@@ -260,6 +264,7 @@ func (a *App) Setup() (setup Setup) {
 		setup.CanPkg = can["pkg"]
 		setup.CanCompare = can["compare"]
 		setup.CanPkgQueue = can["pkginfo"]
+		setup.CanPkgInstall = can["pkg_install"]
 	}
 	return setup
 }

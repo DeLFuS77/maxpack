@@ -52,7 +52,7 @@ var Required = []string{"progress_json", "control_stdin", "max_file_size", "info
 // compressing again. "ffpfs" and "ffpfsc": pack takes --ffpfs and --ffpfsc and writes a .ffpfs or a .ffpfsc image
 // (each on its own; the engine's "send_ffpfs" and "send_ffpfsc" are the same for send). "pkg": pack takes --pkg and
 // writes a PS5 package (.pkg). "compare": `compare` tells which files two .p5z of a game differ in.
-var Optional = []string{"ffpkg", "ffpfs", "ffpfsc", "pkg", "compare", "pkginfo"}
+var Optional = []string{"ffpkg", "ffpfs", "ffpfsc", "pkg", "compare", "pkginfo", "pkg_install"}
 
 // passcode is the one of Settings › FPKG passcode ("" is the default, which the engine knows).
 var passcode atomic.Value

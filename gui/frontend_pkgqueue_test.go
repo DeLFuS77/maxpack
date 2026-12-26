@@ -60,6 +60,33 @@ func TestPagePkgQueue(t *testing.T) {
   // clear
   pkgqClear();
   if (state.pkgq.paths.length || $("pkgq-summary").textContent !== t("pkgqEmpty") || !$("pkgq-go").disabled) say("cleared: " + $("pkgq-summary").textContent);
+  // Install on the console: only with an engine that asks the console and a console that answers
+  state.setup = { canPkgQueue: true, canPkgInstall: false };
+  state.console = null;
+  paintPkgq();
+  if (!$("pkgq-install").hidden) say("Install shows without the engine");
+  window.answers = { PkgQueueScan: { plan, error: "", message: "" }, PkgQueueInstall: { installed: 4, total: 4, problems: [], cancelled: false, error: "" } };
+  state.pkgq.paths = ["D:/g.pkg"];
+  state.pkgq.plan = plan;
+  calls.length = 0;
+  await pkgqInstall();
+  if (calls.join() !== 'PkgQueueInstall [["D:/g.pkg"],""]') say("install call: " + calls);
+  if (state.pkgq.text !== t("pkgqInstalled")(4) || state.pkgq.warn) say("installed: " + state.pkgq.text);
+  window.answers.PkgQueueInstall = { installed: 1, total: 4, problems: [{ name: "u.pkg", reason: "install_failed", detail: "0x1" }, { name: "d1.pkg", reason: "send_failed", detail: "no room" }], error: "" };
+  await pkgqInstall();
+  if (state.pkgq.text !== t("pkgqInstalledSome")(1, 4) || !state.pkgq.warn || pkgqProblemText(state.pkgq.problems[0]) !== t("pkgqInstallFailed")("u.pkg", "0x1")) say("some: " + state.pkgq.text);
+  if (pkgqProblemText(state.pkgq.problems[1]) !== t("pkgqSendFailed")("d1.pkg", "no room")) say("send failed line");
+  for (const [error, key] of [["no_console", "pkgqNoConsole"], ["install_unsupported", "pkgqOldConsole"], ["game_running", "pkgqGameRunning"], ["busy", "pkgqConsoleBusy"]]) {
+    window.answers.PkgQueueInstall = { installed: 0, total: 4, problems: [], error };
+    await pkgqInstall();
+    if (state.pkgq.text !== t(key) || !state.pkgq.warn) say("the words of " + error + ": " + state.pkgq.text);
+  }
+  state.pkgq.busy = true;
+  pkgqProgress({ phase: "sending", index: 1, count: 4, name: "g.pkg", done: 1, size: 4 });
+  if (state.pkgq.text !== t("pkgqSending")(1, 4, 25)) say("sending: " + state.pkgq.text);
+  pkgqProgress({ phase: "installing", index: 2, count: 4, name: "u.pkg", done: 0, size: 0 });
+  if (state.pkgq.text !== t("pkgqInstalling")(2, 4, 0)) say("installing: " + state.pkgq.text);
+  state.pkgq.busy = false;
   // every language says each text, with arguments
   for (const key of ["pkgqTitle", "pkgqHint", "pkgqAdd", "pkgqGo", "pkgqClear", "pkgqEmpty", "pkgqNoGame", "pkgqCancelled", "pkgqNoFolder"])
     if (typeof t(key) !== "string" || !t(key)) say("no text " + key);

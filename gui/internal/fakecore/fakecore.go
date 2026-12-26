@@ -173,7 +173,7 @@ func capabilities() {
 		fmt.Fprintf(&b, "%q:true,", key)
 	}
 	pfs, pfsc := os.Getenv(FfpfsEnv) != "0", os.Getenv(FfpfscEnv) != "0"
-	fmt.Fprintf(&b, `"ffpkg":%t,"ffpfs":%t,"send_ffpfs":%t,"ffpfsc":%t,"send_ffpfsc":%t,"pkg":%t,"compare":%t}`, os.Getenv(FfpkgEnv) != "0", pfs, pfs, pfsc, pfsc,
+	fmt.Fprintf(&b, `"ffpkg":%t,"ffpfs":%t,"send_ffpfs":%t,"ffpfsc":%t,"send_ffpfsc":%t,"pkg":%t,"compare":%t,"pkginfo":true}`, os.Getenv(FfpkgEnv) != "0", pfs, pfs, pfsc, pfsc,
 		os.Getenv(PkgEnv) != "0", os.Getenv(CompareEnv) != "0")
 	fmt.Println(b.String())
 }

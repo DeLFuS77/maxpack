@@ -140,6 +140,10 @@ type App struct {
 
 	// the question of the console's drives at work (see send.go), and how long it may take when not drivesTimeout
 	drivesCancel  context.CancelFunc
+	// pkgInfo is what the engine says of some packages (the tests give another), and pkgCancel stops the copy of
+	// PkgQueuePrepare at work, if any
+	pkgInfo   func(paths []string) ([]core.PackageInfo, error)
+	pkgCancel context.CancelFunc
 	drivesTimeout time.Duration
 
 	// the look for a new version of this start (see update.go), and the stand-ins of the tests: where it
@@ -171,6 +175,8 @@ type Setup struct {
 	CanPkg bool `json:"canPkg"`
 	// CanCompare: the engine compares two .p5z (`compare`), for the Compare section
 	CanCompare bool   `json:"canCompare"`
+	// CanPkgQueue: the engine says what a .pkg is (`pkginfo`), for the install queue of the Console section
+	CanPkgQueue bool `json:"canPkgQueue"`
 	Lang       string `json:"lang"`
 	Theme      string `json:"theme"`
 	// BuiltInRuntime is the libSceAmpr.sprx of the ampr-emu-ng that comes with MaxPack, in the
@@ -253,6 +259,7 @@ func (a *App) Setup() (setup Setup) {
 		setup.CanFfpkg, setup.CanFfpfs, setup.CanFfpfsc = can["ffpkg"], can["ffpfs"], can["ffpfsc"]
 		setup.CanPkg = can["pkg"]
 		setup.CanCompare = can["compare"]
+		setup.CanPkgQueue = can["pkginfo"]
 	}
 	return setup
 }

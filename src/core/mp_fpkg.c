@@ -681,3 +681,99 @@ int mp_fpkg_open(mp_image *img, const char *passcode, int accept, mp_fpkg **out,
     *out = p;
     return 0;
 }
+
+// ---- what a package is, from its headers only ----------------------------------------------
+
+// "XXNNNN-PPSANNNNN_00-" and the 16 characters after it: a PS5 content ID, 36 characters.
+static int content_id_at(const uint8_t *s, size_t left) {
+    if (left < 36) return 0;
+    for (int i = 0; i < 36; i++) {
+        uint8_t c = s[i];
+        int upper = c >= 'A' && c <= 'Z', digit = c >= '0' && c <= '9';
+        if (i < 2 && !upper) return 0;
+        if ((i >= 2 && i < 6) && !digit) return 0;
+        if (i == 6 && c != '-') return 0;
+        if (i >= 7 && i < 11 && !(c == "PPSA"[i - 7])) return 0;
+        if (i >= 11 && i < 16 && !digit) return 0;
+        if (i == 16 && c != '_') return 0;
+        if ((i == 17 || i == 18) && !digit) return 0;
+        if (i == 19 && c != '-') return 0;
+        if (i >= 20 && !(upper || digit || c == '_')) return 0;
+    }
+    return 1;
+}
+
+static void peek_title(mp_pkg_peek_info *o) {
+    o->title_id[0] = 0;
+    if (o->content_id[0]) {
+        memcpy(o->title_id, o->content_id + 7, 9);
+        o->title_id[9] = 0;
+    }
+}
+
+int mp_fpkg_peek(const char *path, mp_pkg_peek_info *out, mp_err *e) {
+    memset(out, 0, sizeof *out);
+    mp_image *img = NULL;
+    if (mp_image_open_file(path, &img, e) != 0) return -1;
+    const char *name = img->name;
+    int rc = -1;
+    uint8_t h[0x100] = {0};
+    size_t got = 0;
+    if (mp_image_pread(img, h, sizeof h, 0, &got, e) != 0) goto done;
+    if (got >= 4 && !memcmp(h, "\x7F" "CNT", 4)) {
+        mp_err_set(e, "%s: a PS4 package: it is not for the PS5", name);
+    } else if (got >= 4 && !memcmp(h, "\x7F" "LIH", 4)) {
+        // an update: nothing of its layout is read but a content ID, where it is in the first 64 KiB
+        out->kind = MP_PKG_UPDATE;
+        uint8_t *buf = malloc(MP_FPKG_BLOCK);
+        if (!buf) {
+            oom(e);
+            goto done;
+        }
+        size_t n = 0;
+        if (mp_image_pread(img, buf, MP_FPKG_BLOCK, 0, &n, e) == 0) {
+            for (size_t i = 0; i + 36 <= n; i++)
+                if (content_id_at(buf + i, n - i)) {
+                    memcpy(out->content_id, buf + i, 36);
+                    out->content_id[36] = 0;
+                    break;
+                }
+            peek_title(out);
+            rc = 0;
+        }
+        free(buf);
+    } else if (got < sizeof h || memcmp(h, "\x7F" "FIH", 4)) {
+        mp_err_set(e, "%s: not a PS5 package, or a damaged one (it has no FIH header)", name);
+    } else if (h[5] == 0x80) {
+        mp_err_set(e, "%s: a retail package: the console installs it only with keys MaxPack does not have", name);
+    } else if (h[5] != 0) {
+        mp_err_set(e, "%s: a package of a kind MaxPack does not know (FIH byte 0x%02X)", name, h[5]);
+    } else {
+        uint64_t cnt_off = le64(h + 0x58);
+        uint8_t c[0x80];
+        if (!in_range(cnt_off, sizeof c, img->size)) {
+            mp_err_set(e, "%s: damaged package (its CNT header is outside it)", name);
+        } else if (read_exact(img, c, sizeof c, cnt_off, e) == 0) {
+            if (memcmp(c, "\x7F" "CNT", 4) != 0) {
+                mp_err_set(e, "%s: damaged package (no CNT header where its FIH header says)", name);
+            } else {
+                uint32_t type = be32(c + 0x74);
+                if (type != 0x20 && type != 0x21) {
+                    mp_err_set(e, "%s: not a game's package nor additional content (content type 0x%" PRIX32 ")", name,
+                               type);
+                } else if (!content_id_at(c + 0x40, 36)) {
+                    mp_err_set(e, "%s: damaged package (it has no valid content ID)", name);
+                } else {
+                    out->kind = type == 0x20 ? MP_PKG_GAME : MP_PKG_DLC;
+                    memcpy(out->content_id, c + 0x40, 36);
+                    out->content_id[36] = 0;
+                    peek_title(out);
+                    rc = 0;
+                }
+            }
+        }
+    }
+done:
+    mp_image_close(img);
+    return rc;
+}

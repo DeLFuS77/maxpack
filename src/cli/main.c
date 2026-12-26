@@ -23,6 +23,7 @@
 #include "mp_exfat_fmt.h"
 #include "mp_ffpfs.h"
 #include "mp_ffpkg.h"
+#include "mp_fpkg.h"
 #include "mp_compare.h"
 #include "mp_grow.h"
 #include "mp_hash.h"
@@ -83,6 +84,8 @@ static void usage(FILE *out) {
             "                     image, against its maxpack.sums (an image without it was not made by MaxPack:\n"
             "                     it cannot be verified)\n"
             "  maxpack measure [<folder>] [options]   measure this PC (and the folder's disk), with no game\n"
+            "  maxpack pkginfo <a.pkg> [b.pkg ...]   what each PS5 package is (game, update or DLC) and of which\n"
+            "                     title, from its headers only, as one JSON array\n"
             "  maxpack send <game.p5z|game.exfat|game.ffpkg|game.ffpfs|game.ffpfsc> <ps5-ip> --code <6 digits>\n"
             "                     [--drive <id>] [--json]   to MaxPack for the console, which verifies it\n"
             "                     when it arrives (verify --quick; an image against its SHA-256, which this\n"
@@ -3198,6 +3201,37 @@ static int cmd_compare(int argc, char **argv) {
     return 0;
 }
 
+// pkginfo <a.pkg> [b.pkg ...]: what each PS5 package is (game, update or DLC) and of which title, from its
+// headers only, as one JSON array with an object for each, in the order given: {"path","kind","content_id",
+// "title_id"} or {"path","error"}. A package that cannot be read does not stop the others; the exit is 0.
+static int cmd_pkginfo(int argc, char **argv) {
+    if (argc < 1) return bad_usage("pkginfo needs one or more .pkg", NULL);
+    for (int i = 0; i < argc; i++)
+        if (argv[i][0] == '-' && argv[i][1]) return bad_usage("unknown option", argv[i]);
+    printf("[");
+    for (int i = 0; i < argc; i++) {
+        mp_pkg_peek_info k;
+        mp_err e = {{0}};
+        printf("%s{\"path\":", i ? "," : "");
+        print_json_string(argv[i]);
+        if (mp_fpkg_peek(argv[i], &k, &e) != 0) {
+            printf(",\"error\":");
+            print_json_string(e.msg);
+            printf("}");
+            continue;
+        }
+        printf(",\"kind\":\"%s\",\"content_id\":",
+               k.kind == MP_PKG_GAME ? "game" : k.kind == MP_PKG_UPDATE ? "update" : "dlc");
+        print_json_string(k.content_id);
+        printf(",\"title_id\":");
+        print_json_string(k.title_id);
+        printf("}");
+    }
+    printf("]\n");
+    fflush(stdout);
+    return 0;
+}
+
 int main(int argc, char **argv) {
     mp_args_utf8(&argc, &argv);
 #ifdef _WIN32
@@ -3215,7 +3249,7 @@ int main(int argc, char **argv) {
                "\"images\":true,\"fpkg\":true,\"passcode\":true,\"completeness\":true,\"dlc\":true,\"grow\":true,"
                "\"verify_quick\":true,\"send\":true,\"pause\":true,\"import\":true,\"exfat\":true,\"send_exfat\":true,"
                "\"ffpkg\":true,\"send_ffpkg\":true,\"ffpfs\":true,\"ffpfsc\":true,\"send_ffpfs\":true,"
-               "\"send_ffpfsc\":true,\"pkg\":true,\"compare\":true}\n");
+               "\"send_ffpfsc\":true,\"pkg\":true,\"compare\":true,\"pkginfo\":true}\n");
         return 0;
     }
     if (argc >= 2 && (!strcmp(argv[1], "--help") || !strcmp(argv[1], "-h") || !strcmp(argv[1], "help"))) {
@@ -3239,6 +3273,7 @@ int main(int argc, char **argv) {
     if (argc >= 2 && strcmp(argv[1], "add") == 0) return cmd_add(argc - 2, argv + 2);
     if (argc >= 2 && strcmp(argv[1], "update") == 0) return cmd_update(argc - 2, argv + 2);
     if (argc >= 2 && strcmp(argv[1], "compact") == 0) return cmd_compact(argc - 2, argv + 2);
+    if (argc >= 2 && strcmp(argv[1], "pkginfo") == 0) return cmd_pkginfo(argc - 2, argv + 2);
     if (argc >= 2 && strcmp(argv[1], "send") == 0) return cmd_send(argc - 2, argv + 2);
     if (argc >= 2 && strcmp(argv[1], "compare") == 0) return cmd_compare(argc - 2, argv + 2);
     if (argc >= 2) return bad_usage("unknown command", argv[1]);

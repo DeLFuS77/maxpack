@@ -110,4 +110,20 @@ void mp_naps_plan_free(mp_naps_plan *p);
 // failure); else it borrows them (they must outlive it).
 int mp_naps_mount(mp_image *inner, mp_naps_plan *plan, int own, const char *name, mp_image **out, mp_err *e);
 
+// ---- what a package is, from its headers only (mp_fpkg.c) ---------------------------------
+
+// What a package is, to put several in the order the console installs them (game, update, DLC).
+typedef enum { MP_PKG_GAME = 1, MP_PKG_UPDATE, MP_PKG_DLC } mp_pkg_kind;
+
+typedef struct {
+    mp_pkg_kind kind;
+    char content_id[37];   // "UP0001-PPSA01234_00-NAMENAMENAMENAME"; "" when an update has none to read
+    char title_id[10];     // "PPSA01234" out of it, "" when there is none
+} mp_pkg_peek_info;
+
+// Reads only the headers of the package at path (the FIH and the CNT; an update's, the "LIH", has its content
+// ID looked for in its first 64 KiB, which is a best effort). It decrypts nothing and takes no passcode. Refuses
+// what is not a PS5 debug package (PS4, retail, damaged) with its message in e.
+int mp_fpkg_peek(const char *path, mp_pkg_peek_info *out, mp_err *e);
+
 #endif

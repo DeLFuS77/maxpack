@@ -21,7 +21,8 @@
 // its root (AMPRIDX3: every file it wrote, with its size). It proves less: that the copy has every
 // file the dump tool wrote, with the sizes it wrote them (it finds copies cut short or damaged), not
 // that the dump tool got every file of the game; the source says which list it was. Against it:
-//   - listed: each row of the list (case does not matter, as for the runtime), but what a fine dump
+//   - listed: each row of the list (case does not matter, as for the runtime; rows that differ only
+//     in case, which a list made on a case-sensitive file system can have, are one file), but what a fine dump
 //     differs in, which is not counted: info and checksum files that are not the game's (*.nfo, *.sfv, *.diz), the emulators the user
 //     changes (fakelib/, fakelib2/, dlc_emu.ini), what the game writes while it runs (anything under a
 //     Saved/ folder, *.log), the runtime's own files (ampr_commands.bin, apr_emu.log) and the list
@@ -69,6 +70,10 @@ typedef struct {
     // the first extra files, in the order given (a source's: by path), malloc
     size_t npaths;
     char *paths[MP_COMPLETE_PATHS];
+    // dump_index: the first files of the list that are not here, by path (malloc); the playgo table
+    // has hashes, not names, so none there
+    size_t nmissing;
+    char *missing_paths[MP_COMPLETE_PATHS];
 } mp_complete;
 
 // Checks files[0..n) against table (the bytes of playgo-hash-table.dat; NULL when the dump has none).

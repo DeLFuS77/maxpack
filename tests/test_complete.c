@@ -724,6 +724,57 @@ MP_TEST(dump_index_rule) {
     free(di);
 }
 
+// A list made on a case-sensitive file system (build_ampr_index.py --allow-case-collisions) can have
+// two rows that differ only in case. The runtime and exFAT match names without case, so one file
+// answers both: a single file that both rows name, and never a file missing. A row with no file
+// at all is still missing, and the report names what is missing.
+MP_TEST(dump_index_case_twins) {
+    static const irow rows[] = {{"eboot.bin", 10},       {"data/a.bin", 20}, {"Data/A.bin", 20},
+                                {"movies/Intro.bk2", 7}, {"movies/intro.BK2", 7}, {"data/gone.bin", 5},
+                                {"sce_sys/param.json", 3}};
+    size_t dl = 0, n = sizeof rows / sizeof *rows;
+    uint8_t *di = index_of(rows, n, &dl), cls[32];
+    listing l = {0};
+    add(&l, "eboot.bin", 10);
+    add(&l, "data/a.bin", 20);
+    add(&l, "movies/intro.bk2", 7);
+    add(&l, "sce_sys/param.json", 3);
+    mp_complete c;
+    check_di(&l, NULL, 0, di, dl, &c, cls);
+    MP_CHECK(c.checkable);
+    MP_CHECK_STR(c.source, "dump_index");
+    MP_CHECK_EQ_U64(c.listed, 5);
+    MP_CHECK_EQ_U64(c.present, 4);
+    MP_CHECK_EQ_U64(c.missing, 1);
+    MP_CHECK_EQ_U64(c.extra_count, 0);
+    MP_CHECK(class_of(&l, cls, "data/a.bin") == MP_CF_LISTED);
+    MP_CHECK(class_of(&l, cls, "movies/intro.bk2") == MP_CF_LISTED);
+    MP_CHECK_EQ_U64(c.nmissing, 1);
+    MP_CHECK_STR(c.missing_paths[0], "data/gone.bin");
+    mp_jbuf b = {0};
+    mp_complete_json(&c, 1, &b);
+    MP_CHECK_CONTAINS(b.p, "\"missing_paths\":[\"data/gone.bin\"]");
+    mp_jbuf_free(&b);
+    mp_complete_free(&c);
+    MP_CHECK_EQ_U64(c.nmissing, 0);
+
+    // the playgo table has hashes, not names: no missing path to tell
+    static const char *const two[] = {"eboot.bin", "data/a.bin"};
+    size_t tl = 0;
+    uint8_t *t = table_of_paths(two, 2, &tl);
+    listing m = {0};
+    add(&m, "eboot.bin", 10);
+    check(&m, t, tl, &c, cls);
+    MP_CHECK_EQ_U64(c.missing, 1);
+    MP_CHECK_EQ_U64(c.nmissing, 0);
+    mp_complete_json(&c, 1, &b);
+    MP_CHECK_CONTAINS(b.p, "\"missing_paths\":[]");
+    mp_jbuf_free(&b);
+    mp_complete_free(&c);
+    free(t);
+    free(di);
+}
+
 // Against the dump tool's list too, what MaxPack adds for the DLC is never a file of more.
 MP_TEST(dump_index_dlc_not_extra) {
     static const irow rows[] = {{"eboot.bin", 10}, {"data/a.bin", 20}};
@@ -939,6 +990,7 @@ int main(void) {
     MP_RUN(pack_leaves_out_proven_leftovers);
     MP_RUN(describe_says_it);
     MP_RUN(dump_index_rule);
+    MP_RUN(dump_index_case_twins);
     MP_RUN(dump_index_dlc_not_extra);
     MP_RUN(dump_index_not_trusted);
     MP_RUN(dump_index_and_table);

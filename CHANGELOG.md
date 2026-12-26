@@ -6,6 +6,16 @@ All notable changes to MaxPack are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.7.1] - unreleased
+
+### Fixed
+
+- **Missing files against the dump tool's list**: when a dump has no usable PlayGo table, MaxPack checks it against the list its dump tool wrote (`ampr_emu.index`). Rows of that list that differ only in case (a list made on a case-sensitive file system can have both) are now one file, as they are for the runtime and for exFAT, so a single file no longer leaves the other row counted as missing. A file the list names that is really not there is still reported.
+
+### Changed
+
+- **The missing files are named**: `maxpack-core info --json` now has `missing_paths` in `completeness`, the first 20 files the dump tool's list names that are not there (always empty against the PlayGo table, which has hashes, not names). It helps find why a dump looks incomplete ([#2](https://github.com/DeLFuS77/maxpack/issues/2)).
+
 ## [1.7.0] - 2026-12-20
 
 The first stable version with the **Saves** section. It holds everything in the pre-release 1.7.0-beta.2 below (1.7.0-beta.1 built no packages) and the changes here to it. Saves needs MaxPack for the console 1.6.0 or newer. What has and has not been tried on a console is listed in [docs/saves.md](docs/saves.md#12-what-has-been-tried).

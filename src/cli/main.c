@@ -1946,7 +1946,7 @@ static int cmd_info_json(const char *path, int read_only) {
     printf("]");
     mp_dlc_list_free(&dlc);
     // whether the game is complete against the list of the original package's files (with the
-    // first extra paths)
+    // first extra and missing paths)
     mp_jbuf b = {0};
     mp_complete_json(&c, 1, &b);
     mp_complete_free(&c);

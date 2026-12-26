@@ -50,7 +50,7 @@ def all_finite(v):
 os.makedirs(TMP, exist_ok=True)
 
 rc, out, _ = run("--version")
-check("version", rc == 0 and re.fullmatch(r"maxpack 1[.]7[.]0 \(zstd 1\.5\.6, zlib 1\.3\.1\)\s*", out) is not None, out)
+check("version", rc == 0 and re.fullmatch(r"maxpack 1[.]7[.]1 \(zstd 1\.5\.6, zlib 1\.3\.1\)\s*", out) is not None, out)
 rc, _, _ = run()
 check("sin_argumentos_sale_2", rc == 2, str(rc))
 rc, _, _ = run("analyze")
@@ -1164,7 +1164,7 @@ check("info_json_dump_index_ok", rc == 0 and c and c["checkable"] is True and c[
       and c["extra_count"] == 2, str(c) + err)
 rc, c, err = info_complete(os.path.join(DI, "broken"))
 check("info_json_dump_index_broken", rc == 0 and c and c["source"] == "dump_index" and c["missing"] == 2
-      and c["size_mismatch"] == 1 and c["present"] == 10, str(c) + err)
+      and c["size_mismatch"] == 1 and c["present"] == 10 and len(c["missing_paths"]) == 2, str(c) + err)
 # packed/ has an ampr_assets.index that is only a header: LZ4 packs that cannot be read, so not checked
 for name, reason in (("foreign", "dump_index_mismatch"), ("damaged", "dump_index_damaged"), ("packed", "unreadable")):
     rc, c, err = info_complete(os.path.join(DI, name))

@@ -91,6 +91,8 @@ void mp_complete_free(mp_complete *c) {
     if (!c) return;
     for (size_t i = 0; i < c->npaths; i++) free(c->paths[i]);
     c->npaths = 0;
+    for (size_t i = 0; i < c->nmissing; i++) free(c->missing_paths[i]);
+    c->nmissing = 0;
 }
 
 void mp_complete_counts_only(mp_complete *c) { mp_complete_free(c); }
@@ -285,8 +287,21 @@ static int check_dump_index(const mp_cfile *files, size_t n, drow *v, size_t k, 
     }
     for (size_t i = 0; i < k; i++) {
         if (not_counted(v[i].path)) continue;
+        // rows that differ only in case (sorted next to each other) are one file for the runtime and
+        // exFAT: find_row marked one of them, and the file answers them all
+        size_t j = i;
+        int used = v[i].used;
+        while (j + 1 < k && !fold_cmp(v[j + 1].path, v[i].path)) used |= v[++j].used;
         c->listed++;
-        if (!v[i].used) c->missing++;
+        if (!used) {
+            c->missing++;
+            if (c->nmissing < MP_COMPLETE_PATHS) {
+                char *copy = mp_strdup(v[i].path);
+                if (!copy) return -1;
+                c->missing_paths[c->nmissing++] = copy;
+            }
+        }
+        i = j;
     }
     // nothing of it is here, or most of what is here has other sizes: another game, another version
     uint64_t found = c->present + c->size_mismatch;
@@ -414,6 +429,11 @@ void mp_complete_json(const mp_complete *c, int with_paths, mp_jbuf *b) {
         for (size_t i = 0; i < c->npaths; i++) {
             if (i) mp_jbuf_raw(b, ",");
             mp_jbuf_str(b, c->paths[i]);
+        }
+        mp_jbuf_raw(b, "],\"missing_paths\":[");
+        for (size_t i = 0; i < c->nmissing; i++) {
+            if (i) mp_jbuf_raw(b, ",");
+            mp_jbuf_str(b, c->missing_paths[i]);
         }
         mp_jbuf_raw(b, "]");
     }

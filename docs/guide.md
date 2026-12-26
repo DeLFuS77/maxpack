@@ -1768,10 +1768,12 @@ The `completeness` object of `info --json` (and of `analyze --json`, and of the 
 and `pack` with `--progress json`, without the paths):
 
 ```
-"completeness":{"checkable":true,"reason":"","source":"playgo","listed":1234,"present":1231,"missing":3,"size_mismatch":0,"extra_count":2,"extra_bytes":10240,"leftover_count":1,"leftover_bytes":8192,"extra_paths":["decrypted/eboot.bin","fakelib/libScePlayGo.sprx"]}
+"completeness":{"checkable":true,"reason":"","source":"playgo","listed":1234,"present":1231,"missing":3,"size_mismatch":0,"extra_count":2,"extra_bytes":10240,"leftover_count":1,"leftover_bytes":8192,"extra_paths":["decrypted/eboot.bin","fakelib/libScePlayGo.sprx"],"missing_paths":[]}
 ```
 
-`extra_paths` are the first 20 extra files, by path. A `.p5z` is checked against the table it carries
+`extra_paths` are the first 20 extra files, by path. `missing_paths` are the first 20 files the dump tool's
+list (`"source":"dump_index"`) names that are not there; the PlayGo table has hashes, not names, so it is
+always empty against it. A `.p5z` is checked against the table it carries
 (the table is one of the game's files), with the files of the dump it was made of; a compressed folder,
 with its loose files and the ones in its packs; a PS5 package (`.pkg`), as a dump, with the files it
 holds. A builder that makes its own table (ProsperoPkgTool does, see

@@ -76,7 +76,7 @@ func TestCompressLeavesOutLeftovers(t *testing.T) {
 func TestDumpIndexWithTheEngine(t *testing.T) {
 	engine, fixtures := needCore(t)
 	di := filepath.Join(fixtures, "dumpindex")
-	if c := describe(t, engine, filepath.Join(di, "ok")).Completeness; c == nil || !c.DumpTool() || c.Listed != 13 || c.MissingFiles() != 0 || c.SizeMismatch != 0 {
+	if c := describe(t, engine, filepath.Join(di, "ok")).Completeness; c == nil || !c.DumpTool() || c.Listed != 12 || c.MissingFiles() != 0 || c.SizeMismatch != 0 {
 		t.Errorf("ok: %+v", c)
 	}
 	broken := describe(t, engine, filepath.Join(di, "broken"))

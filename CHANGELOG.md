@@ -6,7 +6,7 @@ All notable changes to MaxPack are listed here. The format follows
 
 ## [Unreleased]
 
-## [1.7.1] - unreleased
+## [1.7.1] - 2026-12-26
 
 ### Added
 

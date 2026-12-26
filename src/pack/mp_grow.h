@@ -22,6 +22,7 @@ typedef struct {
     int leave_out_leftovers;        // as pack --leave-out-leftovers, for the new dump
     int force;                      // update: even when more than half of the game changed
     uint32_t max_volumes;           // the most volumes the .p5z may end with (0: 256, what maxpack.image takes)
+    int replace;                    // add: a dlc_emu file given may take the place of another the game has
 } mp_grow_opts;
 
 void mp_grow_opts_default(mp_grow_opts *o);
@@ -39,13 +40,18 @@ typedef struct {
     int journal_left;                      // it grew, but its journal could not be deleted: the next open does it
     unsigned dlc_data, dlc_license;        // add: the DLC added
     uint64_t dlc_bytes;
+    unsigned emu_files;                    // add: the files of a dlc_emu setup put in (dlc_emu.ini, fakelib/*.sprx)
     // on failure, why as a code: "busy" (another program holds it: another MaxPack, the Explorer, an antivirus),
     // "no_space", "too_big" (max_size), "too_many_volumes", "mostly_changed", "already_packed" (the dump has packs),
     // "no_packs_left" (the new dump leaves the packs empty), "other_game", "same_version", "no_title_id", "not_a_game"
     // (update: the new dump has no eboot.bin, or is a DLC), "dlc_has_ini", "dlc_too_many", "dlc_refused",
-    // "changed_meanwhile"; NULL for any other (an I/O error)
+    // "changed_meanwhile", and for a dlc_emu setup "emu_taken" (the game has another file where one goes),
+    // "emu_twice" (two different files for one place), "emu_ini_bad" (its dlc_emu.ini lists nothing dlc_emu
+    // takes), "emu_with_dlc" (a dlc_emu.ini of the user's and DLC MaxPack writes one for); NULL for any other
+    // (an I/O error)
     const char *code;
     char title_id[16], old_version[16], new_version[16];
+    char file[300];   // "emu_taken": the game's file in the way ("fakelib/libSceAppContent.sprx")
 } mp_grow_result;
 
 // For a file of the new dump with the path and size of one of the manifest: 1 with its SHA-256 in sha
@@ -63,6 +69,12 @@ int mp_grow_run(const char *p5z, mp_source *dump, mp_grow_known known, void *kct
 // .p5z as pack --dlc would have put them: each one with files of its own in the addcontN/ after the last
 // the game has, and dlc_emu.ini written again with the DLC it had and the new ones. A dlc_emu.ini that
 // MaxPack did not write stops it ("dlc_has_ini"), as pack --dlc stops; so does a DLC the game has already.
+// A dlc_emu setup the user brings goes in as well, with or without DLC: a file named dlc_emu.ini (to the
+// game's root), a *.sprx (to fakelib/), or a folder that is not a DLC (no sce_sys/param.json) with those at
+// its top or in its fakelib/ (anything else in it is left out). A file the game has already, the same
+// bytes, is left as it is; another one there stops it ("emu_taken") unless o->replace. Its dlc_emu.ini must
+// list a DLC dlc_emu takes ("emu_ini_bad"), and does not go with DLC to add ("emu_with_dlc"): MaxPack
+// writes that one. r->emu_files counts the files put in.
 int mp_grow_add(const char *p5z, const char *const *dlc, size_t n, const mp_grow_opts *o, mp_grow_result *r,
                 mp_err *e);
 

@@ -844,7 +844,14 @@ uses all the threads.
   with a double click (see [Windows Explorer](#windows-explorer)) opens here. Details converts nothing
   itself: its button only takes the game to Convert.
 - **Add DLC…** asks for DLC packages (`.pkg`) or dumped DLC folders and puts them into the `.p5z` as
-  Convert would have (`maxpack add`); **Update the game…** (under it: "Only what changed is added") asks for the new
+  Convert would have (`maxpack add`). It also takes a dlc_emu setup you bring yourself (MaxPack does not
+  come with it or download it): its folder, or `dlc_emu.ini` and its `.sprx` files. `dlc_emu.ini` goes to
+  the game's root and each `.sprx` to its `fakelib/`, without unpacking the game; anything else in the
+  folder (a readme) is left out. When the game already has a different file with one of those names (a
+  backport's `libSceAppContent.sprx`, or a list of DLC of its own), nothing is changed and the row names
+  that file; **Replace it with mine** under it puts yours in its place. The same file is no clash. A
+  `dlc_emu.ini` must list a DLC dlc_emu takes, and does not go with DLC packages at once (MaxPack writes
+  that file for the DLC it adds). **Update the game…** (under it: "Only what changed is added") asks for the new
   version of the game
   (a folder, or an image or package) and adds only the files it changes (`maxpack update`). Only what is
   new is written, at the end of the `.p5z`; then it is verified and, when it had repair data of its own,

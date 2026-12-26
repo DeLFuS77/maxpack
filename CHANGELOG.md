@@ -6,6 +6,10 @@ All notable changes to MaxPack are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Add DLC… takes dlc_emu**: give it your dlc_emu folder, or `dlc_emu.ini` and its `.sprx` files, and they go into the `.p5z` (`dlc_emu.ini` at the game's root, the `.sprx` in `fakelib/`) without unpacking the game and compressing it again. MaxPack does not come with dlc_emu: you bring its files. When the game already has a different file with one of those names (a backport's `libSceAppContent.sprx`, say), nothing is changed and the row names it; **Replace it with mine** puts yours in its place. On the command line: `maxpack add <game.p5z> --dlc <dlc_emu folder>`, with `--replace` ([#3](https://github.com/DeLFuS77/maxpack/issues/3)).
+
 ## [1.7.0] - 2026-12-20
 
 The first stable version with the **Saves** section. It holds everything in the pre-release 1.7.0-beta.2 below (1.7.0-beta.1 built no packages) and the changes here to it. Saves needs MaxPack for the console 1.6.0 or newer. What has and has not been tried on a console is listed in [docs/saves.md](docs/saves.md#12-what-has-been-tried).

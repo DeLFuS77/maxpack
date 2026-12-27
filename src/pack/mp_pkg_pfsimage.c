@@ -177,6 +177,10 @@ static uint64_t blocks_of(uint64_t bytes) {
     return b ? b : 1;
 }
 
+static size_t le32(const uint8_t *p) {
+    return (size_t)p[0] | (size_t)p[1] << 8 | (size_t)p[2] << 16 | (size_t)p[3] << 24;
+}
+
 // PlayGo chunk k's bytes (playgo.rs chunk_size): mchunk k, and for chunk 0 the tail one.
 static uint64_t chunk_size(const mp_pkg_playgo *pg, size_t k) {
     uint64_t s = pg->mchunks[k][1];
@@ -355,16 +359,40 @@ int mp_pkg_pfsimage_build(const mp_pkg_pfsimage_in *in, uint8_t **xml, size_t *l
     escape_str(&t, in->content_id);
     puts_(&t, "</contentid>\n");
     puts_(&t, "    <languages default=\"1\">0xffffffffffffffff</languages>\n");
-    puts_(&t, "    <scenarios num=\"1\" default=\"0\" groups=\"0\">\n");
-    say(&t, "      <scenario id=\"0\" type=\"%u\" name=\"\">\n", (unsigned)in->content_type);
+    // A kept layout (mp_pkg_playgo_build_own) declares several: each with its own chunks, from the table.
     static const char *const scen_tags[2] = {"overall", "default"};
-    for (int k = 0; k < 2; k++) {
+    const uint8_t *cd = pg->chunk_dat;
+    const unsigned modes = pg->chunk_dat_len >= 0x100 ? (unsigned)cd[0x0E] | (unsigned)cd[0x0F] << 8 : 1;
+    say(&t, "    <scenarios num=\"%u\" default=\"%u\" groups=\"0\">\n", modes,
+        modes > 1 ? (unsigned)cd[0x14] | (unsigned)cd[0x15] << 8 : 0);
+    for (unsigned s = 0; modes > 1 && s < modes; s++) {
+        const uint8_t *r = cd + le32(cd + 0xC0 + 4 * 8) + s * 0x20;
+        const unsigned initial = (unsigned)r[0x14] | (unsigned)r[0x15] << 8, count = (unsigned)r[0x16] | (unsigned)r[0x17] << 8;
+        const uint8_t *ids = cd + le32(cd + 0xC0 + 5 * 8) + le32(r + 0x18);
+        uint64_t init_size = 0, all_size = 0;
+        for (unsigned i = 0; i < count; i++) {
+            const uint64_t z = chunk_size(pg, (size_t)ids[2 * i] | (size_t)ids[2 * i + 1] << 8);
+            all_size += z;
+            if (i < initial) init_size += z;
+        }
+        say(&t, "      <scenario id=\"%u\" type=\"%u\" name=\"\">\n", s, (unsigned)in->content_type);
+        for (int k = 0; k < 2; k++) {
+            say(&t, "        <%s initials=\"%u\" num=\"%u\" init-size=\"%" PRIu64 "\" total=\"%" PRIu64 "\">",
+                scen_tags[k], initial, count, init_size, all_size);
+            for (unsigned i = 0; i < count; i++)
+                say(&t, i ? " %u" : "%u", (unsigned)ids[2 * i] | (unsigned)ids[2 * i + 1] << 8);
+            say(&t, "</%s>\n", scen_tags[k]);
+        }
+        puts_(&t, "      </scenario>\n");
+    }
+    if (modes <= 1) say(&t, "      <scenario id=\"0\" type=\"%u\" name=\"\">\n", (unsigned)in->content_type);
+    for (int k = 0; modes <= 1 && k < 2; k++) {
         say(&t, "        <%s initials=\"1\" num=\"%u\" init-size=\"%" PRIu64 "\" total=\"%" PRIu64 "\">", scen_tags[k],
             (unsigned)n, chunk_size(pg, 0), total);
         for (size_t c = 0; c < n; c++) say(&t, c ? " %u" : "%u", (unsigned)c);
         say(&t, "</%s>\n", scen_tags[k]);
     }
-    puts_(&t, "      </scenario>\n");
+    if (modes <= 1) puts_(&t, "      </scenario>\n");
     puts_(&t, "    </scenarios>\n");
     say(&t, "    <chunks num=\"%u\" default=\"0xffffffffffffffff\">\n", (unsigned)n);
     for (size_t k = 0; k < n; k++) {

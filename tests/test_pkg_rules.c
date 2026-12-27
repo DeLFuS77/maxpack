@@ -33,7 +33,7 @@ static const char *const LEFT_OUT[] = {
     "sce_sys/pronunciation.sig", "sce_sys/origin-deltainfo.dat", "sce_sys/origin-param.json",
     "sce_sys/target-param.json", "sce_sys/origin-relocinfo.dat", "sce_sys/target-relocinfo.dat",
     "SCE_SYS/Param.SFO", "sce_suppl/x.bin", "sce_sc/keys/a", "game.gp5", "a/b.GP4", "x.esbak",
-    "entitlements.txt", "Entitlement_Key.dat", "decrypted/eboot.bin", "playgo-languages/01-en-US.bin",
+    "entitlements.txt", "Entitlement_Key.dat", "decrypted/eboot.bin", "playgo-languages/01-en-US.bin", "playgo-chunks/001.bin",
     ".gp5-assets/x/sce_sys/param.json", "data/x.playgo-scenario.json",
     // The AMPR emulator and the packs (D4), any case.
     "fakelib/libSceAmpr.sprx", "FAKELIB/libsceampr.sprx", "ampr_emu.index", "AMPR_EMU.INDEX",

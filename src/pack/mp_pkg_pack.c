@@ -62,6 +62,9 @@ typedef struct {
     const char **paths;       // kept[k].path
     const char *cid;          // the package's content ID, once known
     mp_pkg_file *pf;
+    size_t npf;               // nk, plus the holders of a kept PlayGo layout
+    char (*holders)[MP_PKG_PLAYGO_HOLDER_NAME];
+    uint8_t *zeros;           // what every holder holds
     uint8_t *buf;
     mp_pkg_out *w;
 } run;
@@ -227,6 +230,31 @@ static int read_header_files(run *x, mp_err *e) {
     return 0;
 }
 
+// A game with more than one play mode keeps its own PlayGo chunks and modes (mp_pkg_playgo_own): a holder of zeros
+// for each chunk past 0 joins the files. Its chunk count, or 0 when the tables are generated; -1 with e.
+static int keep_layout(run *x, mp_err *e) {
+    const char *why = NULL;
+    const uint16_t chunks = mp_pkg_playgo_own(x->old_scen, x->scen_len, x->old_chunk, x->chunk_len, x->paths, x->nk, &why);
+    x->npf = x->nk;
+    if (why) fprintf(stderr, "PlayGo: the game's play modes are not kept: %s; packaging one\n", why);
+    if (!chunks) return 0;
+    fprintf(stderr, "PlayGo: keeping the game's own play modes and %u chunks\n", (unsigned)chunks);
+    if (chunks == 1) return chunks;
+    mp_pkg_file *pf = realloc(x->pf, (x->nk + chunks) * sizeof *pf);
+    if (pf) x->pf = pf;
+    x->holders = malloc(chunks * sizeof *x->holders);
+    x->zeros = calloc(MP_PKG_PLAYGO_HOLDER_LEN, 1);
+    if (!pf || !x->holders || !x->zeros) {
+        mp_err_set(e, "out of memory");
+        return -1;
+    }
+    for (unsigned k = 1; k < chunks; k++) {
+        mp_pkg_playgo_holder(k, x->holders[k]);
+        x->pf[x->npf++] = (mp_pkg_file){x->holders[k], MP_PKG_PLAYGO_HOLDER_LEN, 0, 0, x->zeros};
+    }
+    return chunks;
+}
+
 // D6: param.json as the console needs it, and the content ID, from the size and count of the files that go in.
 static int rewrite_param(run *x, char cid[37], uint32_t *version, mp_err *e) {
     long p = find_kept(x, PARAM);
@@ -263,14 +291,14 @@ static int check_licence(run *x, const char *cid, mp_err *e) {
 // MP_IMAGE_MAX_ENTRIES, a folder whose entries (padded to whole 64 KiB blocks, its inode's size) pass
 // MP_FPKG_MAX_DIR (mp_source_fpkg.c).
 static int check_size(run *x, mp_err *e) {
-    mp_pkg_in_file *in = malloc((x->nk ? x->nk : 1) * sizeof *in);
+    mp_pkg_in_file *in = malloc((x->npf ? x->npf : 1) * sizeof *in);
     if (!in) {
         mp_err_set(e, "out of memory");
         return -1;
     }
     size_t m = 0;
-    for (size_t k = 0; k < x->nk; k++) {
-        int role = mp_pkg_cnt_role(x->kept[k].path);
+    for (size_t k = 0; k < x->npf; k++) {
+        int role = mp_pkg_cnt_role(x->pf[k].path);
         if (role == MP_PKG_IMAGE || role == MP_PKG_BOTH) in[m++] = (mp_pkg_in_file){x->pf[k].path, x->pf[k].size, 0, 0};
     }
     mp_pkg_inner *p = NULL;
@@ -445,6 +473,8 @@ static void done(run *x) {
     free(x->old_scen);
     free(x->paths);
     free(x->pf);
+    free(x->holders);
+    free(x->zeros);
     free(x->buf);
     free(x->kept);
     free(x->it);
@@ -521,7 +551,8 @@ int mp_pkg_pack(const char *src, const char *dst, const mp_pkg_pack_opts *o, mp_
         if (x.kept[k].mtime > newest) newest = x.kept[k].mtime;
         r->bytes += mp_source_entry(x.s, x.kept[k].i)->size;
     }
-    if (check_size(&x, e) != 0 || read_heads(&x, e) != 0) goto out;
+    const int own = keep_layout(&x, e);
+    if (own < 0 || check_size(&x, e) != 0 || read_heads(&x, e) != 0) goto out;
     char ver[16], name[128];
     mp_param_read((const char *)x.param, x.param_len, r->title_id, ver, name);
 
@@ -534,7 +565,8 @@ int mp_pkg_pack(const char *src, const char *dst, const mp_pkg_pack_opts *o, mp_
     po.level = o->level;
     po.threads = threads > 1 ? threads - 1 : 1;
     po.gen_mtime = newest;
-    po.chunks = mp_pkg_playgo_chunks_for_game(x.old_chunk, x.chunk_len, x.paths, x.nk);
+    po.own_layout = own > 0;
+    po.chunks = own ? (uint16_t)own : mp_pkg_playgo_chunks_for_game(x.old_chunk, x.chunk_len, x.paths, x.nk);
     po.game_scenario = x.old_scen;
     po.scen_len = x.scen_len;
     po.game_chunk_dat = x.old_chunk;
@@ -544,7 +576,7 @@ int mp_pkg_pack(const char *src, const char *dst, const mp_pkg_pack_opts *o, mp_
     po.step_ctx = &sp;
     po.cancelled = mp_originals_cancelled;
     if (!(x.buf = malloc(PIECE))) goto oom;
-    if (mp_pkg_out_open(dst, x.pf, x.nk, &po, &x.w, e) != 0 || stream(&x, e) != 0 || mp_pkg_out_finish(x.w, e) != 0)
+    if (mp_pkg_out_open(dst, x.pf, x.npf, &po, &x.w, e) != 0 || stream(&x, e) != 0 || mp_pkg_out_finish(x.w, e) != 0)
         goto writer;
     mp_originals_bar_end(&pb, 1);
     mp_originals_bar_end(&vb, 1);

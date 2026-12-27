@@ -27,6 +27,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "mp_pkg_playgo.h"
 #include "mp_playgo.h"
 
 #define BLOCK 0x10000ull             // crate::BLOCK
@@ -500,6 +501,15 @@ static int number(mp_pkg_inner *p, mp_err *e) {
             p->by_afid[0] = ks;
             break;
         }
+    // PlayGo's holders (a kept layout, mp_pkg_playgo.h) go after the game's own files, in chunk order (their names'
+    // order already), so chunk 0 is one stretch of the image and every other chunk its holder alone.
+    size_t game = 0, held = 0, rev_holders[1000];   // a holder name has three digits
+    for (size_t a = 0; a < p->n; a++) {
+        const size_t i = p->by_afid[a];
+        if (mp_pkg_playgo_holder_index(p->f[i].path) >= 0) rev_holders[held++] = i;
+        else p->by_afid[game++] = i;
+    }
+    for (size_t h = 0; h < held; h++) p->by_afid[game + h] = rev_holders[h];
     for (size_t a = 0; a < p->n; a++) p->f[p->by_afid[a]].pl.afid = (uint32_t)a;
     return 0;
 }

@@ -57,6 +57,8 @@ typedef struct {
 // the caller's thread hashes and writes them. gen_mtime: the game's newest date (the SI's ZIP times).
 // chunks: PlayGo chunks (1-255, mp_pkg_playgo_chunks_for_game); game_scenario and game_chunk_dat: the
 // game's own sce_sys/playgo-scenario.json and playgo-chunk.dat, for the languages (may be NULL).
+// own_layout: 1 keeps the game's own PlayGo layout (chunks is mp_pkg_playgo_own's count, and files hold a holder for
+// every chunk past 0); the holders are stored raw, each from a 64 KiB unit of its own, after the game's data.
 // content_version: the BCD word of param.json's contentVersion (FIH 0x9C). The struct itself is
 // copied by mp_pkg_out_open; what its pointers point to is borrowed until mp_pkg_out_close.
 // step (may be NULL): while the image is written, the mount's bytes written so far out of the mount
@@ -70,6 +72,7 @@ typedef struct {
     unsigned threads;
     int64_t gen_mtime;
     uint16_t chunks;
+    uint8_t own_layout;
     const uint8_t *game_scenario, *game_chunk_dat;
     size_t scen_len, chunk_len;
     uint32_t content_version;

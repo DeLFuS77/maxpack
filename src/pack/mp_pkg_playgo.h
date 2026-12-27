@@ -68,6 +68,32 @@ int mp_pkg_playgo_build(const char *content_id, const char *const *paths, const 
                         size_t chunk_len, const uint8_t *param_json, size_t param_len, mp_pkg_playgo *out,
                         mp_err *e);
 
+// A game with more than one play mode keeps its own layout (ps5upload's playgo.rs OwnLayout, at 5f013ea): with the
+// one scenario a generated table declares, its second mode (Uncharted's The Lost Legacy, The Last of Us's Left Behind)
+// closes or black-screens. Kept: its chunk count, each chunk's record and label, its scenarios, the default one, the
+// language mask and its playgo-scenario.json. Not kept: where the chunks lay in its own image. Chunk 0 holds the game
+// and the tail; every other chunk is a MP_PKG_PLAYGO_HOLDER_LEN file of zeros named mp_pkg_playgo_holder(k), stored
+// after all the game's data in chunk order.
+#define MP_PKG_PLAYGO_HOLDER_LEN (1u << 20)
+#define MP_PKG_PLAYGO_HOLDER_NAME 32u   // room for a holder's path
+void mp_pkg_playgo_holder(unsigned k, char name[MP_PKG_PLAYGO_HOLDER_NAME]);
+// k of a holder's path, or -1.
+long mp_pkg_playgo_holder_index(const char *path);
+
+// The game's chunk count when its layout is to be kept; else 0 and the package is generated as mp_pkg_playgo_build
+// does, with *why NULL when the game declares one play mode (or none), or the reason when it declares several and its
+// playgo-chunk.dat cannot be used.
+uint16_t mp_pkg_playgo_own(const uint8_t *game_scenario, size_t scen_len, const uint8_t *game_chunk_dat,
+                           size_t chunk_len, const char *const *paths, size_t npaths, const char **why);
+
+// mp_pkg_playgo_build keeping the game's layout: chunks is what mp_pkg_playgo_own gave, and paths hold a holder for
+// every chunk past 0 after the game's data. 0, or -1 with *e and *out zeroed.
+int mp_pkg_playgo_build_own(const char *content_id, const char *const *paths, const uint64_t *mount_off,
+                            const uint64_t *sizes, size_t n, uint64_t cnt_offset, uint16_t chunks,
+                            const uint8_t *game_scenario, size_t scen_len, const uint8_t *game_chunk_dat,
+                            size_t chunk_len, const uint8_t *param_json, size_t param_len, mp_pkg_playgo *out,
+                            mp_err *e);
+
 void mp_pkg_playgo_free(mp_pkg_playgo *p);
 
 #endif

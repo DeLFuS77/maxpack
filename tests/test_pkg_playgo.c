@@ -22,6 +22,7 @@
 #include "mp_hash.h"
 #include "mp_pkg_cnt.h"
 #include "mp_pkg_playgo.h"
+#include "playgo_fixture.h"
 #include "mp_playgo.h"
 #include "mp_test.h"
 
@@ -765,10 +766,112 @@ MP_TEST(crc32c) {
     free(img);
 }
 
+// A game with more than one play mode keeps its own PlayGo layout (ps5upload's playgo.rs OwnLayout, at 5f013ea).
+MP_TEST(playgo_own_which_games) {
+    static uint8_t t[FIXTURE_MAX];
+    size_t n = two_mode_table(t, 6, 3, 2);
+    const uint8_t *two = (const uint8_t *)TWO_MODES_JSON, *one = (const uint8_t *)ONE_MODE_JSON;
+    const size_t two_len = strlen(TWO_MODES_JSON), one_len = strlen(ONE_MODE_JSON);
+    const char *eboot[] = {"eboot.bin"};
+    const char *why = "x";
+    MP_CHECK_EQ_U64(mp_pkg_playgo_own(two, two_len, t, n, eboot, 1, &why), 6);
+    MP_CHECK(why == NULL);
+    // one play mode, or none declared: the generated layout, and nothing to say
+    why = "x";
+    MP_CHECK_EQ_U64(mp_pkg_playgo_own(one, one_len, t, n, eboot, 1, &why), 0);
+    MP_CHECK(why == NULL);
+    MP_CHECK_EQ_U64(mp_pkg_playgo_own((const uint8_t *)"{}", 2, t, n, eboot, 1, &why), 0);
+    const char *counted = "{\"scenarioCount\":2}";   // no list: the count
+    MP_CHECK_EQ_U64(mp_pkg_playgo_own((const uint8_t *)counted, strlen(counted), t, n, eboot, 1, &why), 6);
+    MP_CHECK_EQ_U64(mp_pkg_playgo_own(NULL, 0, t, n, eboot, 1, &why), 0);
+    MP_CHECK(why == NULL);
+    // several play modes and a table that cannot be kept: the generated layout, with the reason
+    MP_CHECK_EQ_U64(mp_pkg_playgo_own(two, two_len, NULL, 0, eboot, 1, &why), 0);
+    MP_CHECK(why != NULL);
+    why = NULL;
+    MP_CHECK_EQ_U64(mp_pkg_playgo_own(two, two_len, t, n - 32, eboot, 1, &why), 0);   // runs past its end
+    MP_CHECK(why != NULL);
+    const char *pak6[] = {"Game/Content/Paks/pakchunk6-ps5.pak"}, *pak5[] = {"Game/Content/Paks/pakchunk5-ps5.pak"};
+    MP_CHECK_EQ_U64(mp_pkg_playgo_own(two, two_len, t, n, pak6, 1, &why), 0);
+    MP_CHECK_EQ_U64(mp_pkg_playgo_own(two, two_len, t, n, pak5, 1, &why), 6);
+    size_t n1 = two_mode_table(t, 6, 3, 1);   // one scenario in the table, two in the document
+    MP_CHECK_EQ_U64(mp_pkg_playgo_own(two, two_len, t, n1, eboot, 1, &why), 0);
+    n = two_mode_table(t, 6, 3, 2);
+    size_t ids = (size_t)le(t + 0xC0 + 5 * 8, 4);
+    put(t + ids + 2, 6, 2);   // a scenario naming chunk 6 of 6
+    MP_CHECK_EQ_U64(mp_pkg_playgo_own(two, two_len, t, n, eboot, 1, &why), 0);
+}
+
+MP_TEST(playgo_own_tables) {
+    static uint8_t t[FIXTURE_MAX];
+    size_t n = two_mode_table(t, 4, 2, 2);
+    const char *p[] = {"eboot.bin", "data/a.bin", "playgo-chunks/001.bin", "playgo-chunks/002.bin",
+                       "playgo-chunks/003.bin"};
+    uint64_t at[] = {BLK, 7 * BLK, 8 * BLK, 24 * BLK, 40 * BLK};
+    uint64_t size[] = {5 * BLK + 7, 3, 16 * BLK, 16 * BLK, 16 * BLK};
+    mp_pkg_playgo pg;
+    mp_err e = {{0}};
+    MP_CHECK(mp_pkg_playgo_build_own(CID, p, at, size, 5, 64 * BLK, 4, (const uint8_t *)TWO_MODES_JSON,
+                                     strlen(TWO_MODES_JSON), t, n, NULL, 0, &pg, &e) == 0);
+    MP_CHECK_EQ_U64(pg.chunks, 4);
+    MP_CHECK_EQ_U64(pg.nmchunks, 5);
+    const uint64_t want[5][2] = {
+        {0, 8 * BLK}, {8 * BLK, 16 * BLK}, {24 * BLK, 16 * BLK}, {40 * BLK, 16 * BLK}, {56 * BLK, 8 * BLK}};
+    for (int m = 0; m < 5 && (size_t)m < pg.nmchunks; m++) {
+        MP_CHECK_EQ_U64(pg.mchunks[m][0], want[m][0]);
+        MP_CHECK_EQ_U64(pg.mchunks[m][1], want[m][1]);
+    }
+    const uint8_t *d = pg.chunk_dat;
+    MP_CHECK_EQ_U64(pg.chunk_dat_len, le(d + 0x10, 4));
+    MP_CHECK_EQ_U64(le(d + 0x0A, 2), 4);
+    MP_CHECK_EQ_U64(le(d + 0x0E, 2), 2);
+    MP_CHECK_EQ_U64(le(d + 0x14, 2), 1);
+    MP_CHECK_EQ_U64(le(d + 0x20, 2), 5);
+    MP_CHECK_EQ_U64(le(d + 0x38, 8), 0x4000000000000000ull);
+    MP_CHECK(!memcmp(d + 0x40, CID, 36));
+    uint64_t tb[7][2], gt[7][2];
+    tables(d, tb);
+    tables(t, gt);
+    // the game's labels, scenario records and chunk lists, byte for byte
+    static const int same[4] = {2, 4, 5, 6};
+    for (int i = 0; i < 4; i++) {
+        int k = same[i];
+        MP_CHECK_EQ_U64(tb[k][1], gt[k][1]);
+        MP_CHECK(tb[k][1] == gt[k][1] && !memcmp(d + tb[k][0], t + gt[k][0], (size_t)tb[k][1]));
+    }
+    // each chunk's record is the game's but for where its mchunks are; chunk 0 owns the game and the tail
+    const uint32_t owned[4] = {2, 1, 1, 1}, list_at[4] = {0, 8, 12, 16};
+    for (int k = 0; k < 4; k++) {
+        const uint8_t *r = d + tb[0][0] + k * 0x20, *g = t + gt[0][0] + k * 0x20;
+        MP_CHECK_EQ_U64(le(r + 4, 4), owned[k]);
+        MP_CHECK_EQ_U64(le(r + 0x18, 4), list_at[k]);
+        MP_CHECK(!memcmp(r, g, 4) && !memcmp(r + 8, g + 8, 0x10) && !memcmp(r + 0x1C, g + 0x1C, 4));
+    }
+    const uint32_t list[5] = {0, 4, 1, 2, 3};
+    for (int i = 0; i < 5; i++) MP_CHECK_EQ_U64(le(d + tb[1][0] + 4 * i, 4), list[i]);
+    // the game's scenario document as it is
+    MP_CHECK(pg.scenario_len == strlen(TWO_MODES_JSON) && !memcmp(pg.scenario, TWO_MODES_JSON, pg.scenario_len));
+    // the file map: the game in chunk 0, each placeholder in its own
+    for (int i = 0; i < 5; i++) {
+        uint16_t chunk = i < 2 ? 0 : (uint16_t)(i - 1);
+        uint64_t h = hash_of(p[i]);
+        size_t j = 0;
+        while (j < 5 && le(pg.hash_table + 0x38 + 8 * j, 8) != h) j++;
+        MP_CHECK(j < 5);
+        if (j < 5) MP_CHECK_EQ_U64(le(pg.ficm + 0x10 + 2 * j, 2), chunk);
+    }
+    mp_pkg_playgo_free(&pg);
+    // a placeholder missing: no table that leaves a play mode out
+    MP_CHECK(mp_pkg_playgo_build_own(CID, p, at, size, 4, 64 * BLK, 4, (const uint8_t *)TWO_MODES_JSON,
+                                     strlen(TWO_MODES_JSON), t, n, NULL, 0, &pg, &e) != 0);
+}
+
 int main(void) {
     MP_RUN(playgo_chunks);
     MP_RUN(playgo_languages);
     MP_RUN(playgo_tables);
+    MP_RUN(playgo_own_which_games);
+    MP_RUN(playgo_own_tables);
     MP_RUN(si_zip);
     MP_RUN(fih_fields);
     MP_RUN(crc32c);

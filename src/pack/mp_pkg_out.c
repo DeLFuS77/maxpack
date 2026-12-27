@@ -113,6 +113,7 @@ struct mp_pkg_out {
     size_t nb, nbw;
     uint64_t (*ext)[2];           // by afid: {its first stored byte, the end of its last block}
     uint64_t cursor, done;        // stored bytes and mount bytes written out
+    int in_holder;                // the last block written was a PlayGo holder's (mp_pkg_opts.own_layout)
     // the outer image's 64 KiB units from block 0, written and digested in wb[wcur] and the others;
     // dig: the digests taken in, of units [0, ndig), each CRC'd as it is taken in
     wbuf wb[NWBUF];
@@ -329,6 +330,25 @@ static int pad_unit(mp_pkg_out *w, mp_err *e) {
 // Writes the block out: its record, its file's extent, its stored bytes.
 static int write_out(mp_pkg_out *w, slot *s, mp_err *e) {
     mp_pkg_block *b = &w->b[w->nbw++];
+    // The holders of a kept PlayGo layout (kraken_image.rs): stored raw, each from a 64 KiB unit of its own, and
+    // what follows the last one from the next, so every chunk past 0 owns whole units no other chunk shares.
+    const int holder = w->o.own_layout && s->afid != NOT_A_FILE &&
+                       mp_pkg_playgo_holder_index(w->files[w->img[mp_pkg_inner_by_afid(w->p, s->afid)]].path) >= 0;
+    if (w->o.own_layout && ((holder && b->logical == w->starts[s->afid]) || (w->in_holder && !holder))) {
+        static const uint8_t zeros[BLK] = {0};
+        const size_t pad = (size_t)((BLK - w->cursor % BLK) % BLK);
+        if (pad && emit(w, zeros, pad, e) != 0) return -1;
+        w->cursor += pad;
+    }
+    w->in_holder = holder;
+    if (holder) {
+        memcpy(s->out, s->in, s->len);
+        s->out_len = s->len;
+        memset(&s->info, 0, sizeof s->info);
+        s->info.halves = s->len > MP_KENC_HALF ? 2 : 1;
+        s->info.h[0].len = (uint32_t)(s->len < MP_KENC_HALF ? s->len : MP_KENC_HALF);
+        s->info.h[1].len = (uint32_t)(s->len > MP_KENC_HALF ? s->len - MP_KENC_HALF : 0);
+    }
     b->stored_at = w->cursor;
     b->enc = s->info;
     if (s->afid != NOT_A_FILE) {
@@ -1039,9 +1059,9 @@ int mp_pkg_out_finish(mp_pkg_out *w, mp_err *e) {
         paths[a] = w->files[w->img[mp_pkg_inner_by_afid(w->p, a)]].path;
         stored_extent(w, a, &moff[a], &msize[a]);
     }
-    if (mp_pkg_playgo_build(w->o.content_id, paths, moff, msize, w->nimg, cnt_offset, w->o.chunks, w->o.game_scenario,
-                            w->o.scen_len, w->o.game_chunk_dat, w->o.chunk_len, bytes_of(param), (size_t)param->size,
-                            &pg, e) != 0) {
+    if ((w->o.own_layout ? mp_pkg_playgo_build_own : mp_pkg_playgo_build)(
+            w->o.content_id, paths, moff, msize, w->nimg, cnt_offset, w->o.chunks, w->o.game_scenario, w->o.scen_len,
+            w->o.game_chunk_dat, w->o.chunk_len, bytes_of(param), (size_t)param->size, &pg, e) != 0) {
         broke(w, NULL);
         goto done;
     }

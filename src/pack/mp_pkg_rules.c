@@ -60,7 +60,7 @@ static const char *const SCE_SYS_GENERATED[] = {
     "target-relocinfo.dat",
 };
 // sdk_rules.rs GENERATED_ROOT_DIRECTORIES.
-static const char *const ROOT_DIRS[] = {"sce_suppl", "sce_sc", "decrypted", ".gp5-assets", "playgo-languages"};
+static const char *const ROOT_DIRS[] = {"sce_suppl", "sce_sc", "decrypted", ".gp5-assets", "playgo-languages", "playgo-chunks"};
 // sdk_rules.rs DUMPER_ROOT_FILES.
 static const char *const DUMPER_FILES[] = {"entitlements.txt", "entitlement_key.dat"};
 // sdk_rules.rs PROJECT_SUFFIXES.

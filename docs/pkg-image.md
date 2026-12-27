@@ -27,7 +27,7 @@ Left out, because the console makes it at install or because it is not the game'
   stays), `ampr_emu.index`, `ampr_zstd*`, `ampr_assets*` (LZ4 packs), `ampr_lz4*`, `ampr_commands.bin` and the emulator's logs, and `maxpack.sums`;
 - what dump and packaging tools leave behind (the list is ps5upload's): the copies of what the package makes anew,
   in `sce_sys` (the old PlayGo files, `pfsimage.xml`, `param.sfo`, the delta and relocation tables and the like);
-  `sce_suppl/`, `sce_sc/`, `decrypted/`, `playgo-languages/` and `.gp5-assets/` at the root;
+  `sce_suppl/`, `sce_sc/`, `decrypted/`, `playgo-languages/`, `playgo-chunks/` and `.gp5-assets/` at the root;
   `*.esbak`, `*.gp4` and `*.gp5`; `entitlements.txt` and `entitlement_key.dat`; and the `.auth_info` sidecars of an
   extraction in `sce_sys`;
 - an Unreal game's `<Project>/Saved/` tree.
@@ -111,6 +111,13 @@ PlayGo is regenerated, not copied: `playgo-chunk.dat`, `playgo-hash-table.dat`, 
 declares: the largest of 1, the number at 0x0A of its `playgo-chunk.dat` and 1 plus the highest Unreal `pakchunk<N>` in
 the names of its `.pak`, `.utoc` and `.ucas` files; at most 255; the game's own languages (from its `playgo-scenario.json`, else its language mask, else every
 language). The game's own PlayGo files are not copied.
+
+A game whose `playgo-scenario.json` declares more than one play mode keeps its own layout instead (ps5upload's
+`OwnLayout`): its chunk count, each chunk's record and label, its scenarios and default, its language mask and its
+`playgo-scenario.json` as it is. Where the chunks lay in the game's own image is not kept: chunk 0 holds the game, and
+every other chunk is 1 MiB of zeros in `playgo-chunks/NNN.bin`, stored raw on 64 KiB units of its own after the game's
+data. When its `playgo-chunk.dat` is missing or does not agree with the scenario file, the package is generated with one
+play mode and the engine says why.
 
 ### The licence and the keystone are the game's own
 

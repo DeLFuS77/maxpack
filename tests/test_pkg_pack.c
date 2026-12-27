@@ -25,6 +25,8 @@
 #include "mp_pkg_pack.h"
 #include "mp_test.h"
 
+#include "playgo_fixture.h"
+
 #define TMP MP_TEST_TMP "/pkg_pack"
 #define FOLDER TMP "/game"
 #define CID "UP0000-PPSA01234_00-COPPERVALE000000"
@@ -323,6 +325,75 @@ static void result_ok(const kpack *k, const char *pkg, uint64_t left_out, uint64
     MP_CHECK_STR(k->r.title_id, "PPSA01234");
     uint64_t size = 0;
     MP_CHECK(mp_stat(pkg, &size, NULL) == 0 && size == k->r.output_size && size > 0x10000);
+}
+
+static int holds_text(const uint8_t *p, size_t n, const char *s) {
+    const size_t m = strlen(s);
+    for (size_t i = 0; p && i + m <= n; i++)
+        if (!memcmp(p + i, s, m)) return 1;
+    return 0;
+}
+
+// A game with two play modes: the package keeps its chunks and both modes, with 1 MiB of zeros for each chunk past
+// the first; what an earlier package left under playgo-chunks/ gives way. Compressed and stored.
+MP_TEST(pack_keeps_the_games_play_modes) {
+    static uint8_t t[FIXTURE_MAX];
+    size_t n = two_mode_table(t, 4, 2, 2);
+    make_game(TMP "/modes", 0);
+    put_bytes(TMP "/modes", "sce_sys/playgo-chunk.dat", t, n);
+    put_bytes(TMP "/modes", "sce_sys/playgo-scenario.json", TWO_MODES_JSON, strlen(TWO_MODES_JSON));
+    put_kind(TMP "/modes", "playgo-chunks/001.bin", 500, K_TEXT, 21);   // stale
+    static const mp_kenc_level levels[2] = {MP_KENC_BALANCED, MP_KENC_STORED};
+    for (int i = 0; i < 2; i++) {
+        kpack k = pkg_of(TMP "/modes", TMP "/modes.pkg", levels[i]);
+        if (!kpacked_ok(&k, "two play modes")) return;
+        MP_CHECK_EQ_U64(k.r.files, 11);
+        mp_err e = {{0}};
+        mp_source *p = NULL;
+        if (mp_source_open(TMP "/modes.pkg", &p, &e) != 0) {
+            MP_FAIL_("%s", e.msg);
+            return;
+        }
+        for (int c = 1; c < 4; c++) {
+            char name[40];
+            snprintf(name, sizeof name, "playgo-chunks/%03d.bin", c);
+            size_t m = 0;
+            uint8_t *got = mpt_source_whole(p, name, &m);
+            MP_CHECK(got != NULL);
+            MP_CHECK_EQ_U64(m, 1u << 20);
+            size_t z = 0;
+            while (got && z < m && !got[z]) z++;
+            MP_CHECK_EQ_U64(z, m);
+            free(got);
+        }
+        size_t m = 0;
+        uint8_t *d = mpt_source_whole(p, "sce_sys/playgo-chunk.dat", &m);
+        MP_CHECK(d && m >= 0x100 && d[0x0A] == 4 && d[0x0E] == 2 && d[0x14] == 1);
+        free(d);
+        uint8_t *j = mpt_source_whole(p, "sce_sys/playgo-scenario.json", &m);
+        MP_CHECK(j && m == strlen(TWO_MODES_JSON) && !memcmp(j, TWO_MODES_JSON, m));
+        free(j);
+        mp_source_close(p);
+        // the install manifest (pfsimage.xml, in the SI) declares both modes, each with its chunks
+        size_t pn = 0;
+        uint8_t *pkg = mpt_slurp(TMP "/modes.pkg", &pn);
+        MP_CHECK(holds_text(pkg, pn, "<scenarios num=\"2\" default=\"1\""));
+        MP_CHECK(holds_text(pkg, pn, "num=\"3\""));
+        MP_CHECK(holds_text(pkg, pn, ">0 2 3</overall>"));
+        free(pkg);
+    }
+    // the same game with one play mode: no placeholders
+    put_bytes(TMP "/modes", "sce_sys/playgo-scenario.json", ONE_MODE_JSON, strlen(ONE_MODE_JSON));
+    kpack k = pkg_of(TMP "/modes", TMP "/onemode.pkg", MP_KENC_BALANCED);
+    if (!kpacked_ok(&k, "one play mode")) return;
+    mp_err e = {{0}};
+    mp_source *p = NULL;
+    if (mp_source_open(TMP "/onemode.pkg", &p, &e) != 0) {
+        MP_FAIL_("%s", e.msg);
+        return;
+    }
+    MP_CHECK(mp_source_find(p, "playgo-chunks/001.bin") < 0);
+    mp_source_close(p);
 }
 
 MP_TEST(pack_from_folder) {
@@ -762,6 +833,7 @@ MP_TEST(pack_sets_content_id) {
 
 int main(void) {
     MP_RUN(pack_from_folder);
+    MP_RUN(pack_keeps_the_games_play_modes);
     MP_RUN(pack_from_p5z);
     MP_RUN(pack_passcode);
     MP_RUN(pack_from_exfat);

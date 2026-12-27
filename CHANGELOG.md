@@ -6,6 +6,10 @@ All notable changes to MaxPack are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **A game with more than one play mode keeps its PlayGo layout in a `.pkg`**: its chunks, its play modes and its own `playgo-scenario.json`, as ps5upload does since 13.1.22. Without it the second mode (The Lost Legacy in Uncharted, Left Behind in The Last of Us Part I) is reported to close or stay black. The package gains 1 MiB of zeros per chunk past the first, under `playgo-chunks/`. A game with one play mode is packaged as before. Build the `.pkg` again to get it. Not tried on a console yet.
+
 ## [1.8.0] - 2026-12-26
 
 ### Added

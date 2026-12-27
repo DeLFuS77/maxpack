@@ -6,7 +6,7 @@ All notable changes to MaxPack are listed here. The format follows
 
 ## [Unreleased]
 
-## [1.8.1] - 2026-12-27
+## [1.8.1] - 2026-12-28
 
 ### Fixed
 
@@ -1085,7 +1085,10 @@ risk. The authors are not responsible for data loss, lost saves, damage to the c
 bans or any other problem. MaxPack is not affiliated with or endorsed by Sony Interactive
 Entertainment. Full text: [Legal and disclaimer](README.md#legal-and-disclaimer).
 
-[Unreleased]: https://github.com/DeLFuS77/maxpack/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/DeLFuS77/maxpack/compare/v1.8.1...HEAD
+[1.8.1]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.8.1
+[1.8.0]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.8.0
+[1.7.1]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.7.1
 [1.7.0]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.7.0
 [1.7.0-beta.2]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.7.0-beta.2
 [1.6.0]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.6.0

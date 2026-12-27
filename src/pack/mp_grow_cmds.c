@@ -491,6 +491,7 @@ static int game_sizes(const mp_p5z *p, mp_dlc_list *l, mp_err *e) {
         files[i].size = p->man.v[i].size;
     }
     mp_dlc_sizes(l, files, p->man.n);
+    mp_dlc_empty_are_licenses(l);
     free(files);
     return 0;
 }

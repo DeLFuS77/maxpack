@@ -370,8 +370,12 @@ void mp_dlc_sizes(mp_dlc_list *l, const mp_cfile *files, size_t n) {
                 d->files++;
                 d->bytes += files[i].size;
             }
-        if (!d->bytes) d->data = 0;   // a folder that holds nothing is no DLC with data
     }
+}
+
+void mp_dlc_empty_are_licenses(mp_dlc_list *l) {
+    for (size_t k = 0; k < l->n; k++)
+        if (l->v[k].folder[0] && !l->v[k].bytes) l->v[k].data = 0;
 }
 
 int mp_dlc_attach(mp_source **game, const char *const *paths, size_t n, mp_dlc_list *out, const char **code,

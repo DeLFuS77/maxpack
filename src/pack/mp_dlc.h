@@ -74,7 +74,8 @@ int mp_dlc_has_data(mp_source *s);
 // bytes lists none, as dlc_emu reads none. Files and bytes are 0 (see mp_dlc_sizes). 0, or -1 out of
 // memory.
 int mp_dlc_parse(const char *ini, size_t len, mp_dlc_list *out);
-// The files and bytes of each DLC with a folder: those of files[0..n) in it (ASCII case aside).
+// The files and bytes of each DLC with a folder: those of files[0..n) in it (ASCII case aside). One whose
+// folder holds no bytes (no file, or only empty ones) has no data of its own: data is 0, folder stays.
 void mp_dlc_sizes(mp_dlc_list *l, const mp_cfile *files, size_t n);
 
 #endif

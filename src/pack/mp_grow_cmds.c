@@ -479,9 +479,25 @@ static long find_manifest_ci(const mp_p5z *p, const char *path) {
     return -1;
 }
 
+// What the folders of the DLC in l hold in the game: one whose folder is empty has no data (mp_dlc_sizes).
+static int game_sizes(const mp_p5z *p, mp_dlc_list *l, mp_err *e) {
+    mp_cfile *files = malloc((p->man.n ? p->man.n : 1) * sizeof *files);
+    if (!files) {
+        mp_err_set(e, "out of memory");
+        return -1;
+    }
+    for (size_t i = 0; i < p->man.n; i++) {
+        files[i].path = p->man.v[i].path;
+        files[i].size = p->man.v[i].size;
+    }
+    mp_dlc_sizes(l, files, p->man.n);
+    free(files);
+    return 0;
+}
+
 // A dlc_emu.ini of the user's in place of the game's must still list each DLC with files of its own that the
 // game's lists, in the same folder: else those files would stay in the .p5z with nothing to show them
-// ("emu_drops_dlc"). 0 when it does.
+// ("emu_drops_dlc"). A DLC whose folder holds no bytes has none to lose. 0 when it does.
 static int ini_drops_dlc(mp_p5z *p, const emu_file *x, const char **code, mp_err *e) {
     mp_source *s = NULL;
     if (mp_p5z_source(p, is_ini, NULL, &s, e) != 0) return -1;
@@ -498,6 +514,8 @@ static int ini_drops_dlc(mp_p5z *p, const emu_file *x, const char **code, mp_err
         } else if (mp_source_read(s, 0, 0, b, size, e) == 0) {
             if (mp_dlc_parse(b, size, &old) != 0 || mp_dlc_parse((const char *)x->bytes, x->len, &mine) != 0) {
                 mp_err_set(e, "out of memory");
+            } else if (game_sizes(p, &old, e) != 0) {
+                // out of memory, said
             } else {
                 rc = 0;
                 for (size_t k = 0; k < old.n && !rc; k++) {

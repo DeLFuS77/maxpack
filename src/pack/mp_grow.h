@@ -73,7 +73,8 @@ int mp_grow_run(const char *p5z, mp_source *dump, mp_grow_known known, void *kct
 // game's root), a *.sprx (to fakelib/), or a folder that is not a DLC (no sce_sys/param.json) with those at
 // its top or in its fakelib/ (anything else in it is left out). A file the game has already, the same
 // bytes, is left as it is; another one there stops it ("emu_taken") unless o->replace. A dlc_emu.ini that replaces
-// the game's must still list the DLC with files of its own the game's lists ("emu_drops_dlc"). Its dlc_emu.ini must
+// the game's must still list the DLC with files of its own the game's lists ("emu_drops_dlc"; one whose
+// folder holds no bytes has none). Its dlc_emu.ini must
 // list a DLC dlc_emu takes ("emu_ini_bad"), and does not go with DLC to add ("emu_with_dlc"): MaxPack
 // writes that one. r->emu_files counts the files put in.
 int mp_grow_add(const char *p5z, const char *const *dlc, size_t n, const mp_grow_opts *o, mp_grow_result *r,

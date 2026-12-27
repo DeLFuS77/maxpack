@@ -370,6 +370,7 @@ void mp_dlc_sizes(mp_dlc_list *l, const mp_cfile *files, size_t n) {
                 d->files++;
                 d->bytes += files[i].size;
             }
+        if (!d->bytes) d->data = 0;   // a folder that holds nothing is no DLC with data
     }
 }
 

@@ -7,6 +7,7 @@
 #include <string.h>
 #include <zstd.h>
 
+#include "mp_describe.h"
 #include "mp_fixture.h"
 #include "mp_grow.h"
 #include "mp_hash.h"
@@ -1428,6 +1429,59 @@ MP_TEST(add_dlc_emu_taken) {
     free(orig);
 }
 
+// A game whose own dlc_emu.ini lists DLC in folders that hold nothing (one with an empty file, one with
+// none) carries no DLC with data: info says them licenses, and the user's ini may replace that one
+// (issue #4). A folder with bytes in it still keeps its DLC.
+static const char empty_ini[] = "[PSAC]\ncontent_id=EP0000-PPSA00000_00-WRONGREGION00001\nmount_point=/app0/addcont0\n"
+                                "[PSAC]\ncontent_id=EP0000-PPSA00000_00-WRONGREGION00002\nmount_point=/app0/addcont1\n";
+static const char fixed_ini[] = "[PSAC]\ncontent_id=UP0000-PPSA00000_00-WRONGREGION00001\nmount_point=/app0/addcont2\n"
+                                "[PSAL]\ncontent_id=UP0000-PPSA00000_00-WRONGREGION00002\n";
+
+MP_TEST(add_dlc_emu_empty_folders) {
+    mpt_clear(TMP);
+    copy_tree(GAME, TMP "/empty");
+    put_dated(TMP "/empty/dlc_emu.ini", empty_ini, strlen(empty_ini), 1700600000);
+    put_dated(TMP "/empty/addcont0/placeholder.bin", "", 0, 1700600001);
+    if (mpt_pack(TMP "/empty", TMP "/empty.p5z", 1, NULL) != 0) return;
+    mp_err e = {{0}};
+    mp_describe d;
+    mp_complete c;
+    mp_dlc_list dl;
+    MP_CHECK(mp_describe_full(TMP "/empty.p5z", &d, &c, &dl, &e) == 0);
+    mp_complete_free(&c);
+    MP_CHECK_EQ_U64(dl.n, 2);
+    for (size_t k = 0; k < dl.n; k++) MP_CHECK(!dl.v[k].data && dl.v[k].bytes == 0);
+    mp_dlc_list_free(&dl);
+    mpt_clear(TMP "/fix");
+    put_dated(TMP "/fix/dlc_emu.ini", fixed_ini, strlen(fixed_ini), 1700600002);
+    const char *fix[] = {TMP "/fix"};
+    mp_grow_opts o = quiet_opts();
+    o.replace = 1;
+    mp_grow_result r;
+    MP_CHECK(mp_grow_add(TMP "/empty.p5z", fix, 1, &o, &r, &e) == 0);
+    if (e.msg[0]) fprintf(stderr, "  %s\n", e.msg);
+    MP_CHECK_EQ_U64(r.emu_files, 1);
+    if (unpack_original_to(TMP "/empty.p5z", TMP "/empty_orig") != 0) return;
+    MP_CHECK(file_is(TMP "/empty_orig/dlc_emu.ini", fixed_ini));
+    // with bytes in addcont1/, that DLC has data, and an ini that leaves it out changes nothing
+    copy_tree(GAME, TMP "/full");
+    put_dated(TMP "/full/dlc_emu.ini", empty_ini, strlen(empty_ini), 1700600000);
+    put_dated(TMP "/full/addcont0/placeholder.bin", "", 0, 1700600001);
+    put_dated(TMP "/full/addcont1/data.bin", "dlc bytes\n", 10, 1700600003);
+    if (mpt_pack(TMP "/full", TMP "/full.p5z", 1, NULL) != 0) return;
+    MP_CHECK(mp_describe_full(TMP "/full.p5z", &d, &c, &dl, &e) == 0);
+    mp_complete_free(&c);
+    MP_CHECK(dl.n == 2 && !dl.v[0].data && dl.v[1].data);
+    mp_dlc_list_free(&dl);
+    size_t flen = 0;
+    uint8_t *forig = mpt_slurp(TMP "/full.p5z", &flen);
+    MP_CHECK(mp_grow_add(TMP "/full.p5z", fix, 1, &o, &r, &e) != 0);
+    MP_CHECK_STR(r.code, "emu_drops_dlc");
+    MP_CHECK_CONTAINS(e.msg, "addcont1");
+    MP_CHECK(same_file_bytes(TMP "/full.p5z", forig, flen));
+    free(forig);
+}
+
 MP_TEST(add_dlc_emu_refusals) {
     mpt_clear(TMP);
     make_emu();
@@ -2130,6 +2184,7 @@ int main(void) {
     MP_RUN(add_dlc_emu_folder);
     MP_RUN(add_dlc_emu_loose_files);
     MP_RUN(add_dlc_emu_taken);
+    MP_RUN(add_dlc_emu_empty_folders);
     MP_RUN(add_dlc_emu_refusals);
     MP_RUN(update_same_as_fresh_pack);
     MP_RUN(update_keeps_dlc);

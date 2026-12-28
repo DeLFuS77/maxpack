@@ -34,6 +34,10 @@ import (
 //     the real one does; and a game whose folder ends in "-dump" was not packed. verify ends well.
 //   - "priority": ends well at once, saying the priority it runs at ("priority" in its result: see
 //     NormalPriority and LowPriority).
+//   - "compacts": compact IN -o OUT writes OUT as IN without its "+grown" (refusing an OUT that is there, "exists"),
+//     tells some progress and ends well; verify ends well. "compacts-bad-verify" finds a damaged file when it verifies;
+//     "compacts-waits" writes part of OUT and waits for cancel there (it then deletes it, as the real one does), and
+//     "compacts-verify-waits" waits for cancel as it verifies.
 //   - "writes": pack and unpack write their output (in an empty folder that is there too), tell
 //     some progress and end well; verify ends well.
 //   - "bad-verify": as "writes", but verify finds a damaged file.
@@ -389,6 +393,8 @@ func run(mode string, args []string) int {
 		fmt.Println(`{"event":"result","ok":true,"same_files":3,"new_files":1,"changed_files":0,"removed_files":0,` +
 			`"added_bytes":6,"grown":1,"unused_bytes":0,"nothing":false,"par2":false` + emu + `}`)
 		return 0
+	case "compacts", "compacts-bad-verify", "compacts-waits", "compacts-verify-waits":
+		return compacts(mode, args)
 	case "sends", "sends-waits":
 		if len(args) > 0 && args[0] == "send" {
 			return send(mode, args)
@@ -526,6 +532,55 @@ func waitCancel() {
 			return
 		}
 	}
+}
+
+// compacts is the modes "compacts", "compacts-bad-verify", "compacts-waits" and "compacts-verify-waits" (see Env).
+func compacts(mode string, args []string) int {
+	if len(args) > 0 && args[0] == "verify" {
+		switch mode {
+		case "compacts-bad-verify":
+			fmt.Println(`{"event":"result","ok":false,"files_bad":1}`)
+			return 1
+		case "compacts-verify-waits":
+			progress()
+			waitCancel()
+			fmt.Println(`{"event":"result","ok":false,"error":"cancelled"}`)
+			return 130
+		}
+		fmt.Println(`{"event":"result","ok":true,"files_bad":0}`)
+		return 0
+	}
+	out := output(args)
+	if len(args) < 2 || args[0] != "compact" || out == "" {
+		fmt.Fprintln(os.Stderr, "error: not compact:", args)
+		return 2
+	}
+	if _, err := os.Stat(out); err == nil {
+		fmt.Println(`{"event":"result","ok":false,"error":"exists"}`)
+		return 1
+	}
+	data, err := os.ReadFile(args[1])
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		return 1
+	}
+	made := []byte(strings.ReplaceAll(string(data), "+grown", ""))
+	if mode == "compacts-waits" {
+		made = made[:len(made)/2]
+	}
+	if err := os.WriteFile(out, made, 0o644); err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		return 1
+	}
+	fmt.Println(`{"event":"progress","phase":"copying","done":1,"total":2}`)
+	if mode == "compacts-waits" {
+		waitCancel()
+		os.Remove(out)
+		fmt.Println(`{"event":"result","ok":false,"error":"cancelled"}`)
+		return 130
+	}
+	fmt.Printf("{\"event\":\"result\",\"ok\":true,\"p5z_size\":%d,\"saved_bytes\":%d}\n", len(made), len(data)-len(made))
+	return 0
 }
 
 // exfat is the mode "exfat" (see Env and ExfatFailEnv).

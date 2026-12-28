@@ -710,6 +710,60 @@ func TestDetailsGrowsAP5z(t *testing.T) {
 	}
 }
 
+// Details compacts a .p5z that grew: in its place, or to another folder with its name, written apart next to where it
+// goes; the space asked is of the folder it is written to. With the engine, a .p5z that grew is compacted in its place
+// and verified, keeps its name and its DLC, and has not grown any more.
+func TestDetailsCompactsAP5z(t *testing.T) {
+	dir, other := t.TempDir(), t.TempDir()
+	p5z := touch(t, dir, "Game [PPSA00001].p5z", 1000)
+	item := jobs.Item{Path: p5z, TitleID: "PPSA00001", Name: "Game", Kind: "p5z", OriginalSize: 1000, Grown: 1, UnusedBytes: 4}
+	a := &App{fs: realFS{}}
+	plans, err := a.Plan("details", []jobs.Item{item}, Choices{Options: jobs.Options{Mode: jobs.ModeCompact}})
+	if err != nil || len(plans) != 1 || plans[0].Args[0] != "compact" || plans[0].Out != p5z || plans[0].Tmp != p5z+jobs.TmpSuffix || plans[0].Block != "" {
+		t.Fatalf("in its place: %+v %v", plans, err)
+	}
+	plans, err = a.Plan("details", []jobs.Item{item}, Choices{Options: jobs.Options{Mode: jobs.ModeCompact, Dest: other}})
+	if err != nil || plans[0].Out != filepath.Join(other, filepath.Base(p5z)) || plans[0].Block != "" {
+		t.Fatalf("to another folder: %+v %v", plans, err)
+	}
+	b := &App{fs: smallFS{root: dir}}
+	if short, err := b.Space("details", []jobs.Item{item}, Choices{Options: jobs.Options{Mode: jobs.ModeCompact}}); err != nil || len(short) != 1 {
+		t.Errorf("no room for the copy in its folder: %+v %v", short, err)
+	}
+
+	engine, fixtures := needCore(t)
+	out := filepath.Join(t.TempDir(), "Game [PPSA00000].p5z")
+	if _, _, err := core.RunWith(context.Background(), engine, []string{"pack", filepath.Join(fixtures, "game"), "-o", out, "--p5z", "--threads", "2"}, core.RunOptions{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := core.RunWith(context.Background(), engine, []string{"add", out, "--dlc", filepath.Join(fixtures, "dlc_data"), "--threads", "2"}, core.RunOptions{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	game, err := (&App{core: engine}).Details(out)
+	if err != nil || game.Grown != 1 {
+		t.Fatalf("%+v %v", game, err)
+	}
+	events := newPageEvents()
+	a = pageApp(engine, events)
+	if err := a.Start("details", []jobs.Item{game.Item}, Choices{Options: jobs.Options{Mode: jobs.ModeCompact}}); err != nil {
+		t.Fatal(err)
+	}
+	if sum := events.wait(t); sum.Done != 1 || strings.Join(events.states(0), " ") != "waiting compacting verifying ok" {
+		t.Fatalf("%+v %v", sum, events.items)
+	}
+	if last := events.last(0); last.Detail != "compacted" || last.Renamed != "" {
+		t.Fatalf("%+v", last)
+	}
+	if game, err = (&App{core: engine}).Details(out); err != nil || game.Grown != 0 || len(game.DLC) != 1 {
+		t.Fatalf("compacted: %+v %v", game, err)
+	}
+	for _, left := range []string{out + jobs.TmpSuffix, out + jobs.OldSuffix} {
+		if _, err := os.Stat(left); err == nil {
+			t.Errorf("left: %s", left)
+		}
+	}
+}
+
 // Add DLC… in Details: the .p5z takes the name the template of Settings gives it now, with its DLC at the end, and
 // the page is told where it is (renamed, with its end); its other events say nothing of it.
 func TestDetailsAddDLCSaysNewName(t *testing.T) {

@@ -160,9 +160,9 @@ func TestPageDoneKeptNeutral(t *testing.T) {
 	}
 }
 
-// Details adds DLC to a .p5z, updates one and sends one; it converts nothing (Convert does).
+// Details adds DLC to a .p5z, updates one, compacts one and sends one; it converts nothing (Convert does).
 func TestSectionDetailsConverts(t *testing.T) {
-	for _, mode := range []jobs.Mode{jobs.ModeAddDLC, jobs.ModeUpdate, jobs.ModeSend} {
+	for _, mode := range []jobs.Mode{jobs.ModeAddDLC, jobs.ModeUpdate, jobs.ModeCompact, jobs.ModeSend} {
 		if o, err := sectionOptions("details", jobs.Options{Mode: mode}); err != nil || o.Mode != mode {
 			t.Errorf("%q: %q %v", mode, o.Mode, err)
 		}

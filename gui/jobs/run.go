@@ -48,6 +48,8 @@ const (
 	StateRepairing  = "repairing"
 	// adding to a .p5z (DLC, or what a new dump changes; see grow.go)
 	StateGrowing = "growing"
+	// copying a .p5z that grew without the room it no longer uses (see compact.go)
+	StateCompacting = "compacting"
 	// sending a .p5z to the console (see send.go); then verifying while the console verifies it
 	StateSending   = "sending"
 	StateOK        = "ok"
@@ -515,6 +517,8 @@ func (r *Runner) one(ctx context.Context, i int, p Plan, o Options) outcome {
 		return r.protectOne(ctx, i, p, o)
 	case ModeAddDLC, ModeUpdate:
 		return r.growOne(ctx, i, p, o)
+	case ModeCompact:
+		return r.compactOne(ctx, i, p, o)
 	case ModeSend:
 		return r.sendOne(ctx, i, p, o)
 	}

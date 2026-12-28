@@ -106,7 +106,7 @@ func planMode(p jobs.Plan, mode jobs.Mode) jobs.Mode {
 // adds repair data to what is there).
 func writesOut(mode jobs.Mode) bool {
 	return mode != jobs.ModeVerify && mode != jobs.ModeRepair && mode != jobs.ModeProtect && mode != jobs.ModeAddDLC &&
-		mode != jobs.ModeUpdate && mode != jobs.ModeSend
+		mode != jobs.ModeUpdate && mode != jobs.ModeSend && mode != jobs.ModeCompact
 }
 
 // setSize is what the repair data of a .p5z or of an image MaxPack made takes, 0 when it has none of its own.
@@ -260,6 +260,12 @@ func stepsOf(mode jobs.Mode, repair int) []string {
 			return []string{jobs.StateGrowing, jobs.StateVerifying, jobs.StateProtecting}
 		}
 		return []string{jobs.StateGrowing, jobs.StateVerifying}
+	case jobs.ModeCompact:
+		// it is copied without the room it does not use, the copy verified, and it gets repair data when it had them
+		if repair > 0 {
+			return []string{jobs.StateCompacting, jobs.StateVerifying, jobs.StateProtecting}
+		}
+		return []string{jobs.StateCompacting, jobs.StateVerifying}
 	case jobs.ModeSend:
 		// the bytes go to the console, which then verifies them
 		return []string{jobs.StateSending, jobs.StateVerifying}
@@ -286,7 +292,7 @@ func (s *share) item(i int, state string) {
 	r := &s.rows[i]
 	switch state {
 	case jobs.StatePacking, jobs.StateReadingBack, jobs.StateConverting, jobs.StateVerifying, jobs.StateUnpacking, jobs.StateProtecting,
-		jobs.StateRepairing, jobs.StateGrowing:
+		jobs.StateRepairing, jobs.StateGrowing, jobs.StateCompacting:
 		if state != r.step {
 			r.step, r.phase, r.offset, r.done, r.total = state, "", 0, 0, 0
 		}

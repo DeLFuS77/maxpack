@@ -27,6 +27,7 @@ const (
 	ModeProtect  Mode = "protect"  // check a .p5z, then add repair data to it
 	ModeAddDLC   Mode = "add_dlc"  // put DLC into a .p5z already made, by appending to it
 	ModeUpdate   Mode = "update"   // a .p5z becomes a new dump of its game: only what it changes is added
+	ModeCompact  Mode = "compact"  // a .p5z that grew copied without the room it no longer uses, verified, in its place or in another folder
 	ModeConvert  Mode = "convert"  // a .p5z made into an .exfat, its packs copied as they are, in the destination or next to it (never saved)
 	ModeSend     Mode = "send"     // a .p5z goes to MaxPack for the console, which verifies it when it has it
 	ModeFfpkg    Mode = "ffpkg"    // compress to one .ffpkg (UFS2) image per game

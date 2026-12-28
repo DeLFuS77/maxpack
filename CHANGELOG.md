@@ -6,6 +6,10 @@ All notable changes to MaxPack are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Compact… in Details** ([#5](https://github.com/DeLFuS77/maxpack/issues/5)): the card of a `.p5z` that grew has **Compact…**, which you start yourself. MaxPack makes a clean copy without the space it does not use (`maxpack compact`, nothing compressed again), verifies it, and only then replaces the original, keeping its name, or saves it in another folder you choose. If the copy fails, does not verify or you cancel, it is deleted and the original stays as it was; repair data are made again for the copy when the original had them. Thanks to iManu900809, who asked for it.
+
 ## [1.8.1] - 2026-12-28
 
 ### Fixed

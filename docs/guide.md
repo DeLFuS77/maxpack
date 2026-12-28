@@ -438,6 +438,10 @@ card too, with **Made by** and **Not in it** (the files of the dump the image do
 **Verify**, **Convert** and **Send to the console**; one of another tool says it cannot be verified and
 has **Convert** and **Send to the console**. A dump or an image has **Convert**. A `.p5z` that grew says
 how many times under **Grown**, and the room it does not use under **Space not in use**.
+Its card then also has **Compact…**, which you start yourself: it makes a clean copy without that room,
+verifies it, and only then replaces the original (with the same name), or saves the copy in another folder you
+choose. If anything fails or you cancel, the copy is deleted and the original stays as it was; repair data
+are made again for the copy when the original had them.
 A double click on a `.p5z` opens it here, when MaxPack opens `.p5z` files (see below).
 
 ### Rename
@@ -1464,6 +1468,8 @@ maxpack compact "D:\games\MyGame [PPSA00000].p5z" -o "D:\games\MyGame compact.p5
   update replaced), copying what is stored as it is: nothing is compressed again. It is of version 1,
   the same `.p5z` packing that dump gives. `info` says how much room a `.p5z` does not use. The format is
   in [p5z-format.md](p5z-format.md#a-p5z-that-grew-index-version-2).
+  `compact` does not verify the copy: the window's **Compact…** (Details) does, before the copy replaces
+  the original or goes to the folder you chose.
 
 ### `unpack`: decompress a `.p5z` or an image
 

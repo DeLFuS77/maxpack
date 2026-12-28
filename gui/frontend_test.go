@@ -53,7 +53,7 @@ func textKeys(t *testing.T, lang string) map[string]bool {
 // failed or was skipped), with the ones the page gives itself.
 func pageCodes() []string {
 	states := []string{jobs.StateWaiting, jobs.StateQueued, jobs.StatePacking, jobs.StateVerifying, jobs.StateUnpacking,
-		jobs.StateProtecting, jobs.StateRepairing, jobs.StateGrowing, jobs.StateSending, jobs.StateReadingBack, jobs.StateOK, jobs.StateError, jobs.StateSkipped, jobs.StateCancelled}
+		jobs.StateProtecting, jobs.StateRepairing, jobs.StateGrowing, jobs.StateCompacting, jobs.StateSending, jobs.StateReadingBack, jobs.StateOK, jobs.StateError, jobs.StateSkipped, jobs.StateCancelled}
 	warnings := []string{"fat32", "fat32_exfat", "needs_runtime", "may_not_fit", "duplicate_target", "no_title_id"}
 	details := []string{
 		// blocks of a plan, which the Runner gives as the detail of a skip
@@ -85,6 +85,8 @@ func pageCodes() []string {
 		"grown", "grown_unverified", "nothing_to_do", "repair_redone", "nothing_given", "busy", "grow_no_space", "grow_too_big", "too_many_volumes",
 		"mostly_changed", "no_packs_left", "other_game", "same_version", "no_title_id", "not_a_game", "changed_meanwhile",
 		"dump_packed",
+		// a .p5z compacted (jobs/compact.go)
+		"compacted", "compacted_copy",
 		// a game packed already (pack): refused, and how it was made
 		"packs_damaged", "packed_file_missing", "packs_lz4", "packed_and_loose", "dlc_packed", "from_packed", "from_packed_kept",
 		// a .p5z sent to the console (jobs/send.go): how it ended, and what the console and the engine say

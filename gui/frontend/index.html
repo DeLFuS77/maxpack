@@ -674,7 +674,7 @@
           <div class="list-warn" hidden></div>
           <div class="review" hidden><div class="review-head"></div><ul class="review-list"></ul></div>
           <dl class="facts" hidden></dl>
-          <div class="card-actions" hidden><button class="to-verify"></button><button class="to-convert"></button><button class="to-add-dlc"></button><button class="to-update"></button><button class="to-send"></button><button class="to-compare"></button></div>
+          <div class="card-actions" hidden><button class="to-verify"></button><button class="to-convert"></button><button class="to-add-dlc"></button><button class="to-update"></button><button class="to-compact"></button><button class="to-send"></button><button class="to-compare"></button></div>
           <div class="note" hidden></div>
           <button class="link report" hidden></button>
           <button class="link compare" hidden></button>
@@ -959,6 +959,20 @@
   <h2 id="discard-title"><svg class="warn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 2.8 19.5h18.4z"/><path d="M12 9.5v4.5M12 16.8v.2"/></svg><span data-t="discardTitle"></span></h2>
   <p class="muted" id="discard-text"></p>
   <form method="dialog" class="dialog-actions"><button value="keep" class="primary" data-t="discardKeep" autofocus></button><button value="delete" class="danger" data-t="discardGo"></button></form>
+</dialog>
+
+<!-- Compact… of a .p5z that grew: a clean copy without the room it does not use, verified, replaces it or goes to
+     another folder; Escape compacts nothing -->
+<dialog id="compact-dialog" class="tool-dialog" aria-labelledby="compact-title" aria-describedby="compact-text">
+  <h2 id="compact-title"><span id="compact-title-text"></span></h2>
+  <p class="muted" id="compact-text"></p>
+  <div role="radiogroup" aria-labelledby="compact-title">
+    <label class="choice"><input type="radio" name="compact-to" id="compact-replace" value="replace" checked>
+      <span><b data-t="compactReplace"></b></span></label>
+    <label class="choice"><input type="radio" name="compact-to" id="compact-elsewhere" value="elsewhere">
+      <span><b data-t="compactElsewhere"></b></span></label>
+  </div>
+  <form method="dialog" class="dialog-actions"><button value="cancel" class="quiet" data-t="compactKeep"></button><button value="compact" class="primary" data-t="compactGo" autofocus></button></form>
 </dialog>
 
 <!-- Compare the levels on this PC: the engine packs a sample of the game at each level and tells

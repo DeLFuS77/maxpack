@@ -35,7 +35,7 @@ const go = {
 const queues = ["convert", "verify"];
 const writes = ["convert"];
 const ended = ["ok", "error", "skipped", "cancelled"];
-const working = ["packing", "reading_back", "verifying", "unpacking", "protecting", "repairing", "growing", "sending", "converting"];
+const working = ["packing", "reading_back", "verifying", "unpacking", "protecting", "repairing", "growing", "sending", "converting", "compacting"];
 // what the card of a .p5z in Details does to it: DLC added, or a new dump of its game (see growRow)
 const grows = ["add_dlc", "update"];
 // the states of a game of a queue that did not start: there from the start, or added while it runs
@@ -264,6 +264,7 @@ function newRow(path, section) {
   tr.querySelector(".repair").addEventListener("click", () => startQueue("repair", [row]));
   tr.querySelector(".to-add-dlc").addEventListener("click", () => growRow(row, "add_dlc"));
   tr.querySelector(".to-update").addEventListener("click", () => growRow(row, "update"));
+  tr.querySelector(".to-compact").addEventListener("click", () => compactRow(row));
   tr.querySelector(".to-compare").addEventListener("click", () => compareFromDetails(row));
   // the card of Details takes the game to Convert, where its To says what it becomes
   tr.querySelector(".to-convert").addEventListener("click", () => takeTo(row, "convert"));
@@ -722,6 +723,8 @@ function stepsOf(job) {
   if (mode === "protect") return ["verifying", "protecting"];
   if (mode === "repair") return ["repairing", "verifying"];
   if (grows.includes(mode)) return job.repair ? ["growing", "verifying", "protecting"] : ["growing", "verifying"];
+  // a .p5z compacted: copied without the room it does not use, the copy verified, and its repair data made again
+  if (mode === "compact") return job.repair ? ["compacting", "verifying", "protecting"] : ["compacting", "verifying"];
   // a .p5z sent: its bytes go to the console, which then verifies them
   if (mode === "send") return ["sending", "verifying"];
   return ["unpacking"];
@@ -1255,6 +1258,36 @@ function growAnyway(row) {
   startQueue(row.growKind === "update" ? "update" : "add_dlc", [row]);
 }
 
+// ---- a .p5z of Details that grew, compacted: a clean copy without the room it does not use -------------------------
+
+// a .p5z that grew can be compacted, only when the user asks: its card says so
+const canCompact = game => !!game && game.Kind === "p5z" && Number(game.Grown) > 0;
+// Compact… of the card of a .p5z that grew: the engine makes a copy of it without the room it does not use, which is
+// verified and only then replaces it (it keeps its name), or goes to another folder the user chooses; a queue of its
+// own with its bar, its cancel and its end said in a toast
+async function compactRow(row) {
+  if (state.busy || !canCompact(row.game)) return;
+  $("compact-title-text").textContent = t("compactTitle")(row.game.Name || baseName(row.path));
+  $("compact-text").textContent = t("compactText")(size(row.game.UnusedBytes || 0));
+  $("compact-replace").checked = true;
+  if (await ask($("compact-dialog")) !== "compact") return;
+  let dest = "";
+  if ($("compact-elsewhere").checked) {
+    dest = await go.call("ChooseDest").catch(error => { toast(message(error)); return ""; });
+    if (!dest) return;
+    // the folder of the .p5z itself, or one with a file of its name already: said now, and nothing starts
+    const planned = await go.call("Plan", "details", [itemOf(row)], { Mode: "compact", Dest: dest, Replace: [], Redo: [] }).catch(() => []);
+    const block = planned && planned[0] && planned[0].Block;
+    if (block) { toast(detailText(block)); return; }
+  }
+  startQueue("compact", [row], { Dest: dest });
+}
+// what a compacted .p5z ended as, in a toast: what it takes less now
+function compactSaid(job, summary) {
+  const row = job.rows.find(one => one && one.state === "ok");
+  if (row) toast(t("compactDone")(row.game ? row.game.Name : baseName(row.path), size(summary.Saved || 0)));
+}
+
 // ---- the reviewer of Details: what the window found of a game, each with the one button that does it --------------
 
 // a version as people read it: "01.004.000" is 1.004, "01.002.010" is 1.002.010
@@ -1427,7 +1460,7 @@ async function askUpdates(rows, dest) {
 // becomes
 function cardButtons(game) {
   if (!game) return [];
-  if (game.Kind === "p5z") return ["to-verify", "to-convert", "to-add-dlc", "to-update", "to-send"].concat(canCompareP5z() ? ["to-compare"] : []);
+  if (game.Kind === "p5z") return ["to-verify", "to-convert", "to-add-dlc", "to-update"].concat(canCompact(game) ? ["to-compact"] : [], ["to-send"], canCompareP5z() ? ["to-compare"] : []);
   if (gameImage(game)) return maxpackImage(game) ? ["to-verify", "to-convert", "to-send"] : ["to-convert", "to-send"];
   return ["to-convert"];
 }
@@ -1452,7 +1485,9 @@ function growFacts(game) {
 function goodNote(row) {
   if (row.state !== "ok") return false;
   if (/^(repaired|repair_not_needed|sent|send_discarded|from_packed|from_packed_kept:\d+|files_skipped:\d+|not_stored:\d+|relaid)$/.test(row.detail)) return true;
-  return /^(grown|nothing_to_do)(; emu_added)?(; repair_redone)?(; name_kept)?$/.test(row.detail);
+  // and a .p5z compacted, in its place or to another folder, with its repair data made again
+  return /^(grown|nothing_to_do)(; emu_added)?(; repair_redone)?(; name_kept)?$/.test(row.detail)
+    || /^(compacted|compacted_copy: [^;]+)(; repair_redone)?$/.test(row.detail);
 }
 
 // the row button: DLC packages chosen go to Convert, and each one inside the game of its title ID
@@ -1609,14 +1644,14 @@ function paintRow(row) {
   // the console opens the Console section with it marked, also while a queue runs (Send there then waits for that queue)
   const card = tr.querySelector(".card-actions"), shown = row.section === "details" ? cardButtons(game) : [];
   card.hidden = !shown.length;
-  for (const [cls, key] of [["to-verify", "verify"], ["to-convert", "convert"], ["to-add-dlc", "addDlcCard"], ["to-update", "updateCard"], ["to-send", "sendCard"],
-    ["to-compare", "compareCard"]]) {
+  for (const [cls, key] of [["to-verify", "verify"], ["to-convert", "convert"], ["to-add-dlc", "addDlcCard"], ["to-update", "updateCard"], ["to-compact", "compactCard"],
+    ["to-send", "sendCard"], ["to-compare", "compareCard"]]) {
     const button = card.querySelector("." + cls);
     button.hidden = !shown.includes(cls);
     button.textContent = t(key);
     // Update the game… says under its name that only what changed is added
     if (cls === "to-update") button.dataset.hint = t("updateCardHint");
-    if (["to-add-dlc", "to-update"].includes(cls)) button.disabled = state.busy;
+    if (["to-add-dlc", "to-update", "to-compact"].includes(cls)) button.disabled = state.busy;
   }
   // what a send that did not end left on the console can be deleted from there, once asked
   const discard = tr.querySelector(".send-discard");
@@ -2574,7 +2609,7 @@ function toast(text) {
 // ---- History: the queues that ended --------------------------------------------------------------------------
 
 // what a mode of a queue did, in the words the page says it with elsewhere; for Convert, what each game became
-const workModes = { repair: "repairDamaged", protect: "addRepair", add_dlc: "addDlc", update: "growDumpTitle" };
+const workModes = { repair: "repairDamaged", protect: "addRepair", add_dlc: "addDlc", update: "growDumpTitle", compact: "compactWork" };
 // what a game of Convert became, by the mode it ran with (its To): a .p5z made a folder says the folder, as nextStep
 // does, and one made into an image the image
 const madeAs = mode => toLabel({ convert: "exfat", convert_ffpkg: "ffpkg", convert_ffpfs: "ffpfs", console: "folder" }[mode] || mode);
@@ -3167,7 +3202,7 @@ async function plan(section, rows, opts, auto) {
 // another kind (repair, protect) is Verify's; else the watched folder's is Convert (auto), and the section open's
 function queueSection(kind, auto) {
   if (kind === "send") return "console";
-  if (grows.includes(kind)) return "details";
+  if (grows.includes(kind) || kind === "compact") return "details";
   if (kind) return "verify";
   return auto ? "convert" : state.section;
 }
@@ -3190,7 +3225,7 @@ async function startQueue(kind, only, extra, auto) {
   if (!rows.length) { toast(kind === "repair" ? t("repairNothing") : kind === "protect" ? t("protectNothing") : t("nothingToDo")); return; }
   const mode = kind || modeOf(section);
   // a .p5z that grows gets its repair data made again when it had some of its own: the bar counts that step
-  const own = grows.includes(mode) && rows[0].repair && rows[0].repair.state === "match" ? Number(rows[0].repair.percent) || 0 : 0;
+  const own = (grows.includes(mode) || mode === "compact") && rows[0].repair && rows[0].repair.state === "match" ? Number(rows[0].repair.percent) || 0 : 0;
   // Convert: the share of the games compressed to a .p5z or an image (the window gives the others none)
   const repair = mode === "per_row" || mode === "p5z" || mode === "exfat" ? repairOf() : mode === "protect" ? Number(state.settings.RepairPercent) || 5 : own;
   const opts = { Mode: mode, Dest: "", Level: Number(state.settings.Level) || 19, Runtime: state.settings.Runtime || "", ContinueFat32: false, Replace: [], Redo: [],
@@ -4496,11 +4531,14 @@ function onDone(summary) {
   // a .p5z that grew is read again, in every list that has it (at its new name, when its DLC gave it one): its version,
   // its DLC, how many times it grew, its repair data (and it is reviewed again then), and in Rename the name it takes;
   // what is next to the other games of Details may have changed with what this queue made
-  if (grows.includes(job.mode)) {
+  // so is one compacted (it has not grown any more), and what it saved is said
+  const inPlace = grows.includes(job.mode) || job.mode === "compact";
+  if (inPlace) {
     const grew = new Set(job.rows.filter(row => row && row.state === "ok").map(row => pathKey(row.path)));
     for (const list of Object.values(state.lists)) for (const row of list) if (grew.has(pathKey(row.path))) describe(row);
   }
-  for (const row of state.lists.details) if (!(grows.includes(job.mode) && job.rows.includes(row))) reviewRow(row);
+  if (job.mode === "compact") compactSaid(job, summary);
+  for (const row of state.lists.details) if (!(inPlace && job.rows.includes(row))) reviewRow(row);
   if (job.mode === "repair") toast(t("repairedCount")(summary.Repaired || 0));
   if (job.watched && state.settings.WatchSend && madeSendable(job).length) sendWatched(job);
   else watchSoon();

@@ -6,6 +6,8 @@ All notable changes to MaxPack are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-28
+
 ### Added
 
 - **Compact… in Details** ([#5](https://github.com/DeLFuS77/maxpack/issues/5)): the card of a `.p5z` that grew has **Compact…**, which you start yourself. MaxPack makes a clean copy without the space it does not use (`maxpack compact`, nothing compressed again), verifies it, and only then replaces the original, keeping its name, or saves it in another folder you choose. If the copy fails, does not verify or you cancel, it is deleted and the original stays as it was; repair data are made again for the copy when the original had them. Thanks to iManu900809, who asked for it.
@@ -1089,7 +1091,8 @@ risk. The authors are not responsible for data loss, lost saves, damage to the c
 bans or any other problem. MaxPack is not affiliated with or endorsed by Sony Interactive
 Entertainment. Full text: [Legal and disclaimer](README.md#legal-and-disclaimer).
 
-[Unreleased]: https://github.com/DeLFuS77/maxpack/compare/v1.8.1...HEAD
+[Unreleased]: https://github.com/DeLFuS77/maxpack/compare/v1.9.0...HEAD
+[1.9.0]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.9.0
 [1.8.1]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.8.1
 [1.8.0]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.8.0
 [1.7.1]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.7.1

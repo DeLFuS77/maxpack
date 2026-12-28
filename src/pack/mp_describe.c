@@ -254,6 +254,7 @@ static int describe_source(const char *path, mp_describe *d, mp_complete *c, mp_
         } else {
             if (c) crc = mp_complete_source(s, c, NULL, e);
             if (crc == 0 && dlc) crc = dlc_sizes_of_source(s, dlc, e);
+            if (crc == 0 && dlc) mp_dlc_empty_are_licenses(dlc);   // all its files: an empty folder is no data
         }
         if (!c) mp_complete_free(&scratch);
         if (crc != 0) goto done;
@@ -466,6 +467,7 @@ static int describe_p5z(const char *path, mp_describe *d, mp_complete *c, mp_dlc
             files[i].size = m->v[i].size;
         }
         mp_dlc_sizes(dlc, files, m->n);
+        mp_dlc_empty_are_licenses(dlc);
         free(files);
     }
     rc = 0;

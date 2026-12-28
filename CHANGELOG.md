@@ -10,6 +10,12 @@ All notable changes to MaxPack are listed here. The format follows
 
 - **A game with more than one play mode keeps its PlayGo layout in a `.pkg`**: its chunks, its play modes and its own `playgo-scenario.json`, as ps5upload does since 13.1.22. Without it the second mode (The Lost Legacy in Uncharted, Left Behind in The Last of Us Part I) is reported to close or stay black. The package gains 1 MiB of zeros per chunk past the first, under `playgo-chunks/`. A game with one play mode is packaged as before. Build the `.pkg` again to get it. Not tried on a console yet.
 
+## [1.8.1] - 2026-12-28
+
+### Fixed
+
+- **Add DLC… replaces a `dlc_emu.ini` whose DLC folders are empty** ([#4](https://github.com/DeLFuS77/maxpack/issues/4)): a game's `dlc_emu.ini` could list DLC in folders (`addcont0/` to `addcont3/`) that hold nothing, and MaxPack took them for DLC with files of their own. **Replace it with mine** (`--replace`) then refused your corrected `dlc_emu.ini` with `emu_drops_dlc`, and the report said "DLC: 4 (4 with data)". A DLC whose folder is empty (no file, or only files of 0 bytes) now counts as a license only, in the details, the report and `info`, and your `dlc_emu.ini` may replace that list. A DLC with files in its folder is still protected: an ini that leaves it out changes nothing. Thanks to iManu900809, who reported it.
+
 ## [1.8.0] - 2026-12-26
 
 ### Added
@@ -1083,7 +1089,10 @@ risk. The authors are not responsible for data loss, lost saves, damage to the c
 bans or any other problem. MaxPack is not affiliated with or endorsed by Sony Interactive
 Entertainment. Full text: [Legal and disclaimer](README.md#legal-and-disclaimer).
 
-[Unreleased]: https://github.com/DeLFuS77/maxpack/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/DeLFuS77/maxpack/compare/v1.8.1...HEAD
+[1.8.1]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.8.1
+[1.8.0]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.8.0
+[1.7.1]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.7.1
 [1.7.0]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.7.0
 [1.7.0-beta.2]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.7.0-beta.2
 [1.6.0]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.6.0

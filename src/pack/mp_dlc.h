@@ -76,5 +76,8 @@ int mp_dlc_has_data(mp_source *s);
 int mp_dlc_parse(const char *ini, size_t len, mp_dlc_list *out);
 // The files and bytes of each DLC with a folder: those of files[0..n) in it (ASCII case aside).
 void mp_dlc_sizes(mp_dlc_list *l, const mp_cfile *files, size_t n);
+// After mp_dlc_sizes with all the game's files: a DLC whose folder holds no bytes (no file, or only empty
+// ones) has no data of its own, so data is 0 (its folder stays). Not for a list of only some of them.
+void mp_dlc_empty_are_licenses(mp_dlc_list *l);
 
 #endif

@@ -6,6 +6,8 @@ All notable changes to MaxPack are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-30
+
 ### Added
 
 - **The files a copy lacks, by name, in Details** ([#6](https://github.com/DeLFuS77/maxpack/issues/6)): against the dump tool's list (`ampr_emu.index`), the card said only how many files were missing or of another size. **See the N missing** under that line now shows the path of each one, one per line, and **See the N of another size** the ones of another size, each with **Copy the list** and **Save as .txt…**. The engine names all of them in `info --json` (`missing_paths` was cut at 20, and `mismatch_paths` is new). The report you copy and History keep the counts only. Thanks to iManu900809, who asked for it.
@@ -1095,7 +1097,8 @@ risk. The authors are not responsible for data loss, lost saves, damage to the c
 bans or any other problem. MaxPack is not affiliated with or endorsed by Sony Interactive
 Entertainment. Full text: [Legal and disclaimer](README.md#legal-and-disclaimer).
 
-[Unreleased]: https://github.com/DeLFuS77/maxpack/compare/v1.9.0...HEAD
+[Unreleased]: https://github.com/DeLFuS77/maxpack/compare/v1.10.0...HEAD
+[1.10.0]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.10.0
 [1.9.0]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.9.0
 [1.8.1]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.8.1
 [1.8.0]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.8.0

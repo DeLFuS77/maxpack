@@ -419,7 +419,10 @@ whether it is complete: **Complete** says yes, how many files of the original pa
 why it cannot tell; **Not in the original package** and **Left by dump tools** say what of it is not
 the game's and what it takes. A dump without the original package's list but with its dump tool's shows
 **Dump tool's list** instead (every file it wrote is there, or what is missing or of another size) and
-**Not in the dump tool's list**; it never says complete from it. An image says what it is (exFAT, UFS2
+**Not in the dump tool's list**; it never says complete from it. When files are missing, **See the N
+missing** under that line shows their paths, one per line, with **Copy the list** and **Save as .txt…**;
+**See the N of another size** does the same for the files of another size. The report you copy and
+History keep the counts only. An image says what it is (exFAT, UFS2
 or PFS image, or PFS container and the image inside it) and what its file takes, with "PFSC
 compression" when it is compressed: its original size is the game's. A `.pkg` says "PS5 package
 (FPKG)" and, under **Package file**, what it takes ("Kraken compression" when its blocks are
@@ -1820,12 +1823,12 @@ The `completeness` object of `info --json` (and of `analyze --json`, and of the 
 and `pack` with `--progress json`, without the paths):
 
 ```
-"completeness":{"checkable":true,"reason":"","source":"playgo","listed":1234,"present":1231,"missing":3,"size_mismatch":0,"extra_count":2,"extra_bytes":10240,"leftover_count":1,"leftover_bytes":8192,"extra_paths":["decrypted/eboot.bin","fakelib/libScePlayGo.sprx"],"missing_paths":[]}
+"completeness":{"checkable":true,"reason":"","source":"playgo","listed":1234,"present":1231,"missing":3,"size_mismatch":0,"extra_count":2,"extra_bytes":10240,"leftover_count":1,"leftover_bytes":8192,"extra_paths":["decrypted/eboot.bin","fakelib/libScePlayGo.sprx"],"missing_paths":[],"mismatch_paths":[]}
 ```
 
-`extra_paths` are the first 20 extra files, by path. `missing_paths` are the first 20 files the dump tool's
-list (`"source":"dump_index"`) names that are not there; the PlayGo table has hashes, not names, so it is
-always empty against it. A `.p5z` is checked against the table it carries
+`extra_paths` are the first 20 extra files, by path. `missing_paths` are all the files the dump tool's
+list (`"source":"dump_index"`) names that are not there, and `mismatch_paths` all the ones that are there
+with another size; the PlayGo table has hashes, not names, so both are always empty against it. A `.p5z` is checked against the table it carries
 (the table is one of the game's files), with the files of the dump it was made of; a compressed folder,
 with its loose files and the ones in its packs; a PS5 package (`.pkg`), as a dump, with the files it
 holds. A builder that makes its own table (ProsperoPkgTool does, see

@@ -6,6 +6,10 @@ All notable changes to MaxPack are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **The files a copy lacks, by name, in Details** ([#6](https://github.com/DeLFuS77/maxpack/issues/6)): against the dump tool's list (`ampr_emu.index`), the card said only how many files were missing or of another size. **See the N missing** under that line now shows the path of each one, one per line, and **See the N of another size** the ones of another size, each with **Copy the list** and **Save as .txt…**. The engine names all of them in `info --json` (`missing_paths` was cut at 20, and `mismatch_paths` is new). The report you copy and History keep the counts only. Thanks to iManu900809, who asked for it.
+
 ## [1.9.0] - 2026-12-28
 
 ### Added

@@ -1164,7 +1164,8 @@ check("info_json_dump_index_ok", rc == 0 and c and c["checkable"] is True and c[
       and c["extra_count"] == 2, str(c) + err)
 rc, c, err = info_complete(os.path.join(DI, "broken"))
 check("info_json_dump_index_broken", rc == 0 and c and c["source"] == "dump_index" and c["missing"] == 2
-      and c["size_mismatch"] == 1 and c["present"] == 9 and len(c["missing_paths"]) == 2, str(c) + err)
+      and c["size_mismatch"] == 1 and c["present"] == 9 and len(c["missing_paths"]) == 2
+      and len(c["mismatch_paths"]) == 1, str(c) + err)
 # packed/ has an ampr_assets.index that is only a header: LZ4 packs that cannot be read, so not checked
 for name, reason in (("foreign", "dump_index_mismatch"), ("damaged", "dump_index_damaged"), ("packed", "unreadable")):
     rc, c, err = info_complete(os.path.join(DI, name))

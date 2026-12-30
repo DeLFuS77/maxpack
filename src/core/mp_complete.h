@@ -73,10 +73,13 @@ typedef struct {
     // the first extra files, in the order given (a source's: by path), malloc
     size_t npaths;
     char *paths[MP_COMPLETE_PATHS];
-    // dump_index: the first files of the list that are not here, by path (malloc); the playgo table
-    // has hashes, not names, so none there
+    // dump_index: every file of the list that is not here, by path (malloc, as are its paths); the
+    // playgo table has hashes, not names, so none there
     size_t nmissing;
-    char *missing_paths[MP_COMPLETE_PATHS];
+    char **missing_paths;
+    // dump_index: every file of the list that is here with another size, by path (malloc)
+    size_t nmismatch;
+    char **mismatch_paths;
 } mp_complete;
 
 // Checks files[0..n) against table (the bytes of playgo-hash-table.dat; NULL when the dump has none).
@@ -106,7 +109,8 @@ int mp_complete_is_junk(const char *path);
 // of more.
 int mp_complete_is_dlc(const char *path);
 
-// The object {"checkable":...,"reason":...,"listed":...,...}; with_paths adds "extra_paths".
+// The object {"checkable":...,"reason":...,"listed":...,...}; with_paths adds "extra_paths",
+// "missing_paths" and "mismatch_paths".
 void mp_complete_json(const mp_complete *c, int with_paths, mp_jbuf *b);
 // One line: "complete: all N files of the original package", "incomplete: N of the M files of the
 // original package are missing", for the dump tool's list "all N files the dump tool wrote are here

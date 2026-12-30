@@ -757,6 +757,7 @@ MP_TEST(dump_index_case_twins) {
     mp_jbuf_free(&b);
     mp_complete_free(&c);
     MP_CHECK_EQ_U64(c.nmissing, 0);
+    MP_CHECK(c.missing_paths == NULL);
 
     // the playgo table has hashes, not names: no missing path to tell
     static const char *const two[] = {"eboot.bin", "data/a.bin"};
@@ -768,10 +769,68 @@ MP_TEST(dump_index_case_twins) {
     MP_CHECK_EQ_U64(c.missing, 1);
     MP_CHECK_EQ_U64(c.nmissing, 0);
     mp_complete_json(&c, 1, &b);
-    MP_CHECK_CONTAINS(b.p, "\"missing_paths\":[]");
+    MP_CHECK_CONTAINS(b.p, "\"missing_paths\":[],\"mismatch_paths\":[]");
     mp_jbuf_free(&b);
     mp_complete_free(&c);
     free(t);
+    free(di);
+}
+
+// Issue #6: every file of the list that is not here is named, not the first 20, and so is every file
+// of another size (the window lists them): 240 gone, 3 cut short, the room for them grown past 16,
+// 32, 64 and 128. The paths come in the list's order; counts_only lets them go.
+MP_TEST(dump_index_names_every_missing) {
+    static char names[270][16];
+    static irow rows[271];
+    rows[0] = (irow){"eboot.bin", 10};
+    for (int i = 0; i < 270; i++) {
+        snprintf(names[i], sizeof names[i], "data/f%03d.bin", i);
+        rows[i + 1] = (irow){names[i], 10};
+    }
+    size_t dl = 0;
+    uint8_t *di = index_of(rows, 271, &dl), cls[32];
+    listing l = {0};
+    add(&l, "eboot.bin", 10);
+    for (int i = 0; i < 30; i++) add(&l, names[i], i % 10 == 9 ? 11 : 10);   // f009, f019, f029: another size
+    mp_complete c;
+    check_di(&l, NULL, 0, di, dl, &c, cls);
+    MP_CHECK(c.checkable);
+    MP_CHECK_STR(c.source, "dump_index");
+    MP_CHECK_EQ_U64(c.listed, 271);
+    MP_CHECK_EQ_U64(c.present, 28);
+    MP_CHECK_EQ_U64(c.missing, 240);
+    MP_CHECK_EQ_U64(c.nmissing, 240);
+    MP_CHECK_STR(c.missing_paths[0], "data/f030.bin");
+    MP_CHECK_STR(c.missing_paths[20], "data/f050.bin");
+    MP_CHECK_STR(c.missing_paths[239], "data/f269.bin");
+    MP_CHECK_EQ_U64(c.size_mismatch, 3);
+    MP_CHECK_EQ_U64(c.nmismatch, 3);
+    MP_CHECK_STR(c.mismatch_paths[0], "data/f009.bin");
+    MP_CHECK_STR(c.mismatch_paths[2], "data/f029.bin");
+    mp_jbuf b = {0};
+    mp_complete_json(&c, 1, &b);
+    MP_CHECK_CONTAINS(b.p, "\"missing_paths\":[\"data/f030.bin\",\"data/f031.bin\"");
+    MP_CHECK_CONTAINS(b.p, "\"data/f269.bin\"],\"mismatch_paths\":[\"data/f009.bin\",\"data/f019.bin\",\"data/f029.bin\"]");
+    mp_jbuf_free(&b);
+    // without paths, the counts only
+    mp_complete_json(&c, 0, &b);
+    MP_CHECK(!strstr(b.p, "missing_paths") && !strstr(b.p, "mismatch_paths"));
+    mp_jbuf_free(&b);
+    mp_complete_counts_only(&c);
+    MP_CHECK_EQ_U64(c.missing, 240);
+    MP_CHECK_EQ_U64(c.nmissing + c.nmismatch, 0);
+    MP_CHECK(c.missing_paths == NULL && c.mismatch_paths == NULL);
+    mp_complete_free(&c);   // twice is fine
+
+    // a list that cannot be trusted keeps no path of it
+    listing m = {0};
+    add(&m, "eboot.bin", 99);
+    for (int i = 0; i < 20; i++) add(&m, names[i], 12);
+    check_di(&m, NULL, 0, di, dl, &c, cls);
+    MP_CHECK(!c.checkable);
+    MP_CHECK_STR(c.reason, "dump_index_mismatch");
+    MP_CHECK_EQ_U64(c.nmissing + c.nmismatch, 0);
+    mp_complete_free(&c);
     free(di);
 }
 
@@ -1048,6 +1107,7 @@ int main(void) {
     MP_RUN(describe_says_it);
     MP_RUN(dump_index_rule);
     MP_RUN(dump_index_case_twins);
+    MP_RUN(dump_index_names_every_missing);
     MP_RUN(dump_index_decryptor_leftovers);
     MP_RUN(dump_index_dlc_not_extra);
     MP_RUN(dump_index_not_trusted);

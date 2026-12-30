@@ -92,7 +92,13 @@ void mp_complete_free(mp_complete *c) {
     for (size_t i = 0; i < c->npaths; i++) free(c->paths[i]);
     c->npaths = 0;
     for (size_t i = 0; i < c->nmissing; i++) free(c->missing_paths[i]);
+    free(c->missing_paths);
+    c->missing_paths = NULL;
     c->nmissing = 0;
+    for (size_t i = 0; i < c->nmismatch; i++) free(c->mismatch_paths[i]);
+    free(c->mismatch_paths);
+    c->mismatch_paths = NULL;
+    c->nmismatch = 0;
 }
 
 void mp_complete_counts_only(mp_complete *c) { mp_complete_free(c); }
@@ -106,6 +112,21 @@ static int add_path(mp_complete *c, const char *p) {
     char *copy = mp_strdup(p);
     if (!copy) return -1;
     c->paths[c->npaths++] = copy;
+    return 0;
+}
+
+// Appends a copy of p to the list *v of *n paths (malloc). Its room is 16 paths, then twice as much
+// each time: it is full at 0 and at every power of two from 16 on. 0, or -1 out of memory.
+static int push_path(char ***v, size_t *n, const char *p) {
+    size_t k = *n;
+    if (k == 0 || (k >= 16 && (k & (k - 1)) == 0)) {
+        char **grown = realloc(*v, (k ? k * 2 : 16) * sizeof **v);
+        if (!grown) return -1;
+        *v = grown;
+    }
+    char *copy = mp_strdup(p);
+    if (!copy) return -1;
+    (*v)[(*n)++] = copy;
     return 0;
 }
 
@@ -295,8 +316,10 @@ static int check_dump_index(const mp_cfile *files, size_t n, drow *v, size_t k, 
             if (!not_counted(v[at].path)) {
                 if (v[at].size == files[i].size)
                     c->present++;
-                else
+                else {
                     c->size_mismatch++;
+                    if (push_path(&c->mismatch_paths, &c->nmismatch, v[at].path) != 0) return -1;
+                }
             }
             cl = MP_CF_LISTED;
         } else if (mp_complete_is_junk(p) || ieq_n(p, strlen(p), DUMP_INDEX) || mp_complete_is_dlc(p) ||
@@ -326,11 +349,7 @@ static int check_dump_index(const mp_cfile *files, size_t n, drow *v, size_t k, 
         c->listed++;
         if (!used) {
             c->missing++;
-            if (c->nmissing < MP_COMPLETE_PATHS) {
-                char *copy = mp_strdup(v[i].path);
-                if (!copy) return -1;
-                c->missing_paths[c->nmissing++] = copy;
-            }
+            if (push_path(&c->missing_paths, &c->nmissing, v[i].path) != 0) return -1;
         }
         i = j;
     }
@@ -465,6 +484,11 @@ void mp_complete_json(const mp_complete *c, int with_paths, mp_jbuf *b) {
         for (size_t i = 0; i < c->nmissing; i++) {
             if (i) mp_jbuf_raw(b, ",");
             mp_jbuf_str(b, c->missing_paths[i]);
+        }
+        mp_jbuf_raw(b, "],\"mismatch_paths\":[");
+        for (size_t i = 0; i < c->nmismatch; i++) {
+            if (i) mp_jbuf_raw(b, ",");
+            mp_jbuf_str(b, c->mismatch_paths[i]);
         }
         mp_jbuf_raw(b, "]");
     }

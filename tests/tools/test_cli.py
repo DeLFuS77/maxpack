@@ -5,6 +5,7 @@
 Usage: test_cli.py <maxpack> <fixtures folder> <temporary folder>
 """
 import hashlib
+import importlib.util
 import json
 import math
 import os
@@ -1166,6 +1167,37 @@ rc, c, err = info_complete(os.path.join(DI, "broken"))
 check("info_json_dump_index_broken", rc == 0 and c and c["source"] == "dump_index" and c["missing"] == 2
       and c["size_mismatch"] == 1 and c["present"] == 9 and len(c["missing_paths"]) == 2
       and len(c["mismatch_paths"]) == 1, str(c) + err)
+# Issue #6: every file the list names that is not there, not the first 20, and every one of another size, through
+# info --json and analyze --json alike (400 long paths)
+many = os.path.join(TMP, "di_many")
+rmtree(many)
+os.makedirs(os.path.join(many, "data"))
+for rel, data in (("eboot.bin", b"e" * 10), ("data/keep.bin", b"k" * 5), ("data/short.bin", b"s" * 4)):
+    with open(os.path.join(many, rel), "wb") as f:
+        f.write(data)
+_spec = importlib.util.spec_from_file_location("ampr_ref", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..",
+                                                                       "tools", "ampr_ref.py"))
+ampr_ref = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(ampr_ref)
+gone = ["Media/Content/Paks/Region/Folder/With/A/Long/Name/%03d/pakchunk%03d-optional-textures-ps5.ucas" % (i, i)
+        for i in range(400)]
+rows = [(10, 1714979290, "/app0/eboot.bin"), (5, 1714979290, "/app0/data/keep.bin"), (9, 1714979290, "/app0/data/short.bin")]
+rows += [(100, 1714979290, "/app0/" + p) for p in gone]
+with open(os.path.join(many, "ampr_emu.index"), "wb") as f:
+    f.write(ampr_ref.idx3_build(rows))
+rc, c, err = info_complete(many)
+check("info_json_dump_index_every_missing", rc == 0 and c and c["missing"] == 400 and sorted(c["missing_paths"]) == sorted(gone)
+      and c["mismatch_paths"] == ["data/short.bin"] and c["size_mismatch"] == 1, str(c)[:600] + err)
+many_json = os.path.join(TMP, "di_many.json")
+rc, _, err = run("analyze", many, "--no-dedup", "--no-transport", "--json", many_json)
+try:
+    with open(many_json, encoding="utf-8") as f:
+        c = json.load(f).get("completeness")
+except Exception as e:  # noqa: BLE001
+    c, err = None, err + str(e)
+check("analyze_json_dump_index_every_missing", rc == 0 and c and len(c["missing_paths"]) == 400
+      and c["mismatch_paths"] == ["data/short.bin"], str(c)[:600] + err)
+rmtree(many)
 # packed/ has an ampr_assets.index that is only a header: LZ4 packs that cannot be read, so not checked
 for name, reason in (("foreign", "dump_index_mismatch"), ("damaged", "dump_index_damaged"), ("packed", "unreadable")):
     rc, c, err = info_complete(os.path.join(DI, name))

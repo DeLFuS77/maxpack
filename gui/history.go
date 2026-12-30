@@ -112,14 +112,32 @@ func (a *App) ExportHistory(format string, texts ExportTexts, rows [][]any) (str
 	return path, export.Write(path, export.Table{Sheet: texts.Sheet, Header: texts.Header, Rows: rows})
 }
 
-// exportPath asks where to save a file of the format, with the name proposed.
+// SaveList asks where to save a list of lines as a text file, with the name proposed (the card of Details: the files a
+// copy lacks), and writes it in UTF-8, one line each; the path, or "" when the dialog was cancelled.
+func (a *App) SaveList(name string, lines []string) (string, error) {
+	path, err := a.exportPath(name, "txt")
+	if err != nil || path == "" {
+		return "", err
+	}
+	var text strings.Builder
+	for _, line := range lines {
+		text.WriteString(line)
+		text.WriteString("\n")
+	}
+	return path, os.WriteFile(path, []byte(text.String()), 0o644)
+}
+
+// exportPath asks where to save a file of the format ("xlsx", "txt", else CSV), with the name proposed.
 func (a *App) exportPath(name, format string) (string, error) {
 	if a.ctx == nil {
 		return "", errNoWindow
 	}
 	extension, filter := ".csv", wailsruntime.FileFilter{DisplayName: "CSV (*.csv)", Pattern: "*.csv"}
-	if format == "xlsx" {
+	switch format {
+	case "xlsx":
 		extension, filter = ".xlsx", wailsruntime.FileFilter{DisplayName: "Excel (*.xlsx)", Pattern: "*.xlsx"}
+	case "txt":
+		extension, filter = ".txt", wailsruntime.FileFilter{DisplayName: "Text (*.txt)", Pattern: "*.txt"}
 	}
 	save := wailsruntime.SaveFileDialog
 	if a.saveFile != nil {

@@ -1503,44 +1503,100 @@ function fact(list, name, value) {
   list.append(dt, dd);
 }
 
+// The card of a game in Details: what it is, as [name, value] facts, and where it is. It is painted again only when
+// what it says changed, so a list of paths open in it keeps its scroll and what is selected in it while the window
+// paints.
 function paintFacts(row) {
   const facts = row.tr.querySelector(".facts"), game = row.game;
   facts.hidden = row.section !== "details" || !game;
-  if (facts.hidden) return;
-  facts.replaceChildren();
-  fact(facts, t("factKind"), kindName(game));
+  if (facts.hidden) { row.factsShown = ""; return; }
+  const items = [], add = (name, value) => items.push([name, value]);
+  add(t("factKind"), kindName(game));
   // a container: the image that holds the game
-  if (game.Kind === "pfsc" && game.Inner) fact(facts, t("factInside"), imageName(game.Inner));
-  fact(facts, t("factId"), game.TitleID || "—");
-  fact(facts, t("factVersion"), game.Version || "—");
-  fact(facts, t("factFiles"), String(game.Files || 0));
-  for (const [name, value] of completenessFacts(game)) fact(facts, name, value);
-  for (const [name, value] of dlcFacts(game)) fact(facts, name, value);
-  for (const [name, value] of growFacts(game)) fact(facts, name, value);
-  for (const [name, value] of imageFacts(game)) fact(facts, name, value);
-  fact(facts, t("factOriginal"), size(game.OriginalSize));
+  if (game.Kind === "pfsc" && game.Inner) add(t("factInside"), imageName(game.Inner));
+  add(t("factId"), game.TitleID || "—");
+  add(t("factVersion"), game.Version || "—");
+  add(t("factFiles"), String(game.Files || 0));
+  // the lists of the files a copy lacks go under its first line (completenessFacts)
+  completenessFacts(game).forEach(([name, value], n) => { add(name, value); if (!n) items.push(null); });
+  for (const [name, value] of dlcFacts(game)) add(name, value);
+  for (const [name, value] of growFacts(game)) add(name, value);
+  for (const [name, value] of imageFacts(game)) add(name, value);
+  add(t("factOriginal"), size(game.OriginalSize));
   // an image: what its file takes, less than the game when it is PFSC-compressed; a package, its
   // file, Kraken-compressed or not
   if (game.ImageSize) {
     const fpkg = game.Kind === "fpkg";
-    fact(facts, t(fpkg ? "factPackageFile" : "factImageFile"), size(game.ImageSize) + (game.Compressed ? " · " + t(fpkg ? "krakenCompressed" : "imageCompressed") : ""));
+    add(t(fpkg ? "factPackageFile" : "factImageFile"), size(game.ImageSize) + (game.Compressed ? " · " + t(fpkg ? "krakenCompressed" : "imageCompressed") : ""));
   }
-  fact(facts, t("factInstalled"), size(game.InstallSize));
-  if (game.P5zSize) fact(facts, ".p5z", size(game.P5zSize));
+  add(t("factInstalled"), size(game.InstallSize));
+  if (game.P5zSize) add(".p5z", size(game.P5zSize));
   // what it saves: the .p5z, or the compressed folder installed (zstd or LZ4), against the original
   const compressed = !!game.Packed || packedAlready(game), made = game.P5zSize || (compressed ? game.InstallSize : 0);
-  if (made && game.OriginalSize > made) fact(facts, t("factSaved"), t("smallerBy")(Math.round((1 - made / game.OriginalSize) * 100)) + " · " + size(game.OriginalSize - made));
-  fact(facts, t("factPacked"), compressed ? t("yes") : t("no"));
-  if (compressed) fact(facts, t("factPacks"), t("packsOf")(game.PackedFiles || 0, game.Volumes || 0));
-  fact(facts, "ampr-emu-ng", game.HasZstdRuntime ? t("runtimeZstd") : game.HasRuntime ? t("runtimeOld") : t("runtimeNone"));
+  if (made && game.OriginalSize > made) add(t("factSaved"), t("smallerBy")(Math.round((1 - made / game.OriginalSize) * 100)) + " · " + size(game.OriginalSize - made));
+  add(t("factPacked"), compressed ? t("yes") : t("no"));
+  if (compressed) add(t("factPacks"), t("packsOf")(game.PackedFiles || 0, game.Volumes || 0));
+  add("ampr-emu-ng", game.HasZstdRuntime ? t("runtimeZstd") : game.HasRuntime ? t("runtimeOld") : t("runtimeNone"));
   // the repair data of a .p5z or an image MaxPack made (its card, as a double click opens it): how much, or none
-  if (protectable(game)) fact(facts, t("factRepair"), repairFactText(row.repair));
+  if (protectable(game)) add(t("factRepair"), repairFactText(row.repair));
+  const lists = pathListsOf(row);
+  const shown = JSON.stringify([items, t("factPath"), game.Path, lists.map(list => [list.key, list.open, list.paths.length])]);
+  if (row.factsShown === shown && row.factsGame === game) return;
+  row.factsShown = shown;
+  row.factsGame = game;
+  facts.replaceChildren();
+  for (const item of items) {
+    if (item) fact(facts, item[0], item[1]);
+    else for (const list of lists) facts.append(pathListElement(row, list));
+  }
   const where = document.createElement("dd");
   where.className = "path-fact";
   where.textContent = game.Path;
   const label = document.createElement("dt");
   label.textContent = t("factPath");
   facts.append(label, where);
+}
+
+// The files a copy lacks against the dump tool's list, and apart the ones of another size, as the card of Details
+// lists them when asked: { key, open, paths, show, file }, only the lists that have a path. Each starts folded when the
+// card shows a game, and stays as it was while the window paints it again. A report or History never has them.
+const pathListKinds = [["MissingPaths", "listMissingShow", "listMissingFile"], ["MismatchPaths", "listOtherSizeShow", "listOtherSizeFile"]];
+function pathListsOf(row) {
+  const c = row.game && row.game.Completeness;
+  if (!fromDumpTool(c)) return [];
+  if (!row.openLists || row.openLists.game !== row.game) row.openLists = { game: row.game };
+  return pathListKinds.map(([key, show, file]) => ({ key, show, file, open: !!row.openLists[key], paths: Array.isArray(c[key]) ? c[key].map(String) : [] }))
+    .filter(list => list.paths.length);
+}
+// a list of the card: its button, and once open the paths (text, never markup: they are the game's names) with
+// Copy the list and Save as .txt…
+function pathListElement(row, list) {
+  const box = document.createElement("dd"), toggle = document.createElement("button");
+  box.className = "path-list";
+  toggle.className = "link path-list-toggle";
+  toggle.textContent = list.open ? t("listHide") : t(list.show)(list.paths.length);
+  toggle.setAttribute("aria-expanded", String(list.open));
+  toggle.addEventListener("click", () => { row.openLists[list.key] = !row.openLists[list.key]; paintFacts(row); });
+  box.append(toggle);
+  if (!list.open) return box;
+  const paths = document.createElement("pre"), actions = document.createElement("div");
+  paths.className = "path-list-box";
+  paths.textContent = list.paths.join("\n");
+  actions.className = "path-list-actions";
+  const copy = document.createElement("button"), save = document.createElement("button");
+  copy.className = save.className = "link";
+  copy.textContent = t("listCopy");
+  save.textContent = t("listSave");
+  copy.addEventListener("click", () => go.call("CopyText", list.paths.join("\n")).then(() => toast(t("listCopied")), error => toast(message(error))));
+  save.addEventListener("click", () => saveList(row, list));
+  actions.append(copy, save);
+  box.append(paths, actions);
+  return box;
+}
+// Save as .txt… of a list: the dialog proposes the name of the game's file and what the list is
+function saveList(row, list) {
+  const name = t(list.file)(baseName(row.game.Path || row.path).replace(/\.(p5z|exfat|ffpkg|ffpfsc?|pkg)$/i, ""));
+  return go.call("SaveList", name, list.paths).then(path => { if (path) toast(t("historyExported")(ltr(path))); }, error => toast(message(error)));
 }
 
 // what the repair data next to a .p5z or an image is, for its card in Details

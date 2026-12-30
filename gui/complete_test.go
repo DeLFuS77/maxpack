@@ -53,7 +53,8 @@ func TestDetailsSayCompleteness(t *testing.T) {
 	infos := filepath.Join(t.TempDir(), "info.json")
 	os.WriteFile(infos, []byte(`{"Iron Harbor": {"kind": "folder", "title_id": "PPSA10002", "original_size": 100,
 		"completeness": {"checkable": true, "reason": "", "listed": 1234, "present": 1231, "missing": 3, "extra_count": 2,
-		"extra_bytes": 900, "leftover_count": 1, "leftover_bytes": 800, "extra_paths": ["decrypted/eboot.bin"]}}}`), 0o644)
+		"extra_bytes": 900, "leftover_count": 1, "leftover_bytes": 800, "extra_paths": ["decrypted/eboot.bin"],
+		"missing_paths": ["data/a.bin", "data/b.bin", "data/c.bin"], "mismatch_paths": ["eboot.bin"]}}}`), 0o644)
 	t.Setenv(fakecore.Env, "info")
 	t.Setenv(fakecore.InfoEnv, infos)
 	a := &App{core: os.Args[0]}
@@ -63,6 +64,10 @@ func TestDetailsSayCompleteness(t *testing.T) {
 	}
 	if c := d.Completeness; c == nil || !c.Checkable || c.Missing != 3 || c.Listed != 1234 || c.LeftoverBytes != 800 {
 		t.Errorf("%+v", c)
+	}
+	// the card lists the files a copy lacks, when asked: every path the engine named comes through
+	if c := d.Completeness; c == nil || len(c.MissingPaths) != 3 || c.MissingPaths[2] != "data/c.bin" || len(c.MismatchPaths) != 1 {
+		t.Errorf("paths: %+v", c)
 	}
 }
 

@@ -252,6 +252,12 @@ td.remove button { padding: 2px 8px; }
 .facts { display: grid; grid-template-columns: max-content 1fr; gap: 3px 12px; margin: 8px 0 0; font-size: 12px; user-select: text; -webkit-user-select: text; }
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.facts dd.path-list { grid-column: 2; }
+.facts dd.path-list button.link { margin-top: 0; font-size: 12px; }
+/* the files a copy lacks, one path per line: as the game names them, left to right */
+.path-list-box { margin: 4px 0; padding: 6px 8px; max-height: 220px; overflow: auto; background: var(--raised); border: 1px solid var(--line); border-radius: var(--radius-small);
+  font: 12px var(--mono, ui-monospace, Consolas, monospace); white-space: pre; direction: ltr; text-align: left; unicode-bidi: isolate; }
+.path-list-actions { display: flex; gap: 14px; }
 
 /* a state is a word with a dot of its color: readable without the color too */
 .badge { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; padding: 3px 10px 3px 8px; border-radius: 999px; }

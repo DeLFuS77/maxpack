@@ -125,3 +125,33 @@ func TestAppExportHistoryWritesChosenPath(t *testing.T) {
 		t.Errorf("files: %v", entries)
 	}
 }
+
+// SaveList writes the lines where the dialog said, one each in UTF-8, as a .txt with the name proposed made safe, and
+// nothing when the dialog is cancelled.
+func TestAppSaveListWritesLines(t *testing.T) {
+	folder := t.TempDir()
+	var chosen string
+	var options wailsruntime.SaveDialogOptions
+	a := &App{ctx: context.Background(), saveFile: func(_ context.Context, o wailsruntime.SaveDialogOptions) (string, error) {
+		options = o
+		return chosen, nil
+	}}
+	chosen = filepath.Join(folder, "lacks")
+	path, err := a.SaveList("Iron Harbor: files missing", []string{"data/a.bin", "Media/Café ñ.pak"})
+	if err != nil || path != chosen+".txt" {
+		t.Fatalf("%q, %v", path, err)
+	}
+	if data, _ := os.ReadFile(path); string(data) != "data/a.bin\nMedia/Café ñ.pak\n" {
+		t.Errorf("text: %q", data)
+	}
+	if options.DefaultFilename != "Iron Harbor  files missing.txt" || len(options.Filters) != 1 || options.Filters[0].Pattern != "*.txt" {
+		t.Errorf("dialog: %+v", options)
+	}
+	chosen = ""
+	if path, err := a.SaveList("x", []string{"y"}); path != "" || err != nil {
+		t.Errorf("cancelled: %q, %v", path, err)
+	}
+	if entries, _ := os.ReadDir(folder); len(entries) != 1 {
+		t.Errorf("files: %v", entries)
+	}
+}

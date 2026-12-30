@@ -44,6 +44,12 @@ func TestFromInfoCompleteness(t *testing.T) {
 	if c := it.Completeness; c == nil || c.Source != "dump_index" || c.SizeMismatch != 1 || c.MissingFiles() != 2 || !c.DumpTool() {
 		t.Errorf("%+v", c)
 	}
+	// every path the engine names, missing and of another size, for Details to list
+	paths := completenessOf(map[string]any{"completeness": map[string]any{"checkable": true, "source": "dump_index", "missing": float64(2),
+		"missing_paths": []any{"data/a.bin", "Media/Café.pak"}, "mismatch_paths": []any{"eboot.bin"}, "extra_paths": []any{"x.nfo"}}})
+	if len(paths.MissingPaths) != 2 || paths.MissingPaths[1] != "Media/Café.pak" || len(paths.MismatchPaths) != 1 || paths.MismatchPaths[0] != "eboot.bin" {
+		t.Errorf("paths: %+v", paths)
+	}
 	if c := completenessOf(map[string]any{"completeness": map[string]any{"checkable": true, "source": "playgo"}}); c.DumpTool() {
 		t.Errorf("playgo: %+v", c)
 	}

@@ -118,3 +118,108 @@ func TestPageCompleteness(t *testing.T) {
 		}
 	}
 }
+
+// TestPageDetailsListsPaths (#6): against the dump tool's list, the card of Details has a button under its line for the
+// files a copy lacks and another for the ones of another size. Each opens its list (the paths as text, every one of
+// them), which stays open while the window paints and folds when the game is read again; Copy the list and Save as
+// .txt… give the paths one per line. A report never has them, nor does a game the original package's table checked.
+func TestPageDetailsListsPaths(t *testing.T) {
+	runPage(t, `
+  const makeElement = document.createElement;
+  document.createElement = tag => {
+    const e = makeElement(tag);
+    e.tagName = String(tag).toUpperCase();
+    e.listeners = {};
+    e.addEventListener = function (type, handler) { this.listeners[type] = handler; };
+    e.append = function (...nodes) { this.children.push(...nodes); };
+    e.replaceChildren = function (...nodes) { this.children = nodes; };
+    Object.defineProperty(e, "lastChild", { get() { return this.children[this.children.length - 1]; } });
+    return e;
+  };
+  const below = node => [node, ...(node.children || []).flatMap(below)];
+  const facts = document.createElement("dl"), tr = { querySelector: selector => selector === ".facts" ? facts : makeElement("div") };
+  const buttons = () => below(facts).filter(e => e.tagName === "BUTTON"), lists = () => below(facts).filter(e => e.tagName === "PRE");
+  const said = () => buttons().map(e => e.textContent).join(" | ");
+  const toasts = [];
+  toast = text => toasts.push(text);
+  const settle = async () => { for (let i = 0; i < 4; i++) await Promise.resolve(); };
+  const nl = String.fromCharCode(10);
+  // more than the 20 the engine kept before, and a name that looks like markup
+  const missing = Array.from({ length: 25 }, (_, i) => "data/f" + String(i).padStart(2, "0") + ".bin");
+  missing.push("Media/<img src=x onerror=alert(1)>.pak");
+  const other = ["eboot.bin", "data/big.bin"];
+  const game = { Name: "Iron Harbor", TitleID: "PPSA10002", Kind: "folder", Path: "D:/Games/Iron Harbor", OriginalSize: 10,
+    Completeness: { Checkable: true, Source: "dump_index", Listed: 211, Present: 183, Missing: 26, SizeMismatch: 2, MissingPaths: missing, MismatchPaths: other } };
+  const row = { section: "details", game, path: game.Path, tr, repair: null, state: "", detail: "", warnings: [] };
+  paintFacts(row);
+  if (said() !== "See the 26 missing | See the 2 of another size") say("the buttons: " + said());
+  if (lists().length) say("a list starts open");
+  const at = facts.children.findIndex(e => e.className === "path-list");
+  if (at < 2 || facts.children[at - 2].textContent !== t("factDumpList") || !facts.children[at - 1].textContent.startsWith(t("damagedCopy")))
+    say("the buttons are not under the line of the dump tool's list: " + facts.children.map(e => e.textContent).join(" | "));
+  if (facts.lastChild.className !== "path-fact" || facts.lastChild.textContent !== game.Path) say("where it is: " + facts.lastChild.textContent);
+
+  buttons()[0].listeners.click();
+  if (lists().length !== 1 || lists()[0].textContent !== missing.join(nl)) say("the list of the missing: " + (lists()[0] || {}).textContent);
+  if (said() !== "Hide the list | Copy the list | Save as .txt… | See the 2 of another size") say("open: " + said());
+  if (buttons()[0].attributes["aria-expanded"] !== "true") say("aria-expanded: " + JSON.stringify(buttons()[0].attributes));
+  if (below(facts).some(e => "innerHTML" in e)) say("a path went in as markup");
+  // the window paints again and again: the list stays open, the same element, so its scroll stays
+  const shown = lists()[0];
+  paintFacts(row);
+  paintFacts(row);
+  if (lists()[0] !== shown) say("painting again made the list anew");
+
+  buttons()[1].listeners.click();
+  await settle();
+  if (!calls.includes("CopyText " + JSON.stringify([missing.join(nl)]))) say("copy: " + calls.join(" ; "));
+  if (!toasts.includes("List copied")) say("copy toasts: " + toasts);
+  window.answers = { SaveList: "C:/Docs/Iron Harbor - missing files.txt" };
+  await buttons()[2].listeners.click();
+  await settle();
+  if (!calls.includes("SaveList " + JSON.stringify(["Iron Harbor - missing files", missing]))) say("save: " + calls.join(" ; "));
+  if (!toasts.includes(t("historyExported")(ltr("C:/Docs/Iron Harbor - missing files.txt")))) say("save toasts: " + toasts);
+  window.answers = {};
+  toasts.length = 0;
+  await buttons()[2].listeners.click();
+  await settle();
+  if (toasts.length) say("a save cancelled toasts: " + toasts);
+
+  // the files of another size: their own list, apart
+  buttons().find(e => e.textContent === "See the 2 of another size").listeners.click();
+  if (lists().length !== 2 || lists()[1].textContent !== other.join(nl)) say("the two lists: " + lists().map(e => e.textContent).join(" || "));
+  buttons()[0].listeners.click();
+  if (lists().length !== 1 || lists()[0].textContent !== other.join(nl) || !said().startsWith("See the 26 missing | Hide the list")) say("hidden: " + said());
+  calls.length = 0;
+  buttons().find(e => e.textContent === "Save as .txt…").listeners.click();
+  await settle();
+  if (!calls.includes("SaveList " + JSON.stringify(["Iron Harbor - files of another size", other]))) say("save the other size: " + calls.join(" ; "));
+
+  // the game read again: folded
+  row.game = Object.assign({}, game);
+  paintFacts(row);
+  if (lists().length) say("open after the game was read again");
+  // a .p5z: its name without the extension
+  calls.length = 0;
+  row.game = Object.assign({}, game, { Kind: "p5z", Path: "E:/Out/Iron Harbor.p5z" });
+  paintFacts(row);
+  buttons()[0].listeners.click();
+  buttons()[2].listeners.click();
+  await settle();
+  if (!calls.some(call => call.startsWith("SaveList " + JSON.stringify(["Iron Harbor - missing files"]).slice(0, -1)))) say("the .p5z's name: " + calls.join(" ; "));
+  // one
+  row.game = Object.assign({}, game, { Completeness: Object.assign({}, game.Completeness, { Missing: 1, SizeMismatch: 0, MissingPaths: ["a.bin"], MismatchPaths: [] }) });
+  paintFacts(row);
+  if (said() !== "See the one missing") say("one: " + said());
+  // the original package's table has no names; an engine of before said none
+  row.game = Object.assign({}, game, { Completeness: { Checkable: true, Source: "playgo", Listed: 10, Present: 7, Missing: 3 } });
+  paintFacts(row);
+  if (buttons().length) say("playgo: " + said());
+  row.game = Object.assign({}, game, { Completeness: Object.assign({}, game.Completeness, { MissingPaths: null, MismatchPaths: undefined }) });
+  paintFacts(row);
+  if (buttons().length) say("no paths: " + said());
+  // a report has the counts only
+  const report = JSON.stringify(gameReport(Object.assign({}, row, { game })));
+  if (report.includes("data/f00") || report.includes("eboot.bin") || report.includes("Paths")) say("the report has paths: " + report);
+`)
+}

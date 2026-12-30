@@ -245,7 +245,9 @@ func dlcOf(info map[string]any) []DLC {
 // and Reason says why ("no_table", "unknown_format", "damaged", "unreadable", "dump_index_damaged",
 // "dump_index_mismatch", "dump_index_packed"). Extra are files of the game that the list does not
 // have; Leftover, what dump tools leave behind (a decrypted/ folder, *.auth_info), which only the
-// table proves are not the game's. Never a path: what is said of a game never names its files.
+// table proves are not the game's. MissingPaths and MismatchPaths, against the dump tool's list only,
+// are the paths of every file missing and of every one of another size, for the card of Details to
+// list when asked; a report or History never names a file.
 type Completeness struct {
 	Checkable                    bool
 	Reason                       string
@@ -254,6 +256,7 @@ type Completeness struct {
 	SizeMismatch                 uint64
 	ExtraCount, ExtraBytes       uint64
 	LeftoverCount, LeftoverBytes uint64
+	MissingPaths, MismatchPaths  []string
 }
 
 // MissingFiles is how many files of its list the game lacks: 0 when that is not known.
@@ -278,9 +281,20 @@ func completenessOf(info map[string]any) *Completeness {
 	checkable, _ := raw["checkable"].(bool)
 	reason, _ := raw["reason"].(string)
 	source, _ := raw["source"].(string)
+	paths := func(key string) []string {
+		list, _ := raw[key].([]any)
+		var out []string
+		for _, v := range list {
+			if p, ok := v.(string); ok {
+				out = append(out, p)
+			}
+		}
+		return out
+	}
 	return &Completeness{Checkable: checkable, Reason: reason, Source: source, Listed: number("listed"), Present: number("present"),
 		Missing: number("missing"), SizeMismatch: number("size_mismatch"), ExtraCount: number("extra_count"),
-		ExtraBytes: number("extra_bytes"), LeftoverCount: number("leftover_count"), LeftoverBytes: number("leftover_bytes")}
+		ExtraBytes: number("extra_bytes"), LeftoverCount: number("leftover_count"), LeftoverBytes: number("leftover_bytes"),
+		MissingPaths: paths("missing_paths"), MismatchPaths: paths("mismatch_paths")}
 }
 
 // Options are what the user chose for a queue.

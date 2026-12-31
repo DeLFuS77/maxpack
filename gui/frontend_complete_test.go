@@ -3,7 +3,9 @@
 package main
 
 import (
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -251,5 +253,90 @@ func TestPageDetailsListsPaths(t *testing.T) {
   // a report has the counts only
   const report = JSON.stringify(gameReport(Object.assign({}, row, { game })));
   if (report.includes("data/f00") || report.includes("eboot.bin") || report.includes("Paths")) say("the report has paths: " + report);
+`)
+}
+
+// TestPageDetailsHideBackups (#8): with the list of the dump backups open, the card offers Remove from Details, with its
+// note; pressed, the window keeps it (HideDumpBackups, by the file's key and the list's print), the row and its list
+// go and the foot of the card has Show the dump backups again, which undoes it. Nothing else of the card changes, nor
+// the report, nor Verify's line; a game the window gave no key of them is never offered it.
+func TestPageDetailsHideBackups(t *testing.T) {
+	page, err := os.ReadFile(filepath.Join("frontend", "index.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(page), `<button class="to-compact"></button><button class="to-hide-backups" hidden></button>`) {
+		t.Error("the card has no Remove from Details button next to Compact…")
+	}
+	runPage(t, `
+  const makeElement = document.createElement;
+  document.createElement = tag => {
+    const e = makeElement(tag);
+    e.tagName = String(tag).toUpperCase();
+    e.listeners = {};
+    e.addEventListener = function (type, handler) { this.listeners[type] = handler; };
+    e.append = function (...nodes) { this.children.push(...nodes); };
+    e.replaceChildren = function (...nodes) { this.children = nodes; };
+    Object.defineProperty(e, "lastChild", { get() { return this.children[this.children.length - 1]; } });
+    return e;
+  };
+  const below = node => [node, ...(node.children || []).flatMap(below)];
+  const facts = document.createElement("dl"), hide = document.createElement("button"), card = document.createElement("div");
+  hide.hidden = true;
+  const tr = { querySelector: selector => selector === ".facts" ? facts : selector === ".to-hide-backups" ? hide : selector === ".card-actions" ? card : makeElement("div") };
+  const buttons = () => below(facts).filter(e => e.tagName === "BUTTON");
+  const said = () => facts.children.map(e => e.textContent).join(" | ");
+  const settle = async () => { for (let i = 0; i < 4; i++) await Promise.resolve(); };
+  const backups = ["Media/config.ini.bak", "eboot_decrypted.self.bak_20261212_101500"];
+  const c = { Checkable: true, Source: "dump_index", Listed: 95, Present: 95, Missing: 0, SizeMismatch: 0, MissingPaths: [], MismatchPaths: [],
+    DumpBackups: 2, BackupPaths: backups };
+  const game = { Name: "Iron Harbor", TitleID: "PPSA10002", Kind: "folder", Path: "D:/Games/Iron Harbor", OriginalSize: 10, Completeness: c,
+    BackupsKey: "folder:d:/games/iron harbor", BackupsPrint: "2:0011", BackupsHidden: false };
+  const row = { section: "details", game, path: game.Path, tr, repair: null, state: "", detail: "", warnings: [] };
+  state.lists.details.push(row);
+  // as newRow wires it
+  hide.addEventListener("click", () => setBackupsHidden(row, true));
+  paintFacts(row);
+  paintHideBackups(row);
+  if (!said().includes("Dump backups")) say("no row of the backups: " + said());
+  if (!hide.hidden) say("Remove from Details before the list is open");
+  buttons().find(e => e.textContent === "See the 2").listeners.click();
+  if (hide.hidden || hide.textContent !== "Remove from Details" || hide.dataset.hint !== "Only for this file. The file itself doesn't change.")
+    say("the button with the list open: " + hide.hidden + " " + hide.textContent + " / " + hide.dataset.hint);
+  const before = said();
+  calls.length = 0;
+  hide.listeners.click();
+  await settle();
+  if (!calls.includes("HideDumpBackups " + JSON.stringify([game.BackupsKey, game.BackupsPrint]))) say("hide: " + calls.join(" ; "));
+  if (!row.game.BackupsHidden) say("not hidden");
+  if (said().includes("Dump backups") || said().includes("already deleted")) say("the row stays: " + said());
+  if (below(facts).some(e => e.tagName === "PRE") || buttons().some(e => e.textContent === "See the 2")) say("the list stays");
+  if (!hide.hidden) say("Remove from Details stays");
+  if (!said().startsWith(before.split(" | Dump backups")[0])) say("the facts before changed: " + said());
+  const foot = facts.lastChild;
+  if (!foot || foot.className !== "backups-again" || foot.children[0].textContent !== "Show the dump backups again") say("the foot: " + said());
+  // the report and Verify say what they said
+  const report = gameReport(row).Completeness || {};
+  if (report.DumpBackups !== 2) say("the report: " + JSON.stringify(report));
+  // painted again, the same
+  paintFacts(row);
+  if (facts.lastChild.className !== "backups-again") say("painted again: " + said());
+  // undone
+  calls.length = 0;
+  foot.children[0].listeners.click();
+  await settle();
+  if (!calls.includes("ShowDumpBackups " + JSON.stringify([game.BackupsKey]))) say("show: " + calls.join(" ; "));
+  if (row.game.BackupsHidden || !said().includes("Dump backups") || facts.lastChild.className !== "path-fact") say("shown again: " + said());
+  if (!hide.hidden) say("Remove from Details with the list folded");
+  // a game the window said hidden: no row, the link at the foot
+  row.game = Object.assign({}, game, { BackupsHidden: true });
+  paintFacts(row);
+  if (said().includes("Dump backups") || facts.lastChild.className !== "backups-again") say("hidden by the window: " + said());
+  // no key: never offered
+  row.game = Object.assign({}, game, { BackupsKey: "", BackupsPrint: "" });
+  paintFacts(row);
+  buttons().find(e => e.textContent === "See the 2").listeners.click();
+  if (!hide.hidden) say("offered with no key");
+  if (facts.lastChild.className !== "path-fact") say("no key, a foot: " + said());
 `)
 }

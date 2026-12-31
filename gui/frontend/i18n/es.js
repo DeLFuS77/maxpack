@@ -560,6 +560,9 @@ texts.es = {
   dumpBackupsOf: n => (n === 1 ? "1 en la lista, ya borrada · no hace falta para jugar" : n + " en la lista, ya borradas · no hacen falta para jugar"),
   listBackupShow: n => (n === 1 ? "Ver la copia" : "Ver las " + n),
   listBackupFile: name => name + " - copias de seguridad del volcado",
+  backupsHide: "Quitar de Detalles",
+  backupsHideHint: "Solo para este archivo. El archivo no cambia.",
+  backupsShowAgain: "Volver a mostrar las copias del volcado",
   // DLC: they go inside their game in Compress, and Details says what a .p5z carries
   kindDlc: "DLC",
   kindDlcLicense: "DLC, solo licencia",

@@ -560,6 +560,9 @@ texts.zh = {
   dumpBackupsOf: n => "列表中有 " + n + " 个，已删除 · 游戏不需要",
   listBackupShow: n => "查看这 " + n + " 个备份",
   listBackupFile: name => name + " - 转储的备份",
+  backupsHide: "从详情中移除",
+  backupsHideHint: "仅针对此文件。文件本身不会改变。",
+  backupsShowAgain: "重新显示转储的备份",
   // DLC: they go inside their game in Compress, and Details says what a .p5z carries
   kindDlc: "DLC",
   kindDlcLicense: "DLC（仅许可证）",

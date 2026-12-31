@@ -560,6 +560,9 @@ texts.ja = {
   dumpBackupsOf: n => "一覧に " + n + " 個、削除済み · プレイには不要",
   listBackupShow: n => "バックアップ " + n + " 個を表示",
   listBackupFile: name => name + " - ダンプのバックアップ",
+  backupsHide: "詳細から外す",
+  backupsHideHint: "このファイルだけ。ファイル自体は変わりません。",
+  backupsShowAgain: "ダンプのバックアップをもう一度表示",
   // DLC: they go inside their game in Compress, and Details says what a .p5z carries
   kindDlc: "DLC",
   kindDlcLicense: "DLC（ライセンスのみ）",

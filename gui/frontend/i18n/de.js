@@ -560,6 +560,9 @@ texts.de = {
   dumpBackupsOf: n => n + " in der Liste, schon gelöscht · zum Spielen nicht nötig",
   listBackupShow: n => (n === 1 ? "Die Sicherungskopie anzeigen" : "Die " + n + " anzeigen"),
   listBackupFile: name => name + " - Sicherungskopien des Dumps",
+  backupsHide: "Aus den Details entfernen",
+  backupsHideHint: "Nur für diese Datei. Die Datei selbst ändert sich nicht.",
+  backupsShowAgain: "Die Sicherungskopien des Dumps wieder anzeigen",
   // DLC: they go inside their game in Compress, and Details says what a .p5z carries
   kindDlc: "DLC",
   kindDlcLicense: "DLC, nur Lizenz",

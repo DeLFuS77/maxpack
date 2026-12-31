@@ -563,6 +563,9 @@ texts.ru = {
   dumpBackupsOf: n => n + " в списке, уже " + ruPlural(n, "удалена", "удалены", "удалены") + " · для игры не " + ruPlural(n, "нужна", "нужны", "нужны"),
   listBackupShow: n => (n === 1 ? "Показать копию" : "Показать " + n + " " + ruPlural(n, "копию", "копии", "копий")),
   listBackupFile: name => name + " - резервные копии дампа",
+  backupsHide: "Убрать из «Сведений»",
+  backupsHideHint: "Только для этого файла. Сам файл не меняется.",
+  backupsShowAgain: "Снова показать резервные копии дампа",
   // DLC: they go inside their game in Compress, and Details says what a .p5z carries
   kindDlc: "DLC",
   kindDlcLicense: "DLC, только лицензия",

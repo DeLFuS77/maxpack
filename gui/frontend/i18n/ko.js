@@ -560,6 +560,9 @@ texts.ko = {
   dumpBackupsOf: n => "목록에 " + n + "개, 이미 삭제됨 · 플레이에 필요 없음",
   listBackupShow: n => "백업 " + n + "개 보기",
   listBackupFile: name => name + " - 덤프 백업",
+  backupsHide: "세부 정보에서 빼기",
+  backupsHideHint: "이 파일에만 적용됩니다. 파일 자체는 바뀌지 않습니다.",
+  backupsShowAgain: "덤프 백업 다시 보기",
   // DLC: they go inside their game in Compress, and Details says what a .p5z carries
   kindDlc: "DLC",
   kindDlcLicense: "DLC(라이선스만)",

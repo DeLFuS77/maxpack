@@ -427,6 +427,12 @@ label.check.top input { margin-top: 2px; }
 /* Update the game… says under its name that only what changed is added (data-hint) */
 .card-actions .to-update { display: inline-flex; flex-direction: column; align-items: flex-start; border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
 .card-actions .to-update[data-hint]::after { content: attr(data-hint); font-size: 11px; font-weight: 400; color: var(--ok); margin-top: 1px; }
+/* Remove from Details (#8) says under its name that it is for this file only, which does not change (data-hint) */
+.card-actions .to-hide-backups { display: inline-flex; flex-direction: column; align-items: flex-start; }
+.card-actions .to-hide-backups[data-hint]::after { content: attr(data-hint); font-size: 11px; font-weight: 400; color: var(--muted); margin-top: 1px; }
+/* Show the dump backups again (#8): at the foot of the card, small */
+.facts dd.backups-again { grid-column: 1 / -1; margin-top: 4px; }
+.facts dd.backups-again button.link { margin-top: 0; font-size: 11px; color: var(--muted); }
 
 /* the reviewer of Details: in the list, how many things to look at (or that all is in order), beside the name; on the
    card, what the window found, each with the one button that does it */

@@ -563,6 +563,9 @@ texts.ar = {
   dumpBackupsOf: n => arCount(n, "نسخة واحدة", "نسختان", "نسخ", "نسخة") + " في القائمة، حُذفت بالفعل · لا حاجة إليها للعب",
   listBackupShow: n => (n === 1 ? "عرض النسخة" : "عرض النسخ (" + n + ")"),
   listBackupFile: name => name + " - نسخ Dump الاحتياطية",
+  backupsHide: "إزالة من التفاصيل",
+  backupsHideHint: "لهذا الملف فقط. الملف نفسه لا يتغيّر.",
+  backupsShowAgain: "إظهار نسخ Dump الاحتياطية مرة أخرى",
   // DLC: they go inside their game in Compress, and Details says what a .p5z carries
   kindDlc: "DLC",
   kindDlcLicense: "DLC، ترخيص فقط",

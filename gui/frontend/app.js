@@ -265,6 +265,7 @@ function newRow(path, section) {
   tr.querySelector(".to-add-dlc").addEventListener("click", () => growRow(row, "add_dlc"));
   tr.querySelector(".to-update").addEventListener("click", () => growRow(row, "update"));
   tr.querySelector(".to-compact").addEventListener("click", () => compactRow(row));
+  tr.querySelector(".to-hide-backups").addEventListener("click", () => setBackupsHidden(row, true));
   tr.querySelector(".to-compare").addEventListener("click", () => compareFromDetails(row));
   // the card of Details takes the game to Convert, where its To says what it becomes
   tr.querySelector(".to-convert").addEventListener("click", () => takeTo(row, "convert"));
@@ -1116,9 +1117,10 @@ function completenessFacts(game) {
   if (!c) return [];
   const dumpTool = fromDumpTool(c);
   const facts = [[t(dumpTool ? "factDumpList" : "factComplete"), completenessText(c), ["MissingPaths", "MismatchPaths"]]];
-  // #7: the backups the dump tool listed and deleted after, which are not missing
+  // #7: the backups the dump tool listed and deleted after, which are not missing; #8: not once the user removed them
+  // from Details (backupsHidden)
   const backups = dumpTool ? Number(c.DumpBackups) || 0 : 0;
-  if (backups) facts.push([t("factDumpBackups"), t("dumpBackupsOf")(backups), ["BackupPaths"]]);
+  if (backups && !backupsHidden(game)) facts.push([t("factDumpBackups"), t("dumpBackupsOf")(backups), ["BackupPaths"]]);
   if (c.Checkable && c.ExtraCount) facts.push([t(dumpTool ? "factNotInDumpList" : "factExtra"), t("extraOf")(c.ExtraCount, size(c.ExtraBytes))]);
   if (c.LeftoverCount) {
     const what = t("leftoversOf")(size(c.LeftoverBytes), c.LeftoverCount);
@@ -1129,6 +1131,11 @@ function completenessFacts(game) {
   }
   return facts;
 }
+// #8: whether the user removed the dump backups of a game from Details (Remove from Details), as the window says it
+// (GameDetails.BackupsHidden: by the file, and only while the engine says the same list of them). It folds that one row
+// of the card, and its list: the verdict, the other facts, the report, Verify and History say what they said, and the
+// file is never changed
+const backupsHidden = game => !!game && !!game.BackupsHidden;
 // the line of a game of Verify: whether what it checked is complete, when that could be told
 function completeLineText(row) {
   const c = row.game && row.game.Completeness;
@@ -1544,7 +1551,8 @@ function paintFacts(row) {
   // the repair data of a .p5z or an image MaxPack made (its card, as a double click opens it): how much, or none
   if (protectable(game)) add(t("factRepair"), repairFactText(row.repair));
   const lists = pathListsOf(row);
-  const shown = JSON.stringify([items, t("factPath"), game.Path, lists.map(list => [list.key, list.open, list.paths.length])]);
+  const hidden = backupsHidden(game) && !!game.BackupsKey;
+  const shown = JSON.stringify([items, t("factPath"), game.Path, lists.map(list => [list.key, list.open, list.paths.length]), hidden]);
   if (row.factsShown === shown && row.factsGame === game) return;
   row.factsShown = shown;
   row.factsGame = game;
@@ -1559,10 +1567,51 @@ function paintFacts(row) {
   const label = document.createElement("dt");
   label.textContent = t("factPath");
   facts.append(label, where);
+  // #8: at the foot, small, what undoes Remove from Details
+  if (hidden) {
+    const again = document.createElement("dd"), link = document.createElement("button");
+    again.className = "backups-again";
+    link.className = "link";
+    link.textContent = t("backupsShowAgain");
+    link.addEventListener("click", () => setBackupsHidden(row, false));
+    again.append(link);
+    facts.append(again);
+  }
+}
+
+// #8: Remove from Details, on the card while the list of the dump backups is open, for a game the window gave a key of
+// them (with a note under it: only for this file, which does not change)
+const canHideBackups = row => row.section === "details" && !!row.game && !!row.game.BackupsKey && !!row.game.BackupsPrint && !backupsHidden(row.game)
+  && pathListsOf(row).some(list => list.key === "BackupPaths" && list.open);
+function paintHideBackups(row) {
+  const button = row.tr.querySelector(".to-hide-backups");
+  if (!button) return;
+  button.hidden = !canHideBackups(row);
+  button.textContent = t("backupsHide");
+  button.dataset.hint = t("backupsHideHint");
+  const card = row.tr.querySelector(".card-actions");
+  if (card && !button.hidden) card.hidden = false;
+}
+// Remove from Details (hidden) and Show the dump backups again: the window keeps it in its settings, by the file; every
+// card of that file says it then (one with another list of them is not hidden: the window keeps the list seen last)
+function setBackupsHidden(row, hidden) {
+  const game = row.game;
+  if (!game || !game.BackupsKey) return Promise.resolve();
+  const asked = hidden ? go.call("HideDumpBackups", game.BackupsKey, game.BackupsPrint) : go.call("ShowDumpBackups", game.BackupsKey);
+  return asked.then(() => {
+    const rows = state.lists.details.includes(row) ? state.lists.details : state.lists.details.concat([row]);
+    for (const other of rows) {
+      if (!other.game || other.game.BackupsKey !== game.BackupsKey) continue;
+      other.game.BackupsHidden = hidden && other.game.BackupsPrint === game.BackupsPrint;
+      if (other.openLists) other.openLists.BackupPaths = false;
+      if (other.tr) { paintFacts(other); paintHideBackups(other); }
+    }
+  }, error => toast(message(error)));
 }
 
 // The files a copy lacks against the dump tool's list, apart the ones of another size and the dump backups, as the card of Details
-// lists them when asked: { key, open, paths, show, file }, only the lists that have a path. Each starts folded when the
+// lists them when asked: { key, open, paths, show, file }, only the lists that have a path (the dump backups', not once
+// removed from Details). Each starts folded when the
 // card shows a game, and stays as it was while the window paints it again. A report or History never has them.
 const pathListKinds = [["MissingPaths", "listMissingShow", "listMissingFile"], ["MismatchPaths", "listOtherSizeShow", "listOtherSizeFile"],
   ["BackupPaths", "listBackupShow", "listBackupFile"]];
@@ -1571,7 +1620,7 @@ function pathListsOf(row) {
   if (!fromDumpTool(c)) return [];
   if (!row.openLists || row.openLists.game !== row.game) row.openLists = { game: row.game };
   return pathListKinds.map(([key, show, file]) => ({ key, show, file, open: !!row.openLists[key], paths: Array.isArray(c[key]) ? c[key].map(String) : [] }))
-    .filter(list => list.paths.length);
+    .filter(list => list.paths.length && !(list.key === "BackupPaths" && backupsHidden(row.game)));
 }
 // a list of the card: its button, and once open the paths (text, never markup: they are the game's names) with
 // Copy the list and Save as .txt…
@@ -1581,7 +1630,7 @@ function pathListElement(row, list) {
   toggle.className = "link path-list-toggle";
   toggle.textContent = list.open ? t("listHide") : t(list.show)(list.paths.length);
   toggle.setAttribute("aria-expanded", String(list.open));
-  toggle.addEventListener("click", () => { row.openLists[list.key] = !row.openLists[list.key]; paintFacts(row); });
+  toggle.addEventListener("click", () => { row.openLists[list.key] = !row.openLists[list.key]; paintFacts(row); paintHideBackups(row); });
   box.append(toggle);
   if (!list.open) return box;
   const paths = document.createElement("pre"), actions = document.createElement("div");
@@ -1714,6 +1763,7 @@ function paintRow(row) {
     if (cls === "to-update") button.dataset.hint = t("updateCardHint");
     if (["to-add-dlc", "to-update", "to-compact"].includes(cls)) button.disabled = state.busy;
   }
+  paintHideBackups(row);
   // what a send that did not end left on the console can be deleted from there, once asked
   const discard = tr.querySelector(".send-discard");
   discard.hidden = !leftOnConsole(row);

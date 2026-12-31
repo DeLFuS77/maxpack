@@ -299,10 +299,13 @@ func (a *App) GetSettings() settings.Settings {
 }
 
 // SetSettings keeps what the user chose; what is not valid goes back to its default. The passcode
-// of PS5 packages goes to the engine's runs from now on, and the watched folder is the one it says.
+// of PS5 packages goes to the engine's runs from now on, and the watched folder is the one it says. The dump
+// backups removed from Details stay as saved, whatever the page sends.
 func (a *App) SetSettings(s settings.Settings) error {
 	core.SetPasscode(s.Normalize().Passcode)
 	before, _ := settings.Load()
+	// the dump backups removed from Details are the window's (HideDumpBackups): what the page has of them may be old
+	s.HiddenDumpBackups = before.HiddenDumpBackups
 	if err := settings.Save(s); err != nil {
 		return err
 	}

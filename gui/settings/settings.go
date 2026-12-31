@@ -117,6 +117,11 @@ type Settings struct {
 	StoreCovers bool
 	// HistoryKeep is how many queues History keeps, the newest: 100, 500, 1000, or 0 for all of them
 	HistoryKeep int
+	// HiddenDumpBackups (#8) are the files whose dump backups the user removed from Details: for each file, by its
+	// key (see backupsKey in the window), the fingerprint of the list of backups it had then (BackupsPrint). The
+	// file itself is never changed. Only the window writes it (HideDumpBackups, ShowDumpBackups): SetSettings keeps
+	// the one saved, whatever the page sends. A file of before has none: nothing is hidden
+	HiddenDumpBackups map[string]string `json:",omitempty"`
 }
 
 const fileName = "settings.json"
@@ -198,7 +203,34 @@ func (s Settings) Normalize() Settings {
 	if s.LibraryFolder = strings.TrimSpace(s.LibraryFolder); !filepath.IsAbs(s.LibraryFolder) {
 		s.LibraryFolder = ""
 	}
+	s.HiddenDumpBackups = normalHidden(s.HiddenDumpBackups)
 	return s
+}
+
+// maxHiddenField is the longest key or fingerprint of HiddenDumpBackups kept: anything longer is not one.
+const maxHiddenField = 4096
+
+// normalHidden is a HiddenDumpBackups with only what can be one: a key and a fingerprint, neither empty nor too long;
+// nil when none is left. It is a copy: the map given is not changed.
+func normalHidden(hidden map[string]string) map[string]string {
+	var out map[string]string
+	for key, print := range hidden {
+		if key == "" || print == "" || len(key) > maxHiddenField || len(print) > maxHiddenField {
+			continue
+		}
+		if out == nil {
+			out = map[string]string{}
+		}
+		out[key] = print
+	}
+	return out
+}
+
+// DumpBackupsHidden tells whether the dump backups of the file of key are removed from Details (#8): only while the
+// engine says the same list of them the user saw when they were (print, its fingerprint). A key or a fingerprint
+// that is empty is never hidden: a file with no key, or no backups.
+func (s Settings) DumpBackupsHidden(key, print string) bool {
+	return key != "" && print != "" && s.HiddenDumpBackups[key] == print
 }
 
 // ValidConsoleIP tells whether ip is an address the engine sends to: four numbers of 0 to 255 with dots,
@@ -302,6 +334,7 @@ func Load() (Settings, error) {
 	// a file from before History has none, and 0 means all of them: it gets the default
 	s.HistoryKeep = defaultHistoryKeep
 	read("HistoryKeep", &s.HistoryKeep)
+	read("HiddenDumpBackups", &s.HiddenDumpBackups)
 	// a file of before 1.3.0 made .p5z the default: it reads .exfat once, in memory; the next save
 	// writes the marker, so a .p5z chosen from then on stays
 	if !s.ExfatMigrated {

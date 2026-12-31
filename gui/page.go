@@ -47,6 +47,10 @@ type GameDetails struct {
 	PackedFiles, Volumes uint64
 	HasRuntime           bool
 	Repair               RepairView
+	// BackupsKey and BackupsPrint are what Remove from Details keeps of the dump backups of the game (#8: see
+	// dumpbackups.go), "" when it has none; BackupsHidden, whether the user removed them from Details
+	BackupsKey, BackupsPrint string
+	BackupsHidden            bool
 }
 
 // RepairView is the repair data of a .p5z or an image MaxPack makes as the page tells it: State is "none" (it has none),
@@ -361,6 +365,7 @@ func (a *App) Details(path string) (GameDetails, error) {
 	if game.Kind == "p5z" || game.Kind == "exfat" || game.Kind == "ufs2" || game.Kind == "pfs" || game.Kind == "pfsc" {
 		details.Repair = repairView(path)
 	}
+	dumpBackupsView(&details, info)
 	return details, nil
 }
 

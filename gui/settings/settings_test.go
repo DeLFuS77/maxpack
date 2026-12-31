@@ -5,6 +5,7 @@ package settings
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -29,7 +30,7 @@ func TestSettingsRoundtrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := Load()
-	if err != nil || got != want {
+	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("%+v, %v; expected %+v", got, err, want)
 	}
 }
@@ -181,7 +182,7 @@ func TestSettingsOfTheQueue(t *testing.T) {
 	if err := Save(want); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := Load(); err != nil || got != want {
+	if got, err := Load(); err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("%+v, %v; expected %+v", got, err, want)
 	}
 	// a template that is not one goes back to the default
@@ -206,7 +207,7 @@ func TestSettingsRepairData(t *testing.T) {
 	if err := Save(want); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := Load(); err != nil || got != want {
+	if got, err := Load(); err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("%+v, %v; expected %+v", got, err, want)
 	}
 	for _, bad := range []int{0, 2, -5, 100} {
@@ -234,7 +235,7 @@ func TestSettingsConsole(t *testing.T) {
 	if err := Save(want); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := Load(); err != nil || got != want {
+	if got, err := Load(); err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("%+v, %v; expected %+v", got, err, want)
 	}
 	for ip, ok := range map[string]bool{"192.168.1.20": true, "10.0.0.5:8095": true, " 192.168.1.20 ": true, "": true, "192.168.1": false,
@@ -267,7 +268,7 @@ func TestSettingsWatch(t *testing.T) {
 	if err := Save(want); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := Load(); err != nil || got != want {
+	if got, err := Load(); err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("%+v, %v; expected %+v", got, err, want)
 	}
 	// on with no folder is off
@@ -289,7 +290,7 @@ func TestSettingsEndAndUpdates(t *testing.T) {
 	if err := Save(want); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := Load(); err != nil || got != want {
+	if got, err := Load(); err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("%+v, %v; expected %+v", got, err, want)
 	}
 }
@@ -498,7 +499,7 @@ func TestSettingsHistoryKeepDefault(t *testing.T) {
 		if err := Save(want); err != nil {
 			t.Fatal(err)
 		}
-		if got, err := Load(); err != nil || got != want {
+		if got, err := Load(); err != nil || !reflect.DeepEqual(got, want) {
 			t.Fatalf("keep %d: %+v, %v", keep, got, err)
 		}
 	}
@@ -521,5 +522,45 @@ func TestSettingsPkgMode(t *testing.T) {
 	}
 	if after, _ := os.ReadFile(file); string(after) != string(before) {
 		t.Errorf("Load wrote the file:\n%s", after)
+	}
+}
+
+// HiddenDumpBackups (#8): kept and read back; a file of before has none and hides nothing; only the same fingerprint
+// hides; what is not a key and a fingerprint goes.
+func TestSettingsHiddenDumpBackups(t *testing.T) {
+	folder := useFolder(t)
+	s := Defaults()
+	s.HiddenDumpBackups = map[string]string{"p5z:00112233445566778899aabbccddeeff": "2:aa", "": "1:bb", "folder:d:\\x": ""}
+	if err := Save(s); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load()
+	if err != nil || len(got.HiddenDumpBackups) != 1 || got.HiddenDumpBackups["p5z:00112233445566778899aabbccddeeff"] != "2:aa" {
+		t.Fatalf("%+v, %v", got.HiddenDumpBackups, err)
+	}
+	if !got.DumpBackupsHidden("p5z:00112233445566778899aabbccddeeff", "2:aa") {
+		t.Error("the same list is not hidden")
+	}
+	for _, c := range [][2]string{{"p5z:00112233445566778899aabbccddeeff", "3:aa"}, {"p5z:00112233445566778899aabbccddeeff", ""}, {"", "2:aa"}, {"folder:other", "2:aa"}} {
+		if got.DumpBackupsHidden(c[0], c[1]) {
+			t.Errorf("hidden: %q", c)
+		}
+	}
+	// a file of before: none, and nothing is hidden
+	os.WriteFile(filepath.Join(folder, "settings.json"), []byte(`{"Theme":"dark"}`), 0o644)
+	if got, err := Load(); err != nil || got.HiddenDumpBackups != nil || got.DumpBackupsHidden("p5z:00112233445566778899aabbccddeeff", "2:aa") {
+		t.Fatalf("old file: %+v, %v", got.HiddenDumpBackups, err)
+	}
+	// one of another kind is not taken
+	os.WriteFile(filepath.Join(folder, "settings.json"), []byte(`{"Theme":"dark","HiddenDumpBackups":["a"]}`), 0o644)
+	if got, err := Load(); err != nil || got.Theme != "dark" || got.HiddenDumpBackups != nil {
+		t.Fatalf("bad field: %+v, %v", got, err)
+	}
+	// none is not written
+	if err := Save(Defaults()); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(filepath.Join(folder, "settings.json")); strings.Contains(string(data), "HiddenDumpBackups") {
+		t.Errorf("written with none: %s", data)
 	}
 }

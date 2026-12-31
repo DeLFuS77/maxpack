@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/DeLFuS77/maxpack/gui/internal/fakecore"
+	"github.com/DeLFuS77/maxpack/gui/jobs"
+	"github.com/DeLFuS77/maxpack/gui/settings"
+)
+
+// The fingerprint of the dump backups: the same list in any order is the same; another list, or another count, is
+// another; none, or a list of the original package's, has none.
+func TestDumpBackupsPrint(t *testing.T) {
+	list := func(n uint64, paths ...string) *jobs.Completeness {
+		return &jobs.Completeness{Checkable: true, Source: "dump_index", DumpBackups: n, BackupPaths: paths}
+	}
+	a := backupsPrint(list(2, "a.bak", "b/c.bak_20261212_101500"))
+	if a == "" || !strings.HasPrefix(a, "2:") {
+		t.Fatalf("print: %q", a)
+	}
+	if b := backupsPrint(list(2, "b/c.bak_20261212_101500", "a.bak")); b != a {
+		t.Errorf("the order changed it: %q, %q", a, b)
+	}
+	for _, other := range []*jobs.Completeness{list(2, "a.bak", "b/d.bak"), list(3, "a.bak", "b/c.bak_20261212_101500"), list(1, "a.bak"),
+		list(2, "a.bakb/c.bak_20261212_101500", "")} {
+		if p := backupsPrint(other); p == a {
+			t.Errorf("another list, the same print: %+v", other)
+		}
+	}
+	for _, none := range []*jobs.Completeness{nil, list(0), {Checkable: true, Source: "playgo", DumpBackups: 2, BackupPaths: []string{"a.bak"}}} {
+		if p := backupsPrint(none); p != "" {
+			t.Errorf("%+v has a print: %q", none, p)
+		}
+	}
+}
+
+// The key of a file: a .p5z by its archive_id wherever it is; else a file by its path, size and date, and a folder by
+// its path; nothing for what is not there.
+func TestDumpBackupsKey(t *testing.T) {
+	dir := t.TempDir()
+	id := map[string]any{"archive_id": "00112233445566778899aabbccddeeff"}
+	if k := backupsKey(filepath.Join(dir, "a.p5z"), id); k != "p5z:00112233445566778899aabbccddeeff" {
+		t.Errorf("by its id: %q", k)
+	}
+	if k := backupsKey(filepath.Join(dir, "elsewhere", "b.p5z"), id); k != "p5z:00112233445566778899aabbccddeeff" {
+		t.Errorf("moved: %q", k)
+	}
+	image := filepath.Join(dir, "game.exfat")
+	os.WriteFile(image, []byte("1234"), 0o644)
+	first := backupsKey(image, map[string]any{"archive_id": "not one"})
+	if !strings.HasPrefix(first, "file:4:") {
+		t.Fatalf("a file: %q", first)
+	}
+	os.WriteFile(image, []byte("123456"), 0o644)
+	os.Chtimes(image, time.Now().Add(time.Hour), time.Now().Add(time.Hour))
+	if again := backupsKey(image, nil); again == first {
+		t.Errorf("a file changed, the same key: %q", again)
+	}
+	folder := filepath.Join(dir, "Iron Harbor")
+	os.Mkdir(folder, 0o755)
+	k := backupsKey(folder, nil)
+	if !strings.HasPrefix(k, "folder:") {
+		t.Fatalf("a folder: %q", k)
+	}
+	os.WriteFile(filepath.Join(folder, "new.bin"), []byte("x"), 0o644)
+	if again := backupsKey(folder, nil); again != k {
+		t.Errorf("a file written into the folder changed its key: %q, %q", k, again)
+	}
+	if k := backupsKey(filepath.Join(dir, "gone"), nil); k != "" {
+		t.Errorf("what is not there: %q", k)
+	}
+}
+
+// Remove from Details (#8): Details says the key and the print of a game's dump backups, and whether they are hidden.
+// Hiding them is kept in the settings and holds while the engine says the same list; another list shows them again,
+// and Show the dump backups again undoes it. The page's SetSettings, whole, never takes it away, and the file is not
+// touched.
+func TestDumpBackupsHide(t *testing.T) {
+	useSettings(t, t.TempDir())
+	games := t.TempDir()
+	folder := filepath.Join(games, "Iron Harbor")
+	os.Mkdir(folder, 0o755)
+	index := filepath.Join(folder, "ampr_emu.index")
+	os.WriteFile(index, []byte("the dump tool's list"), 0o644)
+	infos := filepath.Join(t.TempDir(), "info.json")
+	say := func(backups string) {
+		os.WriteFile(infos, []byte(`{"Iron Harbor": {"kind": "folder", "title_id": "PPSA10002", "original_size": 100,
+			"completeness": {"checkable": true, "source": "dump_index", "listed": 95, "present": 95, "missing": 0,
+			"dump_backups": 2, "backup_paths": [`+backups+`]}}}`), 0o644)
+	}
+	say(`"eboot_decrypted.self.bak_20261212_101500", "Media/config.ini.bak"`)
+	t.Setenv(fakecore.Env, "info")
+	t.Setenv(fakecore.InfoEnv, infos)
+	a := &App{core: os.Args[0]}
+	details := func() GameDetails {
+		t.Helper()
+		d, err := a.Details(folder)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	d := details()
+	if d.BackupsKey == "" || d.BackupsPrint == "" || d.BackupsHidden {
+		t.Fatalf("before: %q %q %v", d.BackupsKey, d.BackupsPrint, d.BackupsHidden)
+	}
+	if err := a.HideDumpBackups(d.BackupsKey, d.BackupsPrint); err != nil {
+		t.Fatal(err)
+	}
+	if d := details(); !d.BackupsHidden || d.Completeness.DumpBackups != 2 || len(d.Completeness.BackupPaths) != 2 {
+		t.Fatalf("hidden: %v %+v", d.BackupsHidden, d.Completeness)
+	}
+	// the page saves its settings whole, with none of them (or old ones): the hide stays
+	page := a.GetSettings()
+	page.HiddenDumpBackups = nil
+	page.Level = 7
+	if err := a.SetSettings(page); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.GetSettings(); got.Level != 7 || got.HiddenDumpBackups[d.BackupsKey] != d.BackupsPrint {
+		t.Fatalf("after the page saved: %+v", got)
+	}
+	if !details().BackupsHidden {
+		t.Fatal("the page's save showed them again")
+	}
+	// the same list in another order is the same list
+	say(`"Media/config.ini.bak", "eboot_decrypted.self.bak_20261212_101500"`)
+	if !details().BackupsHidden {
+		t.Error("another order showed them again")
+	}
+	// another list: shown again, as it is not the one the user saw
+	say(`"Media/config.ini.bak", "sce_module/libc_decrypted.sprx.bak"`)
+	if details().BackupsHidden {
+		t.Error("another list stays hidden")
+	}
+	say(`"eboot_decrypted.self.bak_20261212_101500", "Media/config.ini.bak"`)
+	if err := a.ShowDumpBackups(d.BackupsKey); err != nil {
+		t.Fatal(err)
+	}
+	if details().BackupsHidden {
+		t.Error("shown again: still hidden")
+	}
+	if got := a.GetSettings(); len(got.HiddenDumpBackups) != 0 {
+		t.Errorf("shown again, still kept: %+v", got.HiddenDumpBackups)
+	}
+	// nothing of the game was written
+	if data, _ := os.ReadFile(index); string(data) != "the dump tool's list" {
+		t.Errorf("the dump tool's list changed: %q", data)
+	}
+	if entries, _ := os.ReadDir(folder); len(entries) != 1 {
+		t.Errorf("the folder has %d entries", len(entries))
+	}
+}
+
+// A settings file of before has no HiddenDumpBackups: nothing is hidden, and it loads as it was.
+func TestDumpBackupsOldSettings(t *testing.T) {
+	folder := t.TempDir()
+	useSettings(t, folder)
+	if err := os.WriteFile(filepath.Join(folder, "settings.json"), []byte(`{"Theme":"dark","Level":7}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := settings.Load()
+	if err != nil || got.Theme != "dark" || got.Level != 7 || got.HiddenDumpBackups != nil {
+		t.Fatalf("%+v, %v", got, err)
+	}
+	if got.DumpBackupsHidden("p5z:00112233445566778899aabbccddeeff", "2:abc") {
+		t.Error("hidden with nothing kept")
+	}
+}

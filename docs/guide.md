@@ -1812,7 +1812,7 @@ carries it, MaxPack checks the dump's files against it, in `analyze`, `info --js
   - Dump backups: a row that is not there and whose name ends in `.bak`, or in `.bak_` with 8 digits,
     `_` and 6 digits (`eboot_decrypted.self.bak_20261212_101500`, a backup the dump tool made and
     deleted), is not missing: `dump_backups` counts them and `backup_paths` names them. Such a file that
-    is there is checked as any other row. A name close to theirs (`save.bak2`, `x.bak_2026`) is a file of
+    is there is checked as any other row. A name close to theirs (`save.bak2`) is a file of
     the game. Against the PlayGo table nothing of this changes.
   - Extra are the files the list does not have (added after the dump, such as backports in
     `fakelib/`; never `dlc_emu.ini`, `addcont0/` to `addcont99/` or a `*.log`); leftovers are only said by their names: the dump tool writes them too, so this list

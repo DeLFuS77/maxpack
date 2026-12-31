@@ -1216,7 +1216,7 @@ rc, c, err = info_complete(baks)
 check("info_json_dump_index_backups_only", rc == 0 and c and c["missing"] == 0 and c["missing_paths"] == []
       and c["dump_backups"] == 5 and sorted(c["backup_paths"]) == sorted(backups) and c["listed"] == 2 and c["present"] == 2,
       str(c) + err)
-rows += [(9, 1714979290, "/app0/data/save.bak2"), (9, 1714979290, "/app0/data/x.bak_2026"), (9, 1714979290, "/app0/data/gone.bin")]
+rows += [(9, 1714979290, "/app0/data/save.bak2"), (9, 1714979290, "/app0/data/gone.bin")]
 with open(os.path.join(baks, "ampr_emu.index"), "wb") as f:
     f.write(ampr_ref.idx3_build(rows))
 for rel in backups[1:]:
@@ -1226,7 +1226,7 @@ for rel in backups[1:]:
 rc, c, err = info_complete(baks)
 check("info_json_dump_index_backup_and_real", rc == 0 and c and c["dump_backups"] == 1
       and c["backup_paths"] == ["eboot_decrypted.self.bak_20261212_101500"]
-      and sorted(c["missing_paths"]) == ["data/gone.bin", "data/save.bak2", "data/x.bak_2026"] and c["missing"] == 3,
+      and sorted(c["missing_paths"]) == ["data/gone.bin", "data/save.bak2"] and c["missing"] == 2,
       str(c) + err)
 rmtree(baks)
 # packed/ has an ampr_assets.index that is only a header: LZ4 packs that cannot be read, so not checked

@@ -27,7 +27,7 @@
 //     changes (fakelib/, fakelib2/, dlc_emu.ini), what the game writes while it runs (anything under a
 //     Saved/ folder, *.log), the runtime's own files (ampr_commands.bin, apr_emu.log), the list
 //     itself and what a decryptor leaves when the list is made before it is cleaned (a decrypted/
-//     folder at the root, backups named *.bak_<9 or more digits>, copies named *_decrypted.self or .sprx,
+//     folder at the root, backups named *.bak_<digits>, copies named *_decrypted.self or .sprx,
 //     .prx, .elf); present: there with its size; missing: not there; size_mismatch: there, of another size;
 //   - dump backups: rows of the list that are not here and whose name ends in ".bak" or in
 //     ".bak_" + 8 digits + "_" + 6 digits (a backup the dump tool made and deleted, as

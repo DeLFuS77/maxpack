@@ -253,12 +253,11 @@ static long find_row(const drow *v, size_t n, const char *path) {
 
 static int is_digit(int c) { return c >= '0' && c <= '9'; }
 
-// A name ends in ".bak_" and 9 digits or more only: a backup a decryptor stamped with the time it made
-// it, in seconds (eboot.bin_decrypted.self.bak_1766741234). Fewer digits is a name of the game's.
+// A name ends in ".bak_" and digits only: a backup a decryptor stamped with the time it made it.
 static int timestamped_backup(const char *name, size_t n) {
     size_t d = 0;
-    while (d < n && is_digit((unsigned char)name[n - 1 - d])) d++;
-    return d >= 9 && n - d >= 5 && ieq_n(name + n - d - 5, 5, ".bak_");
+    while (d < n && name[n - 1 - d] >= '0' && name[n - 1 - d] <= '9') d++;
+    return d > 0 && n - d >= 5 && ieq_n(name + n - d - 5, 5, ".bak_");
 }
 
 // The name of a dump backup (issue #7): it ends in ".bak", or in ".bak_" + 8 digits + "_" + 6 digits

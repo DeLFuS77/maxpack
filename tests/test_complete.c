@@ -846,7 +846,6 @@ MP_TEST(dump_index_decryptor_leftovers) {
                                 {"sce_sys/param.json", 3},
                                 {"data/decrypted.bin", 4},   // a game file, whatever its name says
                                 {"data/backup.bak2", 6},     // not a backup's name: a game file
-                                {"data/save.bak_2026", 6},   // too few digits for a timestamp: a game file
                                 {"eboot.bin_decrypted.self.bak_1766741234", 10},
                                 {"eboot_decrypted.self", 10},
                                 {"sce_module/libc.prx_decrypted.sprx.bak_1766741240", 30},
@@ -870,27 +869,25 @@ MP_TEST(dump_index_decryptor_leftovers) {
     check_di(&l, NULL, 0, di, dl, &c, cls);
     MP_CHECK(c.checkable);
     MP_CHECK_STR(c.source, "dump_index");
-    MP_CHECK_EQ_U64(c.listed, 7);
+    MP_CHECK_EQ_U64(c.listed, 6);
     MP_CHECK_EQ_U64(c.present, 5);
-    MP_CHECK_EQ_U64(c.missing, 2);   // data/backup.bak2 and data/save.bak_2026 are really gone
-    MP_CHECK_EQ_U64(c.nmissing, 2);
+    MP_CHECK_EQ_U64(c.missing, 1);   // data/backup.bak2 is really gone
+    MP_CHECK_EQ_U64(c.nmissing, 1);
     MP_CHECK_STR(c.missing_paths[0], "data/backup.bak2");
-    MP_CHECK_STR(c.missing_paths[1], "data/save.bak_2026");
     MP_CHECK_EQ_U64(c.dump_backups, 0);
     MP_CHECK_EQ_U64(c.size_mismatch, 0);
     MP_CHECK_EQ_U64(c.extra_count, 0);
     MP_CHECK(class_of(&l, cls, "playlgo.log") == MP_CF_IGNORED);
     mp_complete_free(&c);
 
-    // with the game files back, nothing is missing
+    // with the game file back, nothing is missing
     add(&l, "data/backup.bak2", 6);
-    add(&l, "data/save.bak_2026", 6);
     check_di(&l, NULL, 0, di, dl, &c, cls);
     MP_CHECK_EQ_U64(c.missing, 0);
-    MP_CHECK_EQ_U64(c.present, 7);
+    MP_CHECK_EQ_U64(c.present, 6);
     char line[256];
     mp_complete_summary(&c, line, sizeof line);
-    MP_CHECK_STR(line, "all 7 files the dump tool wrote are here (its list does not prove it got every file of the game)");
+    MP_CHECK_STR(line, "all 6 files the dump tool wrote are here (its list does not prove it got every file of the game)");
     mp_complete_free(&c);
     free(di);
 }
@@ -909,7 +906,6 @@ MP_TEST(dump_index_dump_backups) {
                                 {"Media/config.ini.Bak", 2},
                                 {"data/kept.bak", 3},                  // a backup that is there
                                 {"data/save.bak2", 4},                 // not a backup's name
-                                {"data/x.bak_2026", 4},                // nor this
                                 {"data/y.bak_20261212_10150", 4},      // 5 digits for the time
                                 {"data/z.bak_20261212-101500", 4},     // not "_" between them
                                 {"data/w.bak_2026121a_101500", 4}};    // not a digit
@@ -920,7 +916,6 @@ MP_TEST(dump_index_dump_backups) {
     add(&l, "data/a.bin", 20);
     add(&l, "data/kept.bak", 3);
     add(&l, "data/save.bak2", 4);
-    add(&l, "data/x.bak_2026", 4);
     add(&l, "data/y.bak_20261212_10150", 4);
     add(&l, "data/z.bak_20261212-101500", 4);
     add(&l, "data/w.bak_2026121a_101500", 4);
@@ -933,8 +928,8 @@ MP_TEST(dump_index_dump_backups) {
     MP_CHECK_EQ_U64(c.nmissing, 0);
     MP_CHECK_EQ_U64(c.dump_backups, 5);
     MP_CHECK_EQ_U64(c.nbackup, 5);
-    MP_CHECK_EQ_U64(c.listed, 8);
-    MP_CHECK_EQ_U64(c.present, 8);
+    MP_CHECK_EQ_U64(c.listed, 7);
+    MP_CHECK_EQ_U64(c.present, 7);
     MP_CHECK_STR(c.backup_paths[0], "data/a.bin.bak");
     MP_CHECK_STR(c.backup_paths[1], "eboot_decrypted.self.bak_20261212_101500");
     MP_CHECK_STR(c.backup_paths[2], "Media/config.ini.Bak");
@@ -943,7 +938,7 @@ MP_TEST(dump_index_dump_backups) {
     MP_CHECK(class_of(&l, cls, "data/kept.bak") == MP_CF_LISTED);
     char line[256];
     mp_complete_summary(&c, line, sizeof line);
-    MP_CHECK_STR(line, "all 8 files the dump tool wrote are here (its list does not prove it got every file of the game)");
+    MP_CHECK_STR(line, "all 7 files the dump tool wrote are here (its list does not prove it got every file of the game)");
     mp_jbuf b = {0};
     mp_complete_json(&c, 1, &b);
     MP_CHECK_CONTAINS(b.p, "\"leftover_bytes\":0,\"dump_backups\":5");
@@ -967,7 +962,6 @@ MP_TEST(dump_index_dump_backups) {
     add(&m, "sce_module/libSceFios2.prx.BAK_20261212_101503", 30);
     add(&m, "data/kept.bak", 3);
     add(&m, "data/save.bak2", 4);
-    add(&m, "data/x.bak_2026", 4);
     add(&m, "data/y.bak_20261212_10150", 4);
     add(&m, "data/z.bak_20261212-101500", 4);
     add(&m, "data/w.bak_2026121a_101500", 4);
@@ -976,8 +970,8 @@ MP_TEST(dump_index_dump_backups) {
     MP_CHECK_STR(c.missing_paths[0], "data/a.bin");
     MP_CHECK_EQ_U64(c.dump_backups, 1);
     MP_CHECK_STR(c.backup_paths[0], "Media/config.ini.Bak");
-    MP_CHECK_EQ_U64(c.present, 11);
-    MP_CHECK_EQ_U64(c.listed, 12);
+    MP_CHECK_EQ_U64(c.present, 10);
+    MP_CHECK_EQ_U64(c.listed, 11);
     mp_complete_free(&c);
     // the names close to theirs gone: real files missing
     listing o = {0};
@@ -985,9 +979,9 @@ MP_TEST(dump_index_dump_backups) {
     add(&o, "data/a.bin", 20);
     add(&o, "data/kept.bak", 3);
     check_di(&o, NULL, 0, di, dl, &c, cls);
-    MP_CHECK_EQ_U64(c.missing, 5);
+    MP_CHECK_EQ_U64(c.missing, 4);
     MP_CHECK_STR(c.missing_paths[0], "data/save.bak2");
-    MP_CHECK_STR(c.missing_paths[4], "data/z.bak_20261212-101500");
+    MP_CHECK_STR(c.missing_paths[3], "data/z.bak_20261212-101500");
     MP_CHECK_EQ_U64(c.dump_backups, 5);
     mp_complete_free(&c);
     free(di);

@@ -556,6 +556,10 @@ texts.ja = {
   listCopied: "一覧をコピーしました",
   listMissingFile: name => name + " - 足りないファイル",
   listOtherSizeFile: name => name + " - サイズが違うファイル",
+  factDumpBackups: "ダンプのバックアップ",
+  dumpBackupsOf: n => "一覧に " + n + " 個、削除済み · プレイには不要",
+  listBackupShow: n => "バックアップ " + n + " 個を表示",
+  listBackupFile: name => name + " - ダンプのバックアップ",
   // DLC: they go inside their game in Compress, and Details says what a .p5z carries
   kindDlc: "DLC",
   kindDlcLicense: "DLC（ライセンスのみ）",

@@ -93,6 +93,16 @@ console.log(vm.runInContext(` + "`" + `(() => {
   if (line("verify", cut) !== "Damaged copy: 2 files the dump tool wrote are missing, 1 file is not the size the dump tool wrote") say("verify, damaged copy: " + line("verify", cut));
   const cutReport = gameReport(row("details", { Completeness: cut })).Completeness || {};
   if (cutReport.Source !== "dump_index" || cutReport.SizeMismatch !== 1) say("the report of a damaged copy: " + JSON.stringify(cutReport));
+  // #7: the backups the dump tool listed and deleted are not missing: a fine copy, with a fact of their own; a
+  // report has their count, never their paths
+  const baks = Object.assign({}, fine, { ExtraCount: 0, LeftoverCount: 0, DumpBackups: 5, BackupPaths: ["eboot_decrypted.self.bak_20261212_101500"] });
+  const bakFacts = facts({ Completeness: baks }).join(" | ");
+  if (bakFacts !== "Dump tool's list: All 95 files the dump tool wrote are here · it does not prove the dump tool got every file of the game | Dump backups: 5 in the list, already deleted · not needed to play") say("details, dump backups: " + bakFacts);
+  if (warns({ Completeness: baks }).length) say("compress warns of the dump backups: " + warns({ Completeness: baks }).join(" · "));
+  if (line("verify", baks) !== "All 95 files the dump tool wrote are here") say("verify, dump backups: " + line("verify", baks));
+  const bakReport = gameReport(row("details", { Completeness: baks })).Completeness || {};
+  if (bakReport.DumpBackups !== 5 || JSON.stringify(bakReport).includes("eboot")) say("the report of the dump backups: " + JSON.stringify(bakReport));
+  if (facts({ Completeness: Object.assign({}, complete, { DumpBackups: 2 }) }).join(" | ").includes("backups")) say("the original package's list has dump backups");
   // the setting starts on: the leftovers go
   if (defaults.KeepLeftovers !== false) say("the default keeps the leftovers");
   return problems.join("\\n");
@@ -218,6 +228,26 @@ func TestPageDetailsListsPaths(t *testing.T) {
   row.game = Object.assign({}, game, { Completeness: Object.assign({}, game.Completeness, { MissingPaths: null, MismatchPaths: undefined }) });
   paintFacts(row);
   if (buttons().length) say("no paths: " + said());
+  // #7: the dump backups, with a button of their own under their line, and the same list
+  const backups = ["Media/config.ini.bak", "eboot_decrypted.self.bak_20261212_101500", "sce_module/libc_decrypted.sprx.bak_20261212_101502"];
+  row.game = Object.assign({}, game, { Completeness: Object.assign({}, game.Completeness, { Present: 211, Missing: 0, SizeMismatch: 0, MissingPaths: [], MismatchPaths: [],
+    DumpBackups: 3, BackupPaths: backups }) });
+  paintFacts(row);
+  if (said() !== "See the 3") say("backups: " + said());
+  const bat = facts.children.findIndex(e => e.className === "path-list");
+  if (bat < 2 || facts.children[bat - 2].textContent !== "Dump backups" || facts.children[bat - 1].textContent !== "3 in the list, already deleted · not needed to play")
+    say("the button is not under the line of the backups: " + facts.children.map(e => e.textContent).join(" | "));
+  buttons()[0].listeners.click();
+  if (lists().length !== 1 || lists()[0].textContent !== backups.join(nl)) say("the list of the backups: " + (lists()[0] || {}).textContent);
+  calls.length = 0;
+  window.answers = { SaveList: "C:/Docs/b.txt" };
+  buttons().find(e => e.textContent === "Save as .txt…").listeners.click();
+  await settle();
+  window.answers = {};
+  if (!calls.includes("SaveList " + JSON.stringify(["Iron Harbor - dump backups", backups]))) say("save the backups: " + calls.join(" ; "));
+  row.game = Object.assign({}, game, { Completeness: Object.assign({}, game.Completeness, { DumpBackups: 1, BackupPaths: [backups[1]] }) });
+  paintFacts(row);
+  if (said() !== "See the 26 missing | See the 2 of another size | See the backup") say("missing and a backup: " + said());
   // a report has the counts only
   const report = JSON.stringify(gameReport(Object.assign({}, row, { game })));
   if (report.includes("data/f00") || report.includes("eboot.bin") || report.includes("Paths")) say("the report has paths: " + report);

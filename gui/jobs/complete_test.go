@@ -50,6 +50,12 @@ func TestFromInfoCompleteness(t *testing.T) {
 	if len(paths.MissingPaths) != 2 || paths.MissingPaths[1] != "Media/Café.pak" || len(paths.MismatchPaths) != 1 || paths.MismatchPaths[0] != "eboot.bin" {
 		t.Errorf("paths: %+v", paths)
 	}
+	// #7: the backups the dump tool listed and deleted, apart, with their paths; not missing
+	baks := completenessOf(map[string]any{"completeness": map[string]any{"checkable": true, "source": "dump_index", "missing": float64(0),
+		"dump_backups": float64(2), "backup_paths": []any{"eboot_decrypted.self.bak_20261212_101500", "data/a.bin.bak"}}})
+	if baks.DumpBackups != 2 || len(baks.BackupPaths) != 2 || baks.BackupPaths[1] != "data/a.bin.bak" || baks.MissingFiles() != 0 {
+		t.Errorf("backups: %+v", baks)
+	}
 	if c := completenessOf(map[string]any{"completeness": map[string]any{"checkable": true, "source": "playgo"}}); c.DumpTool() {
 		t.Errorf("playgo: %+v", c)
 	}

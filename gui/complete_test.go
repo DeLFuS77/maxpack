@@ -54,7 +54,8 @@ func TestDetailsSayCompleteness(t *testing.T) {
 	os.WriteFile(infos, []byte(`{"Iron Harbor": {"kind": "folder", "title_id": "PPSA10002", "original_size": 100,
 		"completeness": {"checkable": true, "reason": "", "listed": 1234, "present": 1231, "missing": 3, "extra_count": 2,
 		"extra_bytes": 900, "leftover_count": 1, "leftover_bytes": 800, "extra_paths": ["decrypted/eboot.bin"],
-		"missing_paths": ["data/a.bin", "data/b.bin", "data/c.bin"], "mismatch_paths": ["eboot.bin"]}}}`), 0o644)
+		"missing_paths": ["data/a.bin", "data/b.bin", "data/c.bin"], "mismatch_paths": ["eboot.bin"],
+		"dump_backups": 1, "backup_paths": ["eboot_decrypted.self.bak_20261212_101500"]}}}`), 0o644)
 	t.Setenv(fakecore.Env, "info")
 	t.Setenv(fakecore.InfoEnv, infos)
 	a := &App{core: os.Args[0]}
@@ -68,6 +69,9 @@ func TestDetailsSayCompleteness(t *testing.T) {
 	// the card lists the files a copy lacks, when asked: every path the engine named comes through
 	if c := d.Completeness; c == nil || len(c.MissingPaths) != 3 || c.MissingPaths[2] != "data/c.bin" || len(c.MismatchPaths) != 1 {
 		t.Errorf("paths: %+v", c)
+	}
+	if c := d.Completeness; c == nil || c.DumpBackups != 1 || len(c.BackupPaths) != 1 || c.BackupPaths[0] != "eboot_decrypted.self.bak_20261212_101500" {
+		t.Errorf("backups: %+v", c)
 	}
 }
 
@@ -85,7 +89,7 @@ func TestReportSaysCompleteness(t *testing.T) {
 		{Kind: "folder", OriginalSize: 10 << 30, Completeness: &jobs.Completeness{Reason: "unknown_format"}},
 		{Kind: "folder", OriginalSize: 10 << 30},
 		{Kind: "folder", OriginalSize: 10 << 30, Completeness: &jobs.Completeness{Checkable: true, Source: "dump_index", Listed: 95, Present: 95,
-			ExtraCount: 1, ExtraBytes: 4096}},
+			ExtraCount: 1, ExtraBytes: 4096, DumpBackups: 5, BackupPaths: []string{"eboot_decrypted.self.bak_20261212_101500"}}},
 		{Kind: "folder", OriginalSize: 10 << 30, Completeness: &jobs.Completeness{Checkable: true, Source: "dump_index", Listed: 95, Present: 92,
 			Missing: 2, SizeMismatch: 1, LeftoverCount: 1, LeftoverBytes: 1 << 30}},
 		{Kind: "folder", OriginalSize: 10 << 30, Completeness: &jobs.Completeness{Reason: "dump_index_mismatch"}},
@@ -100,6 +104,7 @@ func TestReportSaysCompleteness(t *testing.T) {
 		"Completeness: not checked (unknown_format)\n",
 		"Dump tool's list: all 95 files it wrote are here (it does not prove it got every file of the game)\n",
 		"Not in the dump tool's list: 1 file, 0.0 GiB (4096 bytes)\n",
+		"Dump backups in the dump tool's list, already deleted (not needed to play): 5\n",
 		"Dump tool's list: damaged copy, 2 of the 95 files it wrote missing, 1 of another size\n",
 		"Completeness: not checked (dump_index_mismatch)\n",
 	} {
@@ -109,5 +114,8 @@ func TestReportSaysCompleteness(t *testing.T) {
 	}
 	if strings.Contains(text, "Completeness: complete, all 95") || strings.Count(text, "Completeness: ") != 5 {
 		t.Errorf("a game the engine said nothing of has a completeness:\n%s", text)
+	}
+	if strings.Contains(text, "eboot_decrypted") || strings.Count(text, "Dump backups") != 1 {
+		t.Errorf("the backups of the dump tool's list, by count only:\n%s", text)
 	}
 }

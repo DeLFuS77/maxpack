@@ -1109,12 +1109,16 @@ function completenessText(c) {
 // the facts of Details of a game against its list, as [name, value]: whether it is complete, what of
 // it is not in the original package and what dump tools left, with what Convert does with that: it
 // leaves it out when the list proves it is not the game's, unless Settings keeps it. A .p5z only
-// says what it has. None when the engine said nothing.
+// says what it has. None when the engine said nothing. A fact can have a third element: the keys of the
+// lists of paths of the card (pathListKinds) that go under it.
 function completenessFacts(game) {
   const c = game && game.Completeness;
   if (!c) return [];
   const dumpTool = fromDumpTool(c);
-  const facts = [[t(dumpTool ? "factDumpList" : "factComplete"), completenessText(c)]];
+  const facts = [[t(dumpTool ? "factDumpList" : "factComplete"), completenessText(c), ["MissingPaths", "MismatchPaths"]]];
+  // #7: the backups the dump tool listed and deleted after, which are not missing
+  const backups = dumpTool ? Number(c.DumpBackups) || 0 : 0;
+  if (backups) facts.push([t("factDumpBackups"), t("dumpBackupsOf")(backups), ["BackupPaths"]]);
   if (c.Checkable && c.ExtraCount) facts.push([t(dumpTool ? "factNotInDumpList" : "factExtra"), t("extraOf")(c.ExtraCount, size(c.ExtraBytes))]);
   if (c.LeftoverCount) {
     const what = t("leftoversOf")(size(c.LeftoverBytes), c.LeftoverCount);
@@ -1517,8 +1521,8 @@ function paintFacts(row) {
   add(t("factId"), game.TitleID || "—");
   add(t("factVersion"), game.Version || "—");
   add(t("factFiles"), String(game.Files || 0));
-  // the lists of the files a copy lacks go under its first line (completenessFacts)
-  completenessFacts(game).forEach(([name, value], n) => { add(name, value); if (!n) items.push(null); });
+  // the lists of the files a copy lacks go under its first line, the dump backups' under theirs (completenessFacts)
+  for (const [name, value, keys] of completenessFacts(game)) { add(name, value); if (keys) items.push({ keys }); }
   for (const [name, value] of dlcFacts(game)) add(name, value);
   for (const [name, value] of growFacts(game)) add(name, value);
   for (const [name, value] of imageFacts(game)) add(name, value);
@@ -1546,8 +1550,8 @@ function paintFacts(row) {
   row.factsGame = game;
   facts.replaceChildren();
   for (const item of items) {
-    if (item) fact(facts, item[0], item[1]);
-    else for (const list of lists) facts.append(pathListElement(row, list));
+    if (Array.isArray(item)) fact(facts, item[0], item[1]);
+    else for (const list of lists) if (item.keys.includes(list.key)) facts.append(pathListElement(row, list));
   }
   const where = document.createElement("dd");
   where.className = "path-fact";
@@ -1557,10 +1561,11 @@ function paintFacts(row) {
   facts.append(label, where);
 }
 
-// The files a copy lacks against the dump tool's list, and apart the ones of another size, as the card of Details
+// The files a copy lacks against the dump tool's list, apart the ones of another size and the dump backups, as the card of Details
 // lists them when asked: { key, open, paths, show, file }, only the lists that have a path. Each starts folded when the
 // card shows a game, and stays as it was while the window paints it again. A report or History never has them.
-const pathListKinds = [["MissingPaths", "listMissingShow", "listMissingFile"], ["MismatchPaths", "listOtherSizeShow", "listOtherSizeFile"]];
+const pathListKinds = [["MissingPaths", "listMissingShow", "listMissingFile"], ["MismatchPaths", "listOtherSizeShow", "listOtherSizeFile"],
+  ["BackupPaths", "listBackupShow", "listBackupFile"]];
 function pathListsOf(row) {
   const c = row.game && row.game.Completeness;
   if (!fromDumpTool(c)) return [];
@@ -4790,7 +4795,8 @@ function completenessCounts(c) {
   if (!c) return null;
   const n = key => Number(c[key]) || 0;
   return { Checkable: !!c.Checkable, Reason: String(c.Reason || ""), Source: String(c.Source || ""), Listed: n("Listed"), Present: n("Present"),
-    Missing: n("Missing"), SizeMismatch: n("SizeMismatch"), ExtraCount: n("ExtraCount"), ExtraBytes: n("ExtraBytes"), LeftoverCount: n("LeftoverCount"), LeftoverBytes: n("LeftoverBytes") };
+    Missing: n("Missing"), SizeMismatch: n("SizeMismatch"), ExtraCount: n("ExtraCount"), ExtraBytes: n("ExtraBytes"), LeftoverCount: n("LeftoverCount"), LeftoverBytes: n("LeftoverBytes"),
+    DumpBackups: n("DumpBackups") };
 }
 // a queue of Convert goes per row: its report says Convert all to as its mode (each game says its To)
 function copyReport(rows, section, mode) {

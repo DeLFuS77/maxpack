@@ -247,7 +247,9 @@ func dlcOf(info map[string]any) []DLC {
 // have; Leftover, what dump tools leave behind (a decrypted/ folder, *.auth_info), which only the
 // table proves are not the game's. MissingPaths and MismatchPaths, against the dump tool's list only,
 // are the paths of every file missing and of every one of another size, for the card of Details to
-// list when asked; a report or History never names a file.
+// list when asked; a report or History never names a file. DumpBackups (#7), against the dump tool's
+// list only, are the backups it listed and deleted after (<name>.bak, <name>.bak_YYYYMMDD_HHMMSS):
+// not missing, which a game does not need to run; BackupPaths are their paths, for the card as well.
 type Completeness struct {
 	Checkable                    bool
 	Reason                       string
@@ -257,6 +259,8 @@ type Completeness struct {
 	ExtraCount, ExtraBytes       uint64
 	LeftoverCount, LeftoverBytes uint64
 	MissingPaths, MismatchPaths  []string
+	DumpBackups                  uint64
+	BackupPaths                  []string
 }
 
 // MissingFiles is how many files of its list the game lacks: 0 when that is not known.
@@ -294,7 +298,8 @@ func completenessOf(info map[string]any) *Completeness {
 	return &Completeness{Checkable: checkable, Reason: reason, Source: source, Listed: number("listed"), Present: number("present"),
 		Missing: number("missing"), SizeMismatch: number("size_mismatch"), ExtraCount: number("extra_count"),
 		ExtraBytes: number("extra_bytes"), LeftoverCount: number("leftover_count"), LeftoverBytes: number("leftover_bytes"),
-		MissingPaths: paths("missing_paths"), MismatchPaths: paths("mismatch_paths")}
+		MissingPaths: paths("missing_paths"), MismatchPaths: paths("mismatch_paths"),
+		DumpBackups: number("dump_backups"), BackupPaths: paths("backup_paths")}
 }
 
 // Options are what the user chose for a queue.

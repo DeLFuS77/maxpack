@@ -559,6 +559,10 @@ texts.ar = {
   listCopied: "نُسخت القائمة",
   listMissingFile: name => name + " - الملفات الناقصة",
   listOtherSizeFile: name => name + " - ملفات بحجم مختلف",
+  factDumpBackups: "نسخ Dump الاحتياطية",
+  dumpBackupsOf: n => arCount(n, "نسخة واحدة", "نسختان", "نسخ", "نسخة") + " في القائمة، حُذفت بالفعل · لا حاجة إليها للعب",
+  listBackupShow: n => (n === 1 ? "عرض النسخة" : "عرض النسخ (" + n + ")"),
+  listBackupFile: name => name + " - نسخ Dump الاحتياطية",
   // DLC: they go inside their game in Compress, and Details says what a .p5z carries
   kindDlc: "DLC",
   kindDlcLicense: "DLC، ترخيص فقط",

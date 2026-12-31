@@ -556,6 +556,10 @@ texts.ko = {
   listCopied: "목록을 복사했습니다",
   listMissingFile: name => name + " - 없는 파일",
   listOtherSizeFile: name => name + " - 크기가 다른 파일",
+  factDumpBackups: "덤프 백업",
+  dumpBackupsOf: n => "목록에 " + n + "개, 이미 삭제됨 · 플레이에 필요 없음",
+  listBackupShow: n => "백업 " + n + "개 보기",
+  listBackupFile: name => name + " - 덤프 백업",
   // DLC: they go inside their game in Compress, and Details says what a .p5z carries
   kindDlc: "DLC",
   kindDlcLicense: "DLC(라이선스만)",

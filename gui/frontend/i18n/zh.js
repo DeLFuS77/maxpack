@@ -556,6 +556,10 @@ texts.zh = {
   listCopied: "已复制列表",
   listMissingFile: name => name + " - 缺少的文件",
   listOtherSizeFile: name => name + " - 大小不同的文件",
+  factDumpBackups: "转储的备份",
+  dumpBackupsOf: n => "列表中有 " + n + " 个，已删除 · 游戏不需要",
+  listBackupShow: n => "查看这 " + n + " 个备份",
+  listBackupFile: name => name + " - 转储的备份",
   // DLC: they go inside their game in Compress, and Details says what a .p5z carries
   kindDlc: "DLC",
   kindDlcLicense: "DLC（仅许可证）",

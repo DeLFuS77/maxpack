@@ -101,8 +101,8 @@ func files(n uint64) string {
 
 // completenessLines are what a report says of a game against a list of its files: whether it is
 // complete against the original package's (or why it could not be told), or, against the dump tool's,
-// whether the copy has every file it wrote, never that it is complete; what is not in the list and
-// what dump tools left. Counts and sizes only, never a name.
+// whether the copy has every file it wrote, never that it is complete; what is not in the list, the
+// backups it listed and deleted, and what dump tools left. Counts and sizes only, never a name.
 func completenessLines(c *jobs.Completeness) []string {
 	if c == nil {
 		return nil
@@ -121,6 +121,9 @@ func completenessLines(c *jobs.Completeness) []string {
 		}
 		if c.ExtraCount > 0 {
 			lines = append(lines, fmt.Sprintf("Not in the dump tool's list: %s, %s", files(c.ExtraCount), sized(c.ExtraBytes)))
+		}
+		if c.DumpBackups > 0 {
+			lines = append(lines, fmt.Sprintf("Dump backups in the dump tool's list, already deleted (not needed to play): %d", c.DumpBackups))
 		}
 		if c.LeftoverCount > 0 {
 			lines = append(lines, fmt.Sprintf("Left by dump tools, not proven: %s, %s", files(c.LeftoverCount), sized(c.LeftoverBytes)))

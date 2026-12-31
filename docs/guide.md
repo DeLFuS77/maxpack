@@ -424,7 +424,12 @@ missing** under that line shows their paths, one per line, with **Copy the list*
 **See the N of another size** does the same for the files of another size. When the dump tool listed
 backups it made and deleted after (`<name>.bak`, or `<name>.bak_YYYYMMDD_HHMMSS` such as
 `eboot_decrypted.self.bak_20261212_101500`), they are not missing: **Dump backups** says how many, already
-deleted and not needed to play, and **See the N** under it lists them in the same way. The report you copy
+deleted and not needed to play, and **See the N** under it lists them in the same way. With that list open,
+**Remove from Details** (on the card, next to **Compact…** when a `.p5z` has it) folds that line away for this
+file only: MaxPack remembers it in its settings, and the file, its `ampr_emu.index` included, is not changed.
+**Show the dump backups again**, small at the foot of the card, undoes it; if the engine later finds another list
+of backups for that file, the line comes back on its own. It folds that line only: the verdict, the other facts,
+Verify and the report say what they said. The report you copy
 says how many; it and History keep the counts only. An image says what it is (exFAT, UFS2
 or PFS image, or PFS container and the image inside it) and what its file takes, with "PFSC
 compression" when it is compressed: its original size is the game's. A `.pkg` says "PS5 package

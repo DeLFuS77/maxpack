@@ -6,6 +6,10 @@ All notable changes to MaxPack are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Remove from Details for the dump backups** ([#8](https://github.com/DeLFuS77/maxpack/issues/8)): with the list of a game's dump backups open (**See the N**), **Remove from Details** on its card folds the **Dump backups** line away for that file, so a verified copy shows a clean Details. It is for this file only, and the file does not change: neither the game nor its `ampr_emu.index`, so the dump still unpacks bit for bit. MaxPack remembers it in its settings (a `.p5z` by its archive ID, so the choice follows it when it is moved or copied; an image by its path, size and date; a folder by its path), together with a fingerprint of the list it hid: if the engine later finds another list of backups for that file, the line comes back. **Show the dump backups again**, small at the foot of the card, undoes it. Nothing else is hidden: missing files, files of another size and leftovers are always shown, and the verdict, Verify, the report and History say what they said. Thanks to iManu900809, who asked for it.
+
 ## [1.11.0] - 2026-12-31
 
 ### Fixed

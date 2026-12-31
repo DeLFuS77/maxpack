@@ -6,6 +6,8 @@ All notable changes to MaxPack are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-31
+
 ### Fixed
 
 - **Dump backups in the dump tool's list are no longer missing files** ([#7](https://github.com/DeLFuS77/maxpack/issues/7)): a dump tool can list the backups it makes, such as `eboot_decrypted.self.bak_20261212_101500`, and delete them later, so a whole copy showed "5 files missing" against its list (`ampr_emu.index`). A row that is not there and whose name ends in `.bak`, or in `.bak_` with a date and time (`YYYYMMDD_HHMMSS`), is now a dump backup: it is not counted as missing, and the copy is whole when nothing else is gone. Details says **Dump backups**: how many, already deleted and not needed to play, with **See the N** to list them (**Copy the list**, **Save as .txt…**). Nothing in the game or in its list is changed. `info --json` gives `dump_backups` and `backup_paths`; the report you copy has the count, and History keeps the counts only. A name close to theirs (`save.bak2`) is still a missing file, and against the original package's list nothing changes. Thanks to iManu900809, who reported it.
@@ -1101,7 +1103,8 @@ risk. The authors are not responsible for data loss, lost saves, damage to the c
 bans or any other problem. MaxPack is not affiliated with or endorsed by Sony Interactive
 Entertainment. Full text: [Legal and disclaimer](README.md#legal-and-disclaimer).
 
-[Unreleased]: https://github.com/DeLFuS77/maxpack/compare/v1.10.0...HEAD
+[Unreleased]: https://github.com/DeLFuS77/maxpack/compare/v1.11.0...HEAD
+[1.11.0]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.11.0
 [1.10.0]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.10.0
 [1.9.0]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.9.0
 [1.8.1]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.8.1

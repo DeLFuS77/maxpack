@@ -6,6 +6,10 @@ All notable changes to MaxPack are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **Dump backups in the dump tool's list are no longer missing files** ([#7](https://github.com/DeLFuS77/maxpack/issues/7)): a dump tool can list the backups it makes, such as `eboot_decrypted.self.bak_20261212_101500`, and delete them later, so a whole copy showed "5 files missing" against its list (`ampr_emu.index`). A row that is not there and whose name ends in `.bak`, or in `.bak_` with a date and time (`YYYYMMDD_HHMMSS`), is now a dump backup: it is not counted as missing, and the copy is whole when nothing else is gone. Details says **Dump backups**: how many, already deleted and not needed to play, with **See the N** to list them (**Copy the list**, **Save as .txt…**). Nothing in the game or in its list is changed. `info --json` gives `dump_backups` and `backup_paths`; the report you copy has the count, and History keeps the counts only. A name close to theirs (`save.bak2`) is still a missing file, and against the original package's list nothing changes. The backups stamped in seconds that [#2](https://github.com/DeLFuS77/maxpack/issues/2) left out (`.bak_1766741234`) are still not counted; a `.bak_` with fewer than 9 digits (`.bak_2026`) is now a file of the game. Thanks to iManu900809, who reported it.
+
 ## [1.10.0] - 2026-12-30
 
 ### Added

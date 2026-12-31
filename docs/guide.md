@@ -421,8 +421,11 @@ the game's and what it takes. A dump without the original package's list but wit
 **Dump tool's list** instead (every file it wrote is there, or what is missing or of another size) and
 **Not in the dump tool's list**; it never says complete from it. When files are missing, **See the N
 missing** under that line shows their paths, one per line, with **Copy the list** and **Save as .txt…**;
-**See the N of another size** does the same for the files of another size. The report you copy and
-History keep the counts only. An image says what it is (exFAT, UFS2
+**See the N of another size** does the same for the files of another size. When the dump tool listed
+backups it made and deleted after (`<name>.bak`, or `<name>.bak_YYYYMMDD_HHMMSS` such as
+`eboot_decrypted.self.bak_20261212_101500`), they are not missing: **Dump backups** says how many, already
+deleted and not needed to play, and **See the N** under it lists them in the same way. The report you copy
+says how many; it and History keep the counts only. An image says what it is (exFAT, UFS2
 or PFS image, or PFS container and the image inside it) and what its file takes, with "PFSC
 compression" when it is compressed: its original size is the game's. A `.pkg` says "PS5 package
 (FPKG)" and, under **Package file**, what it takes ("Kraken compression" when its blocks are
@@ -1806,6 +1809,11 @@ carries it, MaxPack checks the dump's files against it, in `analyze`, `info --js
     `eboot.bin_decrypted.self.bak_1766741234`, copies named `*_decrypted.self` or `*_decrypted.sprx`).
     Rows that differ only in case are one file, as for the runtime. The dates are never compared:
     copies and archives change them.
+  - Dump backups: a row that is not there and whose name ends in `.bak`, or in `.bak_` with 8 digits,
+    `_` and 6 digits (`eboot_decrypted.self.bak_20261212_101500`, a backup the dump tool made and
+    deleted), is not missing: `dump_backups` counts them and `backup_paths` names them. Such a file that
+    is there is checked as any other row. A name close to theirs (`save.bak2`, `x.bak_2026`) is a file of
+    the game. Against the PlayGo table nothing of this changes.
   - Extra are the files the list does not have (added after the dump, such as backports in
     `fakelib/`; never `dlc_emu.ini`, `addcont0/` to `addcont99/` or a `*.log`); leftovers are only said by their names: the dump tool writes them too, so this list
     does not prove they are not the game's, and `--leave-out-leftovers` keeps them.
@@ -1823,12 +1831,12 @@ The `completeness` object of `info --json` (and of `analyze --json`, and of the 
 and `pack` with `--progress json`, without the paths):
 
 ```
-"completeness":{"checkable":true,"reason":"","source":"playgo","listed":1234,"present":1231,"missing":3,"size_mismatch":0,"extra_count":2,"extra_bytes":10240,"leftover_count":1,"leftover_bytes":8192,"extra_paths":["decrypted/eboot.bin","fakelib/libScePlayGo.sprx"],"missing_paths":[],"mismatch_paths":[]}
+"completeness":{"checkable":true,"reason":"","source":"playgo","listed":1234,"present":1231,"missing":3,"size_mismatch":0,"extra_count":2,"extra_bytes":10240,"leftover_count":1,"leftover_bytes":8192,"dump_backups":0,"extra_paths":["decrypted/eboot.bin","fakelib/libScePlayGo.sprx"],"missing_paths":[],"mismatch_paths":[],"backup_paths":[]}
 ```
 
 `extra_paths` are the first 20 extra files, by path. `missing_paths` are all the files the dump tool's
 list (`"source":"dump_index"`) names that are not there, and `mismatch_paths` all the ones that are there
-with another size; the PlayGo table has hashes, not names, so both are always empty against it. A `.p5z` is checked against the table it carries
+with another size, and `backup_paths` all the dump backups it names that are not there; the PlayGo table has hashes, not names, so all three are always empty against it. A `.p5z` is checked against the table it carries
 (the table is one of the game's files), with the files of the dump it was made of; a compressed folder,
 with its loose files and the ones in its packs; a PS5 package (`.pkg`), as a dump, with the files it
 holds. A builder that makes its own table (ProsperoPkgTool does, see

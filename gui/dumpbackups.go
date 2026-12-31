@@ -95,7 +95,11 @@ func (a *App) HideDumpBackups(key, fp string) error {
 	if key == "" || fp == "" {
 		return nil
 	}
-	saved, _ := settings.Load()
+	// a settings file that cannot be read is not saved over with the defaults
+	saved, err := settings.Load()
+	if err != nil {
+		return err
+	}
 	hidden := map[string]string{}
 	for k, v := range saved.HiddenDumpBackups {
 		hidden[k] = v
@@ -107,7 +111,10 @@ func (a *App) HideDumpBackups(key, fp string) error {
 
 // ShowDumpBackups shows again in Details the dump backups of the file of key (Show the dump backups again).
 func (a *App) ShowDumpBackups(key string) error {
-	saved, _ := settings.Load()
+	saved, err := settings.Load()
+	if err != nil {
+		return err
+	}
 	if _, ok := saved.HiddenDumpBackups[key]; !ok {
 		return nil
 	}

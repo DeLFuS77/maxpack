@@ -36,7 +36,8 @@ var archiveID = regexp.MustCompile(`^[0-9a-f]{32}$`)
 // walk through every file of a dump to sign it is not worth it here, as the fingerprint of the backups already tells a
 // list that changed. A path is cleaned, and on Windows compared without case, as its file system does.
 func backupsKey(path string, info map[string]any) string {
-	if id, _ := info["archive_id"].(string); archiveID.MatchString(id) {
+	// an id of zeros is no file's own (an image without packs has one): it goes by its path
+	if id, _ := info["archive_id"].(string); archiveID.MatchString(id) && strings.Trim(id, "0") != "" {
 		return "p5z:" + id
 	}
 	abs, err := filepath.Abs(path)

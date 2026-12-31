@@ -51,6 +51,9 @@ func TestDumpBackupsKey(t *testing.T) {
 	if k := backupsKey(filepath.Join(dir, "elsewhere", "b.p5z"), id); k != "p5z:00112233445566778899aabbccddeeff" {
 		t.Errorf("moved: %q", k)
 	}
+	if k := backupsKey(filepath.Join(dir, "zeros.p5z"), map[string]any{"archive_id": "00000000000000000000000000000000"}); strings.HasPrefix(k, "p5z:") {
+		t.Errorf("an id of zeros: %q", k)
+	}
 	image := filepath.Join(dir, "game.exfat")
 	os.WriteFile(image, []byte("1234"), 0o644)
 	first := backupsKey(image, map[string]any{"archive_id": "not one"})

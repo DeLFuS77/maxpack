@@ -6,6 +6,8 @@ All notable changes to MaxPack are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.12.1] - 2026-12-31
+
 ### Fixed
 
 - **Remove from Details stays after Compact…** ([#8](https://github.com/DeLFuS77/maxpack/issues/8)): the copy Compact makes of a `.p5z` gets a new ID inside, so the dump backups you removed from Details came back on its card. Now they stay removed, in the `.p5z` compacted in its place and in a copy saved in another folder.
@@ -1113,7 +1115,8 @@ risk. The authors are not responsible for data loss, lost saves, damage to the c
 bans or any other problem. MaxPack is not affiliated with or endorsed by Sony Interactive
 Entertainment. Full text: [Legal and disclaimer](README.md#legal-and-disclaimer).
 
-[Unreleased]: https://github.com/DeLFuS77/maxpack/compare/v1.12.0...HEAD
+[Unreleased]: https://github.com/DeLFuS77/maxpack/compare/v1.12.1...HEAD
+[1.12.1]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.12.1
 [1.12.0]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.12.0
 [1.11.0]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.11.0
 [1.10.0]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.10.0

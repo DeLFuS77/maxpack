@@ -428,7 +428,8 @@ deleted and not needed to play, and **See the N** under it lists them in the sam
 **Remove from Details** (on the card, next to **Compact…** when a `.p5z` has it) folds that line away for this
 file only: MaxPack remembers it in its settings, and the file, its `ampr_emu.index` included, is not changed.
 **Show the dump backups again**, small at the foot of the card, undoes it; if the engine later finds another list
-of backups for that file, the line comes back on its own. It folds that line only: the verdict, the other facts,
+of backups for that file, the line comes back on its own. **Compact…** keeps it folded away: in its place, and in
+the copy it saves in another folder. It folds that line only: the verdict, the other facts,
 Verify and the report say what they said. The report you copy
 says how many; it and History keep the counts only. An image says what it is (exFAT, UFS2
 or PFS image, or PFS container and the image inside it) and what its file takes, with "PFSC

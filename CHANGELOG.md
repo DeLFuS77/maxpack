@@ -6,6 +6,10 @@ All notable changes to MaxPack are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **Remove from Details stays after Compact…** ([#8](https://github.com/DeLFuS77/maxpack/issues/8)): the copy Compact makes of a `.p5z` gets a new ID inside, so the dump backups you removed from Details came back on its card. Now they stay removed, in the `.p5z` compacted in its place and in a copy saved in another folder.
+
 ## [1.12.0] - 2026-12-31
 
 ### Added

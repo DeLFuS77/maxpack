@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/DeLFuS77/maxpack/gui/core"
 	"github.com/DeLFuS77/maxpack/gui/jobs"
 	"github.com/DeLFuS77/maxpack/gui/settings"
 )
@@ -126,4 +127,59 @@ func (a *App) ShowDumpBackups(key string) error {
 	}
 	saved.HiddenDumpBackups = hidden
 	return settings.Save(saved)
+}
+
+// compactCarrier is what a queue of Compact tells of each .p5z (jobs.Runner.OnCompact): the copy of a .p5z has a new
+// archive_id, so what the user removed from Details of the .p5z goes over to the copy's key once it is in its place.
+// Compacted in its place, the .p5z as it was is gone, and so is its entry; to another folder, the .p5z stays and keeps
+// its own. The key of the .p5z is read before it is compacted, and only when something was removed of a file at all.
+func compactCarrier(engine string) func(i int, p jobs.Plan) func(to string) {
+	return func(_ int, p jobs.Plan) func(to string) {
+		saved, err := settings.Load()
+		if err != nil || len(saved.HiddenDumpBackups) == 0 {
+			return nil
+		}
+		info, err := core.Info(engine, p.Item.Path)
+		if err != nil {
+			return nil
+		}
+		old := backupsKey(p.Item.Path, info)
+		if saved.HiddenDumpBackups[old] == "" {
+			return nil
+		}
+		return func(to string) {
+			info, err := core.Info(engine, to)
+			if err != nil {
+				return
+			}
+			key := backupsKey(to, info)
+			if key == "" || key == old {
+				return
+			}
+			// a settings file that cannot be read is not saved over with the defaults
+			saved, err := settings.Load()
+			if err != nil || saved.HiddenDumpBackups[old] == "" {
+				return
+			}
+			hidden := map[string]string{}
+			for k, v := range saved.HiddenDumpBackups {
+				hidden[k] = v
+			}
+			hidden[key] = hidden[old]
+			if samePath(p.Item.Path, to) {
+				delete(hidden, old)
+			}
+			saved.HiddenDumpBackups = hidden
+			settings.Save(saved)
+		}
+	}
+}
+
+// samePath tells whether a and b are the same path, without case on Windows as its file system does.
+func samePath(a, b string) bool {
+	a, b = filepath.Clean(a), filepath.Clean(b)
+	if runtime.GOOS == "windows" {
+		return strings.EqualFold(a, b)
+	}
+	return a == b
 }

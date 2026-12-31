@@ -140,6 +140,10 @@ type Runner struct {
 	OnNames func(i int, names []BadName)
 	// OnRenamed is told where a .p5z is now, once DLC went into it and it took the name that says them
 	OnRenamed func(i int, to string)
+	// OnCompact is told of a .p5z about to be compacted, while it is still as it was; what it gives back (when not nil)
+	// is told where the copy is once it is in its place (the .p5z's own, or another folder's), so that what is
+	// remembered of the .p5z by its archive_id goes over to the copy's
+	OnCompact func(i int, p Plan) (placed func(to string))
 	Journal   Journal
 	Log       func(line string)
 	Pause     *core.Pause

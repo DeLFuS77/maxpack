@@ -176,3 +176,68 @@ func TestDumpBackupsOldSettings(t *testing.T) {
 		t.Error("hidden with nothing kept")
 	}
 }
+
+// Compact gives the copy of a .p5z a new archive_id: what was removed from Details goes over to it. In its place, the
+// .p5z as it was is gone and so is its entry; to another folder, the .p5z stays and keeps its own. A .p5z with nothing
+// removed, or a copy that keeps its key, saves nothing.
+func TestDumpBackupsFollowCompact(t *testing.T) {
+	folder, games, other := t.TempDir(), t.TempDir(), t.TempDir()
+	useSettings(t, folder)
+	p5z := filepath.Join(games, "Iron Harbor.p5z")
+	os.WriteFile(p5z, []byte("a .p5z"), 0o644)
+	infos := filepath.Join(t.TempDir(), "info.json")
+	say := func(id string) {
+		os.WriteFile(infos, []byte(`{"Iron Harbor.p5z": {"kind": "p5z", "title_id": "PPSA10002", "archive_id": "`+id+`"}}`), 0o644)
+	}
+	t.Setenv(fakecore.Env, "info")
+	t.Setenv(fakecore.InfoEnv, infos)
+	const old, made = "00112233445566778899aabbccddeeff", "ffeeddccbbaa99887766554433221100"
+	hidden := func() map[string]string {
+		t.Helper()
+		s, err := settings.Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s.HiddenDumpBackups
+	}
+	plan := jobs.Plan{Item: jobs.Item{Path: p5z, Kind: "p5z"}, Out: p5z}
+	carrier := compactCarrier(os.Args[0])
+
+	// nothing removed: nothing to tell, nothing saved
+	say(old)
+	if carry := carrier(0, plan); carry != nil {
+		t.Fatal("something to carry with nothing removed")
+	}
+	if _, err := os.Stat(filepath.Join(folder, "settings.json")); err == nil {
+		t.Fatal("saved with nothing to carry")
+	}
+
+	// in its place
+	a := &App{core: os.Args[0]}
+	if err := a.HideDumpBackups("p5z:"+old, "2:abc"); err != nil {
+		t.Fatal(err)
+	}
+	carry := carrier(0, plan)
+	say(made)
+	carry(p5z)
+	if got := hidden(); len(got) != 1 || got["p5z:"+made] != "2:abc" {
+		t.Fatalf("in its place: %v", got)
+	}
+
+	// to another folder: both
+	copied := filepath.Join(other, "Iron Harbor.p5z")
+	os.WriteFile(copied, []byte("its copy"), 0o644)
+	carry = carrier(0, jobs.Plan{Item: jobs.Item{Path: p5z, Kind: "p5z"}, Out: copied})
+	say(old)
+	carry(copied)
+	if got := hidden(); len(got) != 2 || got["p5z:"+made] != "2:abc" || got["p5z:"+old] != "2:abc" {
+		t.Fatalf("to another folder: %v", got)
+	}
+
+	// a copy that keeps the key it had changes nothing
+	carry = carrier(0, plan)
+	carry(p5z)
+	if got := hidden(); len(got) != 2 {
+		t.Errorf("the same key: %v", got)
+	}
+}

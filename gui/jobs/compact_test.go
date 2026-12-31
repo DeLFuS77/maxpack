@@ -212,3 +212,38 @@ func TestCompactKeepsTheP5z(t *testing.T) {
 		}
 	}
 }
+
+// The window is told where each copy is once it is in its place: the .p5z's own, or the other folder's; a copy that
+// does not verify is not told of.
+func TestCompactTellsWhereTheCopyIs(t *testing.T) {
+	t.Setenv(fakecore.Env, "compacts")
+	dir, other := t.TempDir(), t.TempDir()
+	it := grownP5z(t, dir, "Game [PPSA10001].p5z")
+	told := map[int]string{}
+	run := func(o Options, items ...Item) {
+		t.Helper()
+		(&Runner{Core: os.Args[0], Par2: os.Args[0], OnCompact: func(i int, p Plan) func(string) {
+			if _, err := os.Stat(p.Item.Path); err != nil || p.Item.Path != items[i].Path {
+				t.Errorf("told of %q before, as it is not", p.Item.Path)
+			}
+			return func(to string) { told[i] = to }
+		}}).Run(context.Background(), PlanCompact(items, o, newFS()), o)
+	}
+	run(Options{Mode: ModeCompact}, it)
+	if told[0] != it.Path {
+		t.Errorf("in its place: %q", told[0])
+	}
+	again := grownP5z(t, dir, "Game C.p5z")
+	clear(told)
+	run(Options{Mode: ModeCompact, Dest: other}, again)
+	if want := filepath.Join(other, "Game C.p5z"); told[0] != want {
+		t.Errorf("to another folder: %q, not %q", told[0], want)
+	}
+	t.Setenv(fakecore.Env, "compacts-bad-verify")
+	bad := grownP5z(t, dir, "Game D.p5z")
+	clear(told)
+	run(Options{Mode: ModeCompact}, bad)
+	if len(told) != 0 {
+		t.Errorf("a copy that did not verify: %v", told)
+	}
+}

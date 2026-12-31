@@ -106,6 +106,10 @@ func (r *Runner) compactOne(ctx context.Context, i int, p Plan, o Options) outco
 			hidden = system.SetHidden(p.Tmp, true) == nil
 		}
 	}
+	var placed func(to string)
+	if r.OnCompact != nil {
+		placed = r.OnCompact(i, p)
+	}
 	r.item(i, StateCompacting, "")
 	_, ok, failure := r.engine(ctx, i, p.Args, o, hide)
 	if !ok {
@@ -160,6 +164,9 @@ func (r *Runner) compactOne(ctx context.Context, i int, p Plan, o Options) outco
 		}
 		r.log("Compacted to %s: %s", p.Out, source)
 		notes = append(notes, "compacted_copy: "+p.Out)
+	}
+	if placed != nil {
+		placed(p.Out)
 	}
 	end := outcome{state: StateOK}
 	if made := fileSize(p.Out); made > 0 && uint64(was.Size) > made {

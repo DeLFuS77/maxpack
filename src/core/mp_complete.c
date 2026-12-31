@@ -99,6 +99,10 @@ void mp_complete_free(mp_complete *c) {
     free(c->mismatch_paths);
     c->mismatch_paths = NULL;
     c->nmismatch = 0;
+    for (size_t i = 0; i < c->nbackup; i++) free(c->backup_paths[i]);
+    free(c->backup_paths);
+    c->backup_paths = NULL;
+    c->nbackup = 0;
 }
 
 void mp_complete_counts_only(mp_complete *c) { mp_complete_free(c); }
@@ -247,11 +251,27 @@ static long find_row(const drow *v, size_t n, const char *path) {
     return -1;
 }
 
-// A name ends in ".bak_" and digits only: a backup a decryptor stamped with the time it made it.
+static int is_digit(int c) { return c >= '0' && c <= '9'; }
+
+// A name ends in ".bak_" and 9 digits or more only: a backup a decryptor stamped with the time it made
+// it, in seconds (eboot.bin_decrypted.self.bak_1766741234). Fewer digits is a name of the game's.
 static int timestamped_backup(const char *name, size_t n) {
     size_t d = 0;
-    while (d < n && name[n - 1 - d] >= '0' && name[n - 1 - d] <= '9') d++;
-    return d > 0 && n - d >= 5 && ieq_n(name + n - d - 5, 5, ".bak_");
+    while (d < n && is_digit((unsigned char)name[n - 1 - d])) d++;
+    return d >= 9 && n - d >= 5 && ieq_n(name + n - d - 5, 5, ".bak_");
+}
+
+// The name of a dump backup (issue #7): it ends in ".bak", or in ".bak_" + 8 digits + "_" + 6 digits
+// (the date and time it was made: eboot_decrypted.self.bak_20261212_101500). Case aside for "bak".
+static int dump_backup_name(const char *path) {
+    const char *slash = strrchr(path, '/'), *name = slash ? slash + 1 : path;
+    size_t n = strlen(name);
+    if (ends_ci(name, n, ".bak")) return 1;
+    if (n < 5 + 15) return 0;
+    const char *t = name + n - 15;
+    for (int i = 0; i < 15; i++)
+        if (i == 8 ? t[i] != '_' : !is_digit((unsigned char)t[i])) return 0;
+    return ieq_n(t - 5, 5, ".bak_");
 }
 
 // A decryptor's copy of an executable: "<name>_decrypted.self" (or .sprx, .prx, .elf), with or
@@ -346,6 +366,12 @@ static int check_dump_index(const mp_cfile *files, size_t n, drow *v, size_t k, 
         size_t j = i;
         int used = v[i].used;
         while (j + 1 < k && !fold_cmp(v[j + 1].path, v[i].path)) used |= v[++j].used;
+        if (!used && dump_backup_name(v[i].path)) {   // a backup it made and deleted: not the game's
+            c->dump_backups++;
+            if (push_path(&c->backup_paths, &c->nbackup, v[i].path) != 0) return -1;
+            i = j;
+            continue;
+        }
         c->listed++;
         if (!used) {
             c->missing++;
@@ -465,9 +491,9 @@ void mp_complete_json(const mp_complete *c, int with_paths, mp_jbuf *b) {
     mp_jbuf_raw(b, ",\"source\":");
     mp_jbuf_str(b, c->source ? c->source : "");
     static const char *const names[] = {"listed", "present", "missing", "size_mismatch", "extra_count", "extra_bytes",
-                                        "leftover_count", "leftover_bytes"};
+                                        "leftover_count", "leftover_bytes", "dump_backups"};
     const uint64_t values[] = {c->listed, c->present, c->missing, c->size_mismatch, c->extra_count, c->extra_bytes,
-                               c->leftover_count, c->leftover_bytes};
+                               c->leftover_count, c->leftover_bytes, c->dump_backups};
     for (size_t i = 0; i < sizeof names / sizeof *names; i++) {
         mp_jbuf_raw(b, ",\"");
         mp_jbuf_raw(b, names[i]);
@@ -489,6 +515,11 @@ void mp_complete_json(const mp_complete *c, int with_paths, mp_jbuf *b) {
         for (size_t i = 0; i < c->nmismatch; i++) {
             if (i) mp_jbuf_raw(b, ",");
             mp_jbuf_str(b, c->mismatch_paths[i]);
+        }
+        mp_jbuf_raw(b, "],\"backup_paths\":[");
+        for (size_t i = 0; i < c->nbackup; i++) {
+            if (i) mp_jbuf_raw(b, ",");
+            mp_jbuf_str(b, c->backup_paths[i]);
         }
         mp_jbuf_raw(b, "]");
     }

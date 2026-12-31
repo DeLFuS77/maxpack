@@ -27,8 +27,12 @@
 //     changes (fakelib/, fakelib2/, dlc_emu.ini), what the game writes while it runs (anything under a
 //     Saved/ folder, *.log), the runtime's own files (ampr_commands.bin, apr_emu.log), the list
 //     itself and what a decryptor leaves when the list is made before it is cleaned (a decrypted/
-//     folder at the root, backups named *.bak_<digits>, copies named *_decrypted.self or .sprx,
+//     folder at the root, backups named *.bak_<9 or more digits>, copies named *_decrypted.self or .sprx,
 //     .prx, .elf); present: there with its size; missing: not there; size_mismatch: there, of another size;
+//   - dump backups: rows of the list that are not here and whose name ends in ".bak" or in
+//     ".bak_" + 8 digits + "_" + 6 digits (a backup the dump tool made and deleted, as
+//     eboot_decrypted.self.bak_20261212_101500): neither listed nor missing, counted apart; one that is
+//     here is listed as any other row;
 //   - extra: what the dump has that the list does not (OS junk, *.log and what MaxPack adds for the
 //     DLC aside);
 //   - leftovers: by their names only, as without a table: this list does not prove they are not the
@@ -80,6 +84,11 @@ typedef struct {
     // dump_index: every file of the list that is here with another size, by path (malloc)
     size_t nmismatch;
     char **mismatch_paths;
+    // dump_index: how many dump backups of the list are not here (see above), kept by counts_only;
+    // and their paths (malloc)
+    uint64_t dump_backups;
+    size_t nbackup;
+    char **backup_paths;
 } mp_complete;
 
 // Checks files[0..n) against table (the bytes of playgo-hash-table.dat; NULL when the dump has none).
@@ -109,8 +118,8 @@ int mp_complete_is_junk(const char *path);
 // of more.
 int mp_complete_is_dlc(const char *path);
 
-// The object {"checkable":...,"reason":...,"listed":...,...}; with_paths adds "extra_paths",
-// "missing_paths" and "mismatch_paths".
+// The object {"checkable":...,"reason":...,"listed":...,...,"dump_backups":...}; with_paths adds
+// "extra_paths", "missing_paths", "mismatch_paths" and "backup_paths".
 void mp_complete_json(const mp_complete *c, int with_paths, mp_jbuf *b);
 // One line: "complete: all N files of the original package", "incomplete: N of the M files of the
 // original package are missing", for the dump tool's list "all N files the dump tool wrote are here

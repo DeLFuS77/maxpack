@@ -1198,6 +1198,37 @@ except Exception as e:  # noqa: BLE001
 check("analyze_json_dump_index_every_missing", rc == 0 and c and len(c["missing_paths"]) == 400
       and c["mismatch_paths"] == ["data/short.bin"], str(c)[:600] + err)
 rmtree(many)
+# Issue #7: the backups the dump tool made and deleted (<name>.bak, <name>.bak_YYYYMMDD_HHMMSS) are named apart, never
+# missing; a name close to theirs is a file of the game
+baks = os.path.join(TMP, "di_baks")
+rmtree(baks)
+os.makedirs(os.path.join(baks, "data"))
+for rel, data in (("eboot.bin", b"e" * 10), ("data/keep.bin", b"k" * 5)):
+    with open(os.path.join(baks, rel), "wb") as f:
+        f.write(data)
+backups = ["eboot_decrypted.self.bak_20261212_101500", "data/keep.bin.bak", "data/a.BAK",
+           "sce_module/libc_decrypted.sprx.bak_20261212_101502", "sce_module/libSceFios2.prx.bak_20261212_101503"]
+rows = [(10, 1714979290, "/app0/eboot.bin"), (5, 1714979290, "/app0/data/keep.bin")]
+rows += [(7, 1714979290, "/app0/" + p) for p in backups]
+with open(os.path.join(baks, "ampr_emu.index"), "wb") as f:
+    f.write(ampr_ref.idx3_build(rows))
+rc, c, err = info_complete(baks)
+check("info_json_dump_index_backups_only", rc == 0 and c and c["missing"] == 0 and c["missing_paths"] == []
+      and c["dump_backups"] == 5 and sorted(c["backup_paths"]) == sorted(backups) and c["listed"] == 2 and c["present"] == 2,
+      str(c) + err)
+rows += [(9, 1714979290, "/app0/data/save.bak2"), (9, 1714979290, "/app0/data/x.bak_2026"), (9, 1714979290, "/app0/data/gone.bin")]
+with open(os.path.join(baks, "ampr_emu.index"), "wb") as f:
+    f.write(ampr_ref.idx3_build(rows))
+for rel in backups[1:]:
+    os.makedirs(os.path.dirname(os.path.join(baks, rel)), exist_ok=True)
+    with open(os.path.join(baks, rel), "wb") as f:
+        f.write(b"b" * 7)
+rc, c, err = info_complete(baks)
+check("info_json_dump_index_backup_and_real", rc == 0 and c and c["dump_backups"] == 1
+      and c["backup_paths"] == ["eboot_decrypted.self.bak_20261212_101500"]
+      and sorted(c["missing_paths"]) == ["data/gone.bin", "data/save.bak2", "data/x.bak_2026"] and c["missing"] == 3,
+      str(c) + err)
+rmtree(baks)
 # packed/ has an ampr_assets.index that is only a header: LZ4 packs that cannot be read, so not checked
 for name, reason in (("foreign", "dump_index_mismatch"), ("damaged", "dump_index_damaged"), ("packed", "unreadable")):
     rc, c, err = info_complete(os.path.join(DI, name))

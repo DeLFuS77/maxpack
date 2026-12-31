@@ -838,14 +838,15 @@ MP_TEST(dump_index_names_every_missing) {
 // timestamped backups and a decrypted/ folder), and they were cleaned before the image was made.
 // Those rows are never game files: gone or there, they are not counted. A game file the list names
 // that is not there is still missing, even with a name close to theirs. A log the runtime writes
-// while the game runs is not a file of more either.
+// while the game runs is not a file of more either. (A .bak that is gone is a dump backup since #7.)
 MP_TEST(dump_index_decryptor_leftovers) {
     static const irow rows[] = {{"eboot.bin", 10},
                                 {"data/a.bin", 20},
                                 {"sce_module/libc.prx", 30},
                                 {"sce_sys/param.json", 3},
                                 {"data/decrypted.bin", 4},   // a game file, whatever its name says
-                                {"data/backup.bak", 6},      // no timestamp: a game file
+                                {"data/backup.bak2", 6},     // not a backup's name: a game file
+                                {"data/save.bak_2026", 6},   // too few digits for a timestamp: a game file
                                 {"eboot.bin_decrypted.self.bak_1766741234", 10},
                                 {"eboot_decrypted.self", 10},
                                 {"sce_module/libc.prx_decrypted.sprx.bak_1766741240", 30},
@@ -869,26 +870,144 @@ MP_TEST(dump_index_decryptor_leftovers) {
     check_di(&l, NULL, 0, di, dl, &c, cls);
     MP_CHECK(c.checkable);
     MP_CHECK_STR(c.source, "dump_index");
-    MP_CHECK_EQ_U64(c.listed, 6);
+    MP_CHECK_EQ_U64(c.listed, 7);
     MP_CHECK_EQ_U64(c.present, 5);
-    MP_CHECK_EQ_U64(c.missing, 1);   // data/backup.bak is really gone
-    MP_CHECK_EQ_U64(c.nmissing, 1);
-    MP_CHECK_STR(c.missing_paths[0], "data/backup.bak");
+    MP_CHECK_EQ_U64(c.missing, 2);   // data/backup.bak2 and data/save.bak_2026 are really gone
+    MP_CHECK_EQ_U64(c.nmissing, 2);
+    MP_CHECK_STR(c.missing_paths[0], "data/backup.bak2");
+    MP_CHECK_STR(c.missing_paths[1], "data/save.bak_2026");
+    MP_CHECK_EQ_U64(c.dump_backups, 0);
     MP_CHECK_EQ_U64(c.size_mismatch, 0);
     MP_CHECK_EQ_U64(c.extra_count, 0);
     MP_CHECK(class_of(&l, cls, "playlgo.log") == MP_CF_IGNORED);
     mp_complete_free(&c);
 
-    // with the game file back, nothing is missing
-    add(&l, "data/backup.bak", 6);
+    // with the game files back, nothing is missing
+    add(&l, "data/backup.bak2", 6);
+    add(&l, "data/save.bak_2026", 6);
     check_di(&l, NULL, 0, di, dl, &c, cls);
     MP_CHECK_EQ_U64(c.missing, 0);
-    MP_CHECK_EQ_U64(c.present, 6);
+    MP_CHECK_EQ_U64(c.present, 7);
     char line[256];
     mp_complete_summary(&c, line, sizeof line);
-    MP_CHECK_STR(line, "all 6 files the dump tool wrote are here (its list does not prove it got every file of the game)");
+    MP_CHECK_STR(line, "all 7 files the dump tool wrote are here (its list does not prove it got every file of the game)");
     mp_complete_free(&c);
     free(di);
+}
+
+// Issue #7: the dump tool listed the backups it made (<name>.bak, <name>.bak_YYYYMMDD_HHMMSS) and
+// deleted them after. Gone, they are dump backups, counted apart and named, never missing: a copy that
+// lacks only them is whole. One that is there is a row as any other. A name close to theirs is a
+// file of the game, and the original package's table knows nothing of them.
+MP_TEST(dump_index_dump_backups) {
+    static const irow rows[] = {{"eboot.bin", 10},
+                                {"data/a.bin", 20},
+                                {"eboot_decrypted.self.bak_20261212_101500", 10},
+                                {"sce_module/libc_decrypted.sprx.bak_20261212_101502", 30},
+                                {"sce_module/libSceFios2.prx.BAK_20261212_101503", 30},
+                                {"data/a.bin.bak", 20},
+                                {"Media/config.ini.Bak", 2},
+                                {"data/kept.bak", 3},                  // a backup that is there
+                                {"data/save.bak2", 4},                 // not a backup's name
+                                {"data/x.bak_2026", 4},                // nor this
+                                {"data/y.bak_20261212_10150", 4},      // 5 digits for the time
+                                {"data/z.bak_20261212-101500", 4},     // not "_" between them
+                                {"data/w.bak_2026121a_101500", 4}};    // not a digit
+    size_t dl = 0, n = sizeof rows / sizeof *rows;
+    uint8_t *di = index_of(rows, n, &dl), cls[32];
+    listing l = {0};
+    add(&l, "eboot.bin", 10);
+    add(&l, "data/a.bin", 20);
+    add(&l, "data/kept.bak", 3);
+    add(&l, "data/save.bak2", 4);
+    add(&l, "data/x.bak_2026", 4);
+    add(&l, "data/y.bak_20261212_10150", 4);
+    add(&l, "data/z.bak_20261212-101500", 4);
+    add(&l, "data/w.bak_2026121a_101500", 4);
+    mp_complete c;
+    // only the 5 backups gone: whole
+    check_di(&l, NULL, 0, di, dl, &c, cls);
+    MP_CHECK(c.checkable);
+    MP_CHECK_STR(c.source, "dump_index");
+    MP_CHECK_EQ_U64(c.missing, 0);
+    MP_CHECK_EQ_U64(c.nmissing, 0);
+    MP_CHECK_EQ_U64(c.dump_backups, 5);
+    MP_CHECK_EQ_U64(c.nbackup, 5);
+    MP_CHECK_EQ_U64(c.listed, 8);
+    MP_CHECK_EQ_U64(c.present, 8);
+    MP_CHECK_STR(c.backup_paths[0], "data/a.bin.bak");
+    MP_CHECK_STR(c.backup_paths[1], "eboot_decrypted.self.bak_20261212_101500");
+    MP_CHECK_STR(c.backup_paths[2], "Media/config.ini.Bak");
+    MP_CHECK_STR(c.backup_paths[3], "sce_module/libc_decrypted.sprx.bak_20261212_101502");
+    MP_CHECK_STR(c.backup_paths[4], "sce_module/libSceFios2.prx.BAK_20261212_101503");
+    MP_CHECK(class_of(&l, cls, "data/kept.bak") == MP_CF_LISTED);
+    char line[256];
+    mp_complete_summary(&c, line, sizeof line);
+    MP_CHECK_STR(line, "all 8 files the dump tool wrote are here (its list does not prove it got every file of the game)");
+    mp_jbuf b = {0};
+    mp_complete_json(&c, 1, &b);
+    MP_CHECK_CONTAINS(b.p, "\"leftover_bytes\":0,\"dump_backups\":5");
+    MP_CHECK_CONTAINS(b.p, "\"backup_paths\":[\"data/a.bin.bak\",\"eboot_decrypted.self.bak_20261212_101500\",");
+    mp_jbuf_free(&b);
+    mp_complete_json(&c, 0, &b);
+    MP_CHECK_CONTAINS(b.p, "\"dump_backups\":5");
+    MP_CHECK(!strstr(b.p, "backup_paths"));
+    mp_jbuf_free(&b);
+    mp_complete_counts_only(&c);
+    MP_CHECK_EQ_U64(c.dump_backups, 5);
+    MP_CHECK(c.nbackup == 0 && c.backup_paths == NULL);
+    mp_complete_free(&c);
+
+    // a real file gone too: it is missing, and the backup gone is still one
+    listing m = {0};
+    add(&m, "eboot.bin", 10);
+    add(&m, "data/a.bin.bak", 20);
+    add(&m, "eboot_decrypted.self.bak_20261212_101500", 10);
+    add(&m, "sce_module/libc_decrypted.sprx.bak_20261212_101502", 30);
+    add(&m, "sce_module/libSceFios2.prx.BAK_20261212_101503", 30);
+    add(&m, "data/kept.bak", 3);
+    add(&m, "data/save.bak2", 4);
+    add(&m, "data/x.bak_2026", 4);
+    add(&m, "data/y.bak_20261212_10150", 4);
+    add(&m, "data/z.bak_20261212-101500", 4);
+    add(&m, "data/w.bak_2026121a_101500", 4);
+    check_di(&m, NULL, 0, di, dl, &c, cls);
+    MP_CHECK_EQ_U64(c.missing, 1);
+    MP_CHECK_STR(c.missing_paths[0], "data/a.bin");
+    MP_CHECK_EQ_U64(c.dump_backups, 1);
+    MP_CHECK_STR(c.backup_paths[0], "Media/config.ini.Bak");
+    MP_CHECK_EQ_U64(c.present, 11);
+    MP_CHECK_EQ_U64(c.listed, 12);
+    mp_complete_free(&c);
+    // the names close to theirs gone: real files missing
+    listing o = {0};
+    add(&o, "eboot.bin", 10);
+    add(&o, "data/a.bin", 20);
+    add(&o, "data/kept.bak", 3);
+    check_di(&o, NULL, 0, di, dl, &c, cls);
+    MP_CHECK_EQ_U64(c.missing, 5);
+    MP_CHECK_STR(c.missing_paths[0], "data/save.bak2");
+    MP_CHECK_STR(c.missing_paths[4], "data/z.bak_20261212-101500");
+    MP_CHECK_EQ_U64(c.dump_backups, 5);
+    mp_complete_free(&c);
+    free(di);
+
+    // against the original package's table, a .bak it lists that is gone is missing, as before
+    static const char *const game[] = {"eboot.bin", "data/a.bin.bak"};
+    size_t tl = 0;
+    uint8_t *t = table_of_paths(game, 2, &tl);
+    listing p = {0};
+    add(&p, "eboot.bin", 10);
+    check_di(&p, t, tl, NULL, 0, &c, cls);
+    MP_CHECK_STR(c.source, "playgo");
+    MP_CHECK_EQ_U64(c.missing, 1);
+    MP_CHECK_EQ_U64(c.dump_backups, 0);
+    mp_complete_json(&c, 1, &b);
+    MP_CHECK_CONTAINS(b.p, "\"dump_backups\":0");
+    MP_CHECK_CONTAINS(b.p, "\"backup_paths\":[]");
+    mp_jbuf_free(&b);
+    mp_complete_free(&c);
+    free(t);
 }
 
 // Against the dump tool's list too, what MaxPack adds for the DLC is never a file of more.
@@ -1109,6 +1228,7 @@ int main(void) {
     MP_RUN(dump_index_case_twins);
     MP_RUN(dump_index_names_every_missing);
     MP_RUN(dump_index_decryptor_leftovers);
+    MP_RUN(dump_index_dump_backups);
     MP_RUN(dump_index_dlc_not_extra);
     MP_RUN(dump_index_not_trusted);
     MP_RUN(dump_index_and_table);

@@ -2,7 +2,7 @@
 #ifndef MP_VERSION_H
 #define MP_VERSION_H
 
-#define MP_VERSION "1.11.0"
+#define MP_VERSION "1.12.0"
 
 const char *mp_version_string(void);
 

@@ -566,6 +566,18 @@ texts.ru = {
   backupsHide: "Убрать из «Сведений»",
   backupsHideHint: "Только для этого файла. Сам файл не меняется.",
   backupsShowAgain: "Снова показать резервные копии дампа",
+  // #9: Remove from the file…, for a .p5z: the dump backups go from the list it keeps
+  dropCard: "Убрать из файла…",
+  dropCardHint: "Они больше не видны ни в одной программе.",
+  dropBusy: "Удаление…",
+  dropTitle: n => (n === 1 ? "Убрать копию из файла?" : "Убрать " + n + " " + ruPlural(n, "копию", "копии", "копий") + " из файла?"),
+  dropText: name => "Они удаляются из списка файлов, который «" + name + "» хранит внутри. Игра не меняется и работает так же. Это займёт несколько секунд.",
+  dropNote: "После этого при распаковке этот список уже не совпадает со списком исходного дампа.",
+  dropKeep: "Оставить",
+  dropGo: "Убрать из файла",
+  dropDone: (name, n) => name + ": из файла " + (n === 1 ? "убрана 1 копия" : "убрано " + n + " " + ruPlural(n, "копия", "копии", "копий")),
+  dropRepairRemoved: "Его данные восстановления относились к файлу в прежнем виде и удалены: добавьте их снова в разделе «Проверить».",
+  dropRepairStale: "Его данные восстановления больше ему не соответствуют, и удалить их не удалось.",
   // DLC: they go inside their game in Compress, and Details says what a .p5z carries
   kindDlc: "DLC",
   kindDlcLicense: "DLC, только лицензия",

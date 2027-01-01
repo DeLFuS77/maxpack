@@ -3,6 +3,8 @@
 package main
 
 import (
+	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +12,8 @@ import (
 	"time"
 
 	"github.com/DeLFuS77/maxpack/gui/internal/fakecore"
+	"github.com/DeLFuS77/maxpack/gui/internal/par2"
+	"github.com/DeLFuS77/maxpack/gui/internal/par2/par2test"
 	"github.com/DeLFuS77/maxpack/gui/jobs"
 	"github.com/DeLFuS77/maxpack/gui/settings"
 )
@@ -239,5 +243,104 @@ func TestDumpBackupsFollowCompact(t *testing.T) {
 	carry(p5z)
 	if got := hidden(); len(got) != 2 {
 		t.Errorf("the same key: %v", got)
+	}
+}
+
+// Remove from the file… (#9): the engine takes the dump backups out of the .p5z's list (drop-backups, nothing else on its
+// line: no passcode), the window says how many, and what was removed from Details of that file goes, as its backups
+// are gone. The repair data that were its own before are of the file as it was: they are deleted, and said. Refused while a queue or
+// a tool runs, and the engine's refusals come back: a code as it is, else what the engine said.
+func TestDropDumpBackups(t *testing.T) {
+	folder, games := t.TempDir(), t.TempDir()
+	useSettings(t, folder)
+	t.Setenv(fakecore.Env, "drops")
+	calls := filepath.Join(t.TempDir(), "calls.txt")
+	t.Setenv(fakecore.CallsEnv, calls)
+	p5z := filepath.Join(games, "Iron Harbor.p5z")
+	os.WriteFile(p5z, []byte("a .p5z"), 0o644)
+	a := &App{core: os.Args[0]}
+	const key = "p5z:00112233445566778899aabbccddeeff"
+	if err := a.HideDumpBackups(key, "2:abc"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.HideDumpBackups("p5z:ffeeddccbbaa99887766554433221100", "1:def"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := a.DropDumpBackups(p5z, key)
+	if err != nil || got.Removed != 2 || got.RepairRemoved || got.RepairStale {
+		t.Fatalf("dropped: %+v %v", got, err)
+	}
+	if data, _ := os.ReadFile(p5z); string(data) != "a .p5z+dropped" {
+		t.Errorf("the .p5z: %q", data)
+	}
+	if said, _ := os.ReadFile(calls); strings.TrimSpace(string(said)) != "drop-backups\t"+p5z+"\t--progress\tjson\t--control\tstdin" {
+		t.Errorf("the engine was called with %q", said)
+	}
+	saved, err := settings.Load()
+	if err != nil || len(saved.HiddenDumpBackups) != 1 || saved.HiddenDumpBackups[key] != "" {
+		t.Errorf("what was removed from Details: %v %v", saved.HiddenDumpBackups, err)
+	}
+
+	// none to remove: nothing written, nothing said of the repair data
+	none := filepath.Join(games, "none.p5z")
+	os.WriteFile(none, []byte("clean"), 0o644)
+	if got, err := a.DropDumpBackups(none, ""); err != nil || got.Removed != 0 {
+		t.Errorf("none: %+v %v", got, err)
+	}
+
+	// repair data of its own before: of the file as it was, deleted
+	protected := filepath.Join(games, "protected.p5z")
+	os.WriteFile(protected, bytes.Repeat([]byte("p5z"), 5000), 0o644)
+	if _, err := par2test.Write(protected, filepath.Base(protected), 4096, 5); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := a.DropDumpBackups(protected, ""); err != nil || got.Removed != 2 || !got.RepairRemoved || got.RepairStale {
+		t.Errorf("with repair data: %+v %v", got, err)
+	}
+	if left := par2.Files(protected); len(left) != 0 {
+		t.Errorf("repair data left: %v", left)
+	}
+	// repair data of another file there are never touched
+	other := filepath.Join(games, "other.p5z")
+	os.WriteFile(other, []byte("another .p5z"), 0o644)
+	if _, err := par2test.Write(other, filepath.Base(other), 4096, 5); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(other, []byte("another .p5z, changed since"), 0o644)
+	if got, err := a.DropDumpBackups(other, ""); err != nil || got.RepairRemoved || got.RepairStale || len(par2.Files(other)) == 0 {
+		t.Errorf("with repair data of another file: %+v %v %v", got, err, par2.Files(other))
+	}
+
+	// the engine's refusals
+	busy := filepath.Join(games, "busy.p5z")
+	os.WriteFile(busy, []byte("held"), 0o644)
+	if _, err := a.DropDumpBackups(busy, key); err == nil || err.Error() != "busy" {
+		t.Errorf("busy: %v", err)
+	}
+	bad := filepath.Join(games, "bad.p5z")
+	os.WriteFile(bad, []byte("odd list"), 0o644)
+	if _, err := a.DropDumpBackups(bad, key); err == nil || !strings.Contains(err.Error(), "cannot be written again") {
+		t.Errorf("refused: %v", err)
+	}
+	if data, _ := os.ReadFile(bad); string(data) != "odd list" {
+		t.Errorf("a refused .p5z changed: %q", data)
+	}
+
+	// not while a queue or a tool runs
+	a.queue = &queue{}
+	if _, err := a.DropDumpBackups(p5z, key); !errors.Is(err, errBusy) {
+		t.Errorf("with a queue: %v", err)
+	}
+	a.queue = nil
+	_, done, err := a.startTool()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.DropDumpBackups(p5z, key); !errors.Is(err, errBusy) {
+		t.Errorf("with a tool: %v", err)
+	}
+	done()
+	if data, _ := os.ReadFile(p5z); string(data) != "a .p5z+dropped" {
+		t.Errorf("the .p5z changed while busy: %q", data)
 	}
 }

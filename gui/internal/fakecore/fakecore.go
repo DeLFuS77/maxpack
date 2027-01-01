@@ -61,6 +61,10 @@ import (
 //   - "mostly": as "grows", but update refuses with error "mostly_changed" unless given --force, and add of a
 //     folder named dlc_emu refuses with error "emu_taken" (file "fakelib/libSceAppContent.sprx") unless given
 //     --replace. In both, add of a folder named dlc_emu says "emu_files":3.
+//   - "drops": drop-backups appends "+dropped" to the .p5z it is given and says it removed 2 dump backups, as the real
+//     one says it; of a file whose name starts with "none" it removes none and writes nothing; one whose name starts
+//     with "busy" is refused with error "busy", and one whose name starts with "bad" with what the real one says on
+//     stderr of a list it cannot write again (error "io"); exit 1 for both. Each call goes to CallsEnv when set.
 //   - "grows-verify-waits": as "grows", but verify tells some progress and waits for cancel, then ends
 //     as cancelled.
 //   - "sends": send --drives lists two drives, and send of a .p5z tells the progress of its bytes and of
@@ -395,6 +399,8 @@ func run(mode string, args []string) int {
 		return 0
 	case "compacts", "compacts-bad-verify", "compacts-waits", "compacts-verify-waits":
 		return compacts(mode, args)
+	case "drops":
+		return drops(args)
 	case "sends", "sends-waits":
 		if len(args) > 0 && args[0] == "send" {
 			return send(mode, args)
@@ -832,4 +838,46 @@ func pauses(args []string) int {
 	}
 	fmt.Println(`{"event":"result","ok":false,"error":"cancelled"}`)
 	return 130
+}
+
+// drops is the mode "drops" (see Env).
+func drops(args []string) int {
+	if path := os.Getenv(CallsEnv); path != "" {
+		if f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
+			fmt.Fprintln(f, strings.Join(args, "	"))
+			f.Close()
+		}
+	}
+	if len(args) < 2 || args[0] != "drop-backups" {
+		fmt.Fprintln(os.Stderr, "error: not drop-backups:", args)
+		return 2
+	}
+	name := filepath.Base(args[1])
+	switch {
+	case strings.HasPrefix(name, "busy"):
+		fmt.Fprintln(os.Stderr, "error: another program has", args[1], "open: try again in a moment")
+		fmt.Println(`{"event":"result","ok":false,"error":"busy"}`)
+		return 1
+	case strings.HasPrefix(name, "bad"):
+		fmt.Fprintln(os.Stderr, "error: the dump tool's list (ampr_emu.index) cannot be written again without its dump "+
+			"backups: invalid ampr_emu.index: two rows differ only in case")
+		fmt.Println(`{"event":"result","ok":false,"error":"io"}`)
+		return 1
+	case strings.HasPrefix(name, "none"):
+		fmt.Println(`{"event":"result","ok":true,"removed":0,"nothing":true,"added_bytes":0,"par2":false,"journal_left":false}`)
+		return 0
+	}
+	f, err := os.OpenFile(args[1], os.O_APPEND|os.O_WRONLY, 0)
+	if err == nil {
+		_, err = f.WriteString("+dropped")
+		f.Close()
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		return 1
+	}
+	_, par2Err := os.Stat(args[1] + ".par2")
+	fmt.Printf("{\"event\":\"result\",\"ok\":true,\"removed\":2,\"nothing\":false,\"added_bytes\":8,\"par2\":%t,\"journal_left\":false}\n",
+		par2Err == nil)
+	return 0
 }

@@ -563,6 +563,18 @@ texts.ko = {
   backupsHide: "세부 정보에서 빼기",
   backupsHideHint: "이 파일에만 적용됩니다. 파일 자체는 바뀌지 않습니다.",
   backupsShowAgain: "덤프 백업 다시 보기",
+  // #9: Remove from the file…, for a .p5z: the dump backups go from the list it keeps
+  dropCard: "파일에서 제거…",
+  dropCardHint: "어떤 프로그램에도 더 이상 표시되지 않습니다.",
+  dropBusy: "제거하는 중…",
+  dropTitle: n => (n === 1 ? "파일에서 백업을 제거할까요?" : "파일에서 백업 " + n + "개를 제거할까요?"),
+  dropText: name => "「" + name + "」 안에 있는 파일 목록에서 삭제됩니다. 게임은 바뀌지 않고 똑같이 플레이됩니다. 몇 초 걸립니다.",
+  dropNote: "그 후에 압축을 풀면 그 목록은 원래 덤프의 목록과 더 이상 같지 않습니다.",
+  dropKeep: "그대로 두기",
+  dropGo: "파일에서 제거",
+  dropDone: (name, n) => name + ": 파일에서 백업 " + n + "개를 제거했습니다",
+  dropRepairRemoved: "복구 데이터는 이전 상태의 파일 것이어서 삭제했습니다. 검증에서 다시 추가하세요.",
+  dropRepairStale: "복구 데이터가 더 이상 이 파일과 맞지 않으며 삭제하지 못했습니다.",
   // DLC: they go inside their game in Compress, and Details says what a .p5z carries
   kindDlc: "DLC",
   kindDlcLicense: "DLC(라이선스만)",

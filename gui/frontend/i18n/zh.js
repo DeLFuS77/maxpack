@@ -563,6 +563,18 @@ texts.zh = {
   backupsHide: "从详情中移除",
   backupsHideHint: "仅针对此文件。文件本身不会改变。",
   backupsShowAgain: "重新显示转储的备份",
+  // #9: Remove from the file…, for a .p5z: the dump backups go from the list it keeps
+  dropCard: "从文件中移除…",
+  dropCardHint: "它们不会再出现在任何程序中。",
+  dropBusy: "正在移除…",
+  dropTitle: n => (n === 1 ? "要从文件中移除这个备份吗？" : "要从文件中移除这 " + n + " 个备份吗？"),
+  dropText: name => "它们会从「" + name + "」内部携带的文件列表中删除。游戏不会改变，玩法也一样。只需几秒钟。",
+  dropNote: "之后解包时，这个列表将不再与原始转储的列表完全相同。",
+  dropKeep: "保持原样",
+  dropGo: "从文件中移除",
+  dropDone: (name, n) => name + "：已从文件中移除 " + n + " 个备份",
+  dropRepairRemoved: "它的修复数据属于原来的文件，已被删除：请在“校验”中重新添加。",
+  dropRepairStale: "它的修复数据已不再与它相符，且无法删除。",
   // DLC: they go inside their game in Compress, and Details says what a .p5z carries
   kindDlc: "DLC",
   kindDlcLicense: "DLC（仅许可证）",

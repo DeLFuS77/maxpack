@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -338,5 +339,113 @@ func TestPageDetailsHideBackups(t *testing.T) {
   buttons().find(e => e.textContent === "See the 2").listeners.click();
   if (!hide.hidden) say("offered with no key");
   if (facts.lastChild.className !== "path-fact") say("no key, a foot: " + said());
+`)
+}
+
+// TestPageDetailsDropBackups (#9): next to Remove from Details, for a .p5z only, Remove from the file… with its note; it
+// asks first (the count, the game's name, Leave it / Remove from the file), then the window takes them out of the file
+// (DropDumpBackups, by its path and the key of what was removed from Details), says how many in a toast and reads the
+// card again. While it runs the button says so and cannot be pressed again; a refusal is said in a toast, and nothing
+// is asked while a queue runs.
+func TestPageDetailsDropBackups(t *testing.T) {
+	page, err := os.ReadFile(filepath.Join("frontend", "index.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(page), `<button class="to-hide-backups" hidden></button><button class="to-drop-backups" hidden></button>`) {
+		t.Error("the card has no Remove from the file… button after Remove from Details")
+	}
+	found := regexp.MustCompile(`(?s)<dialog id="drop-dialog"([^>]*)>(.*?)</dialog>`).FindStringSubmatch(string(page))
+	if found == nil {
+		t.Fatal("no dialog of Remove from the file…")
+	}
+	for _, want := range []string{`id="drop-title-text"`, `id="drop-text"`, `id="drop-note"`, `value="cancel"`, `value="drop"`, `data-t="dropKeep"`, `data-t="dropGo"`} {
+		if !strings.Contains(found[2], want) {
+			t.Errorf("the dialog has no %s", want)
+		}
+	}
+	runPage(t, `
+  const facts = makeElementOf("dl"), hide = makeElementOf("button"), drop = makeElementOf("button"), card = makeElementOf("div");
+  function makeElementOf(tag) { const e = document.createElement(tag); e.tagName = tag.toUpperCase(); return e; }
+  hide.hidden = drop.hidden = true;
+  const tr = { querySelector: selector => ({ ".facts": facts, ".to-hide-backups": hide, ".to-drop-backups": drop, ".card-actions": card })[selector] || document.createElement("div") };
+  const settle = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
+  const c = { Checkable: true, Source: "dump_index", Listed: 95, Present: 95, Missing: 0, SizeMismatch: 0, MissingPaths: [], MismatchPaths: [],
+    DumpBackups: 2, BackupPaths: ["Media/config.ini.bak", "eboot_decrypted.self.bak_20261212_101500"] };
+  const game = { Name: "Iron Harbor", TitleID: "PPSA10002", Kind: "p5z", Path: "D:/Games/Iron Harbor.p5z", OriginalSize: 10, Completeness: c,
+    BackupsKey: "p5z:00112233445566778899aabbccddeeff", BackupsPrint: "2:0011", BackupsHidden: false };
+  const row = { section: "details", game, path: game.Path, tr, repair: null, state: "", detail: "", warnings: [], openLists: { game, BackupPaths: true } };
+  state.lists.details.push(row);
+  paintHideBackups(row);
+  if (drop.hidden || drop.textContent !== "Remove from the file…" || drop.dataset.hint !== "They stop showing in any app.")
+    say("the button: " + drop.hidden + " " + drop.textContent + " / " + drop.dataset.hint);
+  // with the list folded, or for a folder or an image, it is not offered
+  row.openLists.BackupPaths = false;
+  paintHideBackups(row);
+  if (!drop.hidden) say("offered with the list folded");
+  row.openLists.BackupPaths = true;
+  row.game = Object.assign({}, game, { Kind: "folder" });
+  row.openLists.game = row.game;
+  paintHideBackups(row);
+  if (!drop.hidden || hide.hidden) say("for a folder: " + drop.hidden + " " + hide.hidden);
+  row.game = game;
+  row.openLists = { game, BackupPaths: true };
+  // the dialog's texts
+  if (t("dropTitle")(2) !== "Remove the 2 backups from the file?" || t("dropTitle")(1) !== "Remove the backup from the file?") say("title: " + t("dropTitle")(2) + " / " + t("dropTitle")(1));
+  if (!t("dropText")("Iron Harbor").includes("Iron Harbor")) say("text: " + t("dropText")("Iron Harbor"));
+  if (t("dropDone")("Iron Harbor", 2) !== "Iron Harbor: 2 backups removed from the file" || t("dropDone")("Iron Harbor", 1) !== "Iron Harbor: 1 backup removed from the file")
+    say("done: " + t("dropDone")("Iron Harbor", 2));
+  // asked, and left as it was
+  let asked = "";
+  ask = dialog => { asked = $("drop-title-text").textContent + " | " + $("drop-text").textContent + " | " + $("drop-note").textContent; return Promise.resolve("cancel"); };
+  calls.length = 0;
+  await dropBackupsRow(row);
+  if (asked !== t("dropTitle")(2) + " | " + t("dropText")("Iron Harbor") + " | " + t("dropNote")) say("asked: " + asked);
+  if (calls.some(call => call.startsWith("DropDumpBackups"))) say("dropped when left: " + calls.join(" ; "));
+  // done: the toast, the card read again
+  ask = () => Promise.resolve("drop");
+  let finish;
+  window.go.main.App = new Proxy({}, { get: (_, name) => async (...args) => {
+    calls.push(name + (args.length ? " " + JSON.stringify(args) : ""));
+    if (name === "DropDumpBackups") return new Promise(resolve => { finish = resolve; });
+    return name === "Details" ? game : null;
+  } });
+  calls.length = 0;
+  const going = dropBackupsRow(row);
+  await settle();
+  if (!calls.includes("DropDumpBackups " + JSON.stringify([game.Path, game.BackupsKey]))) say("the window was asked: " + calls.join(" ; "));
+  if (!drop.disabled || drop.textContent !== "Removing…") say("while it runs: " + drop.disabled + " " + drop.textContent);
+  await dropBackupsRow(row);
+  if (calls.filter(call => call.startsWith("DropDumpBackups")).length !== 1) say("pressed twice: " + calls.join(" ; "));
+  finish({ Removed: 2, RepairRemoved: false, RepairStale: false });
+  await going;
+  await settle();
+  if (elements.toast.textContent !== t("dropDone")("Iron Harbor", 2)) say("the toast: " + elements.toast.textContent);
+  if (drop.disabled || drop.textContent !== "Remove from the file…") say("after: " + drop.disabled + " " + drop.textContent);
+  if (!calls.some(call => call.startsWith("Details " + JSON.stringify([game.Path])))) say("the card was not read again: " + calls.join(" ; "));
+  // its repair data, of the file as it was: deleted, or not, and said
+  for (const [done, key] of [[{ Removed: 2, RepairRemoved: true }, "dropRepairRemoved"], [{ Removed: 2, RepairStale: true }, "dropRepairStale"]]) {
+    window.go.main.App = new Proxy({}, { get: (_, name) => async () => name === "DropDumpBackups" ? done : name === "Details" ? game : null });
+    await dropBackupsRow(row);
+    if (elements.toast.textContent !== t("dropDone")("Iron Harbor", 2) + " " + t(key)) say("the toast with repair data: " + elements.toast.textContent);
+  }
+  // refused: the engine's code, or its words
+  window.go.main.App = new Proxy({}, { get: (_, name) => async () => { if (name === "DropDumpBackups") throw new Error("busy"); return name === "Details" ? game : null; } });
+  await dropBackupsRow(row);
+  if (elements.toast.textContent !== t("detail_busy")) say("busy: " + elements.toast.textContent);
+  window.go.main.App = new Proxy({}, { get: (_, name) => async () => { if (name === "DropDumpBackups") throw new Error("the list cannot be written again"); return name === "Details" ? game : null; } });
+  await dropBackupsRow(row);
+  if (elements.toast.textContent !== "the list cannot be written again") say("refused: " + elements.toast.textContent);
+  window.go.main.App = new Proxy({}, { get: (_, name) => async () => { if (name === "DropDumpBackups") throw new Error("busy: a queue or a measure is at work"); return name === "Details" ? game : null; } });
+  await dropBackupsRow(row);
+  if (elements.toast.textContent !== t("toolBusy")) say("a tool at work: " + elements.toast.textContent);
+  // a queue at work: not asked
+  state.busy = true;
+  asked = "";
+  ask = () => { asked = "yes"; return Promise.resolve("drop"); };
+  await dropBackupsRow(row);
+  paintHideBackups(row);
+  if (asked || !drop.disabled) say("with a queue at work: " + asked + " " + drop.disabled);
+  state.busy = false;
 `)
 }

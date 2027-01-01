@@ -563,6 +563,18 @@ texts.en = {
   backupsHide: "Remove from Details",
   backupsHideHint: "Only for this file. The file itself doesn't change.",
   backupsShowAgain: "Show the dump backups again",
+  // #9: Remove from the file…, for a .p5z: the dump backups go from the list it keeps
+  dropCard: "Remove from the file…",
+  dropCardHint: "They stop showing in any app.",
+  dropBusy: "Removing…",
+  dropTitle: n => (n === 1 ? "Remove the backup from the file?" : "Remove the " + n + " backups from the file?"),
+  dropText: name => "They are deleted from the list of files that “" + name + "” carries inside. The game does not change and plays the same. It takes a few seconds.",
+  dropNote: "Afterwards, when it is unpacked, that list is no longer identical to the one of the original dump.",
+  dropKeep: "Leave it",
+  dropGo: "Remove from the file",
+  dropDone: (name, n) => name + ": " + (n === 1 ? "1 backup" : n + " backups") + " removed from the file",
+  dropRepairRemoved: "Its repair data were of the file as it was and were deleted: add them again in Verify.",
+  dropRepairStale: "Its repair data no longer match it and could not be deleted.",
   // DLC: they go inside their game in Compress, and Details says what a .p5z carries
   kindDlc: "DLC",
   kindDlcLicense: "DLC, license only",

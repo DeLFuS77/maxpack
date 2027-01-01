@@ -563,6 +563,18 @@ texts.fr = {
   backupsHide: "Retirer des Détails",
   backupsHideHint: "Pour ce fichier seulement. Le fichier lui-même ne change pas.",
   backupsShowAgain: "Afficher de nouveau les copies de sauvegarde du dump",
+  // #9: Remove from the file…, for a .p5z: the dump backups go from the list it keeps
+  dropCard: "Retirer du fichier…",
+  dropCardHint: "Elles n’apparaissent plus dans aucun programme.",
+  dropBusy: "Retrait…",
+  dropTitle: n => (n === 1 ? "Retirer la copie du fichier ?" : "Retirer les " + n + " copies du fichier ?"),
+  dropText: name => "Elles sont supprimées de la liste de fichiers que « " + name + " » contient. Le jeu ne change pas et se joue de la même façon. Cela prend quelques secondes.",
+  dropNote: "Ensuite, une fois décompressé, cette liste n’est plus identique à celle du dump d’origine.",
+  dropKeep: "Laisser",
+  dropGo: "Retirer du fichier",
+  dropDone: (name, n) => name + " : " + (n === 1 ? "1 copie retirée" : n + " copies retirées") + " du fichier",
+  dropRepairRemoved: "Ses données de réparation étaient celles du fichier tel qu’il était et ont été supprimées : ajoutez-les de nouveau dans Vérifier.",
+  dropRepairStale: "Ses données de réparation ne lui correspondent plus et n’ont pas pu être supprimées.",
   // DLC: they go inside their game in Compress, and Details says what a .p5z carries
   kindDlc: "DLC",
   kindDlcLicense: "DLC, licence seule",

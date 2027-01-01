@@ -563,6 +563,18 @@ texts.es = {
   backupsHide: "Quitar de Detalles",
   backupsHideHint: "Solo para este archivo. El archivo no cambia.",
   backupsShowAgain: "Volver a mostrar las copias del volcado",
+  // #9: Remove from the file…, for a .p5z: the dump backups go from the list it keeps
+  dropCard: "Quitar del archivo…",
+  dropCardHint: "Las copias dejan de salir en cualquier programa.",
+  dropBusy: "Quitando…",
+  dropTitle: n => (n === 1 ? "¿Quitar la copia del archivo?" : "¿Quitar las " + n + " copias del archivo?"),
+  dropText: name => "Se borran de la lista de archivos que lleva dentro «" + name + "». El juego no cambia y se sigue jugando igual. Tarda unos segundos.",
+  dropNote: "Después, al desempaquetarlo, esa lista ya no es idéntica a la del volcado original.",
+  dropKeep: "Dejarlo",
+  dropGo: "Quitar del archivo",
+  dropDone: (name, n) => name + ": " + (n === 1 ? "1 copia quitada" : n + " copias quitadas") + " del archivo",
+  dropRepairRemoved: "Sus datos de reparación eran del archivo tal como estaba y se han borrado: vuelve a añadirlos en Verificar.",
+  dropRepairStale: "Sus datos de reparación ya no le corresponden y no se pudieron borrar.",
   // DLC: they go inside their game in Compress, and Details says what a .p5z carries
   kindDlc: "DLC",
   kindDlcLicense: "DLC, solo licencia",

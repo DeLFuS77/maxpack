@@ -3,8 +3,10 @@
 package main
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -14,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/DeLFuS77/maxpack/gui/core"
+	"github.com/DeLFuS77/maxpack/gui/internal/par2"
 	"github.com/DeLFuS77/maxpack/gui/jobs"
 	"github.com/DeLFuS77/maxpack/gui/settings"
 )
@@ -127,6 +130,84 @@ func (a *App) ShowDumpBackups(key string) error {
 	}
 	saved.HiddenDumpBackups = hidden
 	return settings.Save(saved)
+}
+
+// DroppedBackups is what Remove from the file… did (#9): how many dump backups left the list of the .p5z, and what became
+// of the repair data that were its own before: they are of the file as it was and can no longer check or repair it (it
+// grew), so they are deleted (RepairRemoved: Verify's Add repair data makes them again), or could not be (RepairStale).
+type DroppedBackups struct {
+	Removed       uint64
+	RepairRemoved bool
+	RepairStale   bool
+}
+
+// DropDumpBackups is Remove from the file… (#9): the engine takes the dump backups out of the dump tool's list the .p5z at
+// path keeps (maxpack drop-backups), by appending the new list to it; the game does not change, and with none to take
+// out nothing is written. It is not verified again (the engine checks what it copies and writes one small record, and
+// the game's data are not touched), so it takes seconds. Then what was removed from Details of the file of key is moot and goes. It takes the one place
+// a tool has, so no queue starts meanwhile, and an estimate reading the file gives way first: errBusy while a queue or
+// another tool runs. A refusal of the engine is its code ("busy": another program holds the .p5z), or what it said.
+func (a *App) DropDumpBackups(path, key string) (DroppedBackups, error) {
+	engine, err := a.engine()
+	if err != nil {
+		return DroppedBackups{}, err
+	}
+	if err := a.engineIdle(); err != nil {
+		return DroppedBackups{}, err
+	}
+	ctx, done, err := a.startTool()
+	if err != nil {
+		return DroppedBackups{}, err
+	}
+	defer done()
+	before := par2.Inspect(path)
+	var said bytes.Buffer
+	result, _, err := core.RunWith(ctx, engine, []string{"drop-backups", path}, core.RunOptions{Stderr: &said}, nil)
+	if err != nil {
+		return DroppedBackups{}, err
+	}
+	if ok, _ := result.Raw["ok"].(bool); !ok {
+		code, _ := result.Raw["error"].(string)
+		if code != "" && code != "io" {
+			return DroppedBackups{}, errors.New(code)
+		}
+		if words := lastError(said.String()); words != "" {
+			return DroppedBackups{}, errors.New(words)
+		}
+		return DroppedBackups{}, errors.New("drop-backups failed")
+	}
+	removed, _ := result.Raw["removed"].(float64)
+	out := DroppedBackups{Removed: uint64(removed)}
+	if out.Removed == 0 {
+		return out, nil
+	}
+	a.log("Dump backups removed from the file: " + strconv.FormatUint(out.Removed, 10) + ", " + path)
+	if before.State == par2.StateMatch {
+		out.RepairRemoved = true
+		for _, file := range par2.Files(path) {
+			if err := os.Remove(file); err != nil && !errors.Is(err, os.ErrNotExist) {
+				out.RepairRemoved, out.RepairStale = false, true
+			}
+		}
+		if out.RepairRemoved {
+			a.log("Repair data of the .p5z as it was deleted: " + path)
+		}
+	}
+	if key != "" {
+		a.ShowDumpBackups(key) // nothing is left to hide
+	}
+	return out, nil
+}
+
+// lastError is the last "error: " line the engine wrote on stderr, without it.
+func lastError(stderr string) string {
+	said := ""
+	for _, line := range strings.FieldsFunc(stderr, func(r rune) bool { return r == '\n' || r == '\r' }) {
+		if rest, ok := strings.CutPrefix(line, "error: "); ok {
+			said = strings.TrimSpace(rest)
+		}
+	}
+	return said
 }
 
 // compactCarrier is what a queue of Compact tells of each .p5z (jobs.Runner.OnCompact): the copy of a .p5z has a new

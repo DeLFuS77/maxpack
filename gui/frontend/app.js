@@ -266,6 +266,7 @@ function newRow(path, section) {
   tr.querySelector(".to-update").addEventListener("click", () => growRow(row, "update"));
   tr.querySelector(".to-compact").addEventListener("click", () => compactRow(row));
   tr.querySelector(".to-hide-backups").addEventListener("click", () => setBackupsHidden(row, true));
+  tr.querySelector(".to-drop-backups").addEventListener("click", () => dropBackupsRow(row));
   tr.querySelector(".to-compare").addEventListener("click", () => compareFromDetails(row));
   // the card of Details takes the game to Convert, where its To says what it becomes
   tr.querySelector(".to-convert").addEventListener("click", () => takeTo(row, "convert"));
@@ -1583,14 +1584,50 @@ function paintFacts(row) {
 // them (with a note under it: only for this file, which does not change)
 const canHideBackups = row => row.section === "details" && !!row.game && !!row.game.BackupsKey && !!row.game.BackupsPrint && !backupsHidden(row.game)
   && pathListsOf(row).some(list => list.key === "BackupPaths" && list.open);
+// #9: Remove from the file…, next to it and only for a .p5z: the backups go from the list the file keeps
+const canDropBackups = row => canHideBackups(row) && row.game.Kind === "p5z";
 function paintHideBackups(row) {
   const button = row.tr.querySelector(".to-hide-backups");
   if (!button) return;
   button.hidden = !canHideBackups(row);
   button.textContent = t("backupsHide");
   button.dataset.hint = t("backupsHideHint");
+  const drop = row.tr.querySelector(".to-drop-backups");
+  if (drop) {
+    drop.hidden = !canDropBackups(row) && !row.dropping;
+    drop.textContent = row.dropping ? t("dropBusy") : t("dropCard");
+    drop.dataset.hint = t("dropCardHint");
+    drop.disabled = state.busy || !!row.dropping;
+  }
   const card = row.tr.querySelector(".card-actions");
-  if (card && !button.hidden) card.hidden = false;
+  if (card && (!button.hidden || (drop && !drop.hidden))) card.hidden = false;
+}
+// Remove from the file…: asked first; then the window has the engine take the dump backups out of the list the .p5z
+// keeps (the game does not change), says how many in a toast and reads every card of that file again. One at a time,
+// never while a queue runs; a refusal is said in a toast (another program holding the file, a tool at work)
+async function dropBackupsRow(row) {
+  const game = row.game;
+  if (state.busy || row.dropping || !game || !canDropBackups(row)) return;
+  const count = Number(game.Completeness && game.Completeness.DumpBackups) || 0, name = game.Name || baseName(row.path);
+  $("drop-title-text").textContent = t("dropTitle")(count);
+  $("drop-text").textContent = t("dropText")(name);
+  $("drop-note").textContent = t("dropNote");
+  if (await ask($("drop-dialog")) !== "drop" || state.busy || row.dropping) return;
+  row.dropping = true;
+  paintHideBackups(row);
+  try {
+    const done = await go.call("DropDumpBackups", row.path, game.BackupsKey || "");
+    // the repair data it had were of the file as it was: deleted (Verify makes them again), or they could not be
+    const repair = done && done.RepairRemoved ? " " + t("dropRepairRemoved") : done && done.RepairStale ? " " + t("dropRepairStale") : "";
+    toast(t("dropDone")(name, Number(done && done.Removed) || 0) + repair);
+    for (const list of Object.values(state.lists)) for (const other of list) if (pathKey(other.path) === pathKey(row.path)) describe(other);
+  } catch (error) {
+    const said = message(error);
+    toast(/^busy:/.test(said) ? t("toolBusy") : /^[a-z][a-z0-9_]*$/.test(said) ? detailText(said) : said);
+  } finally {
+    row.dropping = false;
+    paintHideBackups(row);
+  }
 }
 // Remove from Details (hidden) and Show the dump backups again: the window keeps it in its settings, by the file; every
 // card of that file says it then (one with another list of them is not hidden: the window keeps the list seen last)

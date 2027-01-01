@@ -674,7 +674,7 @@
           <div class="list-warn" hidden></div>
           <div class="review" hidden><div class="review-head"></div><ul class="review-list"></ul></div>
           <dl class="facts" hidden></dl>
-          <div class="card-actions" hidden><button class="to-verify"></button><button class="to-convert"></button><button class="to-add-dlc"></button><button class="to-update"></button><button class="to-compact"></button><button class="to-hide-backups" hidden></button><button class="to-send"></button><button class="to-compare"></button></div>
+          <div class="card-actions" hidden><button class="to-verify"></button><button class="to-convert"></button><button class="to-add-dlc"></button><button class="to-update"></button><button class="to-compact"></button><button class="to-hide-backups" hidden></button><button class="to-drop-backups" hidden></button><button class="to-send"></button><button class="to-compare"></button></div>
           <div class="note" hidden></div>
           <button class="link report" hidden></button>
           <button class="link compare" hidden></button>
@@ -973,6 +973,14 @@
       <span><b data-t="compactElsewhere"></b></span></label>
   </div>
   <form method="dialog" class="dialog-actions"><button value="cancel" class="quiet" data-t="compactKeep"></button><button value="compact" class="primary" data-t="compactGo" autofocus></button></form>
+</dialog>
+
+<!-- Remove from the file… (#9): the dump backups go from the list the .p5z keeps; asked first -->
+<dialog id="drop-dialog" class="tool-dialog" aria-labelledby="drop-title" aria-describedby="drop-text">
+  <h2 id="drop-title"><span id="drop-title-text"></span></h2>
+  <p id="drop-text"></p>
+  <p class="muted" id="drop-note"></p>
+  <form method="dialog" class="dialog-actions"><button value="cancel" class="quiet" data-t="dropKeep" autofocus></button><button value="drop" class="primary" data-t="dropGo"></button></form>
 </dialog>
 
 <!-- Compare the levels on this PC: the engine packs a sample of the game at each level and tells

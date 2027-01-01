@@ -563,6 +563,18 @@ texts.ja = {
   backupsHide: "詳細から外す",
   backupsHideHint: "このファイルだけ。ファイル自体は変わりません。",
   backupsShowAgain: "ダンプのバックアップをもう一度表示",
+  // #9: Remove from the file…, for a .p5z: the dump backups go from the list it keeps
+  dropCard: "ファイルから削除…",
+  dropCardHint: "どのアプリにも表示されなくなります。",
+  dropBusy: "削除中…",
+  dropTitle: n => (n === 1 ? "バックアップをファイルから削除しますか？" : n + " 個のバックアップをファイルから削除しますか？"),
+  dropText: name => "「" + name + "」が内部に持つファイルの一覧から削除されます。ゲームは変わらず、同じように遊べます。数秒で終わります。",
+  dropNote: "その後、展開したとき、その一覧は元のダンプのものと同一ではなくなります。",
+  dropKeep: "そのままにする",
+  dropGo: "ファイルから削除",
+  dropDone: (name, n) => name + ": ファイルからバックアップを " + n + " 個削除しました",
+  dropRepairRemoved: "修復データは以前のファイルのものだったため削除しました。「検証」でもう一度追加してください。",
+  dropRepairStale: "修復データはもうこのファイルに合わず、削除できませんでした。",
   // DLC: they go inside their game in Compress, and Details says what a .p5z carries
   kindDlc: "DLC",
   kindDlcLicense: "DLC（ライセンスのみ）",

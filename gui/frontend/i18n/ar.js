@@ -566,6 +566,18 @@ texts.ar = {
   backupsHide: "إزالة من التفاصيل",
   backupsHideHint: "لهذا الملف فقط. الملف نفسه لا يتغيّر.",
   backupsShowAgain: "إظهار نسخ Dump الاحتياطية مرة أخرى",
+  // #9: Remove from the file…, for a .p5z: the dump backups go from the list it keeps
+  dropCard: "إزالة من الملف…",
+  dropCardHint: "لن تظهر بعد الآن في أي برنامج.",
+  dropBusy: "جارٍ الإزالة…",
+  dropTitle: n => (n === 1 ? "إزالة النسخة من الملف؟" : "إزالة " + arCount(n, "النسخة", "النسختين", "نسخ", "نسخة") + " من الملف؟"),
+  dropText: name => "تُحذف من قائمة الملفات التي يحملها «" + name + "» في داخله. اللعبة لا تتغيّر وتعمل كما كانت. يستغرق ذلك بضع ثوانٍ.",
+  dropNote: "بعد ذلك، عند فك ضغطه، لن تطابق تلك القائمة قائمة نسخة Dump الأصلية.",
+  dropKeep: "اتركه",
+  dropGo: "إزالة من الملف",
+  dropDone: (name, n) => name + ": أُزيلت من الملف " + arCount(n, "نسخة واحدة", "نسختان", "نسخ", "نسخة"),
+  dropRepairRemoved: "كانت بيانات الإصلاح الخاصة به للملف كما كان، وقد حُذفت: أضِفها من جديد في «تحقق».",
+  dropRepairStale: "لم تعد بيانات الإصلاح الخاصة به مطابقة له، وتعذّر حذفها.",
   // DLC: they go inside their game in Compress, and Details says what a .p5z carries
   kindDlc: "DLC",
   kindDlcLicense: "DLC، ترخيص فقط",

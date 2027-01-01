@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -725,6 +726,17 @@ func TestDetailsCompactsAP5z(t *testing.T) {
 	plans, err = a.Plan("details", []jobs.Item{item}, Choices{Options: jobs.Options{Mode: jobs.ModeCompact, Dest: other}})
 	if err != nil || plans[0].Out != filepath.Join(other, filepath.Base(p5z)) || plans[0].Block != "" {
 		t.Fatalf("to another folder: %+v %v", plans, err)
+	}
+	// Remove from the file… (#9) is the same Compact, with the dump backups out; no other queue takes them out
+	plans, err = a.Plan("details", []jobs.Item{item}, Choices{Options: jobs.Options{Mode: jobs.ModeCompact, DropBackups: true}})
+	if err != nil || !slices.Contains(plans[0].Args, "--drop-backups") || plans[0].Out != p5z {
+		t.Fatalf("Remove from the file…: %+v %v", plans, err)
+	}
+	if o, err := sectionOptions("details", jobs.Options{Mode: jobs.ModeUpdate, DropBackups: true}); err != nil || o.DropBackups {
+		t.Errorf("an update that drops them: %+v %v", o, err)
+	}
+	if o, err := sectionOptions("verify", jobs.Options{Mode: jobs.ModeVerify, DropBackups: true}); err != nil || o.DropBackups {
+		t.Errorf("a verify that drops them: %+v %v", o, err)
 	}
 	b := &App{fs: smallFS{root: dir}}
 	if short, err := b.Space("details", []jobs.Item{item}, Choices{Options: jobs.Options{Mode: jobs.ModeCompact}}); err != nil || len(short) != 1 {

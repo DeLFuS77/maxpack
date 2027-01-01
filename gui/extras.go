@@ -167,7 +167,7 @@ func (a *App) runQueue(ctx context.Context, q *queue) jobs.Summary {
 		OnRenamed: page.renamed,
 	}
 	if o.Mode == jobs.ModeCompact {
-		runner.OnCompact = compactCarrier(path)
+		runner.OnCompact = compactCarrier(path, o.DropBackups)
 	}
 	sum := runner.RunQueue(ctx, q.jobs, o)
 

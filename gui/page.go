@@ -394,6 +394,10 @@ func sectionOptions(section string, o jobs.Options) (jobs.Options, error) {
 	default:
 		return o, fmt.Errorf("the section %q does not do jobs", section)
 	}
+	// the dump backups go out of a .p5z's list only with Compact (Remove from the file…, #9)
+	if o.Mode != jobs.ModeCompact {
+		o.DropBackups = false
+	}
 	return o, nil
 }
 

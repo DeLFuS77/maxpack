@@ -339,6 +339,9 @@ type Options struct {
 	Console     string
 	Drive       string
 	ConsoleCode string `json:"-"`
+	// DropBackups, for ModeCompact (Remove from the file…, #9): the copy also has the dump backups out of the dump
+	// tool's list the .p5z keeps (--drop-backups)
+	DropBackups bool
 }
 
 // What becomes of the original of a game once its new one is checked (Options.Originals).

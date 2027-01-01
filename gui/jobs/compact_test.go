@@ -247,3 +247,64 @@ func TestCompactTellsWhereTheCopyIs(t *testing.T) {
 		t.Errorf("a copy that did not verify: %v", told)
 	}
 }
+
+// Remove from the file… (#9) is Compact with the dump backups out of the dump tool's list (--drop-backups): the same
+// clean copy, verified and then in the place of the .p5z, with repair data of its own again when it had some. With
+// no backups to remove the engine writes nothing, and the .p5z and its repair data stay as they were.
+func TestCompactDropsBackups(t *testing.T) {
+	t.Setenv(fakecore.Env, "compacts")
+	t.Setenv(fakecore.Par2Env, "makes")
+	dir := t.TempDir()
+	it := Item{Path: filepath.Join(dir, "Game.p5z"), Name: "Game", TitleID: "PPSA10001", Kind: "p5z", OriginalSize: 10_000}
+	if err := os.WriteFile(it.Path, []byte(strings.Repeat("game ", 80_000)+"+backup+backup"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := par2test.Write(it.Path, filepath.Base(it.Path), 4096, 5); err != nil {
+		t.Fatal(err)
+	}
+	o := Options{Mode: ModeCompact, DropBackups: true, Threads: 2}
+	plans := PlanCompact([]Item{it}, o, newFS())
+	if args := strings.Join(plans[0].Args, " "); args != "compact "+it.Path+" -o "+it.Path+TmpSuffix+" --threads 2 --drop-backups" {
+		t.Fatalf("its line: %v", plans[0].Args)
+	}
+	if p := PlanCompact([]Item{it}, Options{Mode: ModeCompact}, newFS())[0]; slices.Contains(p.Args, "--drop-backups") {
+		t.Errorf("Compact… alone: %v", p.Args)
+	}
+	rec := newRecorder()
+	sum := (&Runner{Core: os.Args[0], Par2: os.Args[0], OnItem: rec.item}).Run(context.Background(), plans, o)
+	if state, detail := rec.last(0); state != StateOK || detail != "compacted; repair_redone" ||
+		strings.Join(rec.states[0], ",") != "waiting,compacting,verifying,protecting,ok" {
+		t.Fatalf("%v %q", rec.states[0], detail)
+	}
+	if data, _ := os.ReadFile(it.Path); strings.Contains(string(data), "+backup") || !strings.HasPrefix(string(data), "game ") {
+		t.Errorf("not in its place: %.20q", data)
+	}
+	if info := par2.Inspect(it.Path); info.State != par2.StateMatch || info.Percent != 5 {
+		t.Errorf("its repair data now: %+v", info)
+	}
+	if sum.Done != 1 || sum.Saved == 0 {
+		t.Errorf("%+v", sum)
+	}
+
+	// again: nothing to remove, nothing written, nothing replaced
+	before, _ := os.ReadFile(it.Path)
+	rec = newRecorder()
+	sum = (&Runner{Core: os.Args[0], Par2: os.Args[0], OnItem: rec.item}).Run(context.Background(), PlanCompact([]Item{it}, o, newFS()), o)
+	if state, detail := rec.last(0); state != StateOK || detail != "no_backups" || strings.Join(rec.states[0], ",") != "waiting,compacting,ok" {
+		t.Errorf("nothing to remove: %v %q", rec.states[0], detail)
+	}
+	if after, _ := os.ReadFile(it.Path); string(after) != string(before) {
+		t.Error("the .p5z changed")
+	}
+	if info := par2.Inspect(it.Path); info.State != par2.StateMatch {
+		t.Errorf("its repair data: %+v", info)
+	}
+	for _, left := range []string{it.Path + TmpSuffix, it.Path + OldSuffix} {
+		if _, err := os.Stat(left); err == nil {
+			t.Errorf("left: %s", left)
+		}
+	}
+	if sum.Done != 1 || sum.Saved != 0 {
+		t.Errorf("nothing to remove: %+v", sum)
+	}
+}

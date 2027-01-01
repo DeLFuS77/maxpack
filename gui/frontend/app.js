@@ -1295,9 +1295,13 @@ async function compactRow(row) {
   startQueue("compact", [row], { Dest: dest });
 }
 // what a compacted .p5z ended as, in a toast: what it takes less now
+// (Remove from the file…: how many dump backups went, or that it had none)
 function compactSaid(job, summary) {
   const row = job.rows.find(one => one && one.state === "ok");
-  if (row) toast(t("compactDone")(row.game ? row.game.Name : baseName(row.path), size(summary.Saved || 0)));
+  if (!row) return;
+  const name = row.game ? row.game.Name : baseName(row.path);
+  if (!job.dropBackups) toast(t("compactDone")(name, size(summary.Saved || 0)));
+  else toast(row.detail === "no_backups" ? name + ": " + t("detail_no_backups") : t("dropDone")(name, Number(row.dropCount) || 0));
 }
 
 // ---- the reviewer of Details: what the window found of a game, each with the one button that does it --------------
@@ -1499,7 +1503,7 @@ function goodNote(row) {
   if (/^(repaired|repair_not_needed|sent|send_discarded|from_packed|from_packed_kept:\d+|files_skipped:\d+|not_stored:\d+|relaid)$/.test(row.detail)) return true;
   // and a .p5z compacted, in its place or to another folder, with its repair data made again
   return /^(grown|nothing_to_do)(; emu_added)?(; repair_redone)?(; name_kept)?$/.test(row.detail)
-    || /^(compacted|compacted_copy: [^;]+)(; repair_redone)?$/.test(row.detail);
+    || /^(compacted|compacted_copy: [^;]+)(; repair_redone)?$/.test(row.detail) || row.detail === "no_backups";
 }
 
 // the row button: DLC packages chosen go to Convert, and each one inside the game of its title ID
@@ -1594,42 +1598,30 @@ function paintHideBackups(row) {
   button.dataset.hint = t("backupsHideHint");
   const drop = row.tr.querySelector(".to-drop-backups");
   if (drop) {
-    drop.hidden = !canDropBackups(row) && !row.dropping;
-    drop.textContent = row.dropping ? t("dropBusy") : t("dropCard");
+    drop.hidden = !canDropBackups(row);
+    drop.textContent = t("dropCard");
     drop.dataset.hint = t("dropCardHint");
-    drop.disabled = state.busy || !!row.dropping;
+    drop.disabled = state.busy;
   }
   const card = row.tr.querySelector(".card-actions");
   if (card && (!button.hidden || (drop && !drop.hidden))) card.hidden = false;
 }
-// Remove from the file…: asked first; then the window has the engine take the dump backups out of the list the .p5z
-// keeps (the game does not change), says how many in a toast and reads every card of that file again. One at a time,
-// never while a queue runs; a refusal is said in a toast (another program holding the file, a tool at work)
-async function dropBackupsRow(row) {
+// Remove from the file…: asked first; then it is Compact… with the dump backups out of the list the .p5z keeps (the
+// game does not change): a queue of its own with its bar and its cancel, the clean copy verified and only then in the
+// place of the .p5z (it keeps its name), its repair data made again when it had some. Its end is said in a toast
+// (compactSaid) and every card of that file is read again; what was removed from Details of it goes then
+function dropBackupsRow(row) {
   const game = row.game;
-  if (state.busy || row.dropping || !game || !canDropBackups(row)) return;
+  if (state.busy || !game || !canDropBackups(row)) return;
   const count = Number(game.Completeness && game.Completeness.DumpBackups) || 0, name = game.Name || baseName(row.path);
   $("drop-title-text").textContent = t("dropTitle")(count);
   $("drop-text").textContent = t("dropText")(name);
   $("drop-note").textContent = t("dropNote");
-  if (await ask($("drop-dialog")) !== "drop" || state.busy || row.dropping) return;
-  row.dropping = true;
-  paintHideBackups(row);
-  try {
-    const done = await go.call("DropDumpBackups", row.path, game.BackupsKey || "");
-    // the repair data it had were of the file as it was: deleted (Verify makes them again), or they could not be
-    const repair = done && done.RepairRemoved ? " " + t("dropRepairRemoved") : done && done.RepairStale ? " " + t("dropRepairStale") : "";
-    toast(t("dropDone")(name, Number(done && done.Removed) || 0) + repair);
-    for (const list of Object.values(state.lists)) for (const other of list) if (pathKey(other.path) === pathKey(row.path)) describe(other);
-  } catch (error) {
-    const said = message(error);
-    // a code in the words Details says it with for a .p5z that grows (no room, FAT32's 4 GiB), else the engine's
-    const code = { no_space: "grow_no_space", too_big: "grow_too_big" }[said] || said;
-    toast(/^busy:/.test(said) ? t("toolBusy") : /^[a-z][a-z0-9_]*$/.test(code) ? detailText(code) : said);
-  } finally {
-    row.dropping = false;
-    paintHideBackups(row);
-  }
+  return ask($("drop-dialog")).then(answer => {
+    if (answer !== "drop" || state.busy) return;
+    row.dropCount = count;
+    return startQueue("compact", [row], { Dest: "", DropBackups: true });
+  });
 }
 // Remove from Details (hidden) and Show the dump backups again: the window keeps it in its settings, by the file; every
 // card of that file says it then (one with another list of them is not hidden: the window keeps the list seen last)
@@ -3472,7 +3464,7 @@ async function startQueue(kind, only, extra, auto) {
     }
     // the games left out are said in the list; the others wait for their turn
     for (const [row, detail] of skipped) { Object.assign(row, { state: "skipped", detail, out: "", outSize: 0, warnings: [], names: [] }); watchEnded(row); }
-    job = { section, mode: opts.Mode, repair: opts.Repair, dest: opts.Dest, runtime: opts.Runtime || builtInRuntime(), rows: going.map(n => rows[n]), shown: 0, rate: 0,
+    job = { section, mode: opts.Mode, dropBackups: !!opts.DropBackups, repair: opts.Repair, dest: opts.Dest, runtime: opts.Runtime || builtInRuntime(), rows: going.map(n => rows[n]), shown: 0, rate: 0,
       opts: Object.assign({}, opts, { Replace: [], Redo: [] }), deletes: opts.DeleteOriginals, early: {}, watched: !!auto, started: Date.now() };
     for (const n of going) {
       Object.assign(rows[n], { state: "waiting", detail: "", step: "", phase: "", offset: 0, done: 0, total: 0, out: "", outSize: 0, repairSize: 0, names: [],

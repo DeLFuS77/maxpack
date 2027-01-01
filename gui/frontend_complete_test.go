@@ -343,10 +343,9 @@ func TestPageDetailsHideBackups(t *testing.T) {
 }
 
 // TestPageDetailsDropBackups (#9): next to Remove from Details, for a .p5z only, Remove from the file… with its note; it
-// asks first (the count, the game's name, Leave it / Remove from the file), then the window takes them out of the file
-// (DropDumpBackups, by its path and the key of what was removed from Details), says how many in a toast and reads the
-// card again. While it runs the button says so and cannot be pressed again; a refusal is said in a toast, and nothing
-// is asked while a queue runs.
+// asks first (the count, the game's name, Leave it / Remove from the file), then starts a queue of Compact in its place
+// with the dump backups out (DropBackups), and its end says how many went, or that it had none. While a queue runs
+// the button cannot be pressed and nothing is asked.
 func TestPageDetailsDropBackups(t *testing.T) {
 	page, err := os.ReadFile(filepath.Join("frontend", "index.html"))
 	if err != nil {
@@ -396,59 +395,34 @@ func TestPageDetailsDropBackups(t *testing.T) {
   if (t("dropDone")("Iron Harbor", 2) !== "Iron Harbor: 2 backups removed from the file" || t("dropDone")("Iron Harbor", 1) !== "Iron Harbor: 1 backup removed from the file")
     say("done: " + t("dropDone")("Iron Harbor", 2));
   // asked, and left as it was
-  let asked = "";
+  let asked = "", queued = [];
+  startQueue = (...args) => { queued.push(JSON.stringify(args.slice(0, 1).concat([args[1].map(one => one.path)], args.slice(2)))); return Promise.resolve(); };
   ask = dialog => { asked = $("drop-title-text").textContent + " | " + $("drop-text").textContent + " | " + $("drop-note").textContent; return Promise.resolve("cancel"); };
-  calls.length = 0;
   await dropBackupsRow(row);
   if (asked !== t("dropTitle")(2) + " | " + t("dropText")("Iron Harbor") + " | " + t("dropNote")) say("asked: " + asked);
-  if (calls.some(call => call.startsWith("DropDumpBackups"))) say("dropped when left: " + calls.join(" ; "));
-  // done: the toast, the card read again
+  if (!t("dropText")("Iron Harbor").endsWith("It takes as long as Compact.")) say("how long: " + t("dropText")("Iron Harbor"));
+  if (queued.length) say("started when left: " + queued.join(" ; "));
+  // yes: a queue of Compact with the dump backups out, in its place
   ask = () => Promise.resolve("drop");
-  let finish;
-  window.go.main.App = new Proxy({}, { get: (_, name) => async (...args) => {
-    calls.push(name + (args.length ? " " + JSON.stringify(args) : ""));
-    if (name === "DropDumpBackups") return new Promise(resolve => { finish = resolve; });
-    return name === "Details" ? game : null;
-  } });
-  calls.length = 0;
-  const going = dropBackupsRow(row);
-  await settle();
-  if (!calls.includes("DropDumpBackups " + JSON.stringify([game.Path, game.BackupsKey]))) say("the window was asked: " + calls.join(" ; "));
-  if (!drop.disabled || drop.textContent !== "Removing…") say("while it runs: " + drop.disabled + " " + drop.textContent);
   await dropBackupsRow(row);
-  if (calls.filter(call => call.startsWith("DropDumpBackups")).length !== 1) say("pressed twice: " + calls.join(" ; "));
-  finish({ Removed: 2, RepairRemoved: false, RepairStale: false });
-  await going;
-  await settle();
+  if (queued.join(" ; ") !== JSON.stringify(["compact", [game.Path], { Dest: "", DropBackups: true }])) say("the queue: " + queued.join(" ; "));
+  if (row.dropCount !== 2) say("the count kept: " + row.dropCount);
+  // its end: how many went, or that it had none; good news either way
+  compactSaid({ rows: [Object.assign({}, row, { state: "ok", detail: "compacted; repair_redone" })], dropBackups: true }, { Saved: 4096 });
   if (elements.toast.textContent !== t("dropDone")("Iron Harbor", 2)) say("the toast: " + elements.toast.textContent);
-  if (drop.disabled || drop.textContent !== "Remove from the file…") say("after: " + drop.disabled + " " + drop.textContent);
-  if (!calls.some(call => call.startsWith("Details " + JSON.stringify([game.Path])))) say("the card was not read again: " + calls.join(" ; "));
-  // its repair data, of the file as it was: deleted, or not, and said
-  for (const [done, key] of [[{ Removed: 2, RepairRemoved: true }, "dropRepairRemoved"], [{ Removed: 2, RepairStale: true }, "dropRepairStale"]]) {
-    window.go.main.App = new Proxy({}, { get: (_, name) => async () => name === "DropDumpBackups" ? done : name === "Details" ? game : null });
-    await dropBackupsRow(row);
-    if (elements.toast.textContent !== t("dropDone")("Iron Harbor", 2) + " " + t(key)) say("the toast with repair data: " + elements.toast.textContent);
-  }
-  // refused: the engine's code, or its words
-  window.go.main.App = new Proxy({}, { get: (_, name) => async () => { if (name === "DropDumpBackups") throw new Error("busy"); return name === "Details" ? game : null; } });
-  await dropBackupsRow(row);
-  if (elements.toast.textContent !== t("detail_busy")) say("busy: " + elements.toast.textContent);
-  window.go.main.App = new Proxy({}, { get: (_, name) => async () => { if (name === "DropDumpBackups") throw new Error("no_space"); return name === "Details" ? game : null; } });
-  await dropBackupsRow(row);
-  if (elements.toast.textContent !== t("detail_grow_no_space")) say("no room: " + elements.toast.textContent);
-  window.go.main.App = new Proxy({}, { get: (_, name) => async () => { if (name === "DropDumpBackups") throw new Error("the list cannot be written again"); return name === "Details" ? game : null; } });
-  await dropBackupsRow(row);
-  if (elements.toast.textContent !== "the list cannot be written again") say("refused: " + elements.toast.textContent);
-  window.go.main.App = new Proxy({}, { get: (_, name) => async () => { if (name === "DropDumpBackups") throw new Error("busy: a queue or a measure is at work"); return name === "Details" ? game : null; } });
-  await dropBackupsRow(row);
-  if (elements.toast.textContent !== t("toolBusy")) say("a tool at work: " + elements.toast.textContent);
-  // a queue at work: not asked
+  compactSaid({ rows: [Object.assign({}, row, { state: "ok", detail: "no_backups" })], dropBackups: true }, { Saved: 0 });
+  if (elements.toast.textContent !== "Iron Harbor: " + t("detail_no_backups")) say("the toast with none: " + elements.toast.textContent);
+  if (!goodNote({ state: "ok", detail: "no_backups" }) || detailText("no_backups") !== t("detail_no_backups")) say("no_backups: " + detailText("no_backups"));
+  // a queue at work: not asked, and the button cannot be pressed
   state.busy = true;
   asked = "";
+  queued = [];
   ask = () => { asked = "yes"; return Promise.resolve("drop"); };
   await dropBackupsRow(row);
   paintHideBackups(row);
-  if (asked || !drop.disabled) say("with a queue at work: " + asked + " " + drop.disabled);
+  if (asked || queued.length || !drop.disabled) say("with a queue at work: " + asked + " " + queued.length + " " + drop.disabled);
   state.busy = false;
+  paintHideBackups(row);
+  if (drop.disabled) say("disabled after the queue");
 `)
 }

@@ -8,7 +8,8 @@ package jobs
 // keeps its name, or a file of the same name in another folder, where the .p5z stays as it was. If anything fails or
 // is cancelled, the copy goes and the .p5z is untouched. Repair data the .p5z had of its own protect it as it was:
 // replaced, they go with it and the copy gets its own of the same share; copied elsewhere, the copy gets its own and
-// the .p5z keeps its.
+// the .p5z keeps its. With o.DropBackups (Remove from the file…) the copy also has the dump backups out of the dump
+// tool's list the .p5z keeps; with none to remove the engine writes nothing and the .p5z stays as it is.
 
 import (
 	"context"
@@ -59,6 +60,9 @@ func PlanCompact(items []Item, o Options, fs FS) []Plan {
 		if o.Threads > 0 {
 			a = append(a, "--threads", strconv.Itoa(o.Threads))
 		}
+		if o.DropBackups {
+			a = append(a, "--drop-backups")
+		}
 		p.Args = a
 		if free, err := fs.Free(filepath.Dir(p.Out)); err == nil && p.Block == "" && p.Need > free {
 			p.Warnings = append(p.Warnings, "may_not_fit")
@@ -71,7 +75,8 @@ func PlanCompact(items []Item, o Options, fs FS) []Plan {
 // compactOne copies a .p5z without the room it does not use, verifies the copy and only then puts it in its place
 // (see PlanCompact). It ends "compacted" when the copy replaced the .p5z, "compacted_copy: <path>" when it went to
 // another folder, with "repair_redone" when the copy got repair data as the .p5z had. What it saved is what the copy
-// takes less than the .p5z. The .p5z is replaced only while it is still the file that was copied (its size and date):
+// takes less than the .p5z. With o.DropBackups and no dump backups to remove, the engine writes no copy: it ends
+// "no_backups" and nothing changes. The .p5z is replaced only while it is still the file that was copied (its size and date):
 // one that changed meanwhile stays, and the copy goes ("changed_meanwhile").
 func (r *Runner) compactOne(ctx context.Context, i int, p Plan, o Options) outcome {
 	fail := func(state, detail string) outcome { return outcome{state: state, detail: detail} }
@@ -114,6 +119,10 @@ func (r *Runner) compactOne(ctx context.Context, i int, p Plan, o Options) outco
 	_, ok, failure := r.engine(ctx, i, p.Args, o, hide)
 	if !ok {
 		return fail(endState(false, failure), discard(failure))
+	}
+	if _, err := os.Stat(p.Tmp); o.DropBackups && errors.Is(err, os.ErrNotExist) {
+		r.log("No dump backups to remove: %s", source)
+		return outcome{state: StateOK, detail: "no_backups"}
 	}
 	r.item(i, StateVerifying, "")
 	if _, ok, failure = r.engine(ctx, i, []string{"verify", p.Tmp}, o, nil); !ok {

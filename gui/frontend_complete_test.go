@@ -433,6 +433,9 @@ func TestPageDetailsDropBackups(t *testing.T) {
   window.go.main.App = new Proxy({}, { get: (_, name) => async () => { if (name === "DropDumpBackups") throw new Error("busy"); return name === "Details" ? game : null; } });
   await dropBackupsRow(row);
   if (elements.toast.textContent !== t("detail_busy")) say("busy: " + elements.toast.textContent);
+  window.go.main.App = new Proxy({}, { get: (_, name) => async () => { if (name === "DropDumpBackups") throw new Error("no_space"); return name === "Details" ? game : null; } });
+  await dropBackupsRow(row);
+  if (elements.toast.textContent !== t("detail_grow_no_space")) say("no room: " + elements.toast.textContent);
   window.go.main.App = new Proxy({}, { get: (_, name) => async () => { if (name === "DropDumpBackups") throw new Error("the list cannot be written again"); return name === "Details" ? game : null; } });
   await dropBackupsRow(row);
   if (elements.toast.textContent !== "the list cannot be written again") say("refused: " + elements.toast.textContent);

@@ -1623,7 +1623,9 @@ async function dropBackupsRow(row) {
     for (const list of Object.values(state.lists)) for (const other of list) if (pathKey(other.path) === pathKey(row.path)) describe(other);
   } catch (error) {
     const said = message(error);
-    toast(/^busy:/.test(said) ? t("toolBusy") : /^[a-z][a-z0-9_]*$/.test(said) ? detailText(said) : said);
+    // a code in the words Details says it with for a .p5z that grows (no room, FAT32's 4 GiB), else the engine's
+    const code = { no_space: "grow_no_space", too_big: "grow_too_big" }[said] || said;
+    toast(/^busy:/.test(said) ? t("toolBusy") : /^[a-z][a-z0-9_]*$/.test(code) ? detailText(code) : said);
   } finally {
     row.dropping = false;
     paintHideBackups(row);

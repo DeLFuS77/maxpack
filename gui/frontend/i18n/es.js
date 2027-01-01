@@ -771,6 +771,7 @@ texts.es = {
   detail_send_console_stopped: "se paró en la consola, que guarda lo que llegó: envíalo otra vez para seguir",
   detail_send_stalled: "nada se movió en la consola en 5 minutos: guarda lo que llegó; envíalo otra vez para seguir",
   detail_send_write_error: "la consola no pudo escribirlo en ese disco, una y otra vez: ¿está lleno, protegido contra escritura o fallando?",
+  detail_send_source_changed: "el archivo cambió en este PC mientras se enviaba: envíalo otra vez cuando nada lo esté cambiando",
   detail_send_discarded: "se borró lo que llegó a la consola",
   detail_send_no_space_kept: "ese disco de la consola no tiene sitio libre suficiente, y lo que llegó antes sigue ahí ocupando espacio: Borrar lo que llegó a la consola lo libera",
   detail_send_slept: "este PC se suspendió mientras enviaba: la consola guarda lo que llegó; envíalo otra vez para seguir",

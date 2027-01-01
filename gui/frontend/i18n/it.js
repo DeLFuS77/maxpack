@@ -771,6 +771,7 @@ texts.it = {
   detail_send_console_stopped: "fermato sulla console, che tiene ciò che è arrivato: invialo di nuovo per continuare",
   detail_send_stalled: "niente si è mosso sulla console per 5 minuti: tiene ciò che è arrivato; invialo di nuovo per continuare",
   detail_send_write_error: "la console non è riuscita a scriverlo su quel disco, più volte: è pieno, protetto da scrittura o guasto?",
+  detail_send_source_changed: "il file è cambiato su questo PC mentre veniva inviato: invialo di nuovo quando niente lo sta più modificando",
   detail_send_discarded: "ciò che era arrivato sulla console è stato eliminato",
   detail_send_no_space_kept: "quel disco della console non ha abbastanza spazio libero, e ciò che ne era arrivato prima è ancora lì e occupa spazio: Elimina ciò che è arrivato sulla console lo libera",
   detail_send_slept: "questo PC è andato in sospensione durante l'invio: la console tiene ciò che è arrivato; invialo di nuovo per continuare",

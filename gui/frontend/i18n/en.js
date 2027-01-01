@@ -771,6 +771,7 @@ texts.en = {
   detail_send_console_stopped: "stopped on the console, which keeps what arrived: send it again to go on",
   detail_send_stalled: "nothing moved on the console for 5 minutes: it keeps what arrived; send it again to go on",
   detail_send_write_error: "the console could not write it to that drive, again and again: is it full, read-only or failing?",
+  detail_send_source_changed: "the file changed on this PC while it was being sent: send it again once nothing is changing it",
   detail_send_discarded: "what arrived on the console was deleted",
   detail_send_no_space_kept: "that drive of the console does not have enough free space, and what arrived of it before is still there, taking room: Delete what arrived on the console frees it",
   detail_send_slept: "this PC slept while it was sending: the console keeps what arrived; send it again to go on",

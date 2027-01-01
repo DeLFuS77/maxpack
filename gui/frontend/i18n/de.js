@@ -771,6 +771,7 @@ texts.de = {
   detail_send_console_stopped: "an der Konsole angehalten, die das Angekommene behält: Senden Sie es erneut, um fortzufahren",
   detail_send_stalled: "5 Minuten lang hat sich auf der Konsole nichts bewegt: Sie behält das Angekommene; senden Sie es erneut, um fortzufahren",
   detail_send_write_error: "die Konsole konnte es immer wieder nicht auf dieses Laufwerk schreiben: Ist es voll, schreibgeschützt oder defekt?",
+  detail_send_source_changed: "die Datei hat sich auf diesem PC geändert, während sie gesendet wurde: Senden Sie sie erneut, sobald nichts sie mehr ändert",
   detail_send_discarded: "das auf der Konsole Angekommene wurde gelöscht",
   detail_send_no_space_kept: "auf diesem Laufwerk der Konsole ist nicht genug Platz frei, und was vorher davon ankam, liegt noch dort und belegt Platz: Auf der Konsole Angekommenes löschen gibt ihn frei",
   detail_send_slept: "dieser PC war während des Sendens im Ruhezustand: Die Konsole behält das Angekommene; senden Sie es erneut, um fortzufahren",

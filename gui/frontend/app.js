@@ -3656,10 +3656,10 @@ function madeSendable(job) {
 }
 
 // a send that did not end with the game on the console, where what arrived stays (stopped here or on the
-// console, cut off, stalled or slept through, a write error, arrived damaged or refused by the console's check, or a
-// drive that filled up with part of it there): it can be deleted there
+// console, cut off, stalled or slept through, a write error, arrived damaged or refused by the console's check, a
+// drive that filled up with part of it there, or a file that changed here while it was sent): it can be deleted there
 const leftOnConsole = row => row.section === "console" && !!row.game && (row.game.Kind === "p5z" || gameImage(row.game))
-  && /^send_(kept|may_keep|console_stopped|stalled|slept|write_error|unreachable|verify_failed|refused|no_space_kept)(:|$)/.test(row.detail || "");
+  && /^send_(kept|may_keep|console_stopped|stalled|slept|write_error|unreachable|verify_failed|refused|no_space_kept|source_changed)(:|$)/.test(row.detail || "");
 // Delete what arrived on the console of a send that did not end (name: the .p5z as it is said; path: what the
 // window is given, of which the console uses only the file name; drive: the drive it is on there). Asked first, as it
 // cannot be undone (the next send starts from nothing); nothing else starts meanwhile. hooks.start() runs once it

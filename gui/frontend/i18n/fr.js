@@ -771,6 +771,7 @@ texts.fr = {
   detail_send_console_stopped: "arrêté sur la console, qui garde ce qui est arrivé : renvoyez-le pour continuer",
   detail_send_stalled: "rien n'a bougé sur la console pendant 5 minutes : elle garde ce qui est arrivé ; renvoyez-le pour continuer",
   detail_send_write_error: "la console n'a pas pu l'écrire sur ce disque, à plusieurs reprises : est-il plein, protégé en écriture ou défaillant ?",
+  detail_send_source_changed: "le fichier a changé sur ce PC pendant l'envoi : renvoyez-le quand plus rien ne le modifie",
   detail_send_discarded: "ce qui était arrivé sur la console a été supprimé",
   detail_send_no_space_kept: "ce disque de la console n'a pas assez d'espace libre, et ce qui en était arrivé avant y est encore et prend de la place : Supprimer ce qui est arrivé sur la console la libère",
   detail_send_slept: "ce PC s'est mis en veille pendant l'envoi : la console garde ce qui est arrivé ; renvoyez-le pour continuer",

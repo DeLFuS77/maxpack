@@ -35,7 +35,7 @@ const DrivesWaitEnv = "MP_FAKE_DRIVES_WAIT"
 var sendExit = map[string]int{"unreachable": 3, "receive_off": 4, "bad_code": 5, "locked": 6, "exists": 7, "busy": 8,
 	"no_space": 9, "fat32": 10, "bad_name": 11, "no_drive": 12, "verify_failed": 13, "console_cancelled": 14,
 	"console_stopped": 15, "stalled": 16, "write_error": 17, "delete_failed": 18, "exfat_unsupported": 19,
-	"ffpkg_unsupported": 20, "ffpfs_unsupported": 21, "ffpfsc_unsupported": 22}
+	"ffpkg_unsupported": 20, "ffpfs_unsupported": 21, "ffpfsc_unsupported": 22, "source_changed": 24}
 
 // send is "send" of the modes "sends" and "sends-waits": --drives lists two drives; a .p5z or an image (.exfat,
 // .ffpkg, .ffpfs, .ffpfsc) is "sent" (the engine writes <file>.sent with the address, drive and code it was given),

@@ -771,6 +771,7 @@ texts.ko = {
   detail_send_console_stopped: "콘솔에서 중지되었습니다. 도착한 것은 보관됩니다: 다시 보내면 이어 갑니다",
   detail_send_stalled: "콘솔에서 5분 동안 아무 진행이 없었습니다: 도착한 것은 보관됩니다. 다시 보내면 이어 갑니다",
   detail_send_write_error: "콘솔이 그 드라이브에 여러 번 쓰지 못했습니다: 가득 찼거나, 쓰기 금지이거나, 고장 난 것은 아닌가요?",
+  detail_send_source_changed: "보내는 동안 이 PC에서 파일이 바뀌었습니다: 더 이상 바뀌지 않을 때 다시 보내세요",
   detail_send_discarded: "콘솔에 도착한 것을 삭제했습니다",
   detail_send_no_space_kept: "콘솔의 그 드라이브에 여유 공간이 부족하고, 전에 도착한 것이 아직 남아 공간을 차지하고 있습니다: 콘솔에 도착한 것 삭제로 비울 수 있습니다",
   detail_send_slept: "보내는 동안 이 PC가 절전 모드에 들어갔습니다: 도착한 것은 콘솔에 보관됩니다. 다시 보내면 이어 갑니다",

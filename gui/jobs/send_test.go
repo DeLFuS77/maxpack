@@ -219,6 +219,8 @@ func TestSendFailures(t *testing.T) {
 		"exists": "send_exists", "busy": "send_busy", "unreachable": "send_unreachable", "console_cancelled": "send_console_cancelled",
 		"verify_failed": "send_verify_failed: ampr_zstd-001.pak", "p5z_busy": "busy", "invalid": "send_invalid", "fat32": "send_fat32",
 		"console_stopped": "send_console_stopped", "stalled": "send_stalled", "write_error": "send_write_error",
+		// the file changed on this PC while it was sent
+		"source_changed": "send_source_changed",
 		// a drive with no room where part of it is already (contract v3): kept there, to be deleted; a send this PC
 		// slept through says so, not that nothing moved on the console
 		"no_space+kept": "send_no_space_kept", "stalled+slept": "send_slept"} {

@@ -771,6 +771,7 @@ texts.pt = {
   detail_send_console_stopped: "parado no console, que guarda o que chegou: envie de novo para continuar",
   detail_send_stalled: "nada se moveu no console por 5 minutos: ele guarda o que chegou; envie de novo para continuar",
   detail_send_write_error: "o console não conseguiu gravá-lo nesse disco, várias vezes: ele está cheio, protegido contra gravação ou com defeito?",
+  detail_send_source_changed: "o arquivo mudou neste PC enquanto era enviado: envie de novo quando nada mais o estiver alterando",
   detail_send_discarded: "o que chegou ao console foi apagado",
   detail_send_no_space_kept: "esse disco do console não tem espaço livre suficiente, e o que chegou dele antes ainda está lá ocupando espaço: Apagar o que chegou ao console o libera",
   detail_send_slept: "este PC entrou em suspensão enquanto enviava: o console guarda o que chegou; envie de novo para continuar",

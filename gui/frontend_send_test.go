@@ -57,12 +57,12 @@ console.log(vm.runInContext(` + "`" + `(() => {
   if (madeSendable(Object.assign({}, job, { mode: "folder" })).length || madeSendable(Object.assign({}, job, { section: "details" })).length) say("folders or Details are sent");
   // what a send that did not end leaves on the console can be deleted there, and only that
   const left = d => ({ section: "console", game: { Kind: "p5z" }, detail: d });
-  for (const d of ["send_kept", "send_console_stopped", "send_stalled", "send_write_error", "send_unreachable", "send_verify_failed: ampr_zstd-001.pak"])
+  for (const d of ["send_kept", "send_console_stopped", "send_stalled", "send_write_error", "send_unreachable", "send_verify_failed: ampr_zstd-001.pak", "send_source_changed"])
     if (!leftOnConsole(left(d))) say("not left on the console: " + d);
   for (const d of ["sent", "send_exists", "send_bad_code", "send_discarded", "", "send_no_space"])
     if (leftOnConsole(left(d))) say("left on the console: " + d);
   if (leftOnConsole(Object.assign(left("send_kept"), { section: "convert" })) || leftOnConsole(Object.assign(left("send_kept"), { section: "details" }))) say("a row of Convert or Details");
-  for (const code of ["kept", "console_stopped", "stalled", "write_error", "discarded"])
+  for (const code of ["kept", "console_stopped", "stalled", "write_error", "discarded", "source_changed"])
     if (detailText("send_" + code) !== t("detail_send_" + code)) say("the detail send_" + code);
   if (!goodNote({ state: "ok", detail: "send_discarded" }) && goodNote({ state: "cancelled", detail: "send_kept" })) say("good news");
   if (typeof t("discardText")("x") !== "string" || t("discardText")("Copper Vale").indexOf("Copper Vale") < 0) say("discardText");

@@ -771,6 +771,7 @@ texts.zh = {
   detail_send_console_stopped: "已在主机上停止，主机保留已到达的部分：再次发送即可继续",
   detail_send_stalled: "主机上 5 分钟没有任何进展：它保留已到达的部分；再次发送即可继续",
   detail_send_write_error: "主机多次无法写入该磁盘：它是否已满、只读或出现故障？",
+  detail_send_source_changed: "发送期间此电脑上的文件发生了变化：等它不再变化后再发送一次",
   detail_send_discarded: "已到达主机的部分已删除",
   detail_send_no_space_kept: "主机的该磁盘可用空间不足，而且之前已到达的部分仍在那里占用空间：“删除已到达主机的部分”可释放它",
   detail_send_slept: "发送期间这台电脑进入了睡眠：主机保留已到达的部分；再次发送即可继续",

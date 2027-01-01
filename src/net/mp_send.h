@@ -94,7 +94,7 @@ typedef struct {
     // (hooks.cancelled: kept says whether the console keeps what arrived), "delete_failed" (send_discard: the
     // console could not delete it; detail says why), "discard_unsupported" (send_discard: a console that has no
     // such request), "console_error" (an answer this client does not know, or one that does not move forward),
-    // "io" (reading the .p5z here)
+    // "io" (reading the .p5z here), "source_changed" (the file changed here, its size or mtime, while it was sent)
     const char *code;
     char detail[512];       // what the console said with it, if anything (control characters replaced); for an
                             // image that failed the console's check, its error

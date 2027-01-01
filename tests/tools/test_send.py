@@ -94,6 +94,22 @@ class Console:
         # second pass stays below the first's mark for longer than the stall
         self.second_pass = False
         self.verify_began = 0.0
+        # two sends of the same name and size share one receive: another PC's finish was taken first, the console
+        # verifies that one ("" when it echoes no SHA-256: a console of 1.7.3, or a .p5z), and this PC's finish is
+        # answered 409 state (or 409 sha_mismatch, with mismatch, when its SHA-256 is another); cut_finish: the
+        # finish gets no answer at all
+        self.other_finish = None
+        self.mismatch = False
+        self.cut_finish = False
+        self.state_once = False    # the first finish is answered 409 state while still receiving (its writer busy)
+        self.echo_sha = False      # a console that says the SHA-256 it verifies in its status
+        self.status_sha = None
+        # the console forgets the token at the finish (its payload started again) with the file whole and named
+        # already, as done_file; a newer console says the size (and, exists_sha, the SHA-256) of what is there
+        self.forget_at_finish = None
+        self.exists_size = False
+        self.exists_sha = False
+        self.touch = None          # a file whose mtime moves on at the first PUT (the file changes while it is sent)
 
     def have(self):
         return len(self.partial.get(self.key, b""))
@@ -122,6 +138,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def refuse(self, status, code, **more):
         self.answer(status, dict({"error": code, "detail": "the fake console says " + code}, **more))
+
+    def status_body(self, verify):
+        # a console that says the SHA-256 it verifies: it verifies as the plain one does, three polls
+        C.verify_polls += 1
+        verify["bytes"] = min(C.size, C.verify_polls * C.size // 3)
+        if C.state == "verifying" and C.verify_polls >= 3:
+            C.state = "done"
+            C.done[C.key] = bytes(C.partial.pop(C.key))
+        return {"have": C.size if C.state == "done" else C.have(), "size": C.size, "state": C.state, "verify": verify,
+                "error": None, "sha256": C.status_sha}
 
     def handle_any(self, method):
         url = urllib.parse.urlparse(self.path)
@@ -155,7 +181,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if not ok_name(name):
                     return self.refuse(400, "bad_name")
                 if (drive, name) in C.done:
-                    return self.refuse(409, "exists")
+                    more = {}
+                    if C.exists_size:
+                        more["size"] = len(C.done[(drive, name)])
+                    if C.exists_sha:
+                        more["sha256"] = hashlib.sha256(C.done[(drive, name)]).hexdigest()
+                    return self.refuse(409, "exists", **more)
                 key = (drive, name)
                 if key in C.partial and C.size != size:   # a .maxpack-recv of another size: started again
                     C.partial[key] = bytearray()
@@ -228,6 +259,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     self.connection.shutdown(socket.SHUT_RDWR)
                     return None
                 body = self.rfile.read(n)
+                if C.touch:
+                    t = os.stat(C.touch).st_mtime + 100
+                    os.utime(C.touch, (t, t))
+                    C.touch = None
                 if C.offset_once is not None:
                     have, C.offset_once = C.offset_once, None
                     del C.partial[C.key][have:]
@@ -250,6 +285,30 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return self.refuse(409, "paused", reason=C.pause_reason, have=C.have())
                 if C.have() != C.size:
                     return self.refuse(409, "not_complete")
+                if C.state_once:
+                    C.state_once = False
+                    return self.refuse(409, "state")
+                try:
+                    sent = json.loads(body or b"{}").get("sha256")
+                except ValueError:
+                    sent = None
+                if C.other_finish is not None:
+                    C.state, C.verify_polls, C.verify_began = "verifying", 0, time.time()
+                    C.status_sha = C.other_finish or None
+                    if C.cut_finish:
+                        self.close_connection = True
+                        self.connection.shutdown(socket.SHUT_RDWR)
+                        return None
+                    if C.mismatch and C.other_finish and sent != C.other_finish:
+                        return self.refuse(409, "sha_mismatch")
+                    return self.refuse(409, "state", **({"sha256": C.other_finish} if C.other_finish else {}))
+                if C.forget_at_finish is not None:
+                    C.partial.pop(C.key, None)
+                    C.done[C.key] = C.forget_at_finish
+                    C.token, C.state = None, None
+                    return self.refuse(404, "unknown_id")
+                if C.echo_sha and isinstance(sent, str):
+                    C.status_sha = sent
                 if (C.v4 and C.key[1].endswith(".exfat")) or (C.v5_ffpkg and C.key[1].endswith(".ffpkg")) \
                         or (C.v6_pfs and C.key[1].endswith((".ffpfs", ".ffpfsc"))):
                     try:
@@ -276,6 +335,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     self.connection.shutdown(socket.SHUT_RDWR)
                     return None
                 verify = {"bytes": 0, "total": C.size, "bad": []}
+                if C.status_sha and C.state in ("verifying", "done", "failed"):
+                    return self.answer(200, self.status_body(verify))
                 if C.state == "paused":
                     return self.answer(200, {"have": C.have(), "size": C.size, "state": "paused", "reason": C.pause_reason,
                                              "verify": verify})
@@ -1156,6 +1217,66 @@ all_on()
 rc, so, err = run("send", nested, ADDR, "--code", CODE, "--json")
 check("send_nested_ffpfsc", rc == 1 and result(events(so)).get("error") == "invalid" and not C.requests,
       "rc=%d %s %s" % (rc, so[-300:], err[-300:]))
+
+# ---- a send ends as sent only when the console has this very file ------------------------------
+def send_with(path, setup, size_args=None):
+    C.reset()
+    setup()
+    rc, so, err = run("send", path, ADDR, "--code", CODE, "--json", *(size_args or SMALL))
+    return rc, result(events(so)), err
+
+
+finishes = lambda: [r for r in C.requests if r[1] == "/api/receive/finish"]
+OTHER = "cd" * 32
+# another send of the same name and size shares the receive, and its finish was taken first: the verify is not of
+# this PC's file, so it is never said as sent (busy), whether the console says whose SHA-256 it verifies or not
+for what, path, args, setup in [
+        ("p5z", P5Z, SMALL, lambda: setattr(C, "other_finish", "")),
+        ("exfat_no_echo", EXF, BIG, lambda: (setattr(C, "v4", True), setattr(C, "other_finish", ""))),
+        ("exfat_other_sha", EXF, BIG, lambda: (setattr(C, "v4", True), setattr(C, "other_finish", OTHER))),
+        ("exfat_sha_mismatch", EXF, BIG, lambda: (setattr(C, "v4", True), setattr(C, "other_finish", OTHER),
+                                                  setattr(C, "mismatch", True)))]:
+    rc, res, err = send_with(path, setup, args)
+    check("shared_receive_" + what, rc == 8 and res.get("error") == "busy" and "another send" in err,
+          "rc=%d %s %s" % (rc, res, err[-300:]))
+# the console says it verifies this PC's SHA-256 (its own finish, taken twice): it waits for that verify
+rc, res, err = send_with(EXF, lambda: (setattr(C, "v4", True), setattr(C, "other_finish", IHASH)), BIG)
+check("shared_receive_own_sha", rc == 0 and res.get("ok") is True, "rc=%d %s %s" % (rc, res, err[-300:]))
+# the answer to the finish was lost and the console verifies another SHA-256: not this file
+rc, res, err = send_with(EXF, lambda: (setattr(C, "v4", True), setattr(C, "other_finish", OTHER),
+                                       setattr(C, "cut_finish", True)), BIG)
+check("lost_finish_other_sha", rc == 8 and res.get("error") == "busy", "rc=%d %s %s" % (rc, res, err[-300:]))
+# ... and a console that says no SHA-256 (1.7.3): as before, its verify is taken as this finish's
+rc, res, err = send_with(EXF, lambda: (setattr(C, "v4", True), setattr(C, "other_finish", ""),
+                                       setattr(C, "cut_finish", True)), BIG)
+check("lost_finish_no_echo", rc == 0 and res.get("ok") is True, "rc=%d %s %s" % (rc, res, err[-300:]))
+# a console whose finish says 409 state while it still receives (its writer busy): the finish goes again
+rc, res, err = send_with(P5Z, lambda: setattr(C, "state_once", True))
+check("finish_state_while_receiving", rc == 0 and len(finishes()) == 2, "rc=%d %s %s" % (rc, res, err[-300:]))
+# a console that says the SHA-256 it verifies, of a normal send
+rc, res, err = send_with(EXF, lambda: (setattr(C, "v4", True), setattr(C, "echo_sha", True)), BIG)
+check("echo_sha_normal_send", rc == 0 and res.get("ok") is True, "rc=%d %s %s" % (rc, res, err[-300:]))
+
+# the console forgot the token at the finish (it started again) and the file is there with its name: sent only
+# when it is what the console says is there
+for what, path, args, done, v4, size, sha, code in [
+        ("old_console", P5Z, SMALL, DATA[:-1], False, False, False, 0),   # no size said: as before
+        ("size_same", P5Z, SMALL, DATA, False, True, False, 0),
+        ("size_other", P5Z, SMALL, DATA[:-1], False, True, False, 7),
+        ("sha_same", EXF, BIG, IMG, True, True, True, 0),
+        ("sha_other", EXF, BIG, b"\x01" + IMG[1:], True, True, True, 7)]:
+    rc, res, err = send_with(path, lambda: (setattr(C, "forget_at_finish", done), setattr(C, "v4", v4),
+                                            setattr(C, "exists_size", size), setattr(C, "exists_sha", sha)), args)
+    check("exists_after_restart_" + what, rc == code and (res.get("ok") is True if code == 0 else res.get("error") == "exists"),
+          "rc=%d %s %s" % (rc, res, err[-300:]))
+
+# the file changes here while it is sent: never finished, said in words of its own
+for what, path, args, v4 in [("p5z", P5Z, SMALL, False), ("exfat", EXF, BIG, True)]:
+    moving = os.path.join(TMP, "Moving " + os.path.basename(path))
+    shutil.copyfile(path, moving)
+    rc, res, err = send_with(moving, lambda: (setattr(C, "touch", moving), setattr(C, "v4", v4)), args)
+    check("source_changed_" + what, rc == 24 and res.get("error") == "source_changed" and not finishes()
+          and "changed" in err, "rc=%d %s %s" % (rc, res, err[-300:]))
 
 # ---- usage -------------------------------------------------------------------------------------
 rc, _, err = run("send", P5Z, ADDR)

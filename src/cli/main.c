@@ -216,7 +216,8 @@ static void usage(FILE *out) {
             "  console cannot write it, 18 the console could not delete it (--discard), 19 the console takes no\n"
             "  .exfat (update MaxPack for the console to 1.2.0 or later), 20 the console takes no .ffpkg\n"
             "  (update MaxPack for the console to 1.3.0 or later), 21 the console takes no .ffpfs and 22 no\n"
-            "  .ffpfsc (update MaxPack for the console to 1.4.0 or later), 130 cancelled (or stopped) here\n"
+            "  .ffpfsc (update MaxPack for the console to 1.4.0 or later), 24 the file changed on this PC while\n"
+            "  it was being sent, 130 cancelled (or stopped) here\n"
             "\n"
             "Options for analyze:\n"
             "  --sample N%%        sample percentage (default 2%%, at least 1 GiB)\n"
@@ -2536,7 +2537,8 @@ static int send_exit(const char *code) {
                                         "no_space", "fat32", "bad_name", "no_drive", "verify_failed",
                                         "console_cancelled", "console_stopped", "stalled", "write_error",
                                         "delete_failed", "exfat_unsupported", "ffpkg_unsupported",
-                                        "ffpfs_unsupported", "ffpfsc_unsupported", "pkg_unsupported"};
+                                        "ffpfs_unsupported", "ffpfsc_unsupported", "pkg_unsupported",
+                                        "source_changed"};
     if (!code) return 0;
     if (!strcmp(code, "cancelled")) return 130;
     for (int i = 0; i < (int)(sizeof codes / sizeof *codes); i++)

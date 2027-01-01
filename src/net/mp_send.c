@@ -155,6 +155,15 @@ typedef struct {
     mp_file *f;             // the file, and the buffer and size of the PUTs (for the hashing apart from them)
     uint8_t *buf;
     size_t chunk;
+    // the file as prepare() found it: its path, size and mtime (seconds), looked at again before the finish and
+    // after each new start (path NULL: not looked at)
+    const char *path;
+    uint64_t src_size;
+    int64_t src_mtime;
+    char console_sha[65];   // the SHA-256 the console says it verifies (its last status; "" when it says none)
+    int exists_sized;       // an "exists" refusal said the size of the file there (exists_size), and maybe its
+    uint64_t exists_size;   // SHA-256 (exists_sha, "" when it did not)
+    char exists_sha[65];
 } sender;
 
 // ---- the stall -----------------------------------------------------------------------------------
@@ -185,6 +194,18 @@ static int fail(sender *s, const char *code, const char *fmt, const char *arg) {
     s->r->code = code;
     mp_err_set(s->e, fmt, arg ? arg : "");
     return -1;
+}
+
+// 0 while the file is as prepare() found it (the same size and mtime); -1 ("source_changed") once it is not: what
+// was sent or hashed may be of another file now, and its finish would be checked against that. An mtime is in
+// seconds: a change of the same size within the same second is not seen here (the console's check still is).
+static int source_same(sender *s) {
+    uint64_t size = 0;
+    int64_t mtime = 0;
+    if (!s->path || (mp_stat(s->path, &size, &mtime) == 0 && size == s->src_size && mtime == s->src_mtime)) return 0;
+    s->r->kept = s->watching && s->best_have > 0;
+    return fail(s, "source_changed", "%s changed on this PC while it was being sent: send it again once nothing "
+                                     "changes it", s->r->name);
 }
 
 // 0 with the status and the body parsed (*j NULL when it is not JSON), -1 when there was no answer. Any answer
@@ -338,8 +359,13 @@ static int refused(sender *s, int status, const mp_json *j) {
     if (!strcmp(c, "locked"))
         return fail(s, c, "after 5 wrong codes in a row the console takes none from this PC for a minute (too many "
                           "wrong codes): wait, and give the right one%s", NULL);
-    if (!strcmp(c, "exists"))
+    if (!strcmp(c, "exists")) {
+        // a console after 1.7.3 says what is there: finish_and_wait takes it as this file after a restart only
+        // when it matches
+        s->exists_sized = u64_of(j, "size", &s->exists_size) == 0;
+        clean(s->exists_sha, sizeof s->exists_sha, str_of(j, "sha256"));
         return fail(s, c, "%s is already on that drive of the console", s->r->name);
+    }
     if (!strcmp(c, "busy"))
         return fail(s, c, "the console is busy with another receive, an install, a verify or a test compression: "
                           "send it when that ends%s", NULL);
@@ -498,6 +524,8 @@ static int start(sender *s, char *id, size_t cap, uint64_t *have) {
     } else {
         snprintf(id, cap, "%s", str_of(j, "id"));
         moved(s, *have, 0, 0);
+        // a start again (a pause, a restart of the console): the file must still be the one that was sent
+        if (s->watching) rc = source_same(s);
     }
     mp_json_free(j);
     return rc;
@@ -556,6 +584,7 @@ static int status(sender *s, const char *id, uint64_t have_here, uint64_t *have,
         u64_of(v, "bytes", vdone);
         u64_of(v, "total", vtotal);
         clean(reason, 32, str_of(j, "reason"));
+        clean(s->console_sha, sizeof s->console_sha, str_of(j, "sha256"));
         at = !strcmp(state, "receiving") ? AT_RECEIVING : !strcmp(state, "verifying") ? AT_VERIFYING
            : !strcmp(state, "done") ? AT_DONE : !strcmp(state, "failed") ? AT_FAILED
            : !strcmp(state, "cancelled") ? AT_CANCELLED : !strcmp(state, "paused") ? AT_PAUSED : -1;
@@ -713,6 +742,29 @@ static int send_bytes(sender *s, mp_file *f, uint8_t *buf, size_t chunk, char *i
     return 0;
 }
 
+// The console verifies a finish that is not this one: another send of the same name and size shared the receive
+// and its finish was taken first. -1 ("busy"): its verify says nothing of this file.
+static int not_this_finish(sender *s) {
+    return fail(s, "busy", "another send of %s to the console finished first, and the console verifies that one, "
+                           "not this file: send it again once it ends", s->r->name);
+}
+
+// The verify the console's last status is of (verifying, done or failed) is of this finish: the SHA-256 it says it
+// verifies is this image's. A .p5z's, or that of a console of 1.7.3 or before, says none: never this finish.
+static int verifies_this(sender *s) {
+    return s->image && s->console_sha[0] && !strcmp(s->console_sha, s->r->sha256);
+}
+
+// After a restart of the console's payload, "exists" is the file whole and named already, when it is this one: a
+// console after 1.7.3 says its size, and an image's SHA-256 when it kept it, which must be this file's. A console of
+// 1.7.3 or before says neither: there it is taken as before (this very receive was at its finish when the token
+// went, and the file there has its name), on this path and no other.
+static int exists_is_this(sender *s) {
+    if (!s->exists_sized) return 1;
+    if (s->exists_size != s->r->size) return 0;
+    return !s->image || !s->exists_sha[0] || !strcmp(s->exists_sha, s->r->sha256);
+}
+
 // All of it is there: the console's verify, and its answer. AT_DONE, AT_FAILED, AT_CANCELLED; AT_RECEIVING when
 // the bytes have to go again from *have (a pause, a restart, less than it said); -1 to stop.
 static int finish_and_wait(sender *s, char *id, size_t cap, uint64_t *have) {
@@ -727,15 +779,28 @@ static int finish_and_wait(sender *s, char *id, size_t cap, uint64_t *have) {
         if (hash_all(s, id) != 0) return -1;
         snprintf(body, sizeof body, "{\"sha256\":\"%s\"}", s->r->sha256);
     }
+    // what was sent and hashed is of the file as it is now
+    if (source_same(s) != 0) return -1;
     if (call(s, "POST", fin, s->image ? "application/json" : NULL, s->image ? body : NULL, s->image ? strlen(body) : 0,
              &st, &j) != 0) {
         if (wait_retry(s, id, *have) != 0) return -1;
         at = status(s, id, *have, have, &vd, &vt, reason, NULL);   // did it begin?
+        // it did, as far as a console of 1.7.3 or before or a .p5z's can say (as before); one that says another
+        // SHA-256 verifies another send's finish
+        if ((at == AT_VERIFYING || at == AT_DONE || at == AT_FAILED) && s->console_sha[0] && !verifies_this(s))
+            at = not_this_finish(s);
     } else if (st == 200 || st == 202) {
         at = AT_VERIFYING;
     } else if (st == 409 && !strcmp(str_of(j, "error"), "paused")) {
         clean(reason, sizeof reason, str_of(j, "reason"));
         at = AT_PAUSED;
+    } else if (st == 409 && !strcmp(str_of(j, "error"), "sha_mismatch")) {
+        at = not_this_finish(s);   // a console after 1.7.3: it verifies a finish of another SHA-256
+    } else if (st == 409 && !strcmp(str_of(j, "error"), "state")) {
+        // not receiving: still receiving (a finish that waited too long for a PUT) goes again; a finish taken
+        // already is this one only when the console says it verifies this SHA-256
+        at = status(s, id, *have, have, &vd, &vt, reason, NULL);
+        if ((at == AT_VERIFYING || at == AT_DONE || at == AT_FAILED) && !verifies_this(s)) at = not_this_finish(s);
     } else if (st == 409) {
         at = status(s, id, *have, have, &vd, &vt, reason, NULL);   // it has less than it said
     } else if (st == 404) {
@@ -757,7 +822,7 @@ static int finish_and_wait(sender *s, char *id, size_t cap, uint64_t *have) {
     if (at == AT_GONE) {
         // its payload started again: the file is still there whole, or verified and named .p5z already
         if (start(s, id, cap, have) == 0) return AT_RECEIVING;
-        if (s->r->code && !strcmp(s->r->code, "exists")) return AT_DONE;
+        if (s->r->code && !strcmp(s->r->code, "exists") && exists_is_this(s)) return AT_DONE;
         return -1;
     }
     return at;
@@ -776,6 +841,7 @@ static int prepare(sender *s, const char *path, mp_file **f) {
         r->code = "io";
         return -1;
     }
+    if (f && mp_stat(path, &s->src_size, &s->src_mtime) == 0) s->path = path;   // looked at again before the finish
     // the drive: the one asked for, or internal, or the first the console lists
     mp_console_drive *dv = NULL;
     size_t nd = 0;

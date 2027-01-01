@@ -1639,6 +1639,15 @@ whole send (Ctrl+C, `cancel`, the end of the input, a stall, the `.p5z` unreadab
 right) tells the console the PC left (`/leave`), so that it lets go of the receive at once; "kept" is said only
 when something arrived.
 
+A send ends as sent only when the console verified this very file. The PC notes the file's size and date when it
+opens it, and looks again before the finish and after each new start: a file that changed meanwhile stops with exit
+code 24 (`source_changed`). When another send of the same name and size shares the receive and its finish is taken
+first, the console verifies that one: the PC says the console is busy (exit code 8) rather than taking that verify as
+its own, unless the console says it verifies this image's SHA-256. A `.p5z` carries none, so there it is always
+busy. After a restart of the console's payload at the finish, `exists` counts as sent only when the size (and an
+image's SHA-256, when the console kept it) the console says of the file there are this file's; a MaxPack for the
+console of 1.7.3 or before says neither, and there, on that path only, it counts as sent as before.
+
 An `.exfat` goes the same way, with one addition (send contract v4): the console verifies it against the
 SHA-256 of the whole file, which the PC computes while it sends and gives in `finish`'s body. When the console
 already has the first part of it (a resume, or its offset went back), the PC first reads those bytes from the
@@ -1715,6 +1724,7 @@ and message:
 | 20 | An `.ffpkg`: this MaxPack for the console takes no `.ffpkg` images (it answered `bad_name` to the name): update it to 1.3.0 or later. |
 | 21 | An `.ffpfs`: this MaxPack for the console takes no `.ffpfs` images (it answered `bad_name` to the name): update it to 1.4.0 or later. |
 | 22 | An `.ffpfsc`: this MaxPack for the console takes no `.ffpfsc` images (it answered `bad_name` to the name): update it to 1.4.0 or later. |
+| 24 | The file changed on this PC (its size or its date) while it was being sent: send it again once nothing changes it. |
 | 130 | Cancelled or stopped here (`kept` in the JSON says whether the console keeps what arrived). |
 
 What the console answers, for anyone writing a client (port 8095, the same server as its page, every
@@ -1723,10 +1733,10 @@ request with the header `X-MaxPack-Code: <6 digits>`; refusals are JSON `{"error
 | Request | Answer |
 |---|---|
 | `GET /api/receive/drives` | `{"drives":[{"id":"internal","free":N,"total":N,"fs":"..."},...]}` |
-| `POST /api/receive/start` with `{"name","size","drive"}` | `{"id":"<token>","have":N}`; `have` > 0 when a `.maxpack-recv` of that name and size is there. 409 `exists` or `busy`, 507 `no_space` (with `have`, the bytes of a `.maxpack-recv` of that name there already, and `need`, how many more the drive would need), 400 `bad_name` or `fat32`, 404 `no_drive`. Names are `*.p5z`, `*.exfat`, `*.ffpkg`, `*.ffpfs` or `*.ffpfsc` (ASCII case-insensitive); a console before 1.2.0 answers `bad_name` to an `.exfat` name, one before 1.3.0 to an `.ffpkg` name and one before 1.4.0 to an `.ffpfs` or `.ffpfsc` name, which the PC says as `exfat_unsupported`, `ffpkg_unsupported`, `ffpfs_unsupported` or `ffpfsc_unsupported` |
+| `POST /api/receive/start` with `{"name","size","drive"}` | `{"id":"<token>","have":N}`; `have` > 0 when a `.maxpack-recv` of that name and size is there. 409 `exists` (after 1.7.3 with `size`, the bytes of the file there, and `sha256`, the SHA-256 an image was sent with while it is that file), 409 `not_a_file` (after 1.7.3: something that is not a file is at `<name>.maxpack-recv`) or `busy`, 507 `no_space` (with `have`, the bytes of a `.maxpack-recv` of that name there already, and `need`, how many more the drive would need), 400 `bad_name` or `fat32`, 404 `no_drive`. Names are `*.p5z`, `*.exfat`, `*.ffpkg`, `*.ffpfs` or `*.ffpfsc` (ASCII case-insensitive); a console before 1.2.0 answers `bad_name` to an `.exfat` name, one before 1.3.0 to an `.ffpkg` name and one before 1.4.0 to an `.ffpfs` or `.ffpfsc` name, which the PC says as `exfat_unsupported`, `ffpkg_unsupported`, `ffpfs_unsupported` or `ffpfsc_unsupported` |
 | `PUT /api/receive/data?id=&offset=` with the bytes (64 MiB at most) | `{"have":N}`; `offset` must be `have`, else 409 `offset` with `{"have":N}` |
-| `GET /api/receive/status?id=` | `{"have","size","state":"receiving|verifying|done|failed|cancelled|paused","reason":"idle|write_error|stopped","verify":{"bytes","total","bad":[...]}}` |
-| `POST /api/receive/finish?id=` | 202: the console verifies it; `done` once it has its name, `failed` with what did not match. For an image (v4: an `.exfat`, `.ffpkg`, `.ffpfs` or `.ffpfsc`) it carries `Content-Type: application/json` and `{"sha256":"<64 lowercase hex>"}`, the SHA-256 of the whole file (400 `bad_sha256` without it): the console verifies the file against it, and a mismatch is `failed` with `[{"path":<name>,"why":"sha256","expected":...,"found":...}]`. A `.p5z`'s finish has no body |
+| `GET /api/receive/status?id=` | `{"have","size","state":"receiving|verifying|done|failed|cancelled|paused","reason":"idle|write_error|stopped","verify":{"bytes","total","bad":[...]},"sha256"}`; `sha256` (after 1.7.3) is the SHA-256 of the image finish it verifies or verified, `null` for a `.p5z` |
+| `POST /api/receive/finish?id=` | 202: the console verifies it; `done` once it has its name, `failed` with what did not match. For an image (v4: an `.exfat`, `.ffpkg`, `.ffpfs` or `.ffpfsc`) it carries `Content-Type: application/json` and `{"sha256":"<64 lowercase hex>"}`, the SHA-256 of the whole file (400 `bad_sha256` without it): the console verifies the file against it, and a mismatch is `failed` with `[{"path":<name>,"why":"sha256","expected":...,"found":...}]`. A `.p5z`'s finish has no body. A finish on a receive that verifies (or verified) one already answers 409 `state` with the `sha256` it verifies, or (after 1.7.3) 409 `sha_mismatch` when this finish carries another |
 | `POST /api/receive/cancel?id=` | The partial file goes; `cancelled` |
 | `POST /api/receive/leave?id=` | The PC stopped and keeps what arrived: the console pauses that receive (`reason: left`, resumed by `start` as an idle one) and answers `{"have":N}`; on one that is not receiving, it changes nothing. The PC tries once, 2 s, and reads nothing back |
 | `POST /api/receive/discard` with `{"name","drive"}` | Deletes `<name>.maxpack-recv` on that drive if it is there, whatever its size and with no space check, and ends a paused receive of it (one receiving with no request for 60 s is paused first): `{"deleted":true,"bytes":N}`, or `{"deleted":false}` when nothing is there. Never a `.p5z`. 409 `busy` while a receive of it is at work (`retry_after`: seconds until it lets go of it; none while it verifies), 400 `bad_name`, 404 `no_drive`, 500 `delete_failed` with the system's words in `detail` |

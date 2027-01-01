@@ -253,6 +253,42 @@ int mp_idx3_set_row(const uint8_t *idx, size_t n, const char *rel, uint64_t size
     return rc;
 }
 
+int mp_idx3_drop_rows(const uint8_t *idx, size_t n, const char *const *drop, size_t ndrop, uint8_t **out,
+                      size_t *out_len, size_t *removed, mp_err *e) {
+    *out = NULL;
+    *out_len = 0;
+    *removed = 0;
+    mp_idx3_entry *v = NULL;
+    size_t m = 0;
+    if (mp_idx3_parse(idx, n, &v, &m, e) != 0) return -1;
+    mp_idx3_row *rows = malloc((m ? m : 1) * sizeof *rows);
+    if (!rows) {
+        mp_idx3_entries_free(v, m);
+        mp_err_set(e, "out of memory");
+        return -1;
+    }
+    size_t k = 0;
+    for (size_t i = 0; i < m; i++) {
+        const char *rel = v[i].app0_path + APP0_LEN;
+        int gone = 0;
+        for (size_t d = 0; d < ndrop && !gone; d++) gone = fold_cmp(rel, drop[d]) == 0;
+        if (gone) continue;
+        rows[k].path = rel;
+        rows[k].size = v[i].size;
+        rows[k].mtime = v[i].mtime;
+        k++;
+    }
+    int rc = -1;
+    if (k == 0)
+        mp_err_set(e, "ampr_emu.index would be left with no row");
+    else
+        rc = mp_idx3_build(rows, k, out, out_len, e);
+    if (rc == 0) *removed = m - k;
+    free(rows);
+    mp_idx3_entries_free(v, m);
+    return rc;
+}
+
 void mp_idx3_entries_free(mp_idx3_entry *v, size_t n) {
     if (!v) return;
     for (size_t i = 0; i < n; i++) free(v[i].app0_path);

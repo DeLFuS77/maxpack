@@ -36,6 +36,11 @@ long mp_idx3_find(const mp_idx3_entry *v, size_t n, const char *rel);
 // mp_idx3_parse. It is what pack --runtime does with the fakelib/libSceAmpr.sprx row.
 int mp_idx3_set_row(const uint8_t *idx, size_t n, const char *rel, uint64_t size, int64_t mtime,
                     uint8_t **out, size_t *out_len, mp_err *e);
+// Copy of the index (malloc) without the rows whose relative path is one of drop[0..ndrop) (case aside, as the
+// runtime reads them); *removed gets how many went. Validates like mp_idx3_parse and builds the rest as
+// mp_idx3_build does, its table of hashes made again for them. An index left with no row is refused.
+int mp_idx3_drop_rows(const uint8_t *idx, size_t n, const char *const *drop, size_t ndrop, uint8_t **out,
+                      size_t *out_len, size_t *removed, mp_err *e);
 
 // Validates a relative path for both indices (AMPRZPK1 and AMPRIDX3). 0 if it is valid.
 int mp_pack_path_check(const char *rel, mp_err *e);

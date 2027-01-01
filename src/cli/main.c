@@ -66,6 +66,8 @@ static void usage(FILE *out) {
             "  maxpack add <game.p5z> --dlc <DLC> [--dlc ...] [options]   DLC into a .p5z already made\n"
             "  maxpack update <game.p5z> <new dump> [options]   only what a new version of the game changes\n"
             "  maxpack compact <in.p5z> -o <out.p5z> [--threads N]   a copy without the room they leave\n"
+            "  maxpack drop-backups <game.p5z> [--threads N]   takes the dump backups (deleted files the dump\n"
+            "                     tool listed) out of the list it keeps; the game does not change\n"
             "  maxpack compare <before.p5z> <after.p5z> [--json]   which files of the game two .p5z of it\n"
             "                     differ in (new, changed, removed), from their indexes alone: nothing is\n"
             "                     decompressed and nothing written\n"
@@ -178,7 +180,8 @@ static void usage(FILE *out) {
             "of the original package's files it carries (sce_sys/playgo-hash-table.dat) or, without it,\n"
             "whether the copy has every file the dump tool wrote (its ampr_emu.index).\n"
             "\n"
-            "Options for pack, unpack, verify, add, update, compact, analyze --levels and measure (for a front end):\n"
+            "Options for pack, unpack, verify, add, update, compact, drop-backups, analyze --levels and measure\n"
+            "(for a front end):\n"
             "  --progress json    one JSON line per event on stdout (the text stays on stderr)\n"
             "  --control stdin    read from stdin: the line \"cancel\" or closing the input cancels; \"pause\"\n"
             "                     stops the work at its next batch (the CPU and the disk go idle, memory\n"
@@ -1868,6 +1871,75 @@ static int cmd_compact(int argc, char **argv) {
     return finish_cmd(run_compact(argc, argv));
 }
 
+// drop-backups (#9): the dump backups out of the dump tool's list a .p5z keeps, by appending to it.
+static int run_drop_backups(int argc, char **argv) {
+    mp_grow_opts o;
+    mp_grow_opts_default(&o);
+    const char *p5z = NULL;
+    for (int i = 0; i < argc; i++) {
+        const char *a = argv[i];
+        int common = common_opt(argc, argv, &i);
+        if (common < 0) return 2;
+        if (common) continue;
+        if (!strcmp(a, "--threads")) {
+            if (i + 1 >= argc) return bad_usage("missing value for", a);
+            const char *v = argv[++i];
+            char *end = NULL;
+            long t = strtol(v, &end, 10);
+            if (end == v || *end || t < 1 || t > 1024) return bad_usage("--threads must be between 1 and 1024", v);
+            o.threads = (unsigned)t;
+        } else if (a[0] == '-') {
+            return bad_usage("unknown option", a);
+        } else if (!p5z) {
+            p5z = a;
+        } else {
+            return bad_usage("extra argument", a);
+        }
+    }
+    if (!p5z) return bad_usage("drop-backups needs the .p5z", NULL);
+    if (!grow_target_ok(p5z)) return 1;
+    start_json_and_control();
+    recover_note(p5z);
+    mp_err e = {{0}};
+    mp_grow_result r;
+    if (mp_grow_drop_backups(p5z, &o, &r, &e) != 0) {
+        if (r.code) g_err_code = r.code;
+        fprintf(stderr, "error: %s\n", e.msg);
+        return 1;
+    }
+    FILE *hum = g_json ? stderr : stdout;
+    if (r.nothing) {
+        fprintf(hum, "No dump backups to remove in %s\n", p5z);
+    } else {
+        char a[32];
+        size_text(a, sizeof a, r.added_bytes);
+        fprintf(hum, "Removed %llu dump %s from the list in %s; the .p5z grew by %s\n",
+                (unsigned long long)r.backups_removed, r.backups_removed == 1 ? "backup" : "backups", p5z, a);
+        if (r.par2)
+            fprintf(stderr, "note: the repair data (PAR2) next to %s no longer match it: make them again\n", p5z);
+        if (r.journal_left)
+            fprintf(stderr, "warning: %s%s could not be deleted (another program has it open?); %s is whole as it "
+                            "grew, and the next time MaxPack opens it that file goes\n",
+                    p5z, MP_P5Z_JOURNAL, p5z);
+    }
+    if (g_json) {
+        char extra[300];
+        snprintf(extra, sizeof extra,
+                 ",\"removed\":%llu,\"nothing\":%s,\"added_bytes\":%llu,\"p5z_size\":%llu,\"unused_bytes\":%llu,"
+                 "\"grown\":%u,\"par2\":%s,\"journal_left\":%s",
+                 (unsigned long long)r.backups_removed, r.nothing ? "true" : "false", (unsigned long long)r.added_bytes,
+                 (unsigned long long)r.p5z_size, (unsigned long long)r.unused_bytes, r.grown,
+                 r.par2 && !r.nothing ? "true" : "false", r.journal_left ? "true" : "false");
+        json_result(1, NULL, extra);
+    }
+    return 0;
+}
+
+static int cmd_drop_backups(int argc, char **argv) {
+    prescan_json(argc, argv);
+    return finish_cmd(run_drop_backups(argc, argv));
+}
+
 // Writes s as a JSON string: quotes, backslashes and control characters escaped; invalid UTF-8 becomes U+FFFD.
 static void print_json_string(const char *s) {
     const unsigned char *p = (const unsigned char *)s;
@@ -3412,7 +3484,7 @@ int main(int argc, char **argv) {
                "\"images\":true,\"fpkg\":true,\"passcode\":true,\"completeness\":true,\"dlc\":true,\"grow\":true,"
                "\"verify_quick\":true,\"send\":true,\"pause\":true,\"import\":true,\"exfat\":true,\"send_exfat\":true,"
                "\"ffpkg\":true,\"send_ffpkg\":true,\"ffpfs\":true,\"ffpfsc\":true,\"send_ffpfs\":true,"
-               "\"send_ffpfsc\":true,\"pkg\":true,\"compare\":true,\"pkginfo\":true,\"pkg_install\":true}\n");
+               "\"send_ffpfsc\":true,\"pkg\":true,\"compare\":true,\"pkginfo\":true,\"pkg_install\":true,\"drop_backups\":true}\n");
         return 0;
     }
     if (argc >= 2 && (!strcmp(argv[1], "--help") || !strcmp(argv[1], "-h") || !strcmp(argv[1], "help"))) {
@@ -3436,6 +3508,7 @@ int main(int argc, char **argv) {
     if (argc >= 2 && strcmp(argv[1], "add") == 0) return cmd_add(argc - 2, argv + 2);
     if (argc >= 2 && strcmp(argv[1], "update") == 0) return cmd_update(argc - 2, argv + 2);
     if (argc >= 2 && strcmp(argv[1], "compact") == 0) return cmd_compact(argc - 2, argv + 2);
+    if (argc >= 2 && strcmp(argv[1], "drop-backups") == 0) return cmd_drop_backups(argc - 2, argv + 2);
     if (argc >= 2 && strcmp(argv[1], "pkginstall") == 0) return cmd_pkginstall(argc - 2, argv + 2);
     if (argc >= 2 && strcmp(argv[1], "pkginfo") == 0) return cmd_pkginfo(argc - 2, argv + 2);
     if (argc >= 2 && strcmp(argv[1], "send") == 0) return cmd_send(argc - 2, argv + 2);

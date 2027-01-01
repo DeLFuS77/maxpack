@@ -4,14 +4,17 @@
 //           dlc_emu.ini written again; the game's files are taken from the .p5z itself, never read.
 //           A dlc_emu setup the user brings (dlc_emu.ini, *.sprx) goes to the root and fakelib/.
 //   update: the new dump given, of the same game in another version, with the DLC the .p5z carries.
+//   drop-backups: the dump the .p5z was made of, its dump tool's list without the dump backups.
 #include "mp_grow.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include "mp_describe.h"
 #include "mp_dlc.h"
 #include "mp_hash.h"
+#include "mp_idx3.h"
 #include "mp_p5z_internal.h"
 #include "mp_param.h"
 #include "mp_platform.h"
@@ -674,6 +677,112 @@ done:
     mp_dlc_list_free(&added);
     emu_free(&emu);
     free((void *)real);
+    mp_p5z_close(p);
+    return rc;
+}
+
+// ---- drop-backups --------------------------------------------------------------------------------
+
+#define DUMP_LIST "ampr_emu.index"
+#define DUMP_LIST_MAX (512u << 20)
+
+// The dump tool's list in the manifest: its record (the original MaxPack's own list replaces), by its path.
+typedef struct {
+    const mp_p5z *p;
+    const char *path;
+} drop_ctx;
+
+static int is_list(void *ctx, const char *path) { return !strcmp(path, ((const drop_ctx *)ctx)->path); }
+static int not_list(void *ctx, const char *path) { return !is_list(ctx, path); }
+
+// The game's files are known; the list, which changes, is not.
+static int known_drop(void *ctx, const char *path, uint64_t size, uint8_t sha[32]) {
+    const drop_ctx *c = ctx;
+    if (is_list(ctx, path)) return 0;
+    return known_old((void *)c->p, path, size, sha);
+}
+
+// The bytes of the file of the source s (malloc), at most max.
+static int read_whole(mp_source *s, size_t i, uint64_t max, uint8_t **out, size_t *len, mp_err *e) {
+    uint64_t size = mp_source_entry(s, i)->size;
+    *out = NULL;
+    *len = 0;
+    if (size > max) {
+        mp_err_set(e, "%s is too large", mp_source_entry(s, i)->path);
+        return -1;
+    }
+    uint8_t *b = malloc((size_t)size + 1);
+    if (!b) {
+        mp_err_set(e, "out of memory");
+        return -1;
+    }
+    if (mp_source_read(s, i, 0, b, (size_t)size, e) != 0) {
+        free(b);
+        return -1;
+    }
+    *out = b;
+    *len = (size_t)size;
+    return 0;
+}
+
+int mp_grow_drop_backups(const char *p5z, const mp_grow_opts *o, mp_grow_result *r, mp_err *e) {
+    memset(r, 0, sizeof *r);
+    mp_p5z *p = NULL;
+    mp_source *list = NULL, *game = NULL;
+    mp_complete c;
+    memset(&c, 0, sizeof c);
+    uint8_t *old = NULL, *fresh = NULL;
+    size_t old_len = 0, fresh_len = 0, removed = 0;
+    int rc = -1;
+    if (open_recovered(p5z, &p, r, e) != 0) goto done;
+    // the dump backups as the completeness of the .p5z counts them: the same rows Details lists
+    if (mp_complete_p5z(p, &c, e) != 0) goto done;
+    long at = -1;
+    for (size_t i = 0; i < p->man.n && at < 0; i++)
+        if ((p->man.v[i].flags & MP_MANIFEST_REPLACED) && ieq(p->man.v[i].path, DUMP_LIST)) at = (long)i;
+    drop_ctx dc = {p, at >= 0 ? p->man.v[at].path : DUMP_LIST};
+    if (at >= 0 && c.nbackup) {
+        if (mp_p5z_source(p, is_list, &dc, &list, e) != 0) goto done;
+        if (mp_source_count(list) != 1) {
+            mp_err_set(e, "invalid .p5z: its %s is not in it", DUMP_LIST);
+            goto done;
+        }
+        if (read_whole(list, 0, DUMP_LIST_MAX, &old, &old_len, e) != 0) goto done;
+        mp_err why = {{0}};
+        if (mp_idx3_drop_rows(old, old_len, (const char *const *)c.backup_paths, c.nbackup, &fresh, &fresh_len, &removed,
+                              &why) != 0) {
+            mp_err_set(e, "the dump tool's list (%s) cannot be written again without its dump backups: %s", DUMP_LIST,
+                       why.msg);
+            goto done;
+        }
+    }
+    if (!removed) {   // none: nothing is written
+        r->nothing = 1;
+        r->p5z_size = p->size;
+        r->grown = p->grown;
+        for (size_t i = 0; i < p->nfiles; i++) r->volumes += p->files[i].role == MP_ROLE_VOLUME;
+        rc = mp_p5z_unused(p, &r->unused_bytes, e);
+        goto done;
+    }
+    // the dump as it was, its list without them, with the date it had
+    if (mp_p5z_source(p, not_list, &dc, &game, e) != 0) goto done;
+    mp_source *m = NULL;
+    int mr = mp_source_merge(game, NULL, NULL, 0, NULL, dc.path, fresh, fresh_len, p->man.v[at].mtime, &m, e);
+    game = mr == 0 ? m : NULL;   // taken by the merge
+    if (mr != 0) goto done;
+    mp_grow_opts g = *o;
+    g.force = 1;                 // the game is the one it was
+    g.leave_out_leftovers = 0;   // what the .p5z holds stays in it
+    g.keep_loose = NULL;
+    g.nkeep = 0;
+    rc = mp_grow_run(p5z, game, known_drop, &dc, &g, r, e);
+    if (rc == 0) r->backups_removed = removed;
+done:
+    mp_source_close(list);
+    mp_source_close(game);
+    mp_complete_free(&c);
+    free(old);
+    free(fresh);
     mp_p5z_close(p);
     return rc;
 }

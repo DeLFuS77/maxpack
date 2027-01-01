@@ -252,6 +252,43 @@ MP_TEST(idx3_set_row_bad_input) {
     free(d);
 }
 
+// Issue #9: rows dropped by path (case aside, as the runtime reads them), the rest as they were; the file is the one
+// mp_idx3_build makes of the rows left, its table of hashes made again for them.
+MP_TEST(idx3_drop_rows) {
+    mp_err e = {{0}};
+    mp_idx3_row rows[4] = {{"data/a.bin", 10, 100}, {"data/a.bin.bak", 11, 101}, {"eboot.bin", 12, 102},
+                           {"eboot_decrypted.self.bak_20261212_101500", 13, 103}};
+    uint8_t *d = NULL, *x = NULL, *want = NULL;
+    size_t n = 0, nx = 0, nw = 0, removed = 9;
+    MP_CHECK(mp_idx3_build(rows, 4, &d, &n, &e) == 0);
+    const char *drop[] = {"DATA/A.BIN.BAK", "eboot_decrypted.self.bak_20261212_101500", "not/there.bak"};
+    MP_CHECK(d && mp_idx3_drop_rows(d, n, drop, 3, &x, &nx, &removed, &e) == 0);
+    MP_CHECK_EQ_U64(removed, 2);
+    mp_idx3_row left[2] = {rows[0], rows[2]};
+    MP_CHECK(mp_idx3_build(left, 2, &want, &nw, &e) == 0);
+    MP_CHECK(x && nx == nw && !memcmp(x, want, nw));
+    free(x);
+    x = NULL;
+    // none of them there: the same rows, nothing removed
+    MP_CHECK(mp_idx3_drop_rows(d, n, drop + 2, 1, &x, &nx, &removed, &e) == 0);
+    MP_CHECK_EQ_U64(removed, 0);
+    MP_CHECK(x && nx == n && !memcmp(x, d, n));
+    free(x);
+    x = NULL;
+    // every row: an index cannot be empty
+    const char *all[] = {"data/a.bin", "data/a.bin.bak", "eboot.bin", "eboot_decrypted.self.bak_20261212_101500"};
+    mp_err e2 = {{0}};
+    MP_CHECK(mp_idx3_drop_rows(d, n, all, 4, &x, &nx, &removed, &e2) == -1);
+    MP_CHECK(x == NULL && e2.msg[0] != 0);
+    // a damaged one is refused
+    d[0] = 'X';
+    mp_err e3 = {{0}};
+    MP_CHECK(mp_idx3_drop_rows(d, n, drop, 1, &x, &nx, &removed, &e3) == -1);
+    MP_CHECK(x == NULL && e3.msg[0] != 0);
+    free(d);
+    free(want);
+}
+
 // An index from another generator (a package's own, e.g. Crisis Core) may leave the table of
 // slots at an offset that is a multiple of 8 but not of 16. All the format requires is that it fits after the
 // paths and that each slot (16 B) is aligned to 8.
@@ -387,6 +424,7 @@ int main(void) {
     MP_RUN(idx3_set_row_matches_pack_runtime);
     MP_RUN(idx3_set_row_replaces);
     MP_RUN(idx3_set_row_bad_input);
+    MP_RUN(idx3_drop_rows);
     MP_RUN(idx3_find_case_insensitive);
     MP_RUN(idx3_parse_accepts_8_aligned_slots);
     MP_RUN(idx3_parse_forged_table_in_one_pass);

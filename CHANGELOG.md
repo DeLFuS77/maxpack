@@ -6,6 +6,8 @@ All notable changes to MaxPack are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.13.0] - 2027-01-01
+
 ### Added
 
 - **Remove from the file…** ([#9](https://github.com/DeLFuS77/maxpack/issues/9)): next to **Remove from Details**, with the list of a `.p5z`'s dump backups open, **Remove from the file…** takes those backups out of the file itself, so they stop showing in any app, not only in this window. After you confirm, MaxPack deletes those rows from the dump tool's list the `.p5z` carries inside (its original `ampr_emu.index`) and nothing else: a file the `.p5z` holds, even one named like a backup, stays listed, and the game does not change and plays the same. It works as **Compact…** does and takes as long: a clean copy is written with the new list, verified, and only then replaces the `.p5z`, keeping its name; if anything fails or you cancel, the `.p5z` stays as it was. The copy is a fresh `.p5z` (not one that grew, so the console's installer takes it), and repair data the `.p5z` had of its own are made again for it. When the `.p5z` is unpacked, that list is then no longer identical to the one of the original dump. On the command line it is `maxpack compact <game.p5z> -o <new.p5z> --drop-backups`.
@@ -1119,7 +1121,8 @@ risk. The authors are not responsible for data loss, lost saves, damage to the c
 bans or any other problem. MaxPack is not affiliated with or endorsed by Sony Interactive
 Entertainment. Full text: [Legal and disclaimer](README.md#legal-and-disclaimer).
 
-[Unreleased]: https://github.com/DeLFuS77/maxpack/compare/v1.12.1...HEAD
+[Unreleased]: https://github.com/DeLFuS77/maxpack/compare/v1.13.0...HEAD
+[1.13.0]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.13.0
 [1.12.1]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.12.1
 [1.12.0]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.12.0
 [1.11.0]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.11.0

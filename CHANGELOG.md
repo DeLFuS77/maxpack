@@ -6,6 +6,8 @@ All notable changes to MaxPack are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.13.1] - 2027-01-01
+
 ### Changed
 
 - **The engine's own words in the report of a failure** ([#10](https://github.com/DeLFuS77/maxpack/issues/10)): when a job ends with an error the engine gives no code of its own ("error (io)", a read or write error), the row now also says why in the engine's words, and the report you copy for an issue has them on an **Engine said:** line. Every path in them is left out, folders and file name alike, so the report still says no name of a game or of the user.
@@ -1130,7 +1132,8 @@ risk. The authors are not responsible for data loss, lost saves, damage to the c
 bans or any other problem. MaxPack is not affiliated with or endorsed by Sony Interactive
 Entertainment. Full text: [Legal and disclaimer](README.md#legal-and-disclaimer).
 
-[Unreleased]: https://github.com/DeLFuS77/maxpack/compare/v1.13.0...HEAD
+[Unreleased]: https://github.com/DeLFuS77/maxpack/compare/v1.13.1...HEAD
+[1.13.1]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.13.1
 [1.13.0]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.13.0
 [1.12.1]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.12.1
 [1.12.0]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.12.0

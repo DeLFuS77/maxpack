@@ -2158,7 +2158,7 @@ MP_TEST(sums_lines_and_json) {
     free(j);
 }
 
-// ---- drop-backups (#9): the dump backups taken out of the dump tool's list a .p5z keeps ------------------------------
+// ---- compact --drop-backups (#9): a clean copy without the dump backups of the dump tool's list ----------------------
 
 #define BK TMP "/bk"
 #define BK_P5Z TMP "/bk.p5z"
@@ -2223,14 +2223,30 @@ static int record_sha(const char *p5z, int role, uint8_t sha[32]) {
     return found;
 }
 
-static int drop_quiet(const char *p5z, mp_grow_result *r, mp_err *e) {
-    mp_grow_opts o = quiet_opts();
-    return mp_grow_drop_backups(p5z, &o, r, e);
+// compact --drop-backups to out (which goes first): 0, with the rows removed in *removed.
+static int drop_to(const char *in, const char *out, uint64_t *removed, mp_err *e) {
+    mpt_clear(out);
+    uint64_t size = 0;
+    int rc = mp_compact_ex(in, out, 2, MP_ZPK_VOLUME_LIMIT, 0, 1, &size, removed, e);
+    if (rc == 0 && *removed) MP_CHECK_EQ_U64(size, size_of(out));
+    return rc;
 }
 
+static uint32_t grown_of(const char *p5z) {
+    mp_p5z *p = NULL;
+    mp_err e = {{0}};
+    uint32_t g = 99;
+    if (mp_p5z_open(p5z, &p, &e) == 0) g = p->grown;
+    mp_p5z_close(p);
+    return g;
+}
+
+#define BK_OUT TMP "/bk_clean.p5z"
+
 // The two backups go from the list, and nothing else: the one that is there, the decryptor's and the real file that is
-// gone stay. The game is the same, MaxPack's own list (the runtime's) is the same record, every packed file is still in
-// it with its size, the list comes back from unpack --original without them and with its date, and verify passes.
+// gone stay. The copy is a fresh .p5z (not grown), verify passes, the game is the same, MaxPack's own list (the
+// runtime's) is the same, every packed file is still in it with its size, and the list comes back from unpack
+// --original without them and with its date. It is the .p5z a fresh pack of the dump with that list gives.
 MP_TEST(drop_backups_removes_only_them) {
     mpt_clear(TMP);
     uint8_t *kept = NULL;
@@ -2249,18 +2265,15 @@ MP_TEST(drop_backups_removes_only_them) {
     size_t olen = 0;
     uint8_t *orig = mpt_slurp(BK_P5Z, &olen);
 
-    mp_grow_result r;
-    MP_CHECK(drop_quiet(BK_P5Z, &r, &e) == 0);
+    uint64_t removed = 0;
+    MP_CHECK(drop_to(BK_P5Z, BK_OUT, &removed, &e) == 0);
     if (e.msg[0]) fprintf(stderr, "  %s\n", e.msg);
-    MP_CHECK_EQ_U64(r.backups_removed, 2);
-    MP_CHECK(!r.nothing);
-    MP_CHECK_EQ_U64(r.changed_files, 1);
-    MP_CHECK_EQ_U64(r.new_files + r.removed_files + r.volumes_added, 0);
-    MP_CHECK(orig && starts_with(BK_P5Z, orig, olen) && size_of(BK_P5Z) > olen);   // appended, nothing rewritten
-    MP_CHECK(mp_path_kind(BK_P5Z MP_P5Z_JOURNAL) == 0);
-    MP_CHECK(record_sha(BK_P5Z, MP_ROLE_IDX3, runtime_after) && !memcmp(runtime_before, runtime_after, 32));
+    MP_CHECK_EQ_U64(removed, 2);
+    MP_CHECK(orig && same_file_bytes(BK_P5Z, orig, olen));   // the .p5z given is never touched
+    MP_CHECK_EQ_U64(grown_of(BK_OUT), 0);
+    MP_CHECK(record_sha(BK_OUT, MP_ROLE_IDX3, runtime_after) && !memcmp(runtime_before, runtime_after, 32));
 
-    MP_CHECK(mp_describe_complete(BK_P5Z, &c, &e) == 0);
+    MP_CHECK(mp_describe_complete(BK_OUT, &c, &e) == 0);
     MP_CHECK_STR(c.source, "dump_index");
     MP_CHECK_EQ_U64(c.dump_backups, 0);
     MP_CHECK_EQ_U64(c.listed, listed);
@@ -2269,10 +2282,10 @@ MP_TEST(drop_backups_removes_only_them) {
     mp_complete_free(&c);
 
     mp_verify_result vr;
-    MP_CHECK(mp_verify_p5z(BK_P5Z, 2, 0, &vr, &e) == 0);
+    MP_CHECK(mp_verify_p5z(BK_OUT, 2, 0, &vr, &e) == 0);
     MP_CHECK_EQ_U64(vr.files_bad, 0);
     // the original dump, but its list without the two backups, with the date it had
-    if (unpack_original_to(BK_P5Z, TMP "/bk_orig") == 0) {
+    if (unpack_original_to(BK_OUT, TMP "/bk_orig") == 0) {
         MP_CHECK(same_file_bytes(TMP "/bk_orig/ampr_emu.index", kept, kept_len));
         int64_t m = 0;
         mp_stat(TMP "/bk_orig/ampr_emu.index", NULL, &m);
@@ -2286,7 +2299,7 @@ MP_TEST(drop_backups_removes_only_them) {
     // the folder for the console: every packed file in the runtime's list with its size
     mp_p5z *p = NULL;
     mpt_clear(TMP "/bk_folder");
-    MP_CHECK(mp_p5z_open(BK_P5Z, &p, &e) == 0 && mp_unpack_folder(p, TMP "/bk_folder", 2, 0, &e) == 0);
+    MP_CHECK(mp_p5z_open(BK_OUT, &p, &e) == 0 && mp_unpack_folder(p, TMP "/bk_folder", 2, 0, &e) == 0);
     size_t il = 0;
     uint8_t *ix = mpt_slurp(TMP "/bk_folder/ampr_emu.index", &il);
     mp_idx3_entry *v = NULL;
@@ -2306,95 +2319,79 @@ MP_TEST(drop_backups_removes_only_them) {
     MP_CHECK(mp_verify_folder(TMP "/bk_folder", NULL, 2, 0, &vr, &e) == 0);
     MP_CHECK_EQ_U64(vr.files_bad, 0);
 
-    // again: nothing to drop, nothing written
-    size_t glen = 0;
-    uint8_t *grown = mpt_slurp(BK_P5Z, &glen);
-    MP_CHECK(drop_quiet(BK_P5Z, &r, &e) == 0);
-    MP_CHECK(r.nothing && r.backups_removed == 0);
-    MP_CHECK(grown && same_file_bytes(BK_P5Z, grown, glen));
-    MP_CHECK(mp_path_kind(BK_P5Z MP_P5Z_JOURNAL) == 0);
-    free(grown);
+    // a fresh pack of the dump with that list is the same file
+    put_dated(BK "/ampr_emu.index", kept, kept_len, BK_INDEX_MTIME);
+    if (mpt_pack(BK, TMP "/bk_fresh.p5z", 1, NULL) == 0) MP_CHECK(same_bytes(BK_OUT, TMP "/bk_fresh.p5z"));
+
+    // the clean copy again: nothing to drop, nothing written
+    uint64_t again = 9;
+    MP_CHECK(drop_to(BK_OUT, TMP "/bk_again.p5z", &again, &e) == 0);
+    MP_CHECK(again == 0 && mp_path_kind(TMP "/bk_again.p5z") == 0);
     free(orig);
     free(kept);
 }
 
-// A .p5z without dump backups: nothing to drop, not a byte written. One with no list of the dump tool, the same.
+// A .p5z without dump backups, or with no list of the dump tool: nothing to drop, nothing written.
 MP_TEST(drop_backups_none) {
     mpt_clear(TMP);
     make_versions();
     if (mpt_pack(V1, G_P5Z, 1, NULL) != 0) return;
     size_t olen = 0;
     uint8_t *orig = mpt_slurp(G_P5Z, &olen);
-    mp_grow_result r;
+    uint64_t removed = 9;
     mp_err e = {{0}};
-    MP_CHECK(drop_quiet(G_P5Z, &r, &e) == 0);
-    MP_CHECK(r.nothing && r.backups_removed == 0);
+    MP_CHECK(drop_to(G_P5Z, TMP "/none_out.p5z", &removed, &e) == 0);
+    MP_CHECK(removed == 0 && mp_path_kind(TMP "/none_out.p5z") == 0);
     MP_CHECK(orig && same_file_bytes(G_P5Z, orig, olen));
-    MP_CHECK(mp_path_kind(G_P5Z MP_P5Z_JOURNAL) == 0);
     free(orig);
-    // not a .p5z
-    MP_CHECK(drop_quiet(V1 "/eboot.bin", &r, &e) != 0 && e.msg[0]);
 }
 
-// Stopped at any step of its append, as an error would or as a power cut would, the .p5z is as it was once opened
-// again; past its end, it is the one without the backups.
-MP_TEST(drop_backups_fault_every_step) {
+// A .p5z that grew and has dump backups comes out compacted and clean at once: version 1, without the room the update
+// left, the backups gone, and the game the updated one.
+MP_TEST(drop_backups_of_grown) {
     mpt_clear(TMP);
     uint8_t *kept = NULL;
     size_t kept_len = 0;
     make_backups_dump(&kept, &kept_len);
+    if (!kept || mpt_pack(BK, BK_P5Z, 1, NULL) != 0) return;
+    // an update: data/big.bin changed
+    copy_tree(BK, TMP "/bk2");
+    size_t n = 0;
+    uint8_t *b = mpt_slurp(BK "/data/big.bin", &n);
+    if (b && n > 1000) {
+        for (size_t i = 0; i < n; i += 4096) b[i] ^= 0x5A;
+        put_dated(TMP "/bk2/data/big.bin", b, n, 1700100001);
+    }
+    free(b);
+    mp_grow_opts o = quiet_opts();
+    mp_grow_result r;
+    mp_err e = {{0}};
+    MP_CHECK(grow_with(BK_P5Z, TMP "/bk2", &o, &r, &e) == 0);
+    MP_CHECK(grown_of(BK_P5Z) == 1);
+    uint64_t unused = 0;
+    mp_p5z *p = NULL;
+    MP_CHECK(mp_p5z_open(BK_P5Z, &p, &e) == 0 && mp_p5z_unused(p, &unused, &e) == 0);
+    mp_p5z_close(p);
+    MP_CHECK(unused > 0);
+    uint64_t removed = 0;
+    MP_CHECK(drop_to(BK_P5Z, BK_OUT, &removed, &e) == 0);
+    MP_CHECK_EQ_U64(removed, 2);
+    MP_CHECK_EQ_U64(grown_of(BK_OUT), 0);
+    MP_CHECK(size_of(BK_OUT) + unused / 2 < size_of(BK_P5Z));
+    mp_complete c;
+    MP_CHECK(mp_describe_complete(BK_OUT, &c, &e) == 0);
+    MP_CHECK_EQ_U64(c.dump_backups, 0);
+    mp_complete_free(&c);
+    mp_verify_result vr;
+    MP_CHECK(mp_verify_p5z(BK_OUT, 2, 0, &vr, &e) == 0);
+    MP_CHECK_EQ_U64(vr.files_bad, 0);
+    if (unpack_original_to(BK_OUT, TMP "/bk2_orig") == 0) {
+        MP_CHECK(same_file_bytes(TMP "/bk2_orig/ampr_emu.index", kept, kept_len));
+        mpt_clear(TMP "/bk2_orig/ampr_emu.index");
+        mpt_clear(TMP "/bk2/ampr_emu.index");
+        MP_CHECK(mpt_dirs_equal(TMP "/bk2", TMP "/bk2_orig", ""));
+    }
     free(kept);
-    if (mpt_pack(BK, BK_P5Z, 1, NULL) != 0) return;
-    size_t olen = 0, glen = 0;
-    uint8_t *orig = mpt_slurp(BK_P5Z, &olen), *grown = NULL;
-    {
-        mp_grow_result r;
-        mp_err e = {{0}};
-        MP_CHECK(drop_quiet(BK_P5Z, &r, &e) == 0 && r.backups_removed == 2);
-        grown = mpt_slurp(BK_P5Z, &glen);
-        mpt_clear(BK_P5Z);
-        mpt_put(BK_P5Z, orig, olen);
-    }
-    mp_grow_set_fault(fault_hook);
-    int steps = 0;
-    for (int mode = 1; mode <= 2; mode++) {
-        for (fault_at = 1;; fault_at++) {
-            fault_mode = mode;
-            fault_calls = 0;
-            fault_step[0] = 0;
-            mp_grow_result r;
-            mp_err e = {{0}};
-            int rc = drop_quiet(BK_P5Z, &r, &e);
-            if (fault_calls < fault_at) {   // past its last step: it went to the end
-                MP_CHECK(rc == 0);
-                break;
-            }
-            steps++;
-            int deleting = !strcmp(fault_step, "journal delete");
-            int keep = after_commit(fault_step) && (mode == 2 || deleting);
-            MP_CHECK(deleting ? rc == 0 : rc != 0);
-            // what the next open finds: the journal undoes it, or keeps the append that had ended
-            int what = -1;
-            mp_err re = {{0}};
-            MP_CHECK(mp_p5z_recover(BK_P5Z, &what, &re) == 0 && what != MP_RECOVER_BUSY);
-            if (!same_file_bytes(BK_P5Z, keep ? grown : orig, keep ? glen : olen))
-                MP_FAIL_("mode %d, step %d (%s): the .p5z is not as it %s", mode, fault_at, fault_step,
-                         keep ? "is without the backups" : "was");
-            MP_CHECK(mp_path_kind(BK_P5Z MP_P5Z_JOURNAL) == 0);
-            mpt_clear(BK_P5Z);
-            mpt_put(BK_P5Z, orig, olen);
-            if (fault_at > 400) {
-                MP_FAIL_("more than 400 steps");
-                break;
-            }
-        }
-        mpt_clear(BK_P5Z);
-        mpt_put(BK_P5Z, orig, olen);
-    }
-    mp_grow_set_fault(NULL);
-    MP_CHECK(steps > 4);
-    free(orig);
-    free(grown);
 }
 
 int main(void) {
@@ -2456,6 +2453,6 @@ int main(void) {
     MP_RUN(grown_unpack_folder_progress_ends_at_total);
     MP_RUN(drop_backups_removes_only_them);
     MP_RUN(drop_backups_none);
-    MP_RUN(drop_backups_fault_every_step);
+    MP_RUN(drop_backups_of_grown);
     MP_TEST_MAIN_END();
 }

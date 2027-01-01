@@ -1229,8 +1229,8 @@ check("info_json_dump_index_backup_and_real", rc == 0 and c and c["dump_backups"
       and sorted(c["missing_paths"]) == ["data/gone.bin", "data/save.bak2"] and c["missing"] == 2,
       str(c) + err)
 rmtree(baks)
-# Issue #9: drop-backups takes the dump backups out of the dump tool's list a .p5z keeps, and nothing else; the game
-# is the same, the list keeps its date, and a second run has nothing to do and writes nothing
+# Issue #9: compact --drop-backups writes a clean copy of a .p5z with the dump backups out of the dump tool's list it
+# keeps, and nothing else: not grown, the game the same, the list with its date; a second run writes nothing
 dropd = os.path.join(TMP, "drop_dump")
 rmtree(dropd)
 os.makedirs(os.path.join(dropd, "data"))
@@ -1250,10 +1250,20 @@ if os.path.exists(dp5):
 rc, _, err = run("pack", dropd, "-o", dp5, "--p5z", "--level", "3", "--threads", "2")
 _, c, _ = info_complete(dp5)
 check("drop_backups_before", rc == 0 and c and c["dump_backups"] == 2 and c["missing"] == 1, str(c) + err[-300:])
-rc, so, err = run("drop-backups", dp5, "--threads", "2", "--progress", "json")
+dclean = os.path.join(TMP, "drop_clean.p5z")
+if os.path.exists(dclean):
+    os.remove(dclean)
+with open(dp5, "rb") as f:
+    given = f.read()
+rc, so, err = run("compact", dp5, "-o", dclean, "--drop-backups", "--threads", "2", "--progress", "json")
 res = last_result(json_lines(so))
+with open(dp5, "rb") as f:
+    untouched = f.read() == given
 check("drop_backups_cli", rc == 0 and res.get("ok") is True and res.get("removed") == 2 and res.get("nothing") is False
-      and res.get("p5z_size") == os.path.getsize(dp5) and res.get("par2") is False, so[-600:] + err[-300:])
+      and res.get("p5z_size") == os.path.getsize(dclean) and untouched, so[-600:] + err[-300:])
+rc, so, err = run("info", "--json", dclean)
+check("drop_backups_not_grown", rc == 0 and json.loads(so).get("grown") == 0 and json.loads(so).get("unused_bytes") == 0, so[-600:])
+dp5 = dclean
 _, c, _ = info_complete(dp5)
 check("drop_backups_info", c and c["dump_backups"] == 0 and c["backup_paths"] == [] and c["missing_paths"] == ["data/gone.bin"]
       and c["listed"] == 4, str(c))
@@ -1273,14 +1283,19 @@ for rel in ("eboot.bin", "data/keep.bin", "data/kept.bak"):
 check("drop_backups_game_same", same)
 with open(dp5, "rb") as f:
     before = f.read()
-rc, so, err = run("drop-backups", dp5, "--progress", "json")
+dagain = os.path.join(TMP, "drop_again.p5z")
+if os.path.exists(dagain):
+    os.remove(dagain)
+rc, so, err = run("compact", dp5, "-o", dagain, "--drop-backups", "--progress", "json")
 res = last_result(json_lines(so))
 with open(dp5, "rb") as f:
     after = f.read()
 check("drop_backups_nothing", rc == 0 and res.get("removed") == 0 and res.get("nothing") is True and before == after
-      and not os.path.exists(dp5 + ".maxpack-append"), so[-400:] + err[-300:])
-rc, so, err = run("drop-backups", dp5)
-check("drop_backups_text", rc == 0 and "No dump backups to remove" in so, so + err)
+      and not os.path.exists(dagain), so[-400:] + err[-300:])
+rc, so, err = run("compact", dp5, "-o", dagain, "--drop-backups")
+check("drop_backups_text", rc == 0 and "No dump backups to remove" in so and not os.path.exists(dagain), so + err)
+os.remove(dclean)
+dp5 = os.path.join(TMP, "drop.p5z")
 # a list the runtime's rules refuse (two rows that differ only in case): refused, the .p5z as it was
 with open(os.path.join(dropd, "ampr_emu.index"), "wb") as f:
     f.write(ampr_ref.idx3_build(drop_rows + [(4, 1714979297, "/app0/data/Twin.bin"), (4, 1714979297, "/app0/data/twin.bin")]))
@@ -1288,18 +1303,18 @@ os.remove(dp5)
 rc, _, err = run("pack", dropd, "-o", dp5, "--p5z", "--level", "3", "--threads", "2")
 with open(dp5, "rb") as f:
     before = f.read()
-rc, so, err = run("drop-backups", dp5, "--progress", "json")
+rc, so, err = run("compact", dp5, "-o", dclean, "--drop-backups", "--progress", "json")
 with open(dp5, "rb") as f:
     after = f.read()
 res = last_result(json_lines(so))
 check("drop_backups_refused", rc == 1 and res.get("ok") is False and "cannot be written again" in err and before == after
-      and not os.path.exists(dp5 + ".maxpack-append"), so[-400:] + err[-400:])
-rc, _, err = run("drop-backups", os.path.join(dropd, "eboot.bin"))
-check("drop_backups_not_p5z", rc == 1 and "error:" in err, err)
-rc, _, err = run("drop-backups")
+      and not os.path.exists(dclean), so[-400:] + err[-400:])
+rc, _, err = run("compact", os.path.join(dropd, "eboot.bin"), "-o", dclean, "--drop-backups")
+check("drop_backups_not_p5z", rc == 1 and "error:" in err and not os.path.exists(dclean), err)
+rc, _, err = run("compact", dp5, "--drop-backups")
 check("drop_backups_usage", rc == 2, err)
 rc, so, _ = run("--help")
-check("help_drop_backups", "maxpack drop-backups <game.p5z>" in so, so[:3000])
+check("help_drop_backups", "[--drop-backups]" in so and "drop-backups <game.p5z>" not in so, so[:3000])
 rc, so, _ = run("--capabilities")
 check("capabilities_drop_backups", json.loads(so).get("drop_backups") is True, so)
 rmtree(dropd)

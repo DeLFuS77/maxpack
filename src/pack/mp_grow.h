@@ -40,7 +40,6 @@ typedef struct {
     int journal_left;                      // it grew, but its journal could not be deleted: the next open does it
     unsigned dlc_data, dlc_license;        // add: the DLC added
     uint64_t dlc_bytes;
-    uint64_t backups_removed;              // drop-backups: the rows taken out of the dump tool's list
     unsigned emu_files;                    // add: the files of a dlc_emu setup put in (dlc_emu.ini, fakelib/*.sprx)
     // on failure, why as a code: "busy" (another program holds it: another MaxPack, the Explorer, an antivirus),
     // "no_space", "too_big" (max_size), "too_many_volumes", "mostly_changed", "already_packed" (the dump has packs),
@@ -89,19 +88,19 @@ int mp_grow_add(const char *p5z, const char *const *dlc, size_t n, const mp_grow
 // More than half of the game's bytes to store stops it ("mostly_changed") unless o->force.
 int mp_grow_update(const char *p5z, const char *dump, const mp_grow_opts *o, mp_grow_result *r, mp_err *e);
 
-// drop-backups (#9): the dump backups of the .p5z's dump tool's list (its original ampr_emu.index: the rows
-// mp_complete counts as dump_backups, backups the dump tool made and deleted) go from that list, and nothing else: a
-// row of a file the .p5z holds always stays. The list keeps its date; the game, MaxPack's own ampr_emu.index and the
-// packs stay as they are. The new list is appended as an update appends a changed file (the journal undoes an
-// append that stops). None to take out: nothing is written (r->nothing). r->backups_removed counts the rows taken out.
-int mp_grow_drop_backups(const char *p5z, const mp_grow_opts *o, mp_grow_result *r, mp_err *e);
-
 // compact: a new .p5z at out (which must not exist) with what in uses and nothing else: the room an update
 // left goes. Nothing is compressed again: the stored records are copied as they are and the chunks of the
 // packs go to new volumes of at most volume_limit bytes, back to back. It is always of version 1, the .p5z a
 // fresh pack of the same dump writes (with that volume limit). *out_size gets its size.
 int mp_compact(const char *in, const char *out, unsigned threads, uint64_t volume_limit, int progress, uint64_t *out_size,
                mp_err *e);
+// The same; with drop_backups (#9), the dump backups of the .p5z's dump tool's list (its original ampr_emu.index:
+// the rows mp_complete counts as dump_backups, backups the dump tool made and deleted) also go from that list in the
+// copy, and nothing else: a row of a file the .p5z holds always stays, and the list keeps its date. *removed gets how
+// many rows went; with none, nothing is written (out is not made). A list the runtime's rules would not take (two rows
+// that differ only in case) is refused.
+int mp_compact_ex(const char *in, const char *out, unsigned threads, uint64_t volume_limit, int progress, int drop_backups,
+                  uint64_t *out_size, uint64_t *removed, mp_err *e);
 
 // Tests only: called at every step of an append; 0 goes on, 1 fails there as an error would (the .p5z is
 // taken back), 2 stops there as a power cut would (nothing is undone, the journal stays). Nothing but the

@@ -430,7 +430,13 @@ file only: MaxPack remembers it in its settings, and the file, its `ampr_emu.ind
 **Show the dump backups again**, small at the foot of the card, undoes it; if the engine later finds another list
 of backups for that file, the line comes back on its own. **Compact…** keeps it folded away: in its place, and in
 the copy it saves in another folder. It folds that line only: the verdict, the other facts,
-Verify and the report say what they said. The report you copy
+Verify and the report say what they said. For a `.p5z`, **Remove from the file…** next to it takes the backups out of the file
+itself, so they stop showing in any app: after you confirm, MaxPack deletes those rows from the dump tool's list the
+`.p5z` keeps inside (its original `ampr_emu.index`) and nothing else; the game does not change and plays the same,
+and it takes seconds (`maxpack drop-backups`, below). When it is unpacked again, that list is no longer identical
+to the one of the original dump. The `.p5z` then counts as one that grew (**Compact…** gives a fresh copy, which
+the console's installer also takes), and repair data it had of its own no longer match it: MaxPack deletes them and
+says so, and **Add repair data** in Verify makes them again. The report you copy
 says how many; it and History keep the counts only. An image says what it is (exFAT, UFS2
 or PFS image, or PFS container and the image inside it) and what its file takes, with "PFSC
 compression" when it is compressed: its original size is the game's. A `.pkg` says "PS5 package
@@ -893,6 +899,7 @@ maxpack unpack <game.p5z|game.exfat|game.ffpkg|game.ffpfs|game.ffpfsc> --folder|
 maxpack add <game.p5z> --dlc <DLC> [--dlc ...] [options]
 maxpack update <game.p5z> <new dump> [options]
 maxpack compact <in.p5z> -o <out.p5z> [--threads N]
+maxpack drop-backups <game.p5z> [--threads N]
 maxpack compare <before.p5z> <after.p5z> [--json]
 maxpack info <game.p5z|game.exfat|game.ffpkg|game.ffpfs|game.ffpfsc>
 maxpack info --json <folder|image|package|game.p5z>
@@ -1476,6 +1483,20 @@ maxpack compact "D:\games\MyGame [PPSA00000].p5z" -o "D:\games\MyGame compact.p5
   and the window makes them again when the `.p5z` had them.
 - **Its name:** `add` leaves the name of the `.p5z` as it is. The window's **Add DLC…** then gives it the name
   that says its DLC (`[+2 DLC]`, by the naming template of Settings), unless another file has that name.
+- **`drop-backups`** takes the dump backups out of the dump tool's list a `.p5z` keeps (its original
+  `ampr_emu.index`, which `unpack --original` gives back): the rows the completeness counts as `dump_backups`
+  (named `<name>.bak` or `<name>.bak_YYYYMMDD_HHMMSS`, and not in the `.p5z`), and nothing else. A row of a
+  file the `.p5z` holds, even one named like a backup, stays; so does every other row. The list is written
+  again without them, with the date it had, and appended as `update` appends a changed file, with the same
+  journal; the game, MaxPack's own `ampr_emu.index` (the runtime's) and the packs stay as they are. With no
+  dump backups, or no dump tool's list, nothing is written. A list that the runtime's rules would not take
+  (two rows that differ only in case) is refused and the `.p5z` is left as it was. It takes `--threads N`,
+  `--progress json` and `--control stdin`; its result line has `removed` (how many rows went), `nothing`,
+  `added_bytes`, `p5z_size`, `unused_bytes`, `grown`, `par2` and `journal_left`.
+
+  ```
+  maxpack drop-backups "D:\games\MyGame [PPSA00000].p5z"
+  ```
 - **`compact`** makes a new `.p5z` without the room `add` and `update` leave (old indexes, the files an
   update replaced), copying what is stored as it is: nothing is compressed again. It is of version 1,
   the same `.p5z` packing that dump gives. `info` says how much room a `.p5z` does not use. The format is

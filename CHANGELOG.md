@@ -6,6 +6,10 @@ All notable changes to MaxPack are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Remove from the file…** ([#9](https://github.com/DeLFuS77/maxpack/issues/9)): next to **Remove from Details**, with the list of a `.p5z`'s dump backups open, **Remove from the file…** takes those backups out of the file itself, so they stop showing in any app, not only in this window. After you confirm, MaxPack deletes those rows from the dump tool's list the `.p5z` carries inside (its original `ampr_emu.index`) and nothing else: a file the `.p5z` holds, even one named like a backup, stays listed, and the game does not change and plays the same. It takes seconds: the new list is appended to the `.p5z`, which is never written again from the start, and an append cut short is undone as for **Add DLC…** and **Update the game…**. When the `.p5z` is unpacked, that list is then no longer identical to the one of the original dump. The `.p5z` counts as one that grew (**Compact…** gives a fresh copy), and repair data it had of its own, which no longer match it, are deleted and you are told, so **Add repair data** can make them again. On the command line it is `maxpack drop-backups <game.p5z>`.
+
 ## [1.12.1] - 2026-12-31
 
 ### Fixed

@@ -196,13 +196,19 @@ static int fail(sender *s, const char *code, const char *fmt, const char *arg) {
     return -1;
 }
 
-// 0 while the file is as prepare() found it (the same size and mtime); -1 ("source_changed") once it is not: what
-// was sent or hashed may be of another file now, and its finish would be checked against that. An mtime is in
-// seconds: a change of the same size within the same second is not seen here (the console's check still is).
+// 0 while the file is as prepare() found it (the same size and mtime by its path, and the same size by the handle
+// it is read with, which a writer that keeps it open changes at once where the path's may lag); -1
+// ("source_changed") once it is not: what was sent or hashed may be of another file now, and its finish would be
+// checked against that. An mtime is in seconds: a change of the same size within the same second is not seen here
+// (the console's check still is).
 static int source_same(sender *s) {
-    uint64_t size = 0;
+    uint64_t size = 0, live = 0;
     int64_t mtime = 0;
-    if (!s->path || (mp_stat(s->path, &size, &mtime) == 0 && size == s->src_size && mtime == s->src_mtime)) return 0;
+    mp_err e;
+    if (!s->path) return 0;
+    if (mp_stat(s->path, &size, &mtime) == 0 && size == s->src_size && mtime == s->src_mtime &&
+        (!s->f || (mp_file_size(s->f, &live, &e) == 0 && live == s->src_size)))
+        return 0;
     s->r->kept = s->watching && s->best_have > 0;
     return fail(s, "source_changed", "%s changed on this PC while it was being sent: send it again once nothing "
                                      "changes it", s->r->name);
@@ -841,7 +847,8 @@ static int prepare(sender *s, const char *path, mp_file **f) {
         r->code = "io";
         return -1;
     }
-    if (f && mp_stat(path, &s->src_size, &s->src_mtime) == 0) s->path = path;   // looked at again before the finish
+    // looked at again before the finish
+    if (f && mp_stat(path, &s->src_size, &s->src_mtime) == 0 && s->src_size == r->size) s->path = path;
     // the drive: the one asked for, or internal, or the first the console lists
     mp_console_drive *dv = NULL;
     size_t nd = 0;

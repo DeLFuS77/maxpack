@@ -14,11 +14,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 )
 
 // CancelGrace is how long Run waits for the engine to stop after asking it to cancel, before it
@@ -333,7 +335,64 @@ func RunWith(ctx context.Context, core string, args []string, options RunOptions
 		message := strings.TrimSpace(stderr.String())
 		return result, code, fmt.Errorf("maxpack-core ended without a result (code %d): %s", code, message)
 	}
+	if ok, _ := result.Raw["ok"].(bool); !ok && result.Raw != nil {
+		if _, said := result.Raw[EngineErrorKey]; !said {
+			if line := EngineError(stderr.String()); line != "" {
+				result.Raw[EngineErrorKey] = line
+			}
+		}
+	}
 	return result, code, nil
+}
+
+// EngineErrorKey is where RunWith puts, in the result of a run that failed, the engine's own words of why (EngineError).
+const EngineErrorKey = "engine_error"
+
+// engineErrorMax is how much of the engine's words of an error is kept, in bytes.
+const engineErrorMax = 300
+
+// EngineError is the last "error: ..." line the engine wrote on its stderr, without "error: ", in English as the engine
+// writes it, for a report: each path in it becomes <file> with its extension (a path says the name of the user, a
+// file's name that of a game), "; " becomes ", " (it separates the parts of a detail) and it is cut to 300 bytes.
+// "" when there is none.
+func EngineError(stderr string) string {
+	line := ""
+	for _, l := range strings.Split(stderr, "\n") {
+		if rest, ok := strings.CutPrefix(strings.TrimSpace(l), "error: "); ok && strings.TrimSpace(rest) != "" {
+			line = strings.TrimSpace(rest)
+		}
+	}
+	line = strings.ReplaceAll(HidePaths(line), "; ", ", ")
+	if len(line) > engineErrorMax {
+		cut := engineErrorMax
+		for cut > 0 && !utf8.RuneStart(line[cut]) {
+			cut--
+		}
+		line = line[:cut] + "…"
+	}
+	return line
+}
+
+// pathIn is a path in a message: from a drive (C:\ or C:/), a UNC or long prefix (two backslashes) or a folder of
+// users and disks on macOS and Linux, up to a ": ", ";", a quote, the end of the line or of the message. What comes
+// before a slash of the Unix kind has to be the start or a space, a quote, "(" or "=". Words after a path up to there
+// go with it: a name with spaces cannot be told from them.
+var pathIn = regexp.MustCompile(`(?i)(?:\b[a-z]:[\\/]|\\\\|(?:^|[\s"'(=])/(?:home|users|volumes|media|mnt|run|tmp|var|private|root|opt|srv)/)(?:[^:;"'\r\n]|:[^\s])*`)
+
+// pathExt is the extension at the end of a path's last part.
+var pathExt = regexp.MustCompile(`\.[A-Za-z0-9_-]{1,12}$`)
+
+// HidePaths puts <file>, with the extension of the file, in the place of each path in s (pathIn).
+func HidePaths(s string) string {
+	return pathIn.ReplaceAllStringFunc(s, func(p string) string {
+		lead := ""
+		if p != "" && (p[0] == ' ' || p[0] == '\t' || p[0] == '"' || p[0] == '\'' || p[0] == '(' || p[0] == '=') {
+			lead, p = p[:1], p[1:]
+		}
+		p = strings.TrimRight(p, " .,)")
+		name := p[strings.LastIndexAny(p, `\/`)+1:]
+		return lead + "<file>" + pathExt.FindString(name)
+	})
 }
 
 // Info is `info --json` of a folder, an image or a .p5z.

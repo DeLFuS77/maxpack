@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/DeLFuS77/maxpack/gui/internal/fakecore"
 )
@@ -309,5 +310,29 @@ func TestRunLowPriority(t *testing.T) {
 		if want := fakecore.LowPriority(); low && got != want {
 			t.Errorf("with low priority the engine runs at %q, not %q", got, want)
 		}
+	}
+}
+
+// The engine's words of a failure, for a report: its last "error: " line, with no path of the user or name of a game.
+func TestEngineError(t *testing.T) {
+	stderr := "Copying the .p5z: 100.0 %\r\nerror: first\r\n" +
+		"error: cannot open C:\\Users\\Ana Pérez\\Juegos\\Starfall Odyssey [PPSA10001].p5z: Access is denied; try again\r\n"
+	if got, want := EngineError(stderr), "cannot open <file>.p5z: Access is denied, try again"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	for in, want := range map[string]string{
+		"error: no such file: /home/ana/games/Starfall.p5z":                         "no such file: <file>.p5z",
+		"error: the output .p5z already exists: \\\\?\\D:\\x\\Game.p5z.maxpack-tmp": "the output .p5z already exists: <file>.maxpack-tmp",
+		"error: E:/PS5/Game (1)/eboot.bin is not a .p5z file":                       "<file>", // what follows a path goes with it
+		"error: invalid ampr_emu.index: not under /app0/":                           "invalid ampr_emu.index: not under /app0/",
+		"nothing wrong": "",
+	} {
+		if got := EngineError(in); got != want {
+			t.Errorf("%q: got %q, want %q", in, got, want)
+		}
+	}
+	long := EngineError("error: " + strings.Repeat("ñ", 400))
+	if len(long) > engineErrorMax+len("…") || !strings.HasSuffix(long, "…") || !utf8.ValidString(long) {
+		t.Errorf("cut: %d bytes, %q", len(long), long[len(long)-8:])
 	}
 }

@@ -159,11 +159,22 @@ func completenessLines(c *jobs.Completeness) []string {
 // after it (a path, a message of the system or of the engine) can have the name of a game.
 var detailCode = regexp.MustCompile(`^[a-z][a-z0-9_]*(?::\d+)?`)
 
+// engineSaid is the engine's own words of a failure in a detail (jobs.EngineSaid), with no path in them
+// (core.HidePaths), or "".
+func engineSaid(detail string) string {
+	for _, part := range strings.Split(detail, "; ") {
+		if said, ok := strings.CutPrefix(part, jobs.EngineSaid); ok {
+			return core.HidePaths(strings.TrimSpace(said))
+		}
+	}
+	return ""
+}
+
 // codesOf are the codes of a detail, "a, b"; "other" for a part that is not one.
 func codesOf(detail string) string {
 	var codes []string
 	for _, part := range strings.Split(detail, "; ") {
-		if part == "" {
+		if part == "" || strings.HasPrefix(part, jobs.EngineSaid) { // words, not a code: a line of their own
 			continue
 		}
 		code := detailCode.FindString(part)
@@ -407,6 +418,9 @@ func (a *App) reportText(r ReportRequest) string {
 				result += " (" + codes + ")"
 			}
 			line("Result: %s", result)
+			if said := engineSaid(g.Detail); said != "" {
+				line("Engine said: %s", said)
+			}
 		}
 		if r := row(g, made); r != "" {
 			rows = append(rows, r)

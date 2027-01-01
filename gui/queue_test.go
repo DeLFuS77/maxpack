@@ -190,6 +190,10 @@ func TestReportHasNoNames(t *testing.T) {
 		Detail: "verify_failed: files_bad:2; tmp_not_deleted: E:\\Starfall Odyssey [PPSA10001].p5z.maxpack-tmp: Access is denied.",
 	}, {
 		Kind: "p5z", Packed: true, OriginalSize: 69 << 30, P5zSize: 33 << 30, Volumes: 9,
+	}, {
+		// the engine's words of a failure with no code of its own (#10), a path in them whatever came
+		Kind: "p5z", Packed: true, State: "error",
+		Detail: "io; " + jobs.EngineSaid + "cannot open E:\\Juegos\\Starfall Odyssey [PPSA10001].p5z: the list is damaged",
 	}}}
 	a := &App{core: os.Args[0]}
 	text := a.reportText(request)
@@ -203,6 +207,7 @@ func TestReportHasNoNames(t *testing.T) {
 		"level 12", "threads 24", "low priority on", "originals kept", "{title} [{id}]",
 		"dump folder", "exFAT image", "8.0 GiB", "2.3 GiB", "Volumes: 1", "Volumes: 9",
 		"Result: ok (old_not_deleted, original_trashed)", "Result: error (verify_failed, files_bad:2, tmp_not_deleted)",
+		"Result: error (io)\nEngine said: cannot open <file>.p5z: the list is damaged\n",
 		"| 8.0 → 2.3 GiB (−71 %) | p5z | 1 | ? | ? | ? | ? | ? | ? |  |",
 		"| 69.0 → 33.0 GiB (−52 %) | p5z | 9 | ? | ? | ? | ? | ? | ? |  |",
 		"github.com/DeLFuS77/maxpack/issues/new?template=bug_report.yml",

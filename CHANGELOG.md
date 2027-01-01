@@ -6,6 +6,10 @@ All notable changes to MaxPack are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **The engine's own words in the report of a failure** ([#10](https://github.com/DeLFuS77/maxpack/issues/10)): when a job ends with an error the engine gives no code of its own ("error (io)", a read or write error), the row now also says why in the engine's words, and the report you copy for an issue has them on an **Engine said:** line. Every path in them is left out, folders and file name alike, so the report still says no name of a game or of the user.
+
 ### Fixed
 
 - **Remove from the file… failed with "error (io)"** ([#10](https://github.com/DeLFuS77/maxpack/issues/10)): on a `.p5z` whose dump tool's list was written by a tool other than the runtime's own (its rows in another order, or without the table of hashes the runtime uses), Details found the dump backups but removing them stopped with a read or write error, and the `.p5z` stayed as it was. The list is now read as Details reads it, and the rows left are written as MaxPack writes the list, so the backups go from it as from any other list.

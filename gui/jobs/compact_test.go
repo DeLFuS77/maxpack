@@ -308,3 +308,22 @@ func TestCompactDropsBackups(t *testing.T) {
 		t.Errorf("nothing to remove: %+v", sum)
 	}
 }
+
+// A copy the engine refuses with no code of its own ("io", #10): the detail has its words of why after the code, each
+// path in them without its folders or name, and the .p5z is as it was.
+func TestCompactSaysTheEnginesWords(t *testing.T) {
+	t.Setenv(fakecore.Env, "fails-io")
+	dir := t.TempDir()
+	it := grownP5z(t, dir, "Starfall Odyssey [PPSA10001].p5z")
+	before, _ := os.ReadFile(it.Path)
+	o := Options{Mode: ModeCompact, DropBackups: true}
+	rec := newRecorder()
+	(&Runner{Core: os.Args[0], OnItem: rec.item}).Run(context.Background(), PlanCompact([]Item{it}, o, newFS()), o)
+	want := "io; " + EngineSaid + "cannot open <file>.p5z: the dump tool's list is damaged, try again"
+	if state, detail := rec.last(0); state != StateError || detail != want {
+		t.Errorf("%s %q, want %q", state, detail, want)
+	}
+	if after, _ := os.ReadFile(it.Path); string(after) != string(before) {
+		t.Error("the .p5z changed")
+	}
+}

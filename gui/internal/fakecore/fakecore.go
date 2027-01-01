@@ -40,6 +40,9 @@ import (
 //     "compacts-waits" writes part of OUT and waits for cancel there (it then deletes it, as the real one does), and
 //     "compacts-verify-waits" waits for cancel as it verifies. With --drop-backups, OUT is also without its
 //     "+backup" (each one a dump backup removed); with none, nothing is written.
+//   - "fails-io": any command writes on stderr an error with the path it was given after the command (as the real
+//     one writes "error: ..." before it ends) and ends with error "io", the code the real one gives any failure
+//     that has none of its own.
 //   - "writes": pack and unpack write their output (in an empty folder that is there too), tell
 //     some progress and end well; verify ends well.
 //   - "bad-verify": as "writes", but verify finds a damaged file.
@@ -208,6 +211,15 @@ func run(mode string, args []string) int {
 		return compare(args)
 	}
 	switch mode {
+	case "fails-io":
+		target := ""
+		if len(args) > 1 {
+			target = args[1]
+		}
+		fmt.Fprintln(os.Stderr, "Copying the .p5z:   0.0 %")
+		fmt.Fprintf(os.Stderr, "error: cannot open %s: the dump tool's list is damaged; try again\n", target)
+		fmt.Println(`{"event":"result","ok":false,"error":"io"}`)
+		return 1
 	case "old":
 		fmt.Fprintln(os.Stderr, "error: unknown command:", args)
 		return 2

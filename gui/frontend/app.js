@@ -1049,6 +1049,9 @@ function partText(part, mode) {
   // a file of the game where one of a dlc_emu setup goes: its name
   found = /^emu_taken(?:: (.+))?$/.exec(part);
   if (found) return t("detail_emu_taken")(found[1] || "");
+  // the engine's own words of a failure it gave no code of its own ("io; engine_said: ..."): they are said as they are
+  found = /^engine_said: ([\s\S]*)$/.exec(part);
+  if (found) return found[1];
   found = /^watch_(other|older)_version: (\S+) (\S+)$/.exec(part);
   if (found) return t("detail_watch_" + found[1] + "_version")(found[2], found[3]);
   found = /^([a-z][a-z0-9_]*)(?:: ([\s\S]*))?$/.exec(part);

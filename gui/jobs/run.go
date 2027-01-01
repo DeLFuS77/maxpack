@@ -232,6 +232,10 @@ func (r *Runner) forget(path string) {
 	}
 }
 
+// EngineSaid starts the part of a detail with the engine's own words of a failure it gave no code of its own ("io"),
+// as core.EngineError gives them: "io; engine_said: <words>".
+const EngineSaid = "engine_said: "
+
 // engine runs one command of the engine; ok is whether it said so. onEvent, when given, sees
 // each line first.
 func (r *Runner) engine(ctx context.Context, i int, args []string, o Options, onEvent func(core.Event)) (result core.Event, ok bool, failure string) {
@@ -265,6 +269,10 @@ func (r *Runner) engineStderr(ctx context.Context, i int, args []string, o Optio
 		return result, false, "cancelled"
 	}
 	if e, _ := result.Raw["error"].(string); e != "" {
+		// "io" is any failure the engine gives no code of its own: its words of why go with it, for the report
+		if said, _ := result.Raw[core.EngineErrorKey].(string); e == "io" && said != "" {
+			return result, false, e + "; " + EngineSaid + said
+		}
 		return result, false, e
 	}
 	if bad, _ := result.Raw["files_bad"].(float64); bad > 0 {

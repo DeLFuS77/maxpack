@@ -27,6 +27,9 @@ func TestPageCompact(t *testing.T) {
   if (detailText("compacted") !== t("detail_compacted")) say("compacted: " + detailText("compacted"));
   if (detailText("compacted_copy: E:/games/g.p5z; repair_redone") !== t("detail_compacted_copy") + ": E:/games/g.p5z; " + t("detail_repair_redone"))
     say("compacted_copy: " + detailText("compacted_copy: E:/games/g.p5z; repair_redone"));
+  // the engine's own words of a failure it gave no code of its own (#10) are said as they are, after the code's
+  if (detailText("io; engine_said: cannot open <file>.p5z: damaged") !== t("detail_io") + "; cannot open <file>.p5z: damaged")
+    say("engine_said: " + detailText("io; engine_said: cannot open <file>.p5z: damaged"));
   for (const detail of ["compacted", "compacted; repair_redone", "compacted_copy: E:/g.p5z", "compacted_copy: E:/g.p5z; repair_redone"]) {
     if (!goodNote({ state: "ok", detail })) say("not good news: " + detail);
   }

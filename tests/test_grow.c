@@ -2394,6 +2394,74 @@ MP_TEST(drop_backups_of_grown) {
     free(kept);
 }
 
+// Issue #10: a dump tool's list Details reads for its dump backups but the runtime would not (no table of hashes after
+// its rows), in a .p5z with several volumes and a DLC that is a license only, written under the name the window gives
+// the copy: the backups go, the copy verifies, and the list comes back from unpack --original without them, as
+// MaxPack writes it, with its date. The .p5z given is never touched.
+MP_TEST(drop_backups_list_of_another_tool) {
+    mpt_clear(TMP);
+    uint8_t *kept = NULL;
+    size_t kept_len = 0;
+    make_backups_dump(&kept, &kept_len);
+    size_t il = 0;
+    uint8_t *ix = mpt_slurp(BK "/ampr_emu.index", &il);
+    if (!kept || !ix || il < 48) return;
+    size_t rows_end = 0;
+    for (int i = 7; i >= 0; i--) rows_end = rows_end << 8 | ix[32 + i];   // where the table of hashes starts
+    MP_CHECK(rows_end > 48 && rows_end < il);
+    put_dated(BK "/ampr_emu.index", ix, rows_end, BK_INDEX_MTIME);
+    free(ix);
+    // data that does not compress, for packs over one volume of 256 KiB
+    uint8_t *noise = malloc(700000);
+    uint32_t x = 12345;
+    for (size_t i = 0; noise && i < 700000; i++) {
+        x = x * 1103515245u + 12345u;
+        noise[i] = (uint8_t)(x >> 24);
+    }
+    if (noise) put_dated(BK "/data/noise.bin", noise, 700000, 1700000009);
+    free(noise);
+    const char *dlc[] = {DLC_LICENSE};
+    if (pack_dlc_p5z(BK, dlc, 1, BK_P5Z, 262208) != 0) return;
+    mp_err e = {{0}};
+    mp_complete c;
+    MP_CHECK(mp_describe_complete(BK_P5Z, &c, &e) == 0);
+    MP_CHECK_STR(c.source, "dump_index");
+    MP_CHECK_EQ_U64(c.dump_backups, 2);
+    mp_complete_free(&c);
+    size_t olen = 0;
+    uint8_t *orig = mpt_slurp(BK_P5Z, &olen);
+    const char *out = BK_P5Z ".maxpack-tmp";
+    mpt_clear(out);
+    uint64_t size = 0, removed = 0;
+    int rc = mp_compact_ex(BK_P5Z, out, 2, 262208, 0, 1, &size, &removed, &e);
+    if (rc) MP_FAIL_("compact --drop-backups: %s", e.msg);
+    MP_CHECK_EQ_U64(removed, 2);
+    MP_CHECK(orig && same_file_bytes(BK_P5Z, orig, olen));
+    mp_p5z *p = NULL;
+    uint32_t vols = 0;
+    if (!rc && mp_p5z_open(out, &p, &e) == 0) {
+        for (size_t i = 0; i < p->nfiles; i++) vols += p->files[i].role == MP_ROLE_VOLUME;
+        mp_p5z_close(p);
+    }
+    MP_CHECK(vols > 1);
+    if (rc) goto end;
+    MP_CHECK(mp_describe_complete(out, &c, &e) == 0);
+    MP_CHECK_EQ_U64(c.dump_backups, 0);
+    mp_complete_free(&c);
+    mp_verify_result vr;
+    MP_CHECK(mp_verify_p5z(out, 2, 0, &vr, &e) == 0);
+    MP_CHECK_EQ_U64(vr.files_bad, 0);
+    if (unpack_original_to(out, TMP "/bk_orig") == 0) {
+        MP_CHECK(same_file_bytes(TMP "/bk_orig/ampr_emu.index", kept, kept_len));
+        int64_t m = 0;
+        mp_stat(TMP "/bk_orig/ampr_emu.index", NULL, &m);
+        MP_CHECK(m == BK_INDEX_MTIME);
+    }
+end:
+    free(orig);
+    free(kept);
+}
+
 int main(void) {
     MP_RUN(p5z_append_one_file);
     MP_RUN(p5z_copy_all_is_identical);
@@ -2454,5 +2522,6 @@ int main(void) {
     MP_RUN(drop_backups_removes_only_them);
     MP_RUN(drop_backups_none);
     MP_RUN(drop_backups_of_grown);
+    MP_RUN(drop_backups_list_of_another_tool);
     MP_TEST_MAIN_END();
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "mp_hash.h"
 #include "mp_idx3.h"
@@ -289,6 +290,76 @@ MP_TEST(idx3_drop_rows) {
     free(want);
 }
 
+// Issue #10: the dump tool's list as other tools write it, which Details reads for its dump backups (only its rows):
+// its rows in byte order, not the runtime's (case aside), or no table of hashes after them. mp_idx3_parse refuses
+// both, yet the backups go as from any other list: the file is the one mp_idx3_build makes of the rows left.
+static int cmp_record_bytes(const uint8_t *x, const uint8_t *y, const uint8_t *bp) {
+    return strcmp((const char *)bp + rd32(x), (const char *)bp + rd32(y));
+}
+
+static void sort_records_by_bytes(uint8_t *d) {
+    uint64_t rows = rd64(d + 16);
+    uint8_t *rec = d + 48, *bp = rec + 24 * rows;
+    for (uint64_t i = 1; i < rows; i++)   // a handful: insertion
+        for (uint64_t k = i; k > 0 && cmp_record_bytes(rec + 24 * (k - 1), rec + 24 * k, bp) > 0; k--) {
+            uint8_t t[24];
+            memcpy(t, rec + 24 * k, 24);
+            memcpy(rec + 24 * k, rec + 24 * (k - 1), 24);
+            memcpy(rec + 24 * (k - 1), t, 24);
+        }
+}
+
+MP_TEST(idx3_drop_rows_other_writers) {
+    mp_err e = {{0}};
+    mp_idx3_row rows[5] = {{"Data/keep.bin", 10, 100}, {"_x.bin", 11, 101}, {"eboot.bin", 12, 102},
+                           {"eboot_decrypted.self.bak_20261212_101500", 13, 103}, {"sce_sys/param.json", 14, 104}};
+    mp_idx3_row left[4] = {rows[0], rows[1], rows[2], rows[4]};
+    uint8_t *d = NULL, *want = NULL;
+    size_t n = 0, nw = 0;
+    MP_CHECK(mp_idx3_build(rows, 5, &d, &n, &e) == 0 && mp_idx3_build(left, 4, &want, &nw, &e) == 0);
+    if (!d || !want) return;
+    const char *drop[] = {"eboot_decrypted.self.bak_20261212_101500"};
+    for (int kind = 0; kind < 2; kind++) {
+        uint8_t *o = malloc(n), *x = NULL;
+        size_t no = n, nx = 0, removed = 0;
+        memcpy(o, d, n);
+        if (kind == 0) {
+            sort_records_by_bytes(o);   // "Data/..." < "_x.bin" < "eboot.bin"
+        } else {
+            no = (size_t)rd64(o + 32);   // the rows and their paths, nothing after them
+        }
+        mp_idx3_entry *v = NULL;
+        size_t m = 0;
+        mp_err pe = {{0}};
+        MP_CHECK(mp_idx3_parse(o, no, &v, &m, &pe) == -1);   // not the runtime's own
+        mp_err de = {{0}};
+        MP_CHECK(mp_idx3_drop_rows(o, no, drop, 1, &x, &nx, &removed, &de) == 0);
+        if (de.msg[0]) MP_FAIL_("kind %d: %s", kind, de.msg);
+        MP_CHECK_EQ_U64(removed, 1);
+        MP_CHECK(x && nx == nw && !memcmp(x, want, nw));
+        free(x);
+        free(o);
+    }
+    // what is not such a list is still refused: a row outside /app0/, a path past its bytes, a cut header
+    uint8_t *o = malloc(n), *x = NULL;
+    size_t nx = 0, removed = 0;
+    memcpy(o, d, n);
+    uint8_t *bp = o + 48 + 24 * 5;
+    bp[rd32(o + 48) + 1] = 'X';   // "/Xpp0/..."
+    mp_err e1 = {{0}};
+    MP_CHECK(mp_idx3_drop_rows(o, n, drop, 1, &x, &nx, &removed, &e1) == -1 && x == NULL && e1.msg[0]);
+    memcpy(o, d, n);
+    uint32_t blob = rd32(o + 24);   // the first row's path at the end of the paths
+    for (int i = 0; i < 4; i++) o[48 + i] = (uint8_t)(blob >> (8 * i));
+    mp_err e2 = {{0}};
+    MP_CHECK(mp_idx3_drop_rows(o, n, drop, 1, &x, &nx, &removed, &e2) == -1 && x == NULL && e2.msg[0]);
+    mp_err e3 = {{0}};
+    MP_CHECK(mp_idx3_drop_rows(d, 40, drop, 1, &x, &nx, &removed, &e3) == -1 && x == NULL && e3.msg[0]);
+    free(o);
+    free(d);
+    free(want);
+}
+
 // An index from another generator (a package's own, e.g. Crisis Core) may leave the table of
 // slots at an offset that is a multiple of 8 but not of 16. All the format requires is that it fits after the
 // paths and that each slot (16 B) is aligned to 8.
@@ -425,6 +496,7 @@ int main(void) {
     MP_RUN(idx3_set_row_replaces);
     MP_RUN(idx3_set_row_bad_input);
     MP_RUN(idx3_drop_rows);
+    MP_RUN(idx3_drop_rows_other_writers);
     MP_RUN(idx3_find_case_insensitive);
     MP_RUN(idx3_parse_accepts_8_aligned_slots);
     MP_RUN(idx3_parse_forged_table_in_one_pass);

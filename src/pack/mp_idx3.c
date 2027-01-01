@@ -253,6 +253,45 @@ int mp_idx3_set_row(const uint8_t *idx, size_t n, const char *rel, uint64_t size
     return rc;
 }
 
+// The rows of a dump tool's list, read as Details reads them (mp_complete.c): the header, then each row with its path
+// in the blob, NUL-terminated and under /app0/. Their order and the table of hashes after them are not looked at:
+// tools other than the runtime's write them their own way (#10), and mp_idx3_build makes both again.
+static int read_rows(const uint8_t *d, size_t n, mp_idx3_entry **out, size_t *count, mp_err *e) {
+    *out = NULL;
+    *count = 0;
+    if (n < IDX3_HEADER || memcmp(d, "AMPRIDX3", 8) != 0) return bad(e, "header");
+    if (rd32(d + 8) != 3 || rd32(d + 12) != IDX3_RECORD) return bad(e, "version or record sizes");
+    uint64_t rows = rd64(d + 16), blob = rd64(d + 24);
+    if (rows == 0 || rows > 0xFFFFFFFEu || rows > n / IDX3_RECORD) return bad(e, "number of rows");
+    if (blob > n || IDX3_HEADER + IDX3_RECORD * rows > n - blob) return bad(e, "position or size of the tables");
+    const uint8_t *bp = d + IDX3_HEADER + IDX3_RECORD * rows;
+    mp_idx3_entry *v = calloc((size_t)rows, sizeof *v);
+    if (!v) {
+        mp_err_set(e, "out of memory");
+        return -1;
+    }
+    for (uint64_t i = 0; i < rows; i++) {
+        const uint8_t *r = d + IDX3_HEADER + IDX3_RECORD * i;
+        uint64_t off = rd32(r), len = rd32(r + 4);
+        if (off + len >= blob || bp[off + len] != 0 || memchr(bp + off, 0, (size_t)len) || len <= APP0_LEN ||
+            memcmp(bp + off, APP0, APP0_LEN) != 0) {
+            mp_idx3_entries_free(v, (size_t)rows);
+            return bad(e, "path outside the blob, without a NUL or not under /app0/");
+        }
+        if (!(v[i].app0_path = malloc((size_t)len + 1))) {
+            mp_idx3_entries_free(v, (size_t)rows);
+            mp_err_set(e, "out of memory");
+            return -1;
+        }
+        memcpy(v[i].app0_path, bp + off, (size_t)len + 1);
+        v[i].size = rd64(r + 8);
+        v[i].mtime = (int64_t)rd64(r + 16);
+    }
+    *out = v;
+    *count = (size_t)rows;
+    return 0;
+}
+
 int mp_idx3_drop_rows(const uint8_t *idx, size_t n, const char *const *drop, size_t ndrop, uint8_t **out,
                       size_t *out_len, size_t *removed, mp_err *e) {
     *out = NULL;
@@ -260,7 +299,7 @@ int mp_idx3_drop_rows(const uint8_t *idx, size_t n, const char *const *drop, siz
     *removed = 0;
     mp_idx3_entry *v = NULL;
     size_t m = 0;
-    if (mp_idx3_parse(idx, n, &v, &m, e) != 0) return -1;
+    if (read_rows(idx, n, &v, &m, e) != 0) return -1;
     mp_idx3_row *rows = malloc((m ? m : 1) * sizeof *rows);
     if (!rows) {
         mp_idx3_entries_free(v, m);

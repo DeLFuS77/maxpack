@@ -12,6 +12,7 @@ import os
 import random
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import threading
@@ -1309,6 +1310,25 @@ with open(dp5, "rb") as f:
 res = last_result(json_lines(so))
 check("drop_backups_refused", rc == 1 and res.get("ok") is False and "cannot be written again" in err and before == after
       and not os.path.exists(dclean), so[-400:] + err[-400:])
+# Issue #10: a list another tool wrote, its rows in byte order (Data/ before _x.bin before eboot.bin, not the runtime's
+# order) and no table of hashes after them: Details counts its backups, and they go as from any other list
+odd = ampr_ref.idx3_build(drop_rows + [(4, 1714979297, "/app0/Data/Up.bin"), (4, 1714979298, "/app0/_x.bin")])
+o_rows, o_blob = struct.unpack("<QQ", odd[16:32])
+recs = sorted((odd[48 + 24 * i:72 + 24 * i] for i in range(o_rows)),
+              key=lambda r: odd[48 + 24 * o_rows + struct.unpack("<I", r[:4])[0]:].split(b"\0")[0])
+with open(os.path.join(dropd, "ampr_emu.index"), "wb") as f:
+    f.write(odd[:48] + b"".join(recs) + odd[48 + 24 * o_rows:48 + 24 * o_rows + o_blob])
+os.remove(dp5)
+rc, _, err = run("pack", dropd, "-o", dp5, "--p5z", "--level", "3", "--threads", "2")
+_, c, _ = info_complete(dp5)
+check("drop_backups_other_tool_before", rc == 0 and c and c["dump_backups"] == 2, str(c) + err[-300:])
+rc, so, err = run("compact", dp5, "-o", dclean, "--drop-backups", "--progress", "json")
+res = last_result(json_lines(so))
+_, c, _ = info_complete(dclean) if rc == 0 else (0, None, "")
+check("drop_backups_other_tool", rc == 0 and res.get("ok") is True and res.get("removed") == 2 and c
+      and c["dump_backups"] == 0 and run("verify", dclean)[0] == 0, so[-400:] + err[-400:])
+if os.path.exists(dclean):
+    os.remove(dclean)
 rc, _, err = run("compact", os.path.join(dropd, "eboot.bin"), "-o", dclean, "--drop-backups")
 check("drop_backups_not_p5z", rc == 1 and "error:" in err and not os.path.exists(dclean), err)
 rc, _, err = run("compact", dp5, "--drop-backups")

@@ -8,6 +8,7 @@ All notable changes to MaxPack are listed here. The format follows
 
 ### Fixed
 
+- **Remove from the file… failed with "error (io)"** ([#10](https://github.com/DeLFuS77/maxpack/issues/10)): on a `.p5z` whose dump tool's list was written by a tool other than the runtime's own (its rows in another order, or without the table of hashes the runtime uses), Details found the dump backups but removing them stopped with a read or write error, and the `.p5z` stayed as it was. The list is now read as Details reads it, and the rows left are written as MaxPack writes the list, so the backups go from it as from any other list.
 - **Send to the console ends as sent only for this very file**: a file that changes on this PC while it is being sent now stops the send with its own message (`source_changed`, exit code 24) instead of being finished; when another send of the same name and size shares the console's receive and finishes first, the PC says the console is busy rather than taking that verify as its own (unless the console says it verifies this image's SHA-256); and after the console's payload restarts at the finish, a file already there counts as sent only when the size (and an image's SHA-256) the console says of it match. A MaxPack for the console of 1.7.3 or before says no size there, and that case works as before.
 
 ## [1.13.0] - 2027-01-01

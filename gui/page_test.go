@@ -1043,3 +1043,29 @@ func TestEffectiveModePkg(t *testing.T) {
 		t.Errorf("steps: %s", got)
 	}
 }
+
+// Remove from the file… (#9) as the page starts it: a queue of Details in Compact mode with DropBackups, which reaches
+// the engine (--drop-backups) and ends with the clean copy in the place of the .p5z.
+func TestDetailsRemoveFromTheFile(t *testing.T) {
+	t.Setenv(fakecore.Env, "compacts")
+	useSettings(t, t.TempDir())
+	p5z := filepath.Join(t.TempDir(), "Game [PPSA00001].p5z")
+	if err := os.WriteFile(p5z, []byte(strings.Repeat("game ", 1000)+"+backup+backup"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	item := jobs.Item{Path: p5z, TitleID: "PPSA00001", Name: "Game", Kind: "p5z", OriginalSize: 1000}
+	events := newPageEvents()
+	a := pageApp(os.Args[0], events)
+	if err := a.Start("details", []jobs.Item{item}, Choices{Options: jobs.Options{Mode: jobs.ModeCompact, DropBackups: true}}); err != nil {
+		t.Fatal(err)
+	}
+	if sum := events.wait(t); sum.Done != 1 || strings.Join(events.states(0), " ") != "waiting compacting verifying ok" {
+		t.Fatalf("%+v %v", sum, events.items)
+	}
+	if last := events.last(0); last.Detail != "compacted" {
+		t.Fatalf("%+v", last)
+	}
+	if data, _ := os.ReadFile(p5z); strings.Contains(string(data), "+backup") || !strings.HasPrefix(string(data), "game ") {
+		t.Errorf("the .p5z now: %.20q", data)
+	}
+}

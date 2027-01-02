@@ -6,6 +6,8 @@ All notable changes to MaxPack are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.14.0] - 2027-01-02
+
 ### Added
 
 - **"This list was remade by whatever built the package"** ([#11](https://github.com/DeLFuS77/maxpack/issues/11)): on a PS5 package (`.pkg`), Details (as **File list**), Verify, `verify` and `analyze` add that line under the completeness, and `maxpack info --json` has `table_rebuilt` in `completeness`. The rule is simple on purpose: only a package counts, since its builder always writes its own table; the files that sound like a builder's (`sce_sys/license.dat`, `license.info`, `pfs-version.dat`, the `.dds` icons) are in dumps too, so they are not used. It never says whether a copy is authentic.
@@ -1141,7 +1143,8 @@ risk. The authors are not responsible for data loss, lost saves, damage to the c
 bans or any other problem. MaxPack is not affiliated with or endorsed by Sony Interactive
 Entertainment. Full text: [Legal and disclaimer](README.md#legal-and-disclaimer).
 
-[Unreleased]: https://github.com/DeLFuS77/maxpack/compare/v1.13.1...HEAD
+[Unreleased]: https://github.com/DeLFuS77/maxpack/compare/v1.14.0...HEAD
+[1.14.0]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.14.0
 [1.13.1]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.13.1
 [1.13.0]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.13.0
 [1.12.1]: https://github.com/DeLFuS77/maxpack/releases/tag/v1.12.1

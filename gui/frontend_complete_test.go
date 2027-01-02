@@ -41,25 +41,25 @@ console.log(vm.runInContext(` + "`" + `(() => {
   // Convert warns of the files that are missing, before anything is packed; nothing for a complete
   // game, one that cannot be checked or an engine that says nothing
   const warns = game => rowWarnings(row("convert", game));
-  if (!warns({ Completeness: missing }).includes("3 files of the original game are missing")) say("compress: " + warns({ Completeness: missing }).join(" · "));
-  if (!warns({ Completeness: one }).includes("1 file of the original game is missing")) say("compress, one: " + warns({ Completeness: one }).join(" · "));
+  if (!warns({ Completeness: missing }).includes("3 files of its file list are missing")) say("compress: " + warns({ Completeness: missing }).join(" · "));
+  if (!warns({ Completeness: one }).includes("1 file of its file list is missing")) say("compress, one: " + warns({ Completeness: one }).join(" · "));
   for (const c of [complete, none, null, undefined]) {
     if (warns({ Completeness: c }).length) say("compress warns of " + JSON.stringify(c) + ": " + warns({ Completeness: c }).join(" · "));
   }
   // Verify says it in a line under the game, when it could be checked
   const line = (section, c) => completeLineText(row(section, { Kind: "p5z", Packed: true, Completeness: c }));
-  if (line("verify", complete) !== "Complete: all 1234 files of the original package") say("verify, complete: " + line("verify", complete));
-  if (line("verify", missing) !== "Incomplete: 3 of the 1234 files of the original package are missing") say("verify, missing: " + line("verify", missing));
+  if (line("verify", complete) !== "Complete: all 1234 files of its file list") say("verify, complete: " + line("verify", complete));
+  if (line("verify", missing) !== "Incomplete: 3 of the 1234 files of its file list are missing") say("verify, missing: " + line("verify", missing));
   if (line("verify", none) !== "" || line("verify", null) !== "") say("verify says a line of a game that cannot be checked");
   if (line("details", missing) !== "" || line("convert", missing) !== "") say("the line is not only for Verify");
   // Details: whether it is complete, what is not in the package and what dump tools left
   const facts = game => completenessFacts(Object.assign({ Kind: "folder" }, game)).map(([name, value]) => name + ": " + value);
   const said = facts({ Completeness: missing }).join(" | ");
-  for (const want of ["Complete: No: 3 of the 1234 files of the original package are missing", "Not in the original package: 2 files · 2.8 GB",
+  for (const want of ["Complete: No: 3 of the 1234 files of its file list are missing", "Not in its file list: 2 files · 2.8 GB",
     "Left by dump tools: 1.9 GB · 1 file · left out when compressing"]) {
     if (!said.includes(want)) say("details does not say " + want + ": " + said);
   }
-  if (facts({ Completeness: complete }).join(" | ") !== "Complete: Yes: all 1234 files of the original package") say("details, complete: " + facts({ Completeness: complete }).join(" | "));
+  if (facts({ Completeness: complete }).join(" | ") !== "Complete: Yes: all 1234 files of its file list") say("details, complete: " + facts({ Completeness: complete }).join(" | "));
   const unproven = facts({ Completeness: none }).join(" | ");
   if (!unproven.includes("Complete: Cannot tell: it has no list of its files") || !unproven.includes("kept: nothing proves")) say("details, no table: " + unproven);
   for (const [reason, words] of [["unknown_format", "format MaxPack does not know"], ["damaged", "damaged"], ["unreadable", "could not be read"], ["later", "Cannot tell"],
@@ -88,11 +88,11 @@ console.log(vm.runInContext(` + "`" + `(() => {
   const cutWarns = warns({ Completeness: cut }).join(" · ");
   if (cutWarns !== "2 files the dump tool wrote are missing · 1 file is not the size the dump tool wrote") say("compress, damaged copy: " + cutWarns);
   const fineFacts = facts({ Completeness: fine }).join(" | ");
-  if (fineFacts !== "Dump tool's list: All 95 files the dump tool wrote are here · it does not prove the dump tool got every file of the game | Not in the dump tool's list: 1 file · 4.0 KB | Left by dump tools: 6.8 KB · 1 file · kept: nothing proves they are not the game's") say("details, dump tool's list: " + fineFacts);
+  if (fineFacts !== "Dump tool's list: All 95 files the dump tool wrote are there | Not in the dump tool's list: 1 file · 4.0 KB | Left by dump tools: 6.8 KB · 1 file · kept: nothing proves they are not the game's") say("details, dump tool's list: " + fineFacts);
   if (/Complete/.test(fineFacts)) say("the dump tool's list says complete: " + fineFacts);
   const cutFacts = facts({ Completeness: cut }).join(" | ");
   if (!cutFacts.includes("Dump tool's list: Damaged copy: 2 files the dump tool wrote are missing, 1 file is not the size the dump tool wrote")) say("details, damaged copy: " + cutFacts);
-  if (line("verify", fine) !== "All 95 files the dump tool wrote are here") say("verify, dump tool's list: " + line("verify", fine));
+  if (line("verify", fine) !== "All 95 files the dump tool wrote are there") say("verify, dump tool's list: " + line("verify", fine));
   if (line("verify", cut) !== "Damaged copy: 2 files the dump tool wrote are missing, 1 file is not the size the dump tool wrote") say("verify, damaged copy: " + line("verify", cut));
   const cutReport = gameReport(row("details", { Completeness: cut })).Completeness || {};
   if (cutReport.Source !== "dump_index" || cutReport.SizeMismatch !== 1) say("the report of a damaged copy: " + JSON.stringify(cutReport));
@@ -100,12 +100,23 @@ console.log(vm.runInContext(` + "`" + `(() => {
   // report has their count, never their paths
   const baks = Object.assign({}, fine, { ExtraCount: 0, LeftoverCount: 0, DumpBackups: 5, BackupPaths: ["eboot_decrypted.self.bak_20261212_101500"] });
   const bakFacts = facts({ Completeness: baks }).join(" | ");
-  if (bakFacts !== "Dump tool's list: All 95 files the dump tool wrote are here · it does not prove the dump tool got every file of the game | Dump backups: 5 in the list, already deleted · not needed to play") say("details, dump backups: " + bakFacts);
+  if (bakFacts !== "Dump tool's list: All 95 files the dump tool wrote are there | Dump backups: 5 in the list, already deleted · not needed to play") say("details, dump backups: " + bakFacts);
   if (warns({ Completeness: baks }).length) say("compress warns of the dump backups: " + warns({ Completeness: baks }).join(" · "));
-  if (line("verify", baks) !== "All 95 files the dump tool wrote are here") say("verify, dump backups: " + line("verify", baks));
+  if (line("verify", baks) !== "All 95 files the dump tool wrote are there") say("verify, dump backups: " + line("verify", baks));
   const bakReport = gameReport(row("details", { Completeness: baks })).Completeness || {};
   if (bakReport.DumpBackups !== 5 || JSON.stringify(bakReport).includes("eboot")) say("the report of the dump backups: " + JSON.stringify(bakReport));
-  if (facts({ Completeness: Object.assign({}, complete, { DumpBackups: 2 }) }).join(" | ").includes("backups")) say("the original package's list has dump backups");
+  if (facts({ Completeness: Object.assign({}, complete, { DumpBackups: 2 }) }).join(" | ").includes("backups")) say("the PlayGo table's list has dump backups");
+  // #11: a package's PlayGo table was remade by its builder: one more line in Details and in Verify, in the
+  // report as TableRebuilt; never for a dump, nor for the dump tool's list
+  const rebuilt = Object.assign({}, complete, { Source: "playgo", TableRebuilt: true });
+  const rebuiltFacts = facts({ Kind: "fpkg", Completeness: rebuilt }).join(" | ");
+  if (rebuiltFacts !== "Complete: Yes: all 1234 files of its file list | File list: This list was remade by whatever built the package") say("details, rebuilt: " + rebuiltFacts);
+  if (line("verify", rebuilt) !== "Complete: all 1234 files of its file list\\nThis list was remade by whatever built the package") say("verify, rebuilt: " + line("verify", rebuilt));
+  if (gameReport(row("details", { Completeness: rebuilt })).Completeness.TableRebuilt !== true) say("the report of a rebuilt list: " + JSON.stringify(gameReport(row("details", { Completeness: rebuilt }))));
+  if (gameReport(row("details", { Completeness: complete })).Completeness.TableRebuilt !== false) say("the report of a dump's list says rebuilt");
+  const dumpRebuilt = Object.assign({}, fine, { TableRebuilt: true });
+  if (facts({ Completeness: dumpRebuilt }).join(" | ").includes("remade") || line("verify", dumpRebuilt).includes("remade")) say("the dump tool's list says remade");
+  if (facts({ Completeness: complete }).join(" | ").includes("remade") || line("verify", complete).includes("remade")) say("a dump's list says remade");
   // the setting starts on: the leftovers go
   if (defaults.KeepLeftovers !== false) say("the default keeps the leftovers");
   return problems.join("\\n");

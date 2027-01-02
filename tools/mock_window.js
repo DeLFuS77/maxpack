@@ -48,7 +48,7 @@
 //   ?images=1           the images of ShadowMountPlus and the PS5 packages in Details (.exfat, .ffpkg,
 //                       .ffpfsc, .pkg), to see their cards; one more .pkg needs another passcode until
 //                       Settings › FPKG passcode has one
-//   ?complete=1         Details with what each game says against the list of the original package's files: a
+//   ?complete=1         Details with what each game says against the file list it carries: a
 //                       complete dump, one that lacks three files (Convert warns of it too), one without a
 //                       list, one whose list proves its leftovers are not the game's, and a .p5z of each kind;
 //                       and, without that list, against the dump tool's (ampr_emu.index): a copy with every
@@ -132,7 +132,7 @@ const mock = `
   games[locked] = { TitleID: "PPSA10008", Name: "Ember Reach", Version: "01.000.000", ContentID: "UP0008-PPSA10008_00-EMBERREACH000000", Kind: "fpkg", Compressed: false,
     OriginalSize: 9300000000, HasZstdRuntime: false, Icon: "", Packed: false, ImageSize: 9500000000 };
   const lockedError = () => new Error("info of " + locked + ": exit status 1: " + locked + ": this package was made with another passcode; give it with --passcode");
-  // what the engine says of each against the list of the original package's files it carries
+  // what the engine says of each against the file list it carries
   // (sce_sys/playgo-hash-table.dat): complete, three files missing, no list, leftovers it proves
   // are not the game's
   const counts = (listed, missing, extra, extraBytes, left, leftBytes) => ({ Checkable: true, Reason: "", Source: "playgo", Listed: listed, Present: listed - missing, Missing: missing, SizeMismatch: 0,
@@ -147,8 +147,8 @@ const mock = `
   games["D:\\\\more\\\\Lost Signal-PPSA10004"].Completeness = counts(1880, 0, 15, 2900000000, 14, 2890000000);
   games["D:\\\\dumps\\\\Quiet Tide [PPSA10005].ffpfsc"].Completeness = dumpList(955, 0, 0, 1, 3759);
   games["D:\\\\more\\\\Glass Orbit.ffpkg"].Completeness = dumpList(2023, 2, 1, 0, 0);
-  // a package carries the table its builder made of its own files
-  games["D:\\\\pkgs\\\\Copper Vale-PPSA10007.pkg"].Completeness = counts(3410, 0, 0, 0, 0, 0);
+  // a package carries the table its builder made of its own files: the engine says so (#11)
+  games["D:\\\\pkgs\\\\Copper Vale-PPSA10007.pkg"].Completeness = Object.assign(counts(3410, 0, 0, 0, 0, 0), { TableRebuilt: true });
   const first = Object.keys(games).slice(0, 4);
   const imagesShown = Object.keys(games).filter(file => /\\.(exfat|ffpkg|ffpfs|ffpfsc|pkg)$/i.test(file));
   // the .p5z of Verify (?verify=1): good, damaged, and one with the set of another file next to it

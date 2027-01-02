@@ -34,7 +34,7 @@ var links = map[string]string{
 
 // ReportGame is a game as the page tells it for a report: what it is (for a container, the image in
 // it, and whether the image is compressed), its sizes, how it ended in a queue (State and Detail,
-// "" when it was not in one) and whether it has every file of the original package (its counts;
+// "" when it was not in one) and whether it has every file of the list it carries (its counts;
 // nil when the engine did not say). Out is what the queue made, read for its volumes; it is never
 // written in the report. DLC is how many DLC it carries, or is compressed with, and DLCData how many of
 // them have files of their own (the rest are licenses): counts only, never which. Packs and PackedLevel
@@ -99,10 +99,11 @@ func files(n uint64) string {
 	return fmt.Sprintf("%d files", n)
 }
 
-// completenessLines are what a report says of a game against a list of its files: whether it is
-// complete against the original package's (or why it could not be told), or, against the dump tool's,
-// whether the copy has every file it wrote, never that it is complete; what is not in the list, the
-// backups it listed and deleted, and what dump tools left. Counts and sizes only, never a name.
+// completenessLines are what a report says of a game against a list of its files: whether it has
+// every file of the PlayGo table it carries (or why it could not be told), and whether a package's
+// builder remade that table (#11), or, against the dump tool's, whether the copy has every file it
+// wrote; what is not in the list, the backups it listed and deleted, and what dump tools left. Counts
+// and sizes only, never a name.
 func completenessLines(c *jobs.Completeness) []string {
 	if c == nil {
 		return nil
@@ -111,7 +112,7 @@ func completenessLines(c *jobs.Completeness) []string {
 		lines := []string{}
 		switch {
 		case c.Missing == 0 && c.SizeMismatch == 0:
-			lines = append(lines, fmt.Sprintf("Dump tool's list: all %d files it wrote are here (it does not prove it got every file of the game)", c.Listed))
+			lines = append(lines, fmt.Sprintf("Dump tool's list: all %d files it wrote are there", c.Listed))
 		case c.Missing > 0 && c.SizeMismatch > 0:
 			lines = append(lines, fmt.Sprintf("Dump tool's list: damaged copy, %d of the %d files it wrote missing, %d of another size", c.Missing, c.Listed, c.SizeMismatch))
 		case c.Missing > 0:
@@ -133,9 +134,9 @@ func completenessLines(c *jobs.Completeness) []string {
 	var lines []string
 	switch {
 	case c.Checkable && c.Missing == 0:
-		lines = append(lines, fmt.Sprintf("Completeness: complete, all %d files of the original package", c.Listed))
+		lines = append(lines, fmt.Sprintf("Completeness: complete, all %d files of its file list", c.Listed))
 	case c.Checkable:
-		lines = append(lines, fmt.Sprintf("Completeness: incomplete, %d of the %d files of the original package missing", c.Missing, c.Listed))
+		lines = append(lines, fmt.Sprintf("Completeness: incomplete, %d of the %d files of its file list missing", c.Missing, c.Listed))
 	default:
 		reason := c.Reason
 		if !detailCode.MatchString(reason) || detailCode.FindString(reason) != reason {
@@ -143,12 +144,15 @@ func completenessLines(c *jobs.Completeness) []string {
 		}
 		lines = append(lines, "Completeness: not checked ("+reason+")")
 	}
+	if c.Checkable && c.TableRebuilt {
+		lines = append(lines, "File list: remade by whatever built the package")
+	}
 	switch {
 	case c.Checkable && c.ExtraCount > 0 && c.LeftoverCount > 0:
-		lines = append(lines, fmt.Sprintf("Not in the original package: %s, %s; left by dump tools: %s, %s",
+		lines = append(lines, fmt.Sprintf("Not in its file list: %s, %s; left by dump tools: %s, %s",
 			files(c.ExtraCount), sized(c.ExtraBytes), files(c.LeftoverCount), sized(c.LeftoverBytes)))
 	case c.Checkable && c.ExtraCount > 0:
-		lines = append(lines, fmt.Sprintf("Not in the original package: %s, %s", files(c.ExtraCount), sized(c.ExtraBytes)))
+		lines = append(lines, fmt.Sprintf("Not in its file list: %s, %s", files(c.ExtraCount), sized(c.ExtraBytes)))
 	case !c.Checkable && c.LeftoverCount > 0:
 		lines = append(lines, fmt.Sprintf("Left by dump tools, not proven: %s, %s", files(c.LeftoverCount), sized(c.LeftoverBytes)))
 	}

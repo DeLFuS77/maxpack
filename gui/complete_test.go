@@ -93,26 +93,29 @@ func TestReportSaysCompleteness(t *testing.T) {
 		{Kind: "folder", OriginalSize: 10 << 30, Completeness: &jobs.Completeness{Checkable: true, Source: "dump_index", Listed: 95, Present: 92,
 			Missing: 2, SizeMismatch: 1, LeftoverCount: 1, LeftoverBytes: 1 << 30}},
 		{Kind: "folder", OriginalSize: 10 << 30, Completeness: &jobs.Completeness{Reason: "dump_index_mismatch"}},
+		{Kind: "fpkg", OriginalSize: 10 << 30, Completeness: &jobs.Completeness{Checkable: true, Source: "playgo", TableRebuilt: true, Listed: 8, Present: 8}},
 	}
 	text := a.reportText(ReportRequest{Section: "details", Games: games})
 	for _, want := range []string{
-		"Completeness: complete, all 1234 files of the original package\n",
-		"Completeness: incomplete, 3 of the 1234 files of the original package missing\n",
-		"Not in the original package: 2 files, 3.0 GiB (3221225472 bytes); left by dump tools: 1 file, 2.0 GiB (2147483648 bytes)\n",
+		"Completeness: complete, all 1234 files of its file list\n",
+		"Completeness: incomplete, 3 of the 1234 files of its file list missing\n",
+		"Not in its file list: 2 files, 3.0 GiB (3221225472 bytes); left by dump tools: 1 file, 2.0 GiB (2147483648 bytes)\n",
 		"Completeness: not checked (no_table)\n",
 		"Left by dump tools, not proven: 4 files, 1.0 GiB (1073741824 bytes)\n",
 		"Completeness: not checked (unknown_format)\n",
-		"Dump tool's list: all 95 files it wrote are here (it does not prove it got every file of the game)\n",
+		"Dump tool's list: all 95 files it wrote are there\n",
 		"Not in the dump tool's list: 1 file, 0.0 GiB (4096 bytes)\n",
 		"Dump backups in the dump tool's list, already deleted (not needed to play): 5\n",
 		"Dump tool's list: damaged copy, 2 of the 95 files it wrote missing, 1 of another size\n",
 		"Completeness: not checked (dump_index_mismatch)\n",
+		"Completeness: complete, all 8 files of its file list\nFile list: remade by whatever built the package\n",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the report does not say %q:\n%s", want, text)
 		}
 	}
-	if strings.Contains(text, "Completeness: complete, all 95") || strings.Count(text, "Completeness: ") != 5 {
+	if strings.Contains(text, "Completeness: complete, all 95") || strings.Count(text, "Completeness: ") != 6 || strings.Count(text, "remade") != 1 ||
+		strings.Contains(text, "original package") || strings.Contains(text, "does not prove") {
 		t.Errorf("a game the engine said nothing of has a completeness:\n%s", text)
 	}
 	if strings.Contains(text, "eboot_decrypted") || strings.Count(text, "Dump backups") != 1 {

@@ -127,7 +127,7 @@ func pkgRoom(it Item) uint64 {
 // the image that holds the game, and Compressed, whether reading it decompresses PFSC blocks.
 // OriginalSize is the size of the game, which for a compressed image is more than its file takes;
 // ImageSize, what the file of an image takes on disk (0 for a folder or a .p5z). Completeness is
-// whether it has every file of the original package, nil when the engine does not say it.
+// whether it has every file of the list it carries, nil when the engine does not say it.
 //
 // Content is "dlc" for a DLC (a package of additional content, or a dumped DLC folder), which is never
 // compressed alone but with its game, "game" or "" for a game; DLCData, a DLC with files of its own
@@ -237,11 +237,13 @@ func dlcOf(info map[string]any) []DLC {
 }
 
 // Completeness is a game against a list of its files, as the engine says it. Source is the list:
-// "playgo", the files of the original package's image that the game carries
+// "playgo", the file list of its package's image that the game carries
 // (sce_sys/playgo-hash-table.dat), whose hashes have no names, so Missing is a count; or
-// "dump_index", without that table, the list the dump tool wrote (ampr_emu.index), which only tells
-// whether the copy has every file the dump tool wrote (Missing) with its size (SizeMismatch), never
-// that the dump has every file of the game. With no list, or one it cannot use, it is not Checkable
+// "dump_index", without that table, the list the dump tool wrote (ampr_emu.index), which tells
+// whether the copy has every file the dump tool wrote (Missing) with its size (SizeMismatch). Neither
+// proves more than what it lists, and a dump without the table is normal. TableRebuilt (#11): the
+// engine says the PlayGo table was remade by whatever built the package (the game is a .pkg), so it
+// lists the files that were there when it was built. With no list, or one it cannot use, it is not Checkable
 // and Reason says why ("no_table", "unknown_format", "damaged", "unreadable", "dump_index_damaged",
 // "dump_index_mismatch", "dump_index_packed"). Extra are files of the game that the list does not
 // have; Leftover, what dump tools leave behind (a decrypted/ folder, *.auth_info), which only the
@@ -254,6 +256,7 @@ type Completeness struct {
 	Checkable                    bool
 	Reason                       string
 	Source                       string
+	TableRebuilt                 bool
 	Listed, Present, Missing     uint64
 	SizeMismatch                 uint64
 	ExtraCount, ExtraBytes       uint64
@@ -271,8 +274,7 @@ func (c *Completeness) MissingFiles() uint64 {
 	return c.Missing
 }
 
-// DumpTool tells whether it was checked against the dump tool's list, which proves less than the
-// original package's.
+// DumpTool tells whether it was checked against the dump tool's list, not the PlayGo table.
 func (c *Completeness) DumpTool() bool { return c != nil && c.Checkable && c.Source == "dump_index" }
 
 // completenessOf reads the "completeness" object of info --json (nil when there is none).
@@ -285,6 +287,7 @@ func completenessOf(info map[string]any) *Completeness {
 	checkable, _ := raw["checkable"].(bool)
 	reason, _ := raw["reason"].(string)
 	source, _ := raw["source"].(string)
+	rebuilt, _ := raw["table_rebuilt"].(bool)
 	paths := func(key string) []string {
 		list, _ := raw[key].([]any)
 		var out []string
@@ -295,7 +298,7 @@ func completenessOf(info map[string]any) *Completeness {
 		}
 		return out
 	}
-	return &Completeness{Checkable: checkable, Reason: reason, Source: source, Listed: number("listed"), Present: number("present"),
+	return &Completeness{Checkable: checkable, Reason: reason, Source: source, TableRebuilt: rebuilt && source == "playgo", Listed: number("listed"), Present: number("present"),
 		Missing: number("missing"), SizeMismatch: number("size_mismatch"), ExtraCount: number("extra_count"),
 		ExtraBytes: number("extra_bytes"), LeftoverCount: number("leftover_count"), LeftoverBytes: number("leftover_bytes"),
 		MissingPaths: paths("missing_paths"), MismatchPaths: paths("mismatch_paths"),

@@ -38,7 +38,7 @@ var ErrClosing = errors.New("the window is closing")
 // that does not say one of them is of another version. "images": it reads the images ShadowMountPlus
 // mounts (.ffpkg, .ffpfs, .ffpfsc), which the window offers besides folders and .exfat; "fpkg" and
 // "passcode": it reads PS5 debug packages (.pkg), with the passcode of Settings; "completeness":
-// info --json says whether a game has every file of the original package, and pack takes
+// info --json says whether a game has every file of the list it carries, and pack takes
 // --leave-out-leftovers; "dlc": pack takes --dlc, and info --json says what a DLC is and the DLC a
 // game carries; "grow": add, update and compact grow a .p5z by appending, and info --json says how
 // many times one grew; "pause": --control stdin takes "pause" and "resume"; "import": pack takes a game

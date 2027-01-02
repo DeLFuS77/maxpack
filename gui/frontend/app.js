@@ -991,7 +991,7 @@ function rowWarnings(row) {
   // a file compressed already that would come out no smaller, as its estimate says: said, never in the way
   const notSmaller = estimateWarning(row);
   if (notSmaller) list.push(notSmaller);
-  // a dump that lacks files of the original game makes a backup that lacks them too: said before
+  // a dump that lacks files of its list makes a backup that lacks them too: said before
   // it is packed, which it still is
   if (row.section === "convert" && !cannotCompress(game)) {
     const c = game.Completeness;
@@ -1080,18 +1080,21 @@ function badNameLines(names, total, format) {
   return lines;
 }
 
-// ---- whether a game has every file of the original package ---------------------------------------
+// ---- whether a game has every file of its list ---------------------------------------------------
 
-// the files of the original package a game lacks, as the engine counts them against the list the
-// game carries (sce_sys/playgo-hash-table.dat); 0 when it could not be checked, or was not said
+// the files of its list a game lacks, as the engine counts them against the PlayGo table the game
+// carries (sce_sys/playgo-hash-table.dat); 0 when it could not be checked, or was not said
 function missingOf(game) {
   const c = game && game.Completeness;
   return c && c.Checkable ? Number(c.Missing) || 0 : 0;
 }
-// whether it was checked against the dump tool's list (ampr_emu.index), not the original package's:
-// that list proves only that the copy has every file the dump tool wrote, with its size, never that
-// the dump is complete
+// whether it was checked against the dump tool's list (ampr_emu.index), not the PlayGo table: it
+// tells whether the copy has every file the dump tool wrote, with its size. Neither list proves more
+// than what it lists (#11), so both are said with the same weight; a dump without the table is normal
 const fromDumpTool = c => !!(c && c.Checkable && c.Source === "dump_index");
+// #11: the engine says the PlayGo table was remade by whatever built the package (the game is a
+// .pkg), so it lists the files that were there then: one more line in Details and Verify
+const tableRebuilt = c => !!(c && c.Checkable && c.Source === "playgo" && c.TableRebuilt);
 // what a copy lacks against the dump tool's list: the files missing, and the ones of another size
 function copyProblems(c) {
   const list = [];
@@ -1104,15 +1107,15 @@ function copyProblems(c) {
 function completenessText(c) {
   if (fromDumpTool(c)) {
     const problems = copyProblems(c);
-    return problems.length ? t("damagedCopy") + ": " + problems.join(", ") : t("dumpListAll")(c.Listed) + " · " + t("dumpListHint");
+    return problems.length ? t("damagedCopy") + ": " + problems.join(", ") : t("dumpListAll")(c.Listed);
   }
   if (c.Checkable) return c.Missing ? t("completeNo")(c.Missing, c.Listed) : t("completeYes")(c.Listed);
   const why = { no_table: "completeNoTable", unknown_format: "completeUnknownFormat", damaged: "completeDamaged", unreadable: "completeUnreadable",
     dump_index_damaged: "completeDumpIndexDamaged", dump_index_mismatch: "completeDumpIndexMismatch", dump_index_packed: "completeDumpIndexPacked" }[c.Reason];
   return t(why || "completeOther");
 }
-// the facts of Details of a game against its list, as [name, value]: whether it is complete, what of
-// it is not in the original package and what dump tools left, with what Convert does with that: it
+// the facts of Details of a game against its list, as [name, value]: whether it is complete, whether
+// a package's builder remade its list, what of it is not in the list and what dump tools left, with what Convert does with that: it
 // leaves it out when the list proves it is not the game's, unless Settings keeps it. A .p5z only
 // says what it has. None when the engine said nothing. A fact can have a third element: the keys of the
 // lists of paths of the card (pathListKinds) that go under it.
@@ -1121,6 +1124,7 @@ function completenessFacts(game) {
   if (!c) return [];
   const dumpTool = fromDumpTool(c);
   const facts = [[t(dumpTool ? "factDumpList" : "factComplete"), completenessText(c), ["MissingPaths", "MismatchPaths"]]];
+  if (tableRebuilt(c)) facts.push([t("factFileList"), t("tableRebuilt")]);
   // #7: the backups the dump tool listed and deleted after, which are not missing; #8: not once the user removed them
   // from Details (backupsHidden)
   const backups = dumpTool ? Number(c.DumpBackups) || 0 : 0;
@@ -1128,7 +1132,7 @@ function completenessFacts(game) {
   if (c.Checkable && c.ExtraCount) facts.push([t(dumpTool ? "factNotInDumpList" : "factExtra"), t("extraOf")(c.ExtraCount, size(c.ExtraBytes))]);
   if (c.LeftoverCount) {
     const what = t("leftoversOf")(size(c.LeftoverBytes), c.LeftoverCount);
-    // only the original package's list proves they are not the game's
+    // only the PlayGo table proves they are not the game's
     const proven = c.Checkable && !dumpTool;
     const fate = game.Kind === "p5z" || cannotCompress(game) ? "" : !proven ? t("leftoversUnproven") : state.settings.KeepLeftovers ? t("leftoversKept") : t("leftoversOut");
     facts.push([t("factLeftovers"), fate ? what + " · " + fate : what]);
@@ -1140,7 +1144,8 @@ function completenessFacts(game) {
 // of the card, and its list: the verdict, the other facts, the report, Verify and History say what they said, and the
 // file is never changed
 const backupsHidden = game => !!game && !!game.BackupsHidden;
-// the line of a game of Verify: whether what it checked is complete, when that could be told
+// the line of a game of Verify: whether what it checked is complete, when that could be told; and,
+// on a line of its own, whether a package's builder remade its list
 function completeLineText(row) {
   const c = row.game && row.game.Completeness;
   if (row.section !== "verify" || !c || !c.Checkable) return "";
@@ -1148,7 +1153,8 @@ function completeLineText(row) {
     const problems = copyProblems(c);
     return problems.length ? t("damagedCopy") + ": " + problems.join(", ") : t("dumpListAll")(c.Listed);
   }
-  return c.Missing ? t("incompleteLine")(c.Missing, c.Listed) : t("completeLine")(c.Listed);
+  const text = c.Missing ? t("incompleteLine")(c.Missing, c.Listed) : t("completeLine")(c.Listed);
+  return tableRebuilt(c) ? text + "\n" + t("tableRebuilt") : text;
 }
 
 // ---- DLC: they go inside their game ----------------------------------------------------------------
@@ -4874,11 +4880,11 @@ function dlcCounts(row) {
   const carried = (row.game && row.game.DLC) || [];
   return { DLC: carried.length, DLCData: carried.filter(d => d.Data).length };
 }
-// of what the engine said against the list of the original package's files, the counts alone
+// of what the engine said against the list of its files, the counts alone
 function completenessCounts(c) {
   if (!c) return null;
   const n = key => Number(c[key]) || 0;
-  return { Checkable: !!c.Checkable, Reason: String(c.Reason || ""), Source: String(c.Source || ""), Listed: n("Listed"), Present: n("Present"),
+  return { Checkable: !!c.Checkable, Reason: String(c.Reason || ""), Source: String(c.Source || ""), TableRebuilt: tableRebuilt(c), Listed: n("Listed"), Present: n("Present"),
     Missing: n("Missing"), SizeMismatch: n("SizeMismatch"), ExtraCount: n("ExtraCount"), ExtraBytes: n("ExtraBytes"), LeftoverCount: n("LeftoverCount"), LeftoverBytes: n("LeftoverBytes"),
     DumpBackups: n("DumpBackups") };
 }

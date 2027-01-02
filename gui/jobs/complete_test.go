@@ -56,8 +56,15 @@ func TestFromInfoCompleteness(t *testing.T) {
 	if baks.DumpBackups != 2 || len(baks.BackupPaths) != 2 || baks.BackupPaths[1] != "data/a.bin.bak" || baks.MissingFiles() != 0 {
 		t.Errorf("backups: %+v", baks)
 	}
-	if c := completenessOf(map[string]any{"completeness": map[string]any{"checkable": true, "source": "playgo"}}); c.DumpTool() {
+	if c := completenessOf(map[string]any{"completeness": map[string]any{"checkable": true, "source": "playgo"}}); c.DumpTool() || c.TableRebuilt {
 		t.Errorf("playgo: %+v", c)
+	}
+	// #11: a package's PlayGo table was remade by its builder; never said of the dump tool's list
+	if c := completenessOf(map[string]any{"completeness": map[string]any{"checkable": true, "source": "playgo", "table_rebuilt": true}}); !c.TableRebuilt {
+		t.Errorf("rebuilt: %+v", c)
+	}
+	if c := completenessOf(map[string]any{"completeness": map[string]any{"checkable": true, "source": "dump_index", "table_rebuilt": true}}); c.TableRebuilt {
+		t.Errorf("rebuilt, dump tool's list: %+v", c)
 	}
 }
 
@@ -122,7 +129,7 @@ func TestCompletenessWithTheEngine(t *testing.T) {
 	}
 	for _, source := range []string{filepath.Join(pg, "leftovers"), filepath.Join(fixtures, "playgo_leftovers.pkg")} {
 		it := describe(t, engine, source)
-		if c := it.Completeness; c == nil || !c.Checkable || c.Missing != 0 || c.LeftoverCount != 3 {
+		if c := it.Completeness; c == nil || !c.Checkable || c.Missing != 0 || c.LeftoverCount != 3 || c.TableRebuilt != (filepath.Ext(source) == ".pkg") {
 			t.Fatalf("%s: %+v", filepath.Base(source), c)
 		}
 		o := Options{Mode: ModeP5z, Dest: t.TempDir(), Level: 3}

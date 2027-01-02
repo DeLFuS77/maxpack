@@ -6,6 +6,15 @@ All notable changes to MaxPack are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **"This list was remade by whatever built the package"** ([#11](https://github.com/DeLFuS77/maxpack/issues/11)): on a PS5 package (`.pkg`), Details (as **File list**), Verify, `verify` and `analyze` add that line under the completeness, and `maxpack info --json` has `table_rebuilt` in `completeness`. The rule is simple on purpose: only a package counts, since its builder always writes its own table; the files that sound like a builder's (`sce_sys/license.dat`, `license.info`, `pfs-version.dat`, the `.dds` icons) are in dumps too, so they are not used. It never says whether a copy is authentic.
+
+### Changed
+
+- **"Complete" no longer claims the original package** ([#11](https://github.com/DeLFuS77/maxpack/issues/11)): the PlayGo table a copy carries (`sce_sys/playgo-hash-table.dat`) is written again by whatever builds a package, from the files it packs, so it tells whether the files of its list are all there, not that they are the game as it shipped. Details, Verify, Convert's warnings, the report and the engine's own lines now say "Yes: all 1234 files of its file list" (and "Not in its file list", "3 files of its file list are missing") instead of "of the original package", in the 11 languages.
+- **The dump tool's list weighs the same** ([#11](https://github.com/DeLFuS77/maxpack/issues/11)): a clean dump without `playgo-hash-table.dat`, which is normal, checked against its dump tool's `ampr_emu.index`, now says "All 95 files the dump tool wrote are there", without the "does not prove the dump tool got every file of the game" that made it look less trustworthy than a rebuilt package.
+
 ## [1.13.1] - 2027-01-01
 
 ### Changed

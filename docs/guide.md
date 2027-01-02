@@ -320,12 +320,12 @@ What it does by itself:
   (LZ4)" and is always compressed again, whatever that choice says. Once made, its row says it was made from
   a packed game, and what it saved is against what the packed game took on disk. A DLC packed already goes
   inside no game ("a DLC packed already"). See [A game packed already](#a-game-packed-already).
-- A dump that lacks files of the original game says so on its row ("3 files of the original game are
+- A dump that lacks files of the list it carries says so on its row ("3 files of its file list are
   missing") before anything starts, and is compressed all the same: dump it again if you can (see
   [Whether a dump is complete](#whether-a-dump-is-complete)). A copy that lacks files its dump tool
   wrote, or has them cut short, says so too ("2 files the dump tool wrote are missing"): copy it again.
 - What dump tools leave behind (a `decrypted/` folder, `.auth_info` files) is left out, when the game's
-  own list of the original package's files proves it is not the game's; Settings can keep it.
+  own file list (`playgo-hash-table.dat`) shows it is not the game's; Settings can keep it.
 - Each game is written apart (`<name>.maxpack-tmp`) and verified, and only then takes its name. For an
   image the engine first reads it back, every file against its `maxpack.sums`
   (**Checking the image**), then the window's Verify runs.
@@ -387,10 +387,11 @@ and what is made of it is verified. Under a `.p5z`
 with repair data it says how much it can repair ("Repair data: 5 % — can repair up to 200 blocks of
 1.3 MB, 268.8 MB in all"); a `.p5z` that Verify finds damaged and that has repair data of its own gets
 **Repair**. **Add repair data** and **Repair the damaged ones**, on the right, do it for the whole list.
-See [Repair data](#repair-data). Under a game made from a dump that carried the list of the original
-package's files it also says whether that dump was complete ("Complete: all 1234 files of the original
-package", or how many are missing); without it, from the list the dump tool wrote, whether the copy
-had every file it wrote ("All 95 files the dump tool wrote are here", or "Damaged copy: ...").
+See [Repair data](#repair-data). Under a game made from a dump that carried a list of its files it also
+says whether that dump was complete ("Complete: all 1234 files of its file list", or how many are
+missing), and under a package "This list was remade by whatever built the package"; without it, from the
+list the dump tool wrote, whether the copy had every file it wrote ("All 95 files the dump tool wrote
+are there", or "Damaged copy: ...").
 Once checked, each row says what it found in a few words: **All good**; **Good, but incomplete** (the file
 is whole, but the game it was made from lacked some files); **Damaged — it can be repaired** (it has
 repair data of its own, and **Repair** is under it); **Damaged — it cannot be repaired** (no repair data,
@@ -415,11 +416,12 @@ same (see [compare](#compare-two-versions-of-a-game)).
 ### Details
 
 Shows the title, ID, version, sizes, files, packs and whether it carries a runtime that reads zstd, and
-whether it is complete: **Complete** says yes, how many files of the original package are missing, or
-why it cannot tell; **Not in the original package** and **Left by dump tools** say what of it is not
-the game's and what it takes. A dump without the original package's list but with its dump tool's shows
-**Dump tool's list** instead (every file it wrote is there, or what is missing or of another size) and
-**Not in the dump tool's list**; it never says complete from it. When files are missing, **See the N
+whether it is complete: **Complete** says yes, how many files of its file list are missing, or why it
+cannot tell; on a package, **File list** says "This list was remade by whatever built the package";
+**Not in its file list** and **Left by dump tools** say what of it is not the game's and what it takes.
+A dump without that list but with its dump tool's, which is normal, shows **Dump tool's list** instead
+(all the files it wrote are there, or what is missing or of another size) and **Not in the dump tool's
+list**. When files are missing, **See the N
 missing** under that line shows their paths, one per line, with **Copy the list** and **Save as .txt…**;
 **See the N of another size** does the same for the files of another size. When the dump tool listed
 backups it made and deleted after (`<name>.bak`, or `<name>.bak_YYYYMMDD_HHMMSS` such as
@@ -501,8 +503,8 @@ only accepts a `libSceAmpr.sprx` that reads zstd.
   **Delete the originals once checked** (off by default) and **Delete them for good, not to the recycle
   bin**. What is removed is written in `maxpack.log`, in the settings folder. **Leave out what dump
   tools leave behind** (on by default): the `decrypted/` folder and the `.auth_info` files some dump
-  tools leave stay out of what Convert makes, when the game's own list of the original package's files
-  proves they are not the game's; a game without that list keeps them.
+  tools leave stay out of what Convert makes, when the game's own file list (`playgo-hash-table.dat`)
+  shows they are not the game's; a game without that list keeps them.
 - **File names:** the template of the names of the images and `.p5z` files and the originals unpacked, with
   `{title}`, `{id}`, `{version}` and `{region}`, three ready-made ones and a preview. `{title} [{id}]`
   is the default, the names of before. A folder for the console keeps its `TITLE_ID`.
@@ -961,7 +963,7 @@ What it guarantees:
 Warnings it may print at the end:
 - `warning: the fakelib/libSceAmpr.sprx runtime does not seem to read zstd packs: use ampr-emu-ng's libSceAmpr.sprx (--runtime)`
 - `warning: sce_sys/param.json gives no TITLE_ID for the game (titleId): MaxPack's installer will not accept this .p5z` (the last part appears only with `--p5z`)
-- `warning: the dump is incomplete: 3 of the 1234 files of the original package are missing: what was made of it lacks them too`
+- `warning: the dump is incomplete: 3 of the 1234 files of its file list are missing: what was made of it lacks them too`
 - `warning: damaged copy: 2 of the 95 files the dump tool wrote are missing, 1 has another size: what was made of it lacks them too`
 - `note: kept: 1 file (7.00 KB) that looks like what dump tools leave behind: only the game's sce_sys/playgo-hash-table.dat proves it is not the game's (--leave-out-leftovers)`
 
@@ -1573,8 +1575,8 @@ file of a `.p5z` that does not decompress); of an image also `missing` (`maxpack
 does not have it), `size` (another size) and `extra` (the image has it, `maxpack.sums` does not list it).
 
 When it ends it prints, for example, `verify: 216 OK, 0 failed (0 s)`, and then whether the dump it was
-made of is complete (`complete: all 1234 files of the original package`, or how many are missing, or
-`not checked: ...`; see [Whether a dump is complete](#whether-a-dump-is-complete)). If any file fails,
+made of is complete (`complete: all 1234 files of its file list`, or how many are missing, or
+`not checked: ...`; a package adds `this list was remade by whatever built the package`; see [Whether a dump is complete](#whether-a-dump-is-complete)). If any file fails,
 it exits with code 1; a dump that was not complete is no failure of the `.p5z`. With `--progress json`, the
 result line has `files_ok`, `files_bad` and `files_skipped`.
 
@@ -1813,9 +1815,12 @@ it, an entry dlc_emu skips left out): each with its `content_id`, `data` (files 
 ### Whether a dump is complete
 
 A PS5 package lists the files of its image in `sce_sys/playgo-hash-table.dat`: one 64-bit hash per
-path (the hash of the PS5 flat path table, of the path in upper case), and no names. When a dump still
+path (the hash of the PS5 flat path table, of the path in upper case), and no names. When a dump
 carries it, MaxPack checks the dump's files against it, in `analyze`, `info --json`, `pack` and
 `verify`. It only reads the table: nothing is written, and nothing stops because of what it finds.
+That table tells whether the files of its list are all there, not that they are all the files the
+game had: whatever builds a package (an fpkg builder, or `pack --pkg`) writes its own from the files it
+packs, so MaxPack says "all 1234 files of its file list", never "of the original package".
 
 - **Missing** are files the list has and the dump does not. Only their number is known: the list has
   no names. A dump with missing files makes a `.p5z` that lacks them too; dump the game again if you
@@ -1829,16 +1834,16 @@ carries it, MaxPack checks the dump's files against it, in `analyze`, `info --js
 - **Leftovers** are the extra files dump tools are known to leave: a `decrypted/` folder at the root
   (the raw copies of the executables), `*.auth_info` files next to the executables, and
   `entitlements.txt` and `entitlement_key.dat` at the root. `pack --leave-out-leftovers` (on in the
-  window) leaves them out, only when the list proves they are not the game's: a file the list has is
+  window) leaves them out, only when the list shows they are not the game's: a file the list has is
   the game's, whatever its name.
 - `sce_sys/about/right.sprx` is not counted, listed or not: package builders add their own.
 - **Without the table, the dump tool's list.** Most dumps do not carry the table, but most carry the
   list their dump tool wrote: `ampr_emu.index` at the root (every file it wrote, with its size; the
   index ampr_emu and ampr-emu-ng read). Then the dump is checked against it, and `source` says so
-  (`dump_index`; `playgo` for the table). It proves less: that the copy has every file the dump tool
-  wrote, with the size it wrote (`missing`, `size_mismatch`), which finds a copy cut short or damaged.
-  It does not prove the dump tool got every file of the game, so MaxPack never says "complete" from it:
-  "all 95 files the dump tool wrote are here", or "damaged copy: ...".
+  (`dump_index`; `playgo` for the table). It tells whether the copy has every file the dump tool wrote,
+  with the size it wrote (`missing`, `size_mismatch`), which finds a copy cut short or damaged: "all 95
+  files the dump tool wrote are there", or "damaged copy: ...". A dump without the PlayGo table is
+  normal, and this check weighs the same as the table's: neither list proves more than what it lists.
   - Not counted, as a fine dump differs from its list in them: info and checksum files that are not the game's (`*.nfo`, `*.sfv`,
     `*.diz`), the emulators you change (`fakelib/`, `fakelib2/`, `dlc_emu.ini`), what the game writes
     while it runs (anything under a `Saved/` folder, `*.log`), the runtime's files (`ampr_commands.bin`,
@@ -1869,7 +1874,7 @@ The `completeness` object of `info --json` (and of `analyze --json`, and of the 
 and `pack` with `--progress json`, without the paths):
 
 ```
-"completeness":{"checkable":true,"reason":"","source":"playgo","listed":1234,"present":1231,"missing":3,"size_mismatch":0,"extra_count":2,"extra_bytes":10240,"leftover_count":1,"leftover_bytes":8192,"dump_backups":0,"extra_paths":["decrypted/eboot.bin","fakelib/libScePlayGo.sprx"],"missing_paths":[],"mismatch_paths":[],"backup_paths":[]}
+"completeness":{"checkable":true,"reason":"","source":"playgo","table_rebuilt":false,"listed":1234,"present":1231,"missing":3,"size_mismatch":0,"extra_count":2,"extra_bytes":10240,"leftover_count":1,"leftover_bytes":8192,"dump_backups":0,"extra_paths":["decrypted/eboot.bin","fakelib/libScePlayGo.sprx"],"missing_paths":[],"mismatch_paths":[],"backup_paths":[]}
 ```
 
 `extra_paths` are the first 20 extra files, by path. `missing_paths` are all the files the dump tool's
@@ -1878,9 +1883,17 @@ with another size, and `backup_paths` all the dump backups it names that are not
 (the table is one of the game's files), with the files of the dump it was made of; a compressed folder,
 with its loose files and the ones in its packs; a PS5 package (`.pkg`), as a dump, with the files it
 holds. A builder that makes its own table (ProsperoPkgTool does, see
-[source-images.md](source-images.md#ps5-packages-fpkg-pkg)) lists the files it put in the package, not
-the ones the original package had: such a package is checked against what its builder listed, and what
-it lists is never a leftover.
+[source-images.md](source-images.md#ps5-packages-fpkg-pkg), and so does `pack --pkg`) lists the files it
+put in the package, not the ones the game had before: such a package is checked against what its
+builder listed, and what it lists is never a leftover.
+
+`table_rebuilt` is `true` when the list it was checked against is the PlayGo table of a PS5 package
+(`.pkg`): its builder always writes that table again, so the window and `verify` add "this list was
+remade by whatever built the package". It is a simple rule, on purpose: only the package itself counts.
+The files that sound like a builder's (`sce_sys/license.dat` and `license.info`, `pfs-version.dat`,
+`.dds` icons) are in dumps too, and a folder, an image or a `.p5z` made from a package keeps no sign of
+it, so they say `false`. It is never `true` against the dump tool's list, and it never tells whether a
+copy is authentic.
 
 ### `analyze`: measure before compressing
 
@@ -2309,17 +2322,16 @@ the queue starts, or choose **Delete them for good** in Settings.
   what it was writing and exits with code 130. The lines `pause` and `resume` stop the work at its next
   batch and go on from there.
 
-### "N files of the original game are missing"
+### "N files of its file list are missing"
 
-The dump carries the list of the original package's files (`sce_sys/playgo-hash-table.dat`) and some
-of them are not in it: the dump, or its copy to the PC, did not finish. MaxPack compresses it all the
+The dump carries a list of its files (`sce_sys/playgo-hash-table.dat`) and some of them are not in it: the dump, or its copy to the PC, did not finish. MaxPack compresses it all the
 same, and what it makes lacks them too. What to do: dump the game again, or copy it again from the
 console, and check it in Details before compressing. The list has no names, so MaxPack cannot say
 which files they are. See [Whether a dump is complete](#whether-a-dump-is-complete).
 
 ### "N files the dump tool wrote are missing" or "not the size the dump tool wrote"
 
-The dump has no list of the original package's files, so MaxPack checked it against the list its dump
+The dump has no PlayGo list of its files, which is normal, so MaxPack checked it against the list its dump
 tool wrote (`ampr_emu.index`), and the copy lacks some of those files, or has some of another size: the
 copy from the console to the PC, or between drives, did not finish or was damaged. MaxPack compresses it
 all the same, and what it makes lacks them too. What to do: copy the dump again from the console, or

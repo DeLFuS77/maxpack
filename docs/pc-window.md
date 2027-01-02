@@ -197,16 +197,18 @@ only, as above, and with a **To** of a folder it says nothing. Compressed again,
 and **Estimate** says "Already packed: it will be packed again at level 19; its size cannot be estimated
 beforehand."
 
-**Complete dumps.** A dump that still carries the list of the original package's files
-(`sce_sys/playgo-hash-table.dat`) is checked against it as it is added: one that lacks some shows "3
-files of the original game are missing" on its row, before anything starts. It is compressed all the
+**Complete dumps.** A dump that carries a list of its files (`sce_sys/playgo-hash-table.dat`) is
+checked against it as it is added: one that lacks some shows "3 files of its file list are missing" on
+its row, before anything starts. It is compressed all the
 same, and what is made lacks them too: dump it again if you can. Details says more (below). What dump
 tools leave behind (a `decrypted/` folder, `.auth_info` files) is left out of what is made, when the
 list proves it is not the game's; **Leave out what dump tools leave behind**, in Settings, keeps it.
 Most dumps do not carry that list, but most carry the one their dump tool wrote (`ampr_emu.index`):
 then the copy is checked against it, and a copy that lacks files the dump tool wrote, or has them of
-another size, says so ("2 files the dump tool wrote are missing"); that list does not prove the dump has
-every file of the game, so it never says complete, and nothing is left out because of it. See
+another size, says so ("2 files the dump tool wrote are missing"), and one that has them all says "All
+95 files the dump tool wrote are there". A dump without `playgo-hash-table.dat` is normal: both lists
+weigh the same, and neither proves more than what it lists (whatever builds a package remakes the
+PlayGo one from the files it packs). Nothing is left out because of the dump tool's list. See
 [the guide](guide.md#whether-a-dump-is-complete).
 
 Before anything starts, MaxPack adds up what the games may take on each drive (each one at most its
@@ -801,10 +803,10 @@ uses all the threads.
   image, a raw exFAT dump, an MkPFS image) has no `maxpack.sums`, and a MaxPack image whose format the engine in
   use does not write is taken as one: the row says it cannot be verified because MaxPack did not make it,
   and nothing is run. It does not take other images or packages (see [Images](#images)). When the dump it was made of
-  carried the list of the original package's files, a line under it says whether that dump was complete
-  ("Complete: all 1234 files of the original package", or "Incomplete: 3 of the 1234 files of the
-  original package are missing"); without it, from the dump tool's list, "All 95 files the dump tool
-  wrote are here" or "Damaged copy: ...". Under a `.p5z` with repair data it says what
+  carried a list of its files, a line under it says whether that dump was complete ("Complete: all
+  1234 files of its file list", or "Incomplete: 3 of the 1234 files of its file list are missing"), and
+  a package adds "This list was remade by whatever built the package"; without it, from the dump tool's
+  list, "All 95 files the dump tool wrote are there" or "Damaged copy: ...". Under a `.p5z` with repair data it says what
   it can repair; a damaged one with repair data of its own gets **Repair**, and **Add repair data** and
   **Repair the damaged ones** do it for the list (see [Repair data](#5-repair-data)). Once checked, each row says
   what it found in a few words, with a coloured dot: **All good**, **Good, but incomplete** (the file is whole,
@@ -821,13 +823,15 @@ uses all the threads.
   it**, which takes it to Verify. **Advanced options**, folded, lists the files that differ, with a filter (all,
   new, changed, removed), a search and **Copy the list**. The section shows only with an engine that compares.
 - **Details** shows what a game says: title, ID, version, sizes, files, packs and whether it carries a
-  runtime that reads zstd. **Complete** says whether it has every file of the original package ("Yes:
-  all 1234 files...", how many are missing, or why it cannot tell: no list, a list of another format, a
-  damaged one); **Not in the original package** what it has that the package does not, with its size;
-  **Left by dump tools** what of that dump tools leave behind, with its size and whether Convert leaves
-  it out (only when the list proves it is not the game's). Without the original package's list, **Dump
-  tool's list** says whether the copy has every file its dump tool wrote, with its size, and **Not in the
-  dump tool's list** what was added since; it never says complete. An image or a package says what it
+  runtime that reads zstd. **Complete** says whether it has every file of the list it carries ("Yes:
+  all 1234 files of its file list", how many are missing, or why it cannot tell: no list, a list of
+  another format, a damaged one); on a package, **File list** adds "This list was remade by whatever built
+  the package", since its builder wrote that list from the files it packed; **Not in its file list** what
+  it has that the list does not, with its size; **Left by dump tools** what of that dump tools leave
+  behind, with its size and whether Convert leaves it out (only when the list shows it is not the
+  game's). Without that list, **Dump tool's list** says whether the copy has every file its dump tool
+  wrote, with its size ("All 95 files the dump tool wrote are there"), and **Not in the dump tool's
+  list** what was added since. An image or a package says what it
   is (a container, also the image inside it) and what its file takes. An `.exfat`, `.ffpkg`, `.ffpfs` or `.ffpfsc`
   says who made it and, for one of MaxPack's, how many files of the dump are not in it. **Copy report** under each game
   copies a text for an issue on GitHub (see
@@ -878,7 +882,7 @@ uses all the threads.
   - **A DLC of this game is missing** (a DLC of its title next to it that it does not carry): on a `.p5z`, **Add the
     DLC** adds it at once; on a game not compressed, **Convert with its DLC** takes the game and its DLC to Convert, as a
     `.p5z`, so they go inside.
-  - **Files are missing** (its list of the original package's files says so): **Verify** on a `.p5z` or a MaxPack
+  - **Files are missing** (the file list it carries says so): **Verify** on a `.p5z` or a MaxPack
     image; a dump only says to dump it again.
   - **This .p5z carries 2 DLC**, in green.
 
@@ -968,7 +972,7 @@ least in both themes, and nothing moves when the system asks for less motion.
   `.p5z` or a MaxPack image to a folder or an original dump) always use all of them. **Cancel**, Escape or closing the card stops it, and the threads stay as they were.
   **Leave out what dump tools leave behind** (on by default): the `decrypted/` folder and the
   `.auth_info` files some dump tools leave stay out of what Convert makes, only when the game's own
-  list of the original package's files proves they are not the game's; a game without that list keeps
+  file list (`playgo-hash-table.dat`) shows they are not the game's; a game without that list keeps
   them.
   **Sound and notice at the end** (on by default): a queue that ends while MaxPack is not in front
   says so with a notice of the system and its sound.
@@ -1076,8 +1080,8 @@ CPU threads, the memory, the settings that matter (mode, which for a Convert que
 **Convert all to**; level, threads, runtime built in or your own,
 low priority, the originals, the template of the names, whether an FPKG passcode was given, what becomes
 of the packs of a game packed already) and, for
-the games it is about, what each one becomes (its **To**), whether each is complete against the original package (the counts: files
-listed, missing, not in the package and left by dump tools, never which), what each one is
+the games it is about, what each one becomes (its **To**), whether each is complete against the list it carries (the counts: files
+listed, missing, not in the list and left by dump tools, and whether a package's builder remade the list, never which), what each one is
 (for an image, its kind: "PFS container (.ffpfsc) with an exFAT image inside, compressed", and what its
 file takes, which its row for the list is against), what a game packed already is packed with and at what
 level, its sizes, its volumes, how many DLC it has or goes

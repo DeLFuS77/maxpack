@@ -177,9 +177,10 @@ static void usage(FILE *out) {
             "  --leave-out-leftovers, --keep-loose GLOB   update: as pack's, for the new dump\n"
             "  --threads N, --max-file-size N, --volume-limit N   as pack's (--max-file-size: the whole .p5z)\n"
             "\n"
-            "analyze, info --json, pack and verify tell whether the dump is complete against the list\n"
-            "of the original package's files it carries (sce_sys/playgo-hash-table.dat) or, without it,\n"
-            "whether the copy has every file the dump tool wrote (its ampr_emu.index).\n"
+            "analyze, info --json, pack and verify tell whether the dump has every file of the file list\n"
+            "it carries (sce_sys/playgo-hash-table.dat, which whatever built a package remakes from the\n"
+            "files it packed: info --json's table_rebuilt) or, without it, whether the copy has every\n"
+            "file the dump tool wrote (its ampr_emu.index).\n"
             "\n"
             "Options for pack, unpack, verify, add, update, compact, analyze --levels and measure\n"
             "(for a front end):\n"
@@ -957,6 +958,7 @@ static char *verify_completeness(const char *target, FILE *hum) {
     fprintf(hum, "%s\n", line);
     mp_complete_extra_line(&c, line, sizeof line);
     if (line[0]) fprintf(hum, "  %s\n", line);
+    if (mp_complete_rebuilt_note(&c)) fprintf(hum, "  %s\n", mp_complete_rebuilt_note(&c));
     mp_jbuf b = {0};
     mp_complete_json(&c, 0, &b);
     mp_complete_free(&c);
@@ -2000,8 +2002,8 @@ static int cmd_info_json(const char *path, int read_only) {
     }
     printf("]");
     mp_dlc_list_free(&dlc);
-    // whether the game is complete against the list of the original package's files (with the
-    // first extra and missing paths)
+    // whether the game has every file of the list it carries (with the first extra and missing
+    // paths), and whether a package's builder remade that list
     mp_jbuf b = {0};
     mp_complete_json(&c, 1, &b);
     mp_complete_free(&c);
@@ -2510,7 +2512,7 @@ static int run_verify(int argc, char **argv) {
     fprintf(hum, "verify: %llu OK, %llu failed", (unsigned long long)r.files_ok, (unsigned long long)r.files_bad);
     if (image) fprintf(hum, ", %llu skipped", (unsigned long long)r.files_skipped);
     fprintf(hum, " (%.0f s)\n", (double)(mp_now_ns() - t0) / 1e9);
-    // the dump it was made of, against the list of the original package it carries
+    // the dump it was made of, against the file list it carries
     char *complete = verify_completeness(target, hum);
     if (g_json) {
         char extra[128];

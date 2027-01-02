@@ -253,7 +253,7 @@ int mp_pack_run(const char *src_path, mp_pack_out *out, const mp_pack_opts *o, m
     for (size_t k = 0; k < o->nkeep; k++)
         if (mp_rules_add_keep_loose(rules, o->keep_loose[k], e) != 0) goto done;
 
-    // 0. The source against its list of the original package: what to say of it and, when asked,
+    // 0. The source against the file list it carries: what to say of it and, when asked,
     // the leftovers that list proves are not the game's.
     if (mp_complete_source(src, &r->complete, cls, e) != 0) goto done;
     mp_complete_counts_only(&r->complete);

@@ -17,9 +17,8 @@ typedef struct {
     const char *const *keep_loose;
     size_t nkeep;
     uint64_t volume_limit;           // MP_ZPK_VOLUME_LIMIT
-    // leave out what dump tools leave behind (mp_complete.h), only when the game's own list of the
-    // original package's files proves it is not the game's (the dump tool's list does not): without
-    // one, everything stays
+    // leave out what dump tools leave behind (mp_complete.h), only when the game's own PlayGo file
+    // list proves it is not the game's (the dump tool's list does not): without one, everything stays
     int leave_out_leftovers;
     // --dlc: the game's DLC (packages, folders or images) to pack with it, in this order (mp_dlc.h)
     const char *const *dlc;
@@ -102,7 +101,7 @@ typedef struct {
     uint64_t loose_files, loose_bytes, packed_files, packed_bytes, stored_bytes, volumes;
     int runtime_without_zstd;   // the final libSceAmpr.sprx does not seem to read zstd packs
     char title_id[16];          // the TITLE_ID from sce_sys/param.json ("" if it gives none)
-    mp_complete complete;       // the source against its list of the original package (counts only)
+    mp_complete complete;       // the source against the file list it carries (counts only)
     uint64_t left_out_files, left_out_bytes;   // the leftovers left out (leave_out_leftovers)
     // the DLC packed with it: with files of their own (in addcont0/...), licenses only, and what the
     // files of the first take; when they stopped it, why, as a code (mp_dlc_attach), else NULL

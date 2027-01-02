@@ -475,6 +475,8 @@ int mp_complete_source(mp_source *s, mp_complete *c, uint8_t *cls, mp_err *e) {
     int dr = read_small(s, DUMP_INDEX, DUMP_INDEX_MAX, &dindex, &dlen);
     int rc = mp_complete_check_lists(files, n, table, len, dr < 0 ? none : dindex, dr < 0 ? 0 : dlen, c, cls);
     if (rc == 0 && unreadable && !c->checkable && !strcmp(c->reason, "no_table")) c->reason = "unreadable";
+    // a package's table is its builder's (see table_rebuilt in mp_complete.h)
+    if (rc == 0 && mp_complete_proves_leftovers(c) && mp_source_kind_of(s) == MP_SRC_FPKG) c->table_rebuilt = 1;
     if (rc != 0) mp_err_set(e, "out of memory");
     free(table);
     free(dindex);
@@ -489,6 +491,8 @@ void mp_complete_json(const mp_complete *c, int with_paths, mp_jbuf *b) {
     mp_jbuf_str(b, c->reason ? c->reason : "");
     mp_jbuf_raw(b, ",\"source\":");
     mp_jbuf_str(b, c->source ? c->source : "");
+    mp_jbuf_raw(b, ",\"table_rebuilt\":");
+    mp_jbuf_raw(b, c->table_rebuilt ? "true" : "false");
     static const char *const names[] = {"listed", "present", "missing", "size_mismatch", "extra_count", "extra_bytes",
                                         "leftover_count", "leftover_bytes", "dump_backups"};
     const uint64_t values[] = {c->listed, c->present, c->missing, c->size_mismatch, c->extra_count, c->extra_bytes,
@@ -546,7 +550,7 @@ void mp_complete_summary(const mp_complete *c, char *buf, size_t cap) {
     if (c->checkable && from_dump_index(c)) {
         unsigned long long n = c->listed, m = c->missing, k = c->size_mismatch;
         if (!m && !k)
-            snprintf(buf, cap, "all %llu files the dump tool wrote are here (its list does not prove it got every file of the game)", n);
+            snprintf(buf, cap, "all %llu files the dump tool wrote are there", n);
         else if (m && k)
             snprintf(buf, cap, "damaged copy: %llu of the %llu files the dump tool wrote %s missing, %llu %s another size", m, n,
                      m == 1 ? "is" : "are", k, k == 1 ? "has" : "have");
@@ -555,9 +559,9 @@ void mp_complete_summary(const mp_complete *c, char *buf, size_t cap) {
         else
             snprintf(buf, cap, "damaged copy: %llu of the %llu files the dump tool wrote %s another size", k, n, k == 1 ? "has" : "have");
     } else if (c->checkable && !c->missing) {
-        snprintf(buf, cap, "complete: all %llu files of the original package", (unsigned long long)c->listed);
+        snprintf(buf, cap, "complete: all %llu files of its file list", (unsigned long long)c->listed);
     } else if (c->checkable) {
-        snprintf(buf, cap, "incomplete: %llu of the %llu files of the original package %s missing",
+        snprintf(buf, cap, "incomplete: %llu of the %llu files of its file list %s missing",
                  (unsigned long long)c->missing, (unsigned long long)c->listed, c->missing == 1 ? "is" : "are");
     } else {
         const char *r = c->reason ? c->reason : "";
@@ -590,14 +594,18 @@ void mp_complete_extra_line(const mp_complete *c, char *buf, size_t cap) {
         return;
     }
     if (c->checkable && c->extra_count && c->leftover_count)
-        snprintf(buf, cap, "%llu files are not in the original package (%s); %s of them is what dump tools leave behind",
+        snprintf(buf, cap, "%llu files are not in its file list (%s); %s of them is what dump tools leave behind",
                  (unsigned long long)c->extra_count, bytes_text(c->extra_bytes, a), bytes_text(c->leftover_bytes, b));
     else if (c->checkable && c->extra_count)
-        snprintf(buf, cap, "%llu %s not in the original package (%s)", (unsigned long long)c->extra_count,
+        snprintf(buf, cap, "%llu %s not in its file list (%s)", (unsigned long long)c->extra_count,
                  c->extra_count == 1 ? "file is" : "files are", bytes_text(c->extra_bytes, a));
     else if (!c->checkable && c->leftover_count)
         snprintf(buf, cap, "%llu %s (%s) %s what dump tools leave behind, but with no list nothing proves %s not the game's",
                  (unsigned long long)c->leftover_count, c->leftover_count == 1 ? "file" : "files",
                  bytes_text(c->leftover_bytes, a), c->leftover_count == 1 ? "looks like" : "look like",
                  c->leftover_count == 1 ? "it is" : "they are");
+}
+
+const char *mp_complete_rebuilt_note(const mp_complete *c) {
+    return c->table_rebuilt && mp_complete_proves_leftovers(c) ? "this list was remade by whatever built the package" : NULL;
 }

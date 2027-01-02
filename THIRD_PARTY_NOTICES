@@ -118,7 +118,7 @@ ProsperoPkgTool - https://github.com/pearlxcore/ProsperoPkgTool
   which ports the same code, was read as a second reference. The PS5 flat path table hash
   (FltPathHash) and the layout of sce_sys/playgo-hash-table.dat (ProsperoPlayGoHashTableBuilder) are
   adapted in src/core/mp_playgo.c, which MaxPack uses to tell whether a dump has every file of the
-  original package.
+  file list it carries.
 
 MIT License
 

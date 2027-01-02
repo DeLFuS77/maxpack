@@ -106,6 +106,7 @@ int mp_report_write_text(const mp_report *r, FILE *out) {
     fprintf(out, "Completeness: %s\n", line);
     mp_complete_extra_line(&r->complete, line, sizeof line);
     if (line[0]) fprintf(out, "  %s\n", line);
+    if (mp_complete_rebuilt_note(&r->complete)) fprintf(out, "  %s\n", mp_complete_rebuilt_note(&r->complete));
     fprintf(out, "\n");
     fprintf(out, "Loose (goes to the console as is):  %8" PRIu64 " files  %s\n", r->loose_files,
             human(r->loose_bytes, a));

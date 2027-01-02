@@ -1064,7 +1064,7 @@ def info_complete(path):
 rc, c, err = info_complete(os.path.join(PG, "complete"))
 check("info_json_complete", rc == 0 and c is not None and FIELDS <= set(c) and c["checkable"] is True
       and c["reason"] == "" and c["listed"] == 8 and c["present"] == 8 and c["missing"] == 0 and c["extra_count"] == 0
-      and c["extra_paths"] == [], str(c) + err)
+      and c["extra_paths"] == [] and c["table_rebuilt"] is False, str(c) + err)
 rc, c, err = info_complete(os.path.join(PG, "missing"))
 check("info_json_missing", rc == 0 and c and c["checkable"] and c["missing"] == 2 and c["present"] == 6, str(c) + err)
 rc, c, err = info_complete(os.path.join(PG, "missing.ffpkg"))
@@ -1090,10 +1090,11 @@ try:
           and rep["completeness"]["listed"] == 8 and "extra_paths" in rep["completeness"], str(rep.get("completeness")))
 except Exception as ex:  # noqa: BLE001
     check("analyze_json_completeness", False, repr(ex) + err[-300:])
-check("analyze_text_completeness", "Completeness: incomplete: 2 of the 8 files of the original package are missing" in out,
+check("analyze_text_completeness", "Completeness: incomplete: 2 of the 8 files of its file list are missing" in out,
       out[:600])
 rc, out, err = run("analyze", os.path.join(PG, "complete"), "--no-dedup", "--no-transport")
-check("analyze_text_complete", rc == 0 and "Completeness: complete: all 8 files of the original package" in out, out[:600])
+check("analyze_text_complete", rc == 0 and "Completeness: complete: all 8 files of its file list" in out
+      and "remade" not in out and "original package" not in out, out[:600])
 rc, out, err = run("analyze", os.path.join(PG, "notable"), "--no-dedup", "--no-transport")
 check("analyze_text_no_table", rc == 0 and "Completeness: not checked: it has no list" in out
       and "1 file (7.00 KB) looks like what dump tools leave behind" in out, out[:800])
@@ -1105,12 +1106,12 @@ rc, so, err = run("pack", os.path.join(PG, "missing"), "-o", mp5, "--p5z", "--le
                   "--progress", "json")
 res = last_result(json_lines(so))
 check("pack_warns_missing", rc == 0 and os.path.exists(mp5)
-      and "warning: the dump is incomplete: 2 of the 8 files of the original package are missing" in err, err[-500:])
+      and "warning: the dump is incomplete: 2 of the 8 files of its file list are missing" in err, err[-500:])
 check("pack_result_completeness", res.get("completeness", {}).get("missing") == 2
       and "extra_paths" not in res.get("completeness", {}) and res.get("left_out_files") == 0, str(res))
 # verify of a .p5z checks against the table it carries
 rc, so, err = run("verify", mp5)
-check("verify_p5z_incomplete", rc == 0 and "incomplete: 2 of the 8 files of the original package are missing" in so, so + err)
+check("verify_p5z_incomplete", rc == 0 and "incomplete: 2 of the 8 files of its file list are missing" in so, so + err)
 rc, so, err = run("verify", mp5, "--progress", "json")
 res = last_result(json_lines(so))
 check("verify_result_completeness", rc == 0 and res.get("ok") is True and res.get("completeness", {}).get("missing") == 2,
@@ -1125,8 +1126,8 @@ res = last_result(json_lines(so))
 check("pack_leave_out_leftovers", rc == 0 and res.get("left_out_files") == 3 and res.get("left_out_bytes") == 11064
       and "left out: 3 files dump tools left behind" in err, str(res) + err[-300:])
 rc, so, err = run("verify", lp5)
-check("verify_p5z_complete", rc == 0 and "complete: all 8 files of the original package" in so
-      and "not in the original package" not in so, so + err)   # its dlc_emu.ini is never a file of more
+check("verify_p5z_complete", rc == 0 and "complete: all 8 files of its file list" in so
+      and "not in its file list" not in so and "remade" not in so, so + err)   # its dlc_emu.ini is never a file of more
 np5 = os.path.join(TMP, "pg_notable.p5z")
 if os.path.exists(np5):
     os.remove(np5)
@@ -1349,8 +1350,8 @@ check("info_json_table_wins", rc == 0 and c and c["source"] == "playgo" and c["m
 rc, c, err = info_complete(os.path.join(PG, "complete"))
 check("info_json_source_playgo", c and c["source"] == "playgo" and c["size_mismatch"] == 0, str(c))
 rc, out, err = run("analyze", os.path.join(DI, "ok"), "--no-dedup", "--no-transport")
-check("analyze_text_dump_index", rc == 0 and "Completeness: all 12 files the dump tool wrote are here (its list does not "
-      "prove it got every file of the game)" in out and "Completeness: complete" not in out, out[:700])
+check("analyze_text_dump_index", rc == 0 and "Completeness: all 12 files the dump tool wrote are there" in out
+      and "got every file" not in out and "Completeness: complete" not in out, out[:700])
 bp5 = os.path.join(TMP, "di_broken.p5z")
 if os.path.exists(bp5):
     os.remove(bp5)
@@ -1371,11 +1372,13 @@ for pkg, folder in (("playgo_leftovers.pkg", os.path.join(PG, "leftovers")),
                     ("dumpindex_broken.pkg", os.path.join(DI, "broken"))):
     rc, c, err = info_complete(os.path.join(FX, pkg))
     _, want, _ = info_complete(folder)
-    check("info_json_completeness_" + pkg, rc == 0 and c is not None and c["checkable"] is True and c == want,
-          str(c) + " / " + str(want) + err)
+    # #11: the same counts; only the package's PlayGo table is one its builder remade
+    rebuilt = c is not None and c.pop("table_rebuilt", None) is (c.get("source") == "playgo")
+    check("info_json_completeness_" + pkg, rc == 0 and c is not None and c["checkable"] is True and rebuilt
+          and want.pop("table_rebuilt", None) is False and c == want, str(c) + " / " + str(want) + err)
 rc, out, err = run("analyze", os.path.join(FX, "playgo_leftovers.pkg"), "--no-dedup", "--no-transport")
-check("analyze_text_completeness_pkg", rc == 0 and "Completeness: complete: all 8 files of the original package" in out
-      and "11.06 KB of them is what dump tools leave behind" in out, out[:700])
+check("analyze_text_completeness_pkg", rc == 0 and "Completeness: complete: all 8 files of its file list" in out
+      and "  this list was remade by whatever built the package" in out and "11.06 KB of them is what dump tools leave behind" in out, out[:700])
 kp5 = os.path.join(TMP, "pg_left_pkg.p5z")
 if os.path.exists(kp5):
     os.remove(kp5)

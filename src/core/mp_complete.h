@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Whether a dump is complete: its files against the list of the files of the original package's
-// image (sce_sys/playgo-hash-table.dat, see mp_playgo.h). The list has hashes, not names: what is
+// Whether a dump is complete: its files against the file list it carries, the PlayGo table of its
+// package's image (sce_sys/playgo-hash-table.dat, see mp_playgo.h). Whatever builds a package (an
+// fpkg builder, MaxPack's pack --pkg) writes that table again from the files it has then, so it
+// tells whether the files of its list are all there, never that they are all the files of the game
+// as Sony shipped it (see table_rebuilt below). The list has hashes, not names: what is
 // missing is a count. A file of the dump that the list does not have is extra; of those, the ones
 // dump tools are known to leave behind are leftovers.
 //
@@ -18,9 +21,10 @@
 // names: nothing proves they are not the game's.
 //
 // When the dump has no usable table, the list the dump tool wrote serves instead: ampr_emu.index at
-// its root (AMPRIDX3: every file it wrote, with its size). It proves less: that the copy has every
-// file the dump tool wrote, with the sizes it wrote them (it finds copies cut short or damaged), not
-// that the dump tool got every file of the game; the source says which list it was. Against it:
+// its root (AMPRIDX3: every file it wrote, with its size): it tells whether the copy has every file
+// the dump tool wrote, with the sizes it wrote them (it finds copies cut short or damaged). A dump
+// without playgo-hash-table.dat is normal, and neither list proves more than what it lists; the
+// source says which list it was. Against it:
 //   - listed: each row of the list (case does not matter, as for the runtime; rows that differ only
 //     in case, which a list made on a case-sensitive file system can have, are one file), but what a fine dump
 //     differs in, which is not counted: info and checksum files that are not the game's (*.nfo, *.sfv, *.diz), the emulators the user
@@ -67,9 +71,17 @@ typedef struct {
     // why the dump tool's list was not used: "dump_index_damaged", "dump_index_mismatch",
     // "dump_index_packed"
     const char *reason;
-    // the list it was checked against: "playgo" (the original package's), "dump_index" (the dump
+    // the list it was checked against: "playgo" (the PlayGo table it carries), "dump_index" (the dump
     // tool's), "" when not checkable (static)
     const char *source;
+    // 1 when the PlayGo table it was checked against was remade by whatever built a package (#11),
+    // by a simple and conservative rule: the source is a PS5 package (.pkg, MP_SRC_FPKG), whose
+    // builder always writes its own table from the files it packed. Nothing else counts: the files
+    // that sound like a builder's (sce_sys/license.dat and license.info, pfs-version.dat, the .dds
+    // icons, right.sprx) are in dumps too (pack --pkg takes the licence from the dump), and a copy
+    // made from a package (a folder, an image, a .p5z) keeps no sign of it. It never tells whether a
+    // copy is authentic. Only with source "playgo"; kept by counts_only.
+    int table_rebuilt;
     uint64_t listed, present, missing;
     uint64_t size_mismatch;   // dump_index: there, of another size than the dump tool wrote
     uint64_t extra_count, extra_bytes;
@@ -99,7 +111,7 @@ int mp_complete_check(const mp_cfile *files, size_t n, const uint8_t *table, siz
 // table wins when it can be used.
 int mp_complete_check_lists(const mp_cfile *files, size_t n, const uint8_t *table, size_t table_len,
                             const uint8_t *dump_index, size_t dump_index_len, mp_complete *c, uint8_t *cls);
-// 1 when the leftovers are proven not to be the game's: only the original package's table proves it.
+// 1 when the leftovers are proven not to be the game's: only the PlayGo table proves it.
 int mp_complete_proves_leftovers(const mp_complete *c);
 // The same over the files of a source, with the table it carries. A table that cannot be read
 // leaves it unchecked ("unreadable"). cls: one per entry of the source. -1 only out of memory.
@@ -118,14 +130,16 @@ int mp_complete_is_junk(const char *path);
 // of more.
 int mp_complete_is_dlc(const char *path);
 
-// The object {"checkable":...,"reason":...,"listed":...,...,"dump_backups":...}; with_paths adds
+// The object {"checkable":...,"reason":...,"source":...,"table_rebuilt":...,"listed":...,...,"dump_backups":...}; with_paths adds
 // "extra_paths", "missing_paths", "mismatch_paths" and "backup_paths".
 void mp_complete_json(const mp_complete *c, int with_paths, mp_jbuf *b);
-// One line: "complete: all N files of the original package", "incomplete: N of the M files of the
-// original package are missing", for the dump tool's list "all N files the dump tool wrote are here
-// (...)" or "damaged copy: ...", or "not checked: <why>".
+// One line: "complete: all N files of its file list", "incomplete: N of the M files of its file
+// list are missing", for the dump tool's list "all N files the dump tool wrote are there" or
+// "damaged copy: ...", or "not checked: <why>".
 void mp_complete_summary(const mp_complete *c, char *buf, size_t cap);
-// What is not in the original package, and what of it dump tools left (empty when there is none).
+// What is not in its file list, and what of it dump tools left (empty when there is none).
 void mp_complete_extra_line(const mp_complete *c, char *buf, size_t cap);
+// "this list was remade by whatever built the package" when table_rebuilt, else NULL (static).
+const char *mp_complete_rebuilt_note(const mp_complete *c);
 
 #endif

@@ -358,7 +358,7 @@ def prospero(w):
     w("  which ports the same code, was read as a second reference. The PS5 flat path table hash")
     w("  (FltPathHash) and the layout of sce_sys/playgo-hash-table.dat (ProsperoPlayGoHashTableBuilder) are")
     w("  adapted in src/core/mp_playgo.c, which MaxPack uses to tell whether a dump has every file of the")
-    w("  original package.")
+    w("  file list it carries.")
     w("")
     w(PROSPERO_MIT)
 

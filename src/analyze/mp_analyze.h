@@ -68,7 +68,7 @@ typedef struct {
     int xport_done;
     mp_xport_stat xport;
     uint64_t p5z_transport;               // transport + compressed loose files
-    mp_complete complete;                 // against the list of the original package's files
+    mp_complete complete;                 // against the file list it carries
     uint64_t elapsed_ns;
 } mp_report;
 

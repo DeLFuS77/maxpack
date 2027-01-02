@@ -388,7 +388,7 @@ MP_TEST(rule_many_extra_paths) {
     mp_jbuf b = {0};
     mp_complete_json(&c, 1, &b);
     MP_CHECK_CONTAINS(b.p, "\"checkable\":true");
-    MP_CHECK_CONTAINS(b.p, "\"source\":\"playgo\"");
+    MP_CHECK_CONTAINS(b.p, "\"source\":\"playgo\",\"table_rebuilt\":false");
     MP_CHECK_CONTAINS(b.p, "\"listed\":1,\"present\":1,\"missing\":0,\"size_mismatch\":0,\"extra_count\":39,\"extra_bytes\":390");
     MP_CHECK_CONTAINS(b.p, "\"extra_paths\":[\"x/01.bin\"");
     mp_jbuf_free(&b);
@@ -405,17 +405,23 @@ MP_TEST(text_lines) {
     memset(&c, 0, sizeof c);
     c.checkable = 1;
     c.reason = "";
+    c.source = "playgo";
     c.listed = c.present = 1234;
     char line[256];
     mp_complete_summary(&c, line, sizeof line);
-    MP_CHECK_STR(line, "complete: all 1234 files of the original package");
+    MP_CHECK_STR(line, "complete: all 1234 files of its file list");
     c.present = 1231;
     c.missing = 3;
     mp_complete_summary(&c, line, sizeof line);
-    MP_CHECK_STR(line, "incomplete: 3 of the 1234 files of the original package are missing");
+    MP_CHECK_STR(line, "incomplete: 3 of the 1234 files of its file list are missing");
     c.missing = 1;
     mp_complete_summary(&c, line, sizeof line);
-    MP_CHECK_STR(line, "incomplete: 1 of the 1234 files of the original package is missing");
+    MP_CHECK_STR(line, "incomplete: 1 of the 1234 files of its file list is missing");
+    // #11: never a claim of the original package, and no note unless the list was remade
+    MP_CHECK(!strstr(line, "original"));
+    MP_CHECK(mp_complete_rebuilt_note(&c) == NULL);
+    c.table_rebuilt = 1;
+    MP_CHECK_STR(mp_complete_rebuilt_note(&c), "this list was remade by whatever built the package");
     memset(&c, 0, sizeof c);
     c.reason = "no_table";
     mp_complete_summary(&c, line, sizeof line);
@@ -477,6 +483,33 @@ MP_TEST(fixtures) {
     source_check(MPT_BASIC, &c);
     MP_CHECK_STR(c.reason, "no_table");
     MP_CHECK_EQ_U64(c.leftover_count, 0);
+    mp_complete_free(&c);
+}
+
+// #11: a PS5 package's table was written by whatever built it, from the files it had then; the same
+// files as a folder or a .p5z say nothing of it, and neither does the dump tool's list
+MP_TEST(package_table_rebuilt) {
+    mp_complete c;
+    source_check(MP_FIXTURES_DIR "/playgo_leftovers.pkg", &c);
+    MP_CHECK(c.checkable);
+    MP_CHECK_STR(c.source, "playgo");
+    MP_CHECK(c.table_rebuilt);
+    MP_CHECK_STR(mp_complete_rebuilt_note(&c), "this list was remade by whatever built the package");
+    mp_jbuf b = {0};
+    mp_complete_json(&c, 0, &b);
+    MP_CHECK_CONTAINS(b.p, "\"table_rebuilt\":true");
+    mp_jbuf_free(&b);
+    mp_complete_counts_only(&c);
+    MP_CHECK(c.table_rebuilt);
+    mp_complete_free(&c);
+    source_check(PG "/leftovers", &c);
+    MP_CHECK(c.checkable);
+    MP_CHECK(!c.table_rebuilt);
+    mp_complete_free(&c);
+    source_check(MP_FIXTURES_DIR "/dumpindex_broken.pkg", &c);
+    MP_CHECK_STR(c.source, "dump_index");
+    MP_CHECK(!c.table_rebuilt);
+    MP_CHECK(mp_complete_rebuilt_note(&c) == NULL);
     mp_complete_free(&c);
 }
 
@@ -698,7 +731,7 @@ MP_TEST(dump_index_rule) {
     MP_CHECK(class_of(&l, cls, "Thumbs.db") == MP_CF_IGNORED);
     char line[256];
     mp_complete_summary(&c, line, sizeof line);
-    MP_CHECK_STR(line, "all 4 files the dump tool wrote are here (its list does not prove it got every file of the game)");
+    MP_CHECK_STR(line, "all 4 files the dump tool wrote are there");
     MP_CHECK(!strstr(line, "complete"));
     mp_jbuf b = {0};
     mp_complete_json(&c, 0, &b);
@@ -887,7 +920,7 @@ MP_TEST(dump_index_decryptor_leftovers) {
     MP_CHECK_EQ_U64(c.present, 6);
     char line[256];
     mp_complete_summary(&c, line, sizeof line);
-    MP_CHECK_STR(line, "all 6 files the dump tool wrote are here (its list does not prove it got every file of the game)");
+    MP_CHECK_STR(line, "all 6 files the dump tool wrote are there");
     mp_complete_free(&c);
     free(di);
 }
@@ -938,7 +971,7 @@ MP_TEST(dump_index_dump_backups) {
     MP_CHECK(class_of(&l, cls, "data/kept.bak") == MP_CF_LISTED);
     char line[256];
     mp_complete_summary(&c, line, sizeof line);
-    MP_CHECK_STR(line, "all 7 files the dump tool wrote are here (its list does not prove it got every file of the game)");
+    MP_CHECK_STR(line, "all 7 files the dump tool wrote are there");
     mp_jbuf b = {0};
     mp_complete_json(&c, 1, &b);
     MP_CHECK_CONTAINS(b.p, "\"leftover_bytes\":0,\"dump_backups\":5");
@@ -1216,6 +1249,7 @@ int main(void) {
     MP_RUN(rule_many_extra_paths);
     MP_RUN(text_lines);
     MP_RUN(fixtures);
+    MP_RUN(package_table_rebuilt);
     MP_RUN(pack_leaves_out_proven_leftovers);
     MP_RUN(describe_says_it);
     MP_RUN(dump_index_rule);
